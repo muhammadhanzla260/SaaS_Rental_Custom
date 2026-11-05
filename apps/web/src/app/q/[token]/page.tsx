@@ -1,5 +1,5 @@
 import { notFound } from 'next/navigation';
-import { agreementSections, checkAccent, formatMoney, formatPhone, policyText, resolveAgreement, utcToWallTime } from '@rental/core';
+import { agreementSections, checkAccent, formatMoney, formatPhone, policyText, resolveAgreement, safeWebUrl, utcToWallTime } from '@rental/core';
 import { quoteContext, resolveOrderToken } from '@rental/db';
 import { amountDue, cardGateway } from '@rental/payments';
 import { orderSummaryRows, shortDay } from '@/lib/order-summary';
@@ -40,7 +40,7 @@ export default async function QuotePage({ params, searchParams }: { params: Prom
     token,
     brand: {
       name: q.tenant.name, color, onColor: checkAccent(color).onAccent, logoUrl: fileUrl(q.tenant.id, q.tenant.logoFileId),
-      phone: formatPhone(q.location.phone ?? q.tenant.phone, q.tenant.country) || null, location: q.location.name, reviewLink: q.prefs.brand.reviewLink ?? null,
+      phone: formatPhone(q.location.phone ?? q.tenant.phone, q.tenant.country) || null, location: q.location.name, reviewLink: safeWebUrl(q.prefs.brand.reviewLink),
     },
     firstName: q.customer.firstName || (q.customer.displayName ?? 'there').split(' ')[0]!,
     order: {

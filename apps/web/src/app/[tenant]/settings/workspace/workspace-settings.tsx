@@ -414,13 +414,13 @@ function RulesTab({ slug, initial, currency, readOnly }: Props) {
           <ul className="flex flex-col gap-2">
             {surfaces.map((sf, i) => (
               <li key={sf.code + i} className="grid grid-cols-[minmax(0,1fr)_150px_40px] items-center gap-2">
-                <Input aria-label={`Surface ${i + 1} name`} value={sf.label} onChange={(e) => form.set(`setupSurfaces.${i}.label`, e.target.value)} />
+                <Input aria-label={`Surface ${i + 1} name`} placeholder="Surface name, e.g. Turf" value={sf.label} onChange={(e) => form.set(`setupSurfaces.${i}.label`, e.target.value)} />
                 <MoneyField id={`rr-sf-${i}`} label={<span className="sr-only">Fee</span>} currency={currency} cents={sf.feeCents} onChange={(c) => form.set(`setupSurfaces.${i}.feeCents`, c)} />
-                <Button variant="ghost" aria-label={`Remove ${sf.label}`} onClick={() => form.set('setupSurfaces', surfaces.filter((_, j) => j !== i))} disabled={surfaces.length <= 1}><Trash2 className="size-4" /></Button>
+                <Button variant="ghost" aria-label={`Remove ${sf.label || `surface ${i + 1}`}`} onClick={() => form.set('setupSurfaces', surfaces.filter((_, j) => j !== i))} disabled={surfaces.length <= 1}><Trash2 className="size-4" /></Button>
               </li>
             ))}
           </ul>
-          <Button variant="secondary" size="sm" className="mt-3" icon={<Plus className="size-4" />} onClick={() => form.set('setupSurfaces', [...surfaces, { code: `custom_${Date.now().toString(36)}`, label: 'New surface', feeCents: 0 }])}>Add surface</Button>
+          <Button variant="secondary" size="sm" className="mt-3" icon={<Plus className="size-4" />} onClick={() => form.set('setupSurfaces', [...surfaces, { code: `custom_${Date.now().toString(36)}`, label: '', feeCents: 0 }])}>Add surface</Button>
         </div>
       </Card>
       <FormulaCard formula={v.pricingFormula} waiverPercent={v.damageWaiverPercent} currency={currency} onChange={(f) => form.set('pricingFormula', f)} readOnly={readOnly} />
@@ -509,7 +509,7 @@ function AgreementTab({ slug, initial, readOnly }: Props) {
     const used = new Set(v.policies.map((p) => p.key));
     let n = 1;
     while (used.has(`custom_${String.fromCharCode(96 + n)}`)) n++;
-    form.set('policies', [...v.policies, { key: `custom_${String.fromCharCode(96 + n)}`, title: 'New policy', text: 'Describe what the customer agrees to.' }]);
+    form.set('policies', [...v.policies, { key: `custom_${String.fromCharCode(96 + n)}`, title: '', text: '' }]);
   };
   return (
     <div className="flex max-w-4xl flex-col gap-5">
@@ -552,14 +552,14 @@ function AgreementTab({ slug, initial, readOnly }: Props) {
             <li key={p.key} className="flex flex-col gap-3 rounded-[var(--radius-card)] border border-subtle p-4">
               <div className="flex items-end gap-2">
                 <Field label={p.key === 'waiver' ? 'Title · accept or decline' : 'Title'} htmlFor={`ag-p-${i}`} error={form.error(`policies.${i}.title`)} className="min-w-0 flex-1">
-                  <Input id={`ag-p-${i}`} value={p.title} onChange={(e) => form.set(`policies.${i}.title`, e.target.value)} disabled={readOnly} />
+                  <Input id={`ag-p-${i}`} placeholder="Policy title, e.g. Pets" value={p.title} onChange={(e) => form.set(`policies.${i}.title`, e.target.value)} disabled={readOnly} />
                 </Field>
-                <Button variant="ghost" aria-label={`Remove ${p.title}`} onClick={() => form.set('policies', v.policies.filter((_, j) => j !== i))} disabled={readOnly || v.policies.length <= 1}>
+                <Button variant="ghost" aria-label={`Remove ${p.title || `policy ${i + 1}`}`} onClick={() => form.set('policies', v.policies.filter((_, j) => j !== i))} disabled={readOnly || v.policies.length <= 1}>
                   <Trash2 className="size-4" />
                 </Button>
               </div>
               <Field label="What the customer agrees to" htmlFor={`ag-pt-${i}`} error={form.error(`policies.${i}.text`)}>
-                <Textarea id={`ag-pt-${i}`} rows={2} value={p.text} onChange={(e) => form.set(`policies.${i}.text`, e.target.value)} disabled={readOnly} />
+                <Textarea id={`ag-pt-${i}`} rows={2} placeholder="What the customer agrees to" value={p.text} onChange={(e) => form.set(`policies.${i}.text`, e.target.value)} disabled={readOnly} />
               </Field>
             </li>
           ))}

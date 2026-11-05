@@ -56,6 +56,11 @@ export async function saveRentalRulesAction(slug: string, input: unknown): Promi
     const ctx = await requireSettingsAccess(slug);
     const parsed = bookingDefaultsSchema.safeParse({ ...ctx.prefs.booking, ...(input as object) });
     if (!parsed.success) return invalid(parsed.error);
+    // Surfaces show in the order builder by name: none blank, none twice (QA A-05).
+    const labels = parsed.data.setupSurfaces.map((s) => s.label.trim());
+    if (labels.some((l) => !l)) return { ok: false, error: 'A setup surface has no name. Name it or remove it.' };
+    if (new Set(labels.map((l) => l.toLowerCase())).size !== labels.length) return { ok: false, error: 'Two setup surfaces have the same name. Rename or remove one.' };
+    parsed.data.setupSurfaces = parsed.data.setupSurfaces.map((s) => ({ ...s, label: s.label.trim() }));
     await updatePreferences(db, ctx.tenant.id, ctx.actor, 'booking', parsed.data);
     refresh(slug);
     return { ok: true, message: 'Rental rules saved. New quotes use them right away.' };
@@ -69,6 +74,12 @@ export async function saveAgreementAction(slug: string, input: unknown): Promise
     if (!parsed.success) return invalid(parsed.error);
     const keys = parsed.data.policies.map((p) => p.key);
     if (new Set(keys).size !== keys.length) return { ok: false, error: 'Two policies share the same key. Remove one and try again.' };
+    // What the customer signs and ticks must be real text (QA A-05, A-06).
+    if (parsed.data.body.trim().length < 20) return { ok: false, error: 'The agreement needs its text: customers sign exactly this.', fieldErrors: { body: 'Write the agreement text (or Reset to the default).' } };
+    const placeholder = parsed.data.policies.findIndex((p) => p.title === 'New policy' || p.text === 'Describe what the customer agrees to.');
+    if (placeholder >= 0) return { ok: false, error: `Policy ${placeholder + 1} still has the placeholder wording. Write it or remove it.` };
+    const titles = parsed.data.policies.map((p) => p.title.trim().toLowerCase());
+    if (new Set(titles).size !== titles.length) return { ok: false, error: 'Two policies have the same title. Customers would tick the same thing twice.' };
     await updatePreferences(db, ctx.tenant.id, ctx.actor, 'agreement', parsed.data);
     refresh(slug);
     return { ok: true, message: 'Agreement saved. New signatures use this wording; signed copies keep theirs.' };

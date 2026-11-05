@@ -19,8 +19,9 @@ const optionalText = (max: number) =>
     .transform((v) => (v ? v : undefined))
     .optional();
 const optionalEmail = z.union([z.literal(''), z.email('Enter a valid email address.')]).optional().transform((v) => v || undefined);
+// Web addresses only: these go into links in customer emails and the quote page (QA A-04: javascript: was accepted).
 const optionalUrl = z
-  .union([z.literal(''), z.url('Enter a full web address, like https://example.com')])
+  .union([z.literal(''), z.url({ protocol: /^https?$/, hostname: z.regexes.domain, error: 'Enter a full web address, like https://example.com' })])
   .optional()
   .transform((v) => v || undefined);
 
@@ -372,6 +373,12 @@ export const tenantPreferencesSchema = z.object({
 export type TenantPreferences = z.infer<typeof tenantPreferencesSchema>;
 
 /** Parses each section on its own, so one bad value only resets its own section. */
+/** The address if it is a web (http/https) link, else null: never put anything else in an href. */
+export function safeWebUrl(v: string | null | undefined): string | null {
+  const s = v?.trim();
+  return s && /^https?:\/\/[^\s"'<>]+$/i.test(s) ? s : null;
+}
+
 export function parsePreferences(raw: unknown): TenantPreferences {
   const parsed = tenantPreferencesSchema.safeParse(raw ?? {});
   if (parsed.success) return parsed.data;

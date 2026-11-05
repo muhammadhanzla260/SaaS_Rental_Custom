@@ -1,5 +1,5 @@
 import {
-  checkAccent, emailBlocks, formatMoney, formatPhone, parsePreferences, utcToWallTime, type EmailBrand, type EmailData, type EmailSummary, type FieldValues, type MessageType,
+  checkAccent, emailBlocks, formatMoney, formatPhone, parsePreferences, safeWebUrl, utcToWallTime, type EmailBrand, type EmailData, type EmailSummary, type FieldValues, type MessageType,
 } from '@rental/core';
 import type { MessageContext } from '@rental/db';
 
@@ -29,7 +29,7 @@ export function fieldValues(ctx: MessageContext, extra: Extra = {}): FieldValues
     'location.name': ctx.location?.name ?? '',
     'customer.first_name': firstName(ctx),
     'customer.name': ctx.customer?.displayName ?? '',
-    review_link: ctx.prefs.brand.reviewLink ?? '',
+    review_link: safeWebUrl(ctx.prefs.brand.reviewLink) ?? '',
     pay_link: ctx.payUrl ?? '',
     reason: typeof meta.reason === 'string' ? meta.reason : '',
     'cancel.outcome': typeof meta.outcome === 'string' ? meta.outcome : '',
@@ -68,7 +68,7 @@ export function fieldValues(ctx: MessageContext, extra: Extra = {}): FieldValues
     'org.email': ctx.tenant.email ?? '',
     'org.address': [ctx.tenant.line1, [ctx.tenant.city, [ctx.tenant.region, ctx.tenant.postalCode].filter(Boolean).join(' ')].filter(Boolean).join(', ')].filter(Boolean).join(', '),
     'org.website': site.replace(/^https?:\/\//, '').replace(/\/$/, ''),
-    'org.website_url': site ? (site.startsWith('http') ? site : `https://${site}`) : appBase(),
+    'org.website_url': safeWebUrl(site.startsWith('http') ? site : `https://${site}`) ?? appBase(),
     'brand.color': brand.brandColor,
     'brand.on_color': brand.onBrand,
     'order.prepared_suffix': ctx.preparedBy ? ` | Prepared by ${ctx.preparedBy}` : '',

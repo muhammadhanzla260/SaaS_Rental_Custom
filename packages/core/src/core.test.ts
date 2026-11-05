@@ -4,7 +4,7 @@ import {
   slugify, slugSchema, normalizePhone, formatPhone, parsePreferences,
   isValidTimezone, timezoneOptions, registerSchema, passwordScore, profileStepSchema, brandStepSchema,
   warehouseStepSchema, documentNumberingSchema, exampleNumber, renderPrefix, sequenceScope, parseZipList,
-  onboardingPercent, can,
+  onboardingPercent, can, safeWebUrl, tenantPreferencesSchema,
 } from './index';
 
 describe('tenant theme', () => {
@@ -248,5 +248,17 @@ describe('travel fee (Odoo POS parity)', () => {
     expect(n).toBeCloseTo(31.43, 1);
     expect(area.center).toBe('-97.7431,30.2672');
     expect(serviceArea([], 80)).toBeNull();
+  });
+});
+
+describe('web links (QA A-04)', () => {
+  it('only http and https addresses are saved or rendered as links', () => {
+    const brand = tenantPreferencesSchema.shape.brand;
+    expect(brand.safeParse({ reviewLink: 'javascript:alert(document.cookie)' }).success).toBe(false);
+    expect(brand.safeParse({ reviewLink: 'data:text/html,hi' }).success).toBe(false);
+    expect(brand.safeParse({ reviewLink: 'https://g.page/r/abc' }).success).toBe(true);
+    expect(safeWebUrl('javascript:alert(1)')).toBeNull();
+    expect(safeWebUrl(' https://example.com/x ')).toBe('https://example.com/x');
+    expect(safeWebUrl('https://x.com/"onmouseover=')).toBeNull();
   });
 });

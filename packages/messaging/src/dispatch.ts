@@ -1,5 +1,5 @@
 import { and, eq } from 'drizzle-orm';
-import { renderMessage, type Channel, type MessageType } from '@rental/core';
+import { renderMessage, safeWebUrl, type Channel, type MessageType } from '@rental/core';
 import {
   claimDueMessages, claimMessage, decryptSecret, dueForOrder, finishMessage, getMailCredentials, messageContext, releaseStuckMessages, schema,
   withTenant, type Db, type MessageContext, type SendOutcome,
@@ -44,7 +44,7 @@ export function render(ctx: MessageContext, extra: Extra = {}) {
     values,
     brand: brandOf(ctx),
     summary: summaryFor(type, values),
-    links: { pay_link: ctx.payUrl, review_link: ctx.prefs.brand.reviewLink ?? null },
+    links: { pay_link: ctx.payUrl, review_link: safeWebUrl(ctx.prefs.brand.reviewLink) },
   });
 }
 
