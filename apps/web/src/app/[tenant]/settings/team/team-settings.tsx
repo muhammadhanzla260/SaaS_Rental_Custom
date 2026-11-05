@@ -8,7 +8,7 @@ import {
   GRANTABLE, INVITABLE_ROLES, LOCATION_SCOPED_ROLES, PERMISSION_MATRIX, PERMISSIONS, ROLE_LABELS, ROLE_TONE, ROLES, type Role,
 } from '@rental/core';
 import {
-  AffixInput, Avatar, Button, Card, Checkbox, cx, Drawer, Field, FilterChips, Input, Notice, PageTitle, Pill, Select, Tag, useToast,
+  Avatar, Button, Card, Checkbox, cx, DecimalInput, Drawer, Field, FilterChips, Input, Notice, PageTitle, Pill, Select, Tag, useToast,
 } from '@/components/kit';
 import { PageBody, Topbar } from '@/components/shell/app-shell';
 import { useForm } from '@/lib/form';
@@ -128,7 +128,7 @@ function PersonDrawer({ open, onClose, slug, editing, locations, me }: { open: b
           )}
           {v.role === 'sales' && (
             <Field label="Commission" htmlFor="tm-comm" hint="Used by Reports → Sales Commission Report.">
-              <AffixInput id="tm-comm" className="max-w-[180px]" mono inputMode="decimal" suffix="%" value={v.commissionPct == null ? '' : String(v.commissionPct)} onChange={(e) => { const t = e.target.value.replace(/[^0-9.]/g, ''); form.set('commissionPct', t === '' ? null : Number(t)); }} />
+              <DecimalInput id="tm-comm" className="max-w-[180px]" mono suffix="%" value={v.commissionPct} onValue={(n) => form.set('commissionPct', n)} />
             </Field>
           )}
           {(v.role === 'coach' || v.role === 'crew') && (

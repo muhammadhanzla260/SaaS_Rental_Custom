@@ -2,7 +2,7 @@
 
 import Link from 'next/link';
 import { Check } from 'lucide-react';
-import { useId, useRef, type ComponentProps, type KeyboardEvent, type ReactNode, type SelectHTMLAttributes } from 'react';
+import { useEffect, useId, useRef, useState, type ComponentProps, type KeyboardEvent, type ReactNode, type SelectHTMLAttributes } from 'react';
 import { cx } from './core';
 
 export const controlClass = cx(
@@ -42,6 +42,28 @@ type InputProps = ComponentProps<'input'> & { invalid?: boolean; mono?: boolean 
 
 export function Input({ className, invalid, mono, ...rest }: InputProps) {
   return <input aria-invalid={invalid || undefined} className={cx(sized(controlClass, className), mono && 'mono', className)} {...rest} />;
+}
+
+/**
+ * A number typed as text: "8." and "0.0" stay on screen while the value is 8 and 0, so a decimal can be
+ * typed key by key (QA A-02). Empty is null. Outside changes (Discard, a reset) replace the text.
+ */
+export function DecimalInput({ value, onValue, prefix, suffix, ...rest }: Omit<InputProps, 'value' | 'onChange'> & {
+  value: number | null; onValue: (n: number | null) => void; prefix?: ReactNode; suffix?: ReactNode;
+}) {
+  const [text, setText] = useState(value == null ? '' : String(value));
+  const parse = (t: string) => (t === '' || t === '.' ? null : Number(t));
+  useEffect(() => { setText((t) => (parse(t) === value ? t : value == null ? '' : String(value))); }, [value]);
+  return (
+    <AffixInput
+      inputMode="decimal" prefix={prefix} suffix={suffix} {...rest} value={text}
+      onChange={(e) => {
+        const t = e.target.value.replace(',', '.').replace(/[^0-9.]/g, '').replace(/(\..*)\./g, '$1');
+        setText(t);
+        onValue(parse(t));
+      }}
+    />
+  );
 }
 
 /** Input with a fixed prefix/suffix (".renthatch.org", "mi", "$"). */

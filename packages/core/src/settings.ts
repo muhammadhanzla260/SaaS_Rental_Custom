@@ -440,6 +440,8 @@ export const warehouseStepSchema = z.object({
     travelRateStaffed: bookingDefaultsSchema.shape.travelRateStaffed,
     travelRateDropoff: bookingDefaultsSchema.shape.travelRateDropoff,
   }),
+  /** The warehouse's sales tax (it was dropped here, so every new workspace started at 0%: QA A-12). */
+  taxPercent: z.coerce.number({ error: 'Enter the sales tax as a number' }).min(0, 'Sales tax cannot be negative').max(100, 'Sales tax is a percent, 0 to 100').default(0),
 });
 export type WarehouseStep = z.infer<typeof warehouseStepSchema>;
 

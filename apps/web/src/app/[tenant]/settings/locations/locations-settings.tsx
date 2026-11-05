@@ -8,7 +8,7 @@ import {
   documentNumberingSchema, exampleNumber, LOCATION_PILL_COLORS, locationSchema, parseZipList, paymentAccountSchema,
   type DocumentNumbering, type LocationSettings,
 } from '@rental/core';
-import { AffixInput, Button, Card, cx, Field, Input, LinkButton, Modal, PageTitle, Pill, SaveBar, Tabs, Textarea, Toggle, useToast } from '@/components/kit';
+import { Button, Card, cx, DecimalInput, Field, Input, LinkButton, Modal, PageTitle, Pill, SaveBar, Tabs, Textarea, Toggle, useToast } from '@/components/kit';
 import { AddressBlock } from '@/components/fields/address';
 import { scope } from '@/components/fields/scope';
 import { localTime, TimezoneSelect, zoneLabel } from '@/components/fields/timezone-select';
@@ -181,15 +181,14 @@ function LocationForm({ slug, row, isNew, readOnly, orgDefaults, currency, secti
 
   const sym = { USD: '$', GBP: '£', AED: 'AED', CAD: 'CA$' }[currency] ?? '$';
   const num = (path: string, value: number | null, fallback: number) => (
-    <AffixInput
+    <DecimalInput
       id={`loc-${path}`}
       mono
-      inputMode="decimal"
       prefix={path.startsWith('settings.travelRate') ? sym : undefined}
       suffix={path === 'settings.freeTravelMiles' ? 'mi' : undefined}
       placeholder={`${fallback} (org default)`}
-      value={value == null ? '' : String(value)}
-      onChange={(e) => { const t = e.target.value.replace(/[^0-9.]/g, ''); form.set(path, t === '' ? null : Number(t)); }}
+      value={value}
+      onValue={(n) => form.set(path, n)}
     />
   );
 
@@ -240,7 +239,7 @@ function LocationForm({ slug, row, isNew, readOnly, orgDefaults, currency, secti
           </div>
           {isNew && (
             <Field label="Default sales tax" htmlFor="loc-tax" hint="Orders from here start with this rate.">
-              <AffixInput id="loc-tax" mono inputMode="decimal" suffix="%" value={String(v.taxPercent)} onChange={(e) => form.set('taxPercent', Number(e.target.value.replace(/[^0-9.]/g, '')) || 0)} />
+              <DecimalInput id="loc-tax" mono suffix="%" value={v.taxPercent} onValue={(n) => form.set('taxPercent', n ?? 0)} />
             </Field>
           )}
         </>
@@ -292,7 +291,7 @@ function TaxNumbering({ slug, row, numbering, nextNumbers, readOnly }: Props & {
   return (
     <div className="flex flex-col gap-6">
       <Field label="Default sales tax rate" htmlFor="tx-rate" hint="Each order starts with this rate. People with the “Override the tax rate” permission can change it per order.">
-        <AffixInput id="tx-rate" className="max-w-[220px]" mono inputMode="decimal" suffix="%" value={String(v.taxPercent)} onChange={(e) => form.set('taxPercent', Number(e.target.value.replace(/[^0-9.]/g, '')) || 0)} />
+        <DecimalInput id="tx-rate" className="max-w-[220px]" mono suffix="%" value={v.taxPercent} onValue={(n) => form.set('taxPercent', n ?? 0)} />
       </Field>
       <div>
         <h3 className="text-sm font-bold text-fg">Document numbers</h3>

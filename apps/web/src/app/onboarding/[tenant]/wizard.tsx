@@ -437,7 +437,7 @@ function StepWarehouse({ form, onCodeEdited, onNameEdited }: { form: Form; onCod
         <AddressBlock s={addr} requireStreet compact />
         <div className="grid grid-cols-1 gap-5 sm:grid-cols-2">
           <Text s={loc} name="phone" label="Warehouse phone" type="tel" hint="Shown to crew and on pick-up instructions." optional />
-          <NumberField id="wh-tax" label="Sales tax" suffix="%" step={0.01} value={v.warehouse.taxPercent} onChange={(n) => form.set('warehouse.taxPercent', n)} hint="Default rate for orders from here. Change per order with permission." />
+          <NumberField id="wh-tax" label="Sales tax" suffix="%" step={0.01} value={v.warehouse.taxPercent} onChange={(n) => form.set('warehouse.taxPercent', n)} error={form.error('warehouse.taxPercent')} hint="Default rate for orders from here. Change per order with permission." />
         </div>
         <p className="text-[13px] text-fg-2">More warehouses? Add them any time in Settings → Locations. Each one has its own clock, tax and numbering.</p>
       </section>

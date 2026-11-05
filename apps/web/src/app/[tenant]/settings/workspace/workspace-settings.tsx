@@ -10,7 +10,7 @@ import {
   type Agreement, type BookingDefaults, type BrandSettings, type Corners, type PricePart, type PricingFormula,
 } from '@rental/core';
 import {
-  AffixInput, Button, Card, cx, Field, Input, Notice, PageTitle, Pill, SaveBar, Segmented, Select, Slider, Tabs, Textarea, Toggle, useToast,
+  AffixInput, Button, Card, cx, DecimalInput, Field, Input, Notice, PageTitle, Pill, SaveBar, Segmented, Select, Slider, Tabs, Textarea, Toggle, useToast,
 } from '@/components/kit';
 import { LogoEditor, type LogoValue } from '@/components/brand/logo-editor';
 import { logoImgStyle } from '@/components/brand/logo-mark';
@@ -403,7 +403,7 @@ function RulesTab({ slug, initial, currency, readOnly }: Props) {
         <div className="grid grid-cols-1 gap-5 sm:grid-cols-2">
           <div className="flex flex-col gap-3">
             <Field label="Damage waiver" htmlFor="rr-waiver" hint="Applied to rental items before discounts.">
-              <AffixInput id="rr-waiver" mono inputMode="decimal" suffix="%" value={String(v.damageWaiverPercent)} onChange={(e) => form.set('damageWaiverPercent', Number(e.target.value.replace(/[^0-9.]/g, '')) || 0)} />
+              <DecimalInput id="rr-waiver" mono suffix="%" value={v.damageWaiverPercent} onValue={(n) => form.set('damageWaiverPercent', n ?? 0)} />
             </Field>
             <Toggle checked={v.damageWaiverDefaultOn} onChange={(x) => form.set('damageWaiverDefaultOn', x)} label="On by default" sub="Customers can decline it on the quote page." />
           </div>

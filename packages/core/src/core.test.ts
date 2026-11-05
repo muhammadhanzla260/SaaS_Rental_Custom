@@ -121,6 +121,10 @@ describe('registration and onboarding steps', () => {
     expect(r.success).toBe(false);
     const ok = warehouseStepSchema.shape.location.safeParse({ name: 'Austin', code: 'aus', address: { line1: '1 Main', city: 'Austin', country: 'US' } });
     expect(ok.success && ok.data.code).toBe('AUS');
+    const step = { location: { name: 'Austin', code: 'aus', address: { line1: '1 Main', city: 'Austin', country: 'US' } }, travel: { freeTravelDistance: 10, travelRateStaffed: 3, travelRateDropoff: 3 } };
+    expect(warehouseStepSchema.parse({ ...step, taxPercent: 8.25 }).taxPercent).toBe(8.25); // QA A-12: kept, not dropped
+    expect(warehouseStepSchema.safeParse({ ...step, taxPercent: -5 }).success).toBe(false);
+    expect(warehouseStepSchema.safeParse({ ...step, taxPercent: 150 }).success).toBe(false);
   });
   it('renders document numbers per location and year', () => {
     const n = documentNumberingSchema.parse({});
