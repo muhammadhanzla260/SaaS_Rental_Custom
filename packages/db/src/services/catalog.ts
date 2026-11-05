@@ -1,5 +1,5 @@
 import { and, asc, eq, gte, inArray, ne, sql, type SQL } from 'drizzle-orm';
-import { slugify, toCents, type ProductInput, type ProductPricing, type ServiceMode, type UnitInput, type UnitStatus } from '@rental/core';
+import { chargedOnce, slugify, toCents, type ProductInput, type ProductPricing, type ServiceMode, type UnitInput, type UnitStatus } from '@rental/core';
 import { withTenant, type Db, type Tx } from '../client';
 import { inventoryPools, inventoryUnits, orders, productCategories, productLocationPrices, products, reservations } from '../schema';
 import { audit, type Actor } from './audit';
@@ -25,6 +25,7 @@ export function pricingOf(p: Product, locationPrices: LocationPrice[] = [], loca
     hourlyRateCents: p.hourlyRateCents,
     overtimeBlockMinutes: p.overtimeBlockMinutes,
     overtimeBlockCents: p.overtimeBlockCents,
+    flat: chargedOnce(p.kind),
   };
 }
 

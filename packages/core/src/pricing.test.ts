@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { billableHours, DEFAULT_PRICING_FORMULA, depositDue, extraRateOf, linePrice, lockedPricing, orderSummary, overtimeBlocksCents, roundCents, type ProductPricing } from './pricing';
-import { orderSchema } from './commerce';
+import { chargedOnce, orderSchema } from './commerce';
 
 const product = (o: Partial<ProductPricing> = {}): ProductPricing => ({
   priceStaffedCents: 29900, pricePickupCents: 19900, priceDropoffCents: 24900,
@@ -144,5 +144,15 @@ describe('price formula (Settings → Rental rules → Price formula)', () => {
   it('tax can leave out the waiver and travel', () => {
     const s = orderSummary({ ...order, formula: { ...DEFAULT_PRICING_FORMULA, taxOn: ['setup', 'other'] } });
     expect(s.taxableBaseCents).toBe(100000 + 3500 + 2000 - 10000);
+  });
+});
+
+describe('fees and services are charged once (QA A-07)', () => {
+  const fee: ProductPricing = { priceStaffedCents: 7500, pricePickupCents: null, priceDropoffCents: null, baseHours: null, hourlyRateCents: null, overtimeBlockMinutes: 15, overtimeBlockCents: 2500 };
+  it('a $75 fee on a 6.5 h event is $75, not $625', () => {
+    expect(linePrice(fee, 'staffed', 6.5).unitCents).toBe(62500); // timed, as before
+    expect(linePrice({ ...fee, flat: true }, 'staffed', 6.5)).toMatchObject({ unitCents: 7500, trace: { method: 'flat' } });
+    expect(chargedOnce('fee') && chargedOnce('service') && chargedOnce('merchandise')).toBe(true);
+    expect(chargedOnce('rental') || chargedOnce('addon')).toBe(false);
   });
 });

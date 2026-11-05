@@ -44,6 +44,8 @@ export const PRODUCT_KINDS = [
   { value: 'merchandise', label: 'Merchandise' },
 ] as const;
 export type ProductKind = (typeof PRODUCT_KINDS)[number]['value'];
+/** Kinds charged once, not by the event's length (a $75 generator fee is not $625 on a long party). */
+export const chargedOnce = (kind: string) => kind === 'fee' || kind === 'service' || kind === 'merchandise';
 
 export const TRACKING = [
   { value: 'pooled', label: 'Pooled', hint: 'You own several identical units. Bookings count against the quantity per location.' },

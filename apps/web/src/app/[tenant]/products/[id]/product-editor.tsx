@@ -5,7 +5,7 @@ import { useRouter } from 'next/navigation';
 import { ArrowLeft, Copy, ImagePlus, Plus, Trash2, Wrench, X } from 'lucide-react';
 import { useMemo, useRef, useState } from 'react';
 import {
-  describeTrace, formatMoney, linePrice, PRODUCT_KINDS, PRODUCT_TINTS, SERVICE_MODES, TRACKING, UNIT_STATUS,
+  chargedOnce, describeTrace, formatMoney, linePrice, PRODUCT_KINDS, PRODUCT_TINTS, SERVICE_MODES, TRACKING, UNIT_STATUS,
   type ProductFormValues, type ProductPricing, type ServiceMode, type UnitStatus,
 } from '@rental/core';
 import { artOf, PRODUCT_ICON_PATHS, ProductArt, tintStyle, type ProductIcon, type Tint } from '@/components/catalog/product-art';
@@ -335,6 +335,7 @@ function PricingTab({ v, set, err, locations, money }: TabProps & { locations: L
     hourlyRateCents: v.hourlyRate ? Math.round(num(v.hourlyRate) * 100) : null,
     overtimeBlockMinutes: v.overtimeBlockMinutes,
     overtimeBlockCents: Math.round(num(v.overtimeBlockPrice) * 100),
+    flat: chargedOnce(v.kind),
   };
   const hours = minutes / 60;
   const price = linePrice(pricing, mode, hours);
@@ -409,6 +410,9 @@ function PricingTab({ v, set, err, locations, money }: TabProps & { locations: L
           <Button variant="ghost" size="sm" className="mt-3" icon={<Plus className="size-4" />} onClick={addOverride}>Add a location price</Button>
         )}
 
+        {pricing.flat ? (
+          <Notice className="mt-6">{KIND_LABEL[v.kind] ?? 'This kind'} items are charged once, whatever the event length: no included hours or overtime.</Notice>
+        ) : (
         <div className="mt-6 grid grid-cols-1 gap-4 md:grid-cols-[1fr_1fr_1.2fr]">
           <Field label="Included hours" htmlFor="p-inc" hint="Blank = first hour included." error={err('baseHours')}>
             <Input id="p-inc" mono inputMode="decimal" value={v.baseHours} onChange={(e) => set('baseHours', e.target.value)} placeholder="1" />
@@ -420,11 +424,13 @@ function PricingTab({ v, set, err, locations, money }: TabProps & { locations: L
             <div className="flex gap-2">
               <AffixInput id="p-block" prefix="$" mono inputMode="decimal" value={v.overtimeBlockPrice} onChange={(e) => set('overtimeBlockPrice', e.target.value)} />
               <Select aria-label="Block length" value={v.overtimeBlockMinutes} onChange={(e) => set('overtimeBlockMinutes', Number(e.target.value))} className="w-28">
-                {[15, 30, 60].map((m) => <option key={m} value={m}>{m} min</option>)}
+                {/* The Rental rules default can be any length (QA A-03): show it, not 15. */}
+                {[...new Set([15, 30, 60, v.overtimeBlockMinutes])].sort((a, b) => a - b).map((m) => <option key={m} value={m}>{m} min</option>)}
               </Select>
             </div>
           </Field>
         </div>
+        )}
         <div className="mt-4 grid grid-cols-1 gap-4 md:grid-cols-3">
           <Field label="Minimum booking" htmlFor="p-min" optional hint="Warns on the order screen if the event is shorter." error={err('minHours')}>
             <AffixInput id="p-min" suffix="h" mono inputMode="decimal" value={v.minHours} onChange={(e) => set('minHours', e.target.value)} placeholder="None" />

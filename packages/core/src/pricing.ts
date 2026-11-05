@@ -42,6 +42,8 @@ export type ProductPricing = {
   /** Overtime ladder when there is no hourly rate (Odoo: $25 per 15 minutes). */
   overtimeBlockMinutes: number;
   overtimeBlockCents: number;
+  /** Charged once whatever the event length: fees, services and merchandise (QA A-07). */
+  flat?: boolean;
 };
 
 export function basePackageCents(p: ProductPricing, mode: ServiceMode): number {
@@ -143,7 +145,7 @@ export function linePrice(p: ProductPricing, mode: ServiceMode, hours: number, o
   const baseCents = basePackageCents(p, mode);
   // Multi-day rentals charge the package once (how FreedomFun's Odoo orders were billed): the
   // hourly ladder is for same-day events, and over days it would add hundreds of overtime blocks.
-  const auto = opts.flatRate || opts.multiDay
+  const auto = opts.flatRate || opts.multiDay || p.flat
     ? { cents: baseCents, trace: { baseCents, hours, includedHours: 0, extraCents: 0, method: 'flat' as const, ...(opts.multiDay ? { multiDay: true } : {}) } }
     : packageDurationCents(p, hours, baseCents);
   const overridden = opts.overrideUnitCents != null && opts.overrideUnitCents >= 0;
