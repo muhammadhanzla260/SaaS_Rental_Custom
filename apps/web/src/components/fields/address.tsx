@@ -87,9 +87,10 @@ export function AddressBlock({
         </div>
       </Field>
       {!compact && text('line2', 'Suite, unit', 'address-line2', true, 'sm:col-span-2')}
-      {text('city', 'City', 'address-level2', !requireStreet, compact ? 'sm:col-span-3' : 'sm:col-span-2')}
-      {!compact && text('region', 'State / region', 'address-level1', true, 'sm:col-span-2')}
-      {text('postalCode', 'ZIP / postcode', 'postal-code', true, compact ? 'sm:col-span-3' : 'sm:col-span-2')}
+      {text('city', 'City', 'address-level2', !requireStreet, 'sm:col-span-2')}
+      {/* Compact keeps the state: billing needs it to book, and the order screen has no other place for it (QA A-08). */}
+      {text('region', 'State / region', 'address-level1', true, 'sm:col-span-2')}
+      {text('postalCode', 'ZIP / postcode', 'postal-code', true, 'sm:col-span-2')}
       {!compact && (
         <Field label="Country" htmlFor={fid(s, 'country')} className="sm:col-span-3">
           <Select id={fid(s, 'country')} value={a.country ?? 'US'} onChange={(e) => s.set('country', e.target.value)}>

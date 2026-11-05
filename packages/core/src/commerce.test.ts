@@ -16,11 +16,11 @@ describe('bookingRequirements (Odoo "Still required to continue")', () => {
 
   it('lists what is missing, in form order; blanks count as missing', () => {
     expect(bookingRequirements({ ...complete, billing: { ...complete.billing, email: '  ', address: { ...complete.billing.address, postalCode: '' } }, contactMobile: null, contactConfirmed: false }))
-      .toEqual(['Email', 'ZIP code', 'Event day mobile phone', 'Confirm the event day point of contact']);
+      .toEqual(['Email', 'Billing ZIP code', 'Event day mobile phone', 'Confirm the event day point of contact']);
   });
 
   it('a missing billing address is reported field by field', () => {
-    expect(bookingRequirements({ ...complete, billing: { ...complete.billing, address: null } })).toEqual(['Billing address', 'City', 'State', 'ZIP code']);
+    expect(bookingRequirements({ ...complete, billing: { ...complete.billing, address: null } })).toEqual(['Billing address', 'Billing city', 'Billing state', 'Billing ZIP code']);
   });
 
   it('a copied order needs a salesperson; other orders do not', () => {
