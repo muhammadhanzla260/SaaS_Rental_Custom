@@ -165,7 +165,8 @@ export async function createTicketAction(slug: string, raw: unknown): Promise<Ac
     const p = ticketInput.safeParse(raw);
     if (!p.success) return { ok: false, error: 'Pick the damaged item first.' };
     const t = await createMaintenanceTicket(db, ctx.tenant.id, ctx.actor, p.data);
-    return { ok: true, data: { number: t.number }, message: `${t.number} created · the unit is held from bookings` };
+    const short = t.shortOrders.length ? ` · not enough left for ${t.shortOrders.join(', ')}: swap the item or call the customer` : '';
+    return { ok: true, data: { number: t.number }, message: `${t.number} created · the unit is held from bookings${short}` };
   });
 }
 

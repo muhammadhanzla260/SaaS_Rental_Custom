@@ -257,6 +257,25 @@ describe('the event', () => {
     expect(roster.damageReports).toBeGreaterThan(0);
   });
 
+  it('7 (B-29): a ticket that leaves too few units names the later bookings that are now short', async () => {
+    const slide = (await createProduct(db, tenantId, boss, productSchema.parse({ name: 'Water Slide', priceStaffed: 300, baseHours: 4, inventory: { [locationId]: { owned: 1 } } }))).id;
+    const withSlide = async (n: number) => {
+      const o = await createOrder(db, tenantId, boss, { ...input(day(n)), lines: [{ ...input(day(n)).lines[0]!, productId: slide }] }, prefs);
+      await transitionOrder(db, tenantId, boss, o.id, 'book', prefs, { booking: { method: 'manual', payMethod: 'cash', amount: o.depositDueCents / 100 } });
+      return o;
+    };
+    const today = await withSlide(0);
+    const later = await withSlide(6);
+    const t = await createMaintenanceTicket(db, tenantId, boss, { orderId: today.id, productId: slide, notes: 'Ripped lane' });
+    expect(t.shortOrders).toEqual([later.number]);
+    await closeMaintenanceTicket(db, tenantId, boss, t.id);
+    // With the castle (10 owned) nothing is short.
+    const o = await bookedOrder(7);
+    const t2 = await createMaintenanceTicket(db, tenantId, boss, { orderId: o.id, productId: castleId });
+    expect(t2.shortOrders).toEqual([]);
+    await closeMaintenanceTicket(db, tenantId, boss, t2.id);
+  });
+
   it('7 (part): Close-Out with damage notes turns the maintenance flag on and alerts the office once', async () => {
     const o = await bookedOrder(0);
     await readyToGo(o.id);

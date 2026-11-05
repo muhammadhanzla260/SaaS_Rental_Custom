@@ -302,8 +302,18 @@ export function createMaintenanceTicket(db: Db, tenantId: string, actor: Actor, 
       tenantId, number, orderId: o.id, productId: input.productId, locationId: o.locationId, unitId: input.unitId ?? null,
       notes: (input.notes ?? '').trim().slice(0, 2000) || null, createdByUserId: actor.userId ?? null,
     }).returning();
-    await audit(tx, tenantId, actor, { type: 'order', id: o.id }, 'coach.maintenance_ticket', { number, item: line.name });
-    return ticket!;
+    // One fewer unit can leave later bookings short (QA B-29): name them so the office can swap or call.
+    const short = await tx.execute<{ number: string }>(sql`
+      select o.number from orders o
+      where o.tenant_id = ${tenantId}::uuid and o.id <> ${o.id}::uuid and exists (
+        select 1 from reservations r
+        where r.tenant_id = o.tenant_id and r.order_id = o.id and r.product_id = ${input.productId}::uuid and r.location_id = ${o.locationId}::uuid
+          and r.blocked_until > now()
+          and app_reserved_peak(r.product_id, r.location_id, r.starts_at, r.blocked_until, ${o.id}::uuid) > app_capacity(r.product_id, r.location_id))
+      order by o.event_starts_at limit 20`);
+    const shortOrders = [...short].map((r) => r.number);
+    await audit(tx, tenantId, actor, { type: 'order', id: o.id }, 'coach.maintenance_ticket', { number, item: line.name, shortOrders });
+    return { ...ticket!, shortOrders };
   });
 }
 

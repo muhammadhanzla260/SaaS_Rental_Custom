@@ -4,8 +4,8 @@ import {
 } from 'drizzle-orm/pg-core';
 import { users } from './auth';
 import { createdAt, id, tenantId, updatedAt } from './columns';
-import { orders } from './commerce';
-import { files, tenants } from './org';
+import { inventoryUnits, orders, products } from './commerce';
+import { files, locations, tenants } from './org';
 
 /**
  * Coaches and crew on an order (Odoo coach_ids + coach_id). Coaches see the order in the coach
@@ -157,6 +157,9 @@ export const maintenanceTickets = pgTable(
     primaryKey({ columns: [t.tenantId, t.id] }),
     uniqueIndex('maintenance_tickets_number').on(t.tenantId, t.number),
     foreignKey({ columns: [t.tenantId, t.orderId], foreignColumns: [orders.tenantId, orders.id] }).onDelete('set null'),
+    foreignKey({ name: 'maintenance_tickets_product_fk', columns: [t.tenantId, t.productId], foreignColumns: [products.tenantId, products.id] }).onDelete('cascade'),
+    foreignKey({ name: 'maintenance_tickets_location_fk', columns: [t.tenantId, t.locationId], foreignColumns: [locations.tenantId, locations.id] }).onDelete('cascade'),
+    foreignKey({ name: 'maintenance_tickets_unit_fk', columns: [t.tenantId, t.unitId], foreignColumns: [inventoryUnits.tenantId, inventoryUnits.id] }).onDelete('set null'),
     check('maintenance_tickets_status', sql`${t.status} in ('open','closed')`),
     index('maintenance_tickets_order_idx').on(t.tenantId, t.orderId),
   ],
