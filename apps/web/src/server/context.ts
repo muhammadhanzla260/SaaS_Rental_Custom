@@ -2,7 +2,7 @@ import 'server-only';
 import { headers } from 'next/headers';
 import { notFound, redirect } from 'next/navigation';
 import { cache } from 'react';
-import { can, FIELD_ROLES, LOCATION_SCOPED_ROLES, parsePreferences, SETTINGS_ROLES, type Permission, type Role } from '@rental/core';
+import { can, FIELD_ROLES, LOCATION_SCOPED_ROLES, parsePreferences, safeNextPath, SETTINGS_ROLES, type Permission, type Role } from '@rental/core';
 import { activeImpersonation, isPlatformAdmin, memberLocationIds, resolveTenantMembership, type Actor } from '@rental/db';
 import { auth } from './auth';
 import { db } from './db';
@@ -14,6 +14,13 @@ export async function requireUser(next?: string) {
   const session = await getSession();
   if (!session) redirect(next ? `/sign-in?next=${encodeURIComponent(next)}` : '/sign-in');
   return session.user;
+}
+
+/** The page to return to after sign-in: the one requested (set by proxy.ts) when it is in this workspace or its coach portal. */
+async function returnPath(slug: string) {
+  const path = safeNextPath((await headers()).get('x-rh-path'));
+  const inside = (base: string) => path === base || path?.startsWith(`${base}/`) || path?.startsWith(`${base}?`);
+  return path && (inside(`/${slug}`) || inside(`/coach/${slug}`)) ? path : `/${slug}`;
 }
 
 export const getIsPlatformAdmin = cache(async () => {
@@ -28,7 +35,7 @@ export const getIsPlatformAdmin = cache(async () => {
  */
 export const getTenantContext = cache(async (slug: string) => {
   const session = await getSession();
-  if (!session) redirect(`/sign-in?next=${encodeURIComponent(`/${slug}`)}`);
+  if (!session) redirect(`/sign-in?next=${encodeURIComponent(await returnPath(slug))}`);
   const user = session.user;
   const resolved = await resolveTenantMembership(db, slug, user.id);
   if (!resolved) notFound();
