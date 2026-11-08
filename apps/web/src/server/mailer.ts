@@ -1,13 +1,14 @@
 import 'server-only';
 import { mkdir, writeFile } from 'node:fs/promises';
 import { resolve } from 'node:path';
-import { withTimeouts } from '@rental/messaging';
+import { liveDelivery, withTimeouts } from '@rental/messaging';
 
 /**
  * Platform email (verification, invitations, owner invites). Org email to
  * customers goes through each org's own SMTP in Phase 2, not through here.
- * Without PLATFORM_SMTP_URL (development), messages are written to
- * .data/mail/ so links can still be opened.
+ * Without PLATFORM_SMTP_URL (development), or with MESSAGING_DELIVERY=outbox
+ * (QA and staging, like customer email), messages are written to .data/mail/
+ * so links can still be opened and no real person is emailed (QA D-06).
  */
 
 export type PlatformMail = { to: string; subject: string; html: string; text: string };
@@ -16,7 +17,7 @@ let transport: import('nodemailer').Transporter | null = null;
 
 async function getTransport() {
   const url = process.env.PLATFORM_SMTP_URL?.trim();
-  if (!url) return null;
+  if (!url || !liveDelivery()) return null;
   if (!transport) {
     const nodemailer = await import('nodemailer');
     // Sign-up, password reset and invites must fail fast rather than hang the request.
