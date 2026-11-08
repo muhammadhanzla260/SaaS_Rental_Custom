@@ -40,7 +40,7 @@ export default async function InvoicesPage({
     amount: money(r.amountCents),
     status: r.status === 'open' && r.paidCents > 0 ? 'partial' : r.status,
     sub:
-      r.status === 'paid' ? `Paid ${r.paidAt ? r.paidAt.toLocaleDateString('en-US', { month: 'short', day: 'numeric' }) : ''}`
+      r.status === 'paid' ? `Paid ${r.paidAt ? r.paidAt.toLocaleDateString('en-US', { month: 'short', day: 'numeric' }) : ''}${r.orderStatus === 'cancelled' ? ' · order cancelled, see the order for credit or refund' : ''}`
         : r.status === 'overdue' ? `Overdue · was due ${shortDay(r.dueOn)}`
           : `Due ${shortDay(r.dueOn)}${r.autoCharge ? ' · auto-charge' : ''}${r.paidCents > 0 ? ` · ${money(r.amountCents - r.paidCents)} left` : ''}`,
   }));

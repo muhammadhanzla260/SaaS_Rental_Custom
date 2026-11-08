@@ -260,3 +260,15 @@ describe('rain checks', () => {
     await expect(createOrder(db, tenantId, actor, input(day(85), { credits: [{ creditId: rc.id, amount: 10 }] }), prefs)).rejects.toThrow(/no longer available/);
   });
 });
+
+describe('where the money went on a cancelled order (QA A-09)', () => {
+  it('history records the credit, what the business kept and the tip', async () => {
+    const o = await bookedWithDeposit(day(90)); // $185.43 paid, then $10 more
+    await recordPayment(db, tenantId, actor, o.id, prefs, { method: 'cash', amount: 10, tip: 20 });
+    await cancelOrder(db, tenantId, actor, o.id, prefs, { reason: 'Customer changed plans', outcome: 'wallet', amount: 150 });
+    const diff = (await getOrder(db, tenantId, o.id))!.versions.find((v) => v.action === 'cancel')!.diff as Record<string, { to: string }>;
+    expect(diff.Outcome!.to).toMatch(/Wallet credit .* for \$150\.00/);
+    expect(diff['Kept by the business']!.to).toBe('$45.43');
+    expect(diff.Tips!.to).toMatch(/^\$20\.00 · not part of the order/);
+  });
+});

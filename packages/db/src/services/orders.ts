@@ -950,6 +950,12 @@ export function cancelOrder(
     const diff: Record<string, { from: string; to: string }> = { Status: { from: order.status, to: c.outcome === 'rain_check' ? 'rained out' : 'cancelled' }, Outcome: { from: '', to: outcome } };
     if (!c.notifyCustomer) diff['Customer emailed'] = { from: '', to: 'No (staff chose not to notify)' };
     for (const r of made) diff[`Refund ${r.number}`] = { from: '', to: `${money(r.amountCents)} · ${r.gateway === 'manual' ? `${r.method}, handed back` : 'to the card'}` };
+    // Where every dollar went (QA A-09): what was not credited or refunded stays with the business, and tips are not touched.
+    const kept = paid - (c.outcome === 'refund' ? refunded : c.outcome === 'none' ? 0 : amount);
+    if (kept > 0) diff['Kept by the business'] = { from: '', to: money(kept) };
+    const [tips] = await tx.select({ cents: sql<string>`coalesce(sum(${payments.tipCents}), 0)::text` }).from(payments)
+      .where(and(eq(payments.tenantId, tenantId), eq(payments.orderId, id), eq(payments.status, 'received')));
+    if (Number(tips?.cents ?? 0) > 0) diff.Tips = { from: '', to: `${money(Number(tips!.cents))} · not part of the order, not refunded or credited` };
     await recordVersion(tx, tenantId, actor, after!, 'cancel', diff, why);
     await audit(tx, tenantId, actor, { type: 'order', id }, 'order.cancel', {
       number: order.number, from: order.status, outcome: c.outcome, credit: credit?.code ?? null, refundedCents: refunded, reason: c.reason, notified: c.notifyCustomer,

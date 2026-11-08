@@ -81,6 +81,7 @@ export function CancelOrderModal({
     setValidUntil(addDays(today, rainCheckMonths * 30));
   }, [open]); // eslint-disable-line react-hooks/exhaustive-deps
   const amt = cents(amount);
+  const over = paid && amt > paidCents;
   const gw = cents(goodwill);
   const credit = outcome === 'refund' ? gw : amt + gw;
 
@@ -140,8 +141,8 @@ export function CancelOrderModal({
                 })}
               </div>
               <div className="grid grid-cols-1 gap-3 rounded-[var(--radius-card)] bg-sunken/60 p-3.5 sm:grid-cols-3">
-                <Field label={outcome === 'refund' ? 'Refund amount' : outcome === 'rain_check' ? 'Rain check amount' : 'Credit amount'} htmlFor="cx-amount" hint={`Up to ${money(paidCents)}`}>
-                  <Input id="cx-amount" mono inputMode="decimal" value={amount} onChange={(e) => setAmount(e.target.value)} />
+                <Field label={outcome === 'refund' ? 'Refund amount' : outcome === 'rain_check' ? 'Rain check amount' : 'Credit amount'} htmlFor="cx-amount" hint={`Up to ${money(paidCents)}`} error={over ? `More than the ${money(paidCents)} paid` : undefined}>
+                  <Input id="cx-amount" mono inputMode="decimal" value={amount} invalid={over} onChange={(e) => setAmount(e.target.value)} />
                 </Field>
                 <Field label="Goodwill credit" htmlFor="cx-gw" optional hint="Extra, on top">
                   <Input id="cx-gw" mono inputMode="decimal" value={goodwill} placeholder="0.00" onChange={(e) => setGoodwill(e.target.value)} />
@@ -152,11 +153,12 @@ export function CancelOrderModal({
                   </Field>
                 )}
               </div>
-              <p className="text-[13px] text-fg-2">
+              {/* Never preview an amount that cannot be issued (QA A-10). */}
+              {over ? <p className="text-[13px] font-medium text-danger">{firstName} paid {money(paidCents)}, so up to {money(paidCents)} can be {outcome === 'refund' ? 'refunded' : 'credited'}.</p> : <p className="text-[13px] text-fg-2">
                 {outcome === 'refund'
                   ? `${money(Math.min(amt, cardPaidCents))} back to the card${amt > cardPaidCents ? `, ${money(amt - cardPaidCents)} handed back (cash or check)` : ''}${gw ? `, plus ${money(gw)} goodwill credit` : ''}.`
                   : `${firstName}’s wallet: ${money(walletCents)} → ${money(walletCents + (outcome === 'wallet' ? credit : 0))}${outcome === 'rain_check' ? ` · rain check ${money(credit)} until ${longDate(validUntil)}` : ''}.`}
-              </p>
+              </p>}
             </>
           )}
           <Toggle checked={notify} onChange={setNotify} label={`Email ${firstName} that the order is cancelled`} sub="Turn off for a duplicate or test order, so the customer is not alarmed." />

@@ -66,6 +66,9 @@ export function OrderBuilder({ data, coach = null }: { data: BuilderData; coach?
   const status = meta.status;
   const booked = status === 'booked';
   const cancelled = status === 'cancelled';
+  // What happened to the money, from the cancellation's history entry (QA A-09).
+  const cancelDiff = cancelled ? data.order?.versions.find((v) => v.action === 'cancel')?.diff : undefined;
+  const cancelMoney = cancelDiff ? (['Outcome', 'Kept by the business', 'Tips'] as const).flatMap((k) => (cancelDiff[k]?.to ? [k === 'Outcome' ? cancelDiff[k].to : `${k}: ${cancelDiff[k].to}`] : [])) : [];
   const readOnly = data.readOnly || !data.perms.create || cancelled || status === 'completed';
   const dirty = snap(d) !== saved;
   const loc = locationOf(data, d.locationId);
@@ -468,7 +471,7 @@ export function OrderBuilder({ data, coach = null }: { data: BuilderData; coach?
         }
       />
       <PageBody wide className="pb-32 lg:pb-16">
-        {cancelled && <Notice kind="danger" className="mb-4">Cancelled{data.order?.cancelReason ? `: ${data.order.cancelReason}` : ''}. Reopen it to make changes.</Notice>}
+        {cancelled && <Notice kind="danger" className="mb-4">Cancelled{data.order?.cancelReason ? `: ${data.order.cancelReason}` : ''}. Reopen it to make changes.{cancelMoney.map((m) => <span key={m} className="mt-1 block">{m}</span>)}</Notice>}
         {booked && data.order?.unpaidReason && meta.paidCents === 0 && (
           <Notice kind="warning" className="mb-4">Booked without payment · {data.order.unpaidReason}{data.order.expectedPaymentOn ? ` · expected ${data.order.expectedPaymentOn}` : ''}{data.order.followUpNotes ? ` · ${data.order.followUpNotes}` : ''}</Notice>
         )}
