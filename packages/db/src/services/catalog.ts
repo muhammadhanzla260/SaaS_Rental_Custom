@@ -297,6 +297,10 @@ export function addUnit(db: Db, tenantId: string, actor: Actor, input: UnitInput
       .where(and(eq(products.tenantId, tenantId), eq(products.id, input.productId)))
       .limit(1);
     if (!p) throw new OrgError('Product not found.', 'not_found');
+    // Crew pick units by label, so two "Tent #1" for one product are refused (QA A-16).
+    const [same] = await tx.select({ id: inventoryUnits.id }).from(inventoryUnits)
+      .where(and(eq(inventoryUnits.tenantId, tenantId), eq(inventoryUnits.productId, input.productId), sql`lower(trim(${inventoryUnits.label})) = lower(trim(${input.label}))`)).limit(1);
+    if (same) throw new OrgError(`${p.name} already has a unit labelled "${input.label.trim()}". Give this one another label.`, 'conflict');
     const [u] = await tx
       .insert(inventoryUnits)
       .values({ tenantId, productId: input.productId, locationId: input.locationId, label: input.label, serial: input.serial ?? null, notes: input.notes ?? null })

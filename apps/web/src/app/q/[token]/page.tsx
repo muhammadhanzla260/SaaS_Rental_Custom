@@ -52,7 +52,8 @@ export default async function QuotePage({ params, searchParams }: { params: Prom
       timeRange: `${time(o.eventStartsAt)} – ${time(o.eventEndsAt)}`,
       setupFrom: time(new Date(o.eventStartsAt.getTime() - 2 * 3_600_000)),
       where: o.eventLocationName || [o.eventLine1, o.eventCity].filter(Boolean)[0] || 'Your event address',
-      address: [o.eventLine1, o.eventCity, o.eventRegion].filter(Boolean).join(', '),
+      // Under a venue name the full address; under the street itself only the rest (QA A-13: street shown twice).
+      address: [o.eventLocationName ? o.eventLine1 : null, o.eventCity, o.eventRegion].filter(Boolean).join(', '),
       surface: q.prefs.booking.setupSurfaces.find((x) => x.code === o.setupSurface)?.label ?? null,
       items: q.lines.map((l) => ({
         name: l.name, quantity: l.quantity, total: money(Number(l.line_total_cents)), icon: l.icon, tint: l.tint, kind: l.kind ?? 'service',

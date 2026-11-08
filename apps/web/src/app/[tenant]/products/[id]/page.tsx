@@ -14,6 +14,8 @@ export default async function ProductPage({ params, searchParams }: { params: Pr
   const { tab } = await searchParams;
   const ctx = await pageContext(slug, 'orders.view');
   const isNew = id === 'new';
+  // Adding a product is for catalog managers; others get the same 404 as any page they cannot use (QA A-14).
+  if (isNew && !ctx.can('catalog.manage')) notFound();
   if (!isNew && !UUID.test(id)) notFound();
   const [product, categories, locations, all] = await Promise.all([
     isNew ? Promise.resolve(null) : getProduct(db, ctx.tenant.id, id),

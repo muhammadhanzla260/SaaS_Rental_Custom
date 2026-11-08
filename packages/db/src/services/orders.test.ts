@@ -252,6 +252,7 @@ describe('orders (rules)', () => {
   it('serialized stock: a unit in maintenance cannot be booked; services never run out', async () => {
     const u1 = await addUnit(db, tenantId, actor, { productId: ledId, locationId, label: 'Screen #1', serial: 'LED-12-001' });
     await addUnit(db, tenantId, actor, { productId: ledId, locationId, label: 'Screen #2' });
+    await expect(addUnit(db, tenantId, actor, { productId: ledId, locationId, label: ' screen #2 ' })).rejects.toThrow(/already has a unit labelled/); // QA A-16
     await setUnitStatus(db, tenantId, actor, u1.id, 'maintenance');
     const two = await createOrder(db, tenantId, actor, orderInput(t(15, 18), t(15, 22), [{ productId: ledId, quantity: 2 }]), prefs);
     await expect(transitionOrder(db, tenantId, actor, two.id, 'book', prefs)).rejects.toThrow(/LED Screen 12 ft: 0 of 1/);
