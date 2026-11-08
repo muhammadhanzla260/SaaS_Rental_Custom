@@ -8,7 +8,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { sql } from 'drizzle-orm';
 import { creditSchema, customerSchema, orderSchema, parsePreferences, productSchema, type OrderInput } from '@rental/core';
 import '../../scripts/env';
-import { createDb } from '../client';
+import { createDb, withTenant } from '../client';
 import { coupons, tenants, users } from '../schema';
 import {
   addUnit, createCategory, createProduct, deleteCategory, duplicateProduct, updateProduct, getProduct, inventoryOverview, listCategories, listProducts, productAvailability, setUnitStatus,
@@ -263,6 +263,14 @@ describe('orders (rules)', () => {
     const overview = await inventoryOverview(db, tenantId, locationId, '2026-11-15', 2, 'America/Chicago');
     expect(overview.daily.find((d) => d.productId === ledId && d.day === '2026-11-15')).toMatchObject({ owned: 2, held: 2 });
     expect(overview.daily.some((d) => d.productId === attendantId)).toBe(false);
+    // The one-pass grid (QA C-02) gives exactly what app_reserved_peak gives for each product and day.
+    const ref = await withTenant(db, tenantId, (tx) => tx.execute<{ product_id: string; day: string; held: number }>(sql`
+      select p.id::text as product_id, d::date::text as day,
+        app_reserved_peak(p.id, ${locationId}::uuid, d at time zone 'America/Chicago', (d + interval '1 day') at time zone 'America/Chicago', null) as held
+      from products p cross join generate_series('2026-11-15'::timestamp, '2026-11-16'::timestamp, interval '1 day') d
+      where p.tenant_id = ${tenantId}::uuid and p.status = 'active' and p.tracking <> 'none' and p.kind in ('rental', 'addon')`));
+    const key = (r: { productId?: string; product_id?: string; day: string; held: number }) => `${r.productId ?? r.product_id}|${r.day}|${r.held}`;
+    expect(overview.daily.map(key).sort()).toEqual([...ref].map(key).sort());
   });
 
   it('custom non-taxable lines, tax-exempt customers, coupon limits', async () => {
