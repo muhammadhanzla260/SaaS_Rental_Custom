@@ -9,7 +9,10 @@ const globalForDb = globalThis as unknown as { rentalDb?: Db };
 /** Opened on first use, not on import: `next build` loads every route without a database. */
 function open(): Db {
   if (globalForDb.rentalDb) return globalForDb.rentalDb;
-  const db = createDb(process.env.DATABASE_URL ?? '', { max: 10 }).db;
+  // Connections per server process. 10 as before; on serverless behind a transaction pooler, 1 to 3
+  // per instance keeps many instances under the pooler's limit (QA C-13): set DB_POOL_MAX.
+  const max = Math.min(50, Math.max(1, Number(process.env.DB_POOL_MAX) || 10));
+  const db = createDb(process.env.DATABASE_URL ?? '', { max }).db;
   globalForDb.rentalDb = db;
   return db;
 }
