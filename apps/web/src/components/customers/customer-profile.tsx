@@ -219,7 +219,7 @@ export function CustomerProfilePanel({
             <Toggle checked={sms} onChange={(x) => setMessaging({ smsOptIn: x })} label="Event reminders by text" disabled={!perms.canEdit} />
             <Toggle checked={mkt} onChange={(x) => setMessaging({ marketingOptIn: x })} label="Marketing emails" disabled={!perms.canEdit} />
           </div>
-          <p className="mt-3 text-[13px] text-fg-2">Every email and text sent to this customer will be listed here once messaging is on (Phase 2).</p>
+          <p className="mt-3 text-[13px] text-fg-2">Every email and text sent to this customer is in Settings → Email &amp; SMS → Message log (search by their email or phone).</p>
         </section>
       </div>
 

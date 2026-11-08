@@ -168,7 +168,7 @@ export function ToastProvider({ children }: { children: ReactNode }) {
         {msg && (
           <div key={msg.id} className="anim-toast pointer-events-none flex max-w-md items-center gap-3 rounded-[14px] bg-night px-4 py-3 text-sm font-medium text-white shadow-[var(--shadow-float)]">
             <span
-              className={cx('grid size-5 shrink-0 place-items-center rounded-full text-[11px] font-bold', msg.kind === 'error' ? 'bg-danger' : msg.kind === 'info' ? 'bg-accent' : 'bg-volt text-night')}
+              className={cx('grid size-5 shrink-0 place-items-center rounded-full text-[11px] font-bold', msg.kind === 'error' ? 'bg-danger' : msg.kind === 'info' ? 'bg-white/25' : 'bg-volt text-night')}
               aria-hidden="true"
             >
               {msg.kind === 'error' ? '!' : msg.kind === 'info' ? 'i' : '✓'}

@@ -13,7 +13,8 @@ export default async function LocationsPage({ params, searchParams }: { params: 
   const ctx = await pageContext(slug, 'settings.manage');
   const { tenant, prefs } = ctx;
   const [locs, integrations] = await Promise.all([listLocations(db, tenant.id), getIntegrations(db, tenant.id)]);
-  const orgMailReady = integrations.orgMail?.mode === 'smtp';
+  // Either sending mode counts: own mail server or the shared mail service (QA D-05).
+  const orgMailReady = !!integrations.orgMail;
 
   const rows: LocationRow[] = locs.map((l) => {
     const mail = integrations.mail.find((m) => m.locationId === l.id) ?? null;

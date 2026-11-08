@@ -91,7 +91,7 @@ export function PaymentOptionsModal(p: Props) {
   const stripe = p.cards.available && p.cards.publishableKey ? stripeFor(p.cards.publishableKey) : null;
   return (
     <Modal open={p.open} onClose={() => { if (!locked) p.onClose(); }} width={1240} title={`Payment options · ${p.number}`}
-      sub={p.booked ? 'Payments go toward the balance. Tips are collected on their own.' : 'Booking re-checks availability inside the database, so two people can’t book the last unit at once.'}>
+      sub={p.booked ? 'Payments go toward the balance. Tips are collected on their own.' : 'Availability is checked again when you book, so two people can’t book the last unit at once.'}>
       {/* The card field is ready before anything is charged (Stripe's deferred intent); the amount follows the form. */}
       <Elements stripe={stripe} options={{
         mode: 'payment', amount: Math.max(p.depositCents || p.totalCents, 100), currency: p.currency.toLowerCase(), allowedPaymentMethodTypes: ['card'],
@@ -354,10 +354,14 @@ function Body(props: Props & { setLocked: (x: boolean) => void }) {
     </div>
   );
   const option = (key: Plan, label: string, value: React.ReactNode, className?: string) => (
-    <div role="radio" aria-checked={plan === key} tabIndex={0} onClick={() => choosePlan(key)} onKeyDown={(e) => { if (e.key === ' ' || e.key === 'Enter') { e.preventDefault(); choosePlan(key); } }}
+    // The whole card selects; the radio is the dot and label only, so the amount field is beside it, not inside (QA D-a11y nested-interactive).
+    <div onClick={() => choosePlan(key)}
       className={cx('press flex min-h-14 cursor-pointer items-center gap-3 rounded-[var(--radius-card)] border px-4 py-3', plan === key ? 'border-accent bg-accent-soft/25 shadow-[0_0_0_1px_var(--accent)]' : 'border-subtle bg-surface hover:border-control', className)}>
-      <span className={cx('grid size-[18px] shrink-0 place-items-center rounded-full border', plan === key ? 'border-accent bg-accent' : 'border-control')}>{plan === key && <span className="size-1.5 rounded-full bg-on-accent" />}</span>
-      <span className="flex-1 text-[14px] font-semibold text-fg">{label}</span>
+      <span role="radio" aria-checked={plan === key} tabIndex={0} onKeyDown={(e) => { if (e.key === ' ' || e.key === 'Enter') { e.preventDefault(); choosePlan(key); } }}
+        className="flex flex-1 items-center gap-3 rounded-[var(--radius-control)]">
+        <span className={cx('grid size-[18px] shrink-0 place-items-center rounded-full border', plan === key ? 'border-accent bg-accent' : 'border-control')}>{plan === key && <span className="size-1.5 rounded-full bg-on-accent" />}</span>
+        <span className="flex-1 text-[14px] font-semibold text-fg">{label}</span>
+      </span>
       {value}
     </div>
   );

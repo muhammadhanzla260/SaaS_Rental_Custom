@@ -283,7 +283,11 @@ function TaxNumbering({ slug, row, numbering, nextNumbers, readOnly }: Props & {
         const r = await saveLocationAction(slug, row.id, { location: loc, taxPercent: v.taxPercent });
         if (!r.ok) return r;
       }
-      return saveNumberingAction(slug, { numbering: v.numbering, next: v.next, locationCode: row.code });
+      const numbersChanged = JSON.stringify([v.numbering, v.next]) !== JSON.stringify([initial.numbering, initial.next]);
+      if (!numbersChanged) return { ok: true as const, message: 'Tax rate saved.' };
+      const r = await saveNumberingAction(slug, { numbering: v.numbering, next: v.next, locationCode: row.code });
+      // Say what was saved (QA D-01: a tax-only change said "Document numbers saved.").
+      return r.ok && v.taxPercent !== row.taxPercent ? { ...r, message: 'Tax rate and document numbers saved.' } : r;
     }, (r) => { form.reset(v); after(r.message ?? 'Saved.'); });
   };
   // One number per order, kept from draft to paid in full: the quote, invoice and receipts all carry it.

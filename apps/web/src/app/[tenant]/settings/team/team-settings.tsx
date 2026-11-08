@@ -143,7 +143,7 @@ function PersonDrawer({ open, onClose, slug, editing, locations, me }: { open: b
               <div className="flex flex-col gap-2.5">
                 {GRANTABLE.map((p) => (
                   <Checkbox key={p} checked={v.permissions.includes(p)} onChange={() => togglePerm(p)}>
-                    <span className="text-fg">{PERMISSIONS[p]}</span> <span className="mono text-xs text-fg-2">{p}</span>
+                    <span className="text-fg">{PERMISSIONS[p]}</span>
                   </Checkbox>
                 ))}
               </div>
@@ -328,7 +328,8 @@ export function TeamSettings({ slug, me, members, invites, locations, readOnly }
             <h2 className="text-lg font-bold text-fg">What each role can do</h2>
             <p className="text-[13px] text-fg-2">Extra permissions can be granted to one person</p>
           </div>
-          <div className="overflow-x-auto">
+          {/* Scrolls sideways on phones: reachable and named for keyboard users (QA D-a11y). */}
+          <div className="overflow-x-auto" tabIndex={0} role="region" aria-label="What each role can do">
             <table className="w-full min-w-[860px] text-[13px]">
               <thead>
                 <tr className="border-t border-subtle text-fg-2">
@@ -346,8 +347,8 @@ export function TeamSettings({ slug, me, members, invites, locations, readOnly }
                     {ROLES.map((r) => (
                       <td key={r} className="px-2 py-3 text-center">
                         {row.roles.includes(r)
-                          ? <span className="inline-grid size-7 place-items-center rounded-lg bg-success-bg text-success" aria-label="Yes"><Check className="size-4" strokeWidth={2.5} /></span>
-                          : <Minus className="mx-auto size-4 text-fg-3" aria-label="No" />}
+                          ? <span className="inline-grid size-7 place-items-center rounded-lg bg-success-bg text-success" role="img" aria-label="Yes"><Check className="size-4" strokeWidth={2.5} /></span>
+                          : <Minus className="mx-auto size-4 text-fg-3" role="img" aria-label="No" />}
                       </td>
                     ))}
                   </tr>

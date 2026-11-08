@@ -93,15 +93,8 @@ function Sidebar({ base, groups, header, user, sidebar = 'dark', product = false
             {g.items.map((it) => {
               n += 1;
               const delay = { ['--d' as string]: `${n * 25}ms` };
-              if (it.href === undefined) {
-                return (
-                  <div key={it.id} className={cx('anim-rise flex h-[38px] items-center gap-3 rounded-[10px] px-2.5 text-sm font-medium', s.off)} style={delay} aria-disabled="true" title={`Arrives in Phase ${it.phase}`}>
-                    <NavIcon d={ICONS[it.icon]} className="opacity-60" />
-                    <span className="flex-1 truncate">{it.label}</span>
-                    <span className="mono rounded-md border border-current/30 px-1.5 py-[3px] text-[10px] font-semibold leading-none">P{it.phase}</span>
-                  </div>
-                );
-              }
+              // Not built yet (no page): hidden, not shown greyed with a roadmap phase (QA D-09).
+              if (it.href === undefined) return null;
               const on = isActive(path, base, it);
               return (
                 <Link

@@ -53,7 +53,7 @@ export function CustomerSection({
           <span className="min-w-0 flex-1">
             <span className="block truncate font-semibold text-fg">{c.name}</span>
             <span className="block truncate text-[13px] text-fg-2">
-              {[c.email, c.phone ? formatPhone(c.phone, c.country) : null, c.orderCount ? `${c.orderCount} past order${c.orderCount === 1 ? '' : 's'}` : 'New customer'].filter(Boolean).join(' · ')}
+              {[c.email, c.phone ? formatPhone(c.phone, c.country) : null, c.orderCount ? `${c.orderCount} order${c.orderCount === 1 ? '' : 's'}` : 'New customer'].filter(Boolean).join(' · ')}
             </span>
           </span>
           {!readOnly && (

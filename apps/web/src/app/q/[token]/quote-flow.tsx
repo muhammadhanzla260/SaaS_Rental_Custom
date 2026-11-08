@@ -229,7 +229,9 @@ function Policies({ view: v, onNext }: { view: QuoteView; onNext: () => void }) 
           );
         })}
       </ul>
-      <Button size="lg" className="mt-6 !bg-[var(--qb)] !text-[var(--qon)]" disabled={!ready} onClick={onNext}>Continue to sign</Button>
+      {/* Brand colour only when enabled, so a disabled button looks disabled; and say how many are left (QA D-11). */}
+      <Button size="lg" className="mt-6 enabled:!bg-[var(--qb)] enabled:!text-[var(--qon)]" disabled={!ready} onClick={onNext}>Continue to sign</Button>
+      {!ready && <p className="mt-2 text-[13px] text-fg-2" role="status">{items.filter((p) => ticks[p.key]).length} of {items.length} accepted. Tap each one to continue.</p>}
     </>
   );
 }
@@ -365,7 +367,8 @@ function Pay({ view: v, onPaid }: { view: QuoteView; onPaid: (p: { number: strin
         </Elements>
       )}
       {v.gateway?.testMode && <p className="mt-4 text-[12px] text-fg-3">Test mode: use card 4242 4242 4242 4242, any future date and any CVC. No real money moves.</p>}
-      <p className="mt-6 flex items-center gap-1.5 text-[12px] text-fg-3"><ShieldCheck className="size-4" /> Card details go straight to the payment processor. {v.brand.name} never sees your card number.</p>
+      {/* Only when cards are taken (QA D-04a: shown under "hasn't switched on card payments"). */}
+      {v.gateway && <p className="mt-6 flex items-center gap-1.5 text-[12px] text-fg-3"><ShieldCheck className="size-4" /> Card details go straight to the payment processor. {v.brand.name} never sees your card number.</p>}
     </>
   );
 }

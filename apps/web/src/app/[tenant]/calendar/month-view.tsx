@@ -46,7 +46,7 @@ export function MonthView({
     <>
       <Topbar
         crumbs={[{ label: 'Calendar' }]}
-        actions={canCreate && <LinkButton href={`/${slug}/orders/new${locationId !== 'all' ? `?loc=${locationId}` : ''}`} size="sm" icon={<Plus className="size-4" />}><span className="max-sm:hidden">Book now</span><span className="sm:hidden">New</span></LinkButton>}
+        actions={canCreate && <LinkButton href={`/${slug}/orders/new${locationId !== 'all' ? `?loc=${locationId}` : ''}`} size="sm" icon={<Plus className="size-4" />}><span className="max-sm:hidden">New order</span><span className="sm:hidden">New</span></LinkButton>}
       />
       <PageBody wide>
         <div className="mb-5 flex flex-wrap items-center gap-3">

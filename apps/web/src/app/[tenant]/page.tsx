@@ -2,7 +2,7 @@ import Link from 'next/link';
 import { ArrowRight, CalendarDays, Plus } from 'lucide-react';
 import { formatEventTime, parseLocationSettings } from '@rental/core';
 import { getIntegrations, listLocations, listOrders, listProducts, listTeam, orderStats } from '@rental/db';
-import { Card, Kpi, LinkButton, Progress, Ring } from '@/components/kit';
+import { Card, Kpi, LinkButton, Ring } from '@/components/kit';
 import { PageBody, Topbar } from '@/components/shell/app-shell';
 import { getTenantContext } from '@/server/context';
 import { db } from '@/server/db';
@@ -30,7 +30,7 @@ export default async function Home({ params }: { params: Promise<{ tenant: strin
     { id: 'locations', title: 'Add your locations', text: 'Timezone, address, free travel miles and service area for each branch.', auto: active.length > 0 && active.every((l) => l.lat != null), cta: 'Manage', href: `${base}/locations` },
     { id: 'tax', title: 'Set sales tax per location', text: 'Each branch gets a default rate. Staff can override per order with permission.', auto: active.length > 0 && active.every((l) => Number(l.taxRate?.rate ?? 0) > 0), cta: 'Set tax', href: `${base}/locations?tab=tax` },
     { id: 'team', title: 'Invite your team', text: 'Give each person a role and the branches they work at.', auto: team.members.length > 1 || team.invites.length > 0, cta: 'Invite', href: `${base}/team` },
-    { id: 'email', title: 'Connect email sending', text: 'Quotes, invoices and reminders go out from your own mail server.', auto: integrations.orgMail?.mode === 'smtp' || integrations.mail.some((m) => m.locationId), cta: 'Connect', href: `${base}/messaging` },
+    { id: 'email', title: 'Connect email sending', text: 'Quotes, invoices and reminders go out from your own mail server or the shared mail service.', auto: !!integrations.orgMail || integrations.mail.some((m) => m.locationId), cta: 'Connect', href: `${base}/messaging` },
     { id: 'numbers', title: 'Choose document numbers', text: 'Order and invoice prefixes, like Q-AUS-01042 and INV-2026-0001.', auto: false, cta: 'Choose', href: `${base}/locations?tab=tax` },
     { id: 'rules', title: 'Review rental rules', text: 'Deposit, cleanup buffer, overtime, damage waiver and surface fees.', auto: false, cta: 'Review', href: `${base}/workspace?tab=rules` },
     { id: 'products', title: 'Add products and prices', text: 'Catalog, price rules and inventory for what you rent.', auto: products.length > 0, cta: 'Add', href: `/${slug}/products/new` },
@@ -40,13 +40,6 @@ export default async function Home({ params }: { params: Promise<{ tenant: strin
   const ready = done === items.length;
   const canEdit = ctx.canManageSettings;
   const money = new Intl.NumberFormat(tenant.locale, { style: 'currency', currency: tenant.currency, maximumFractionDigits: 0 });
-
-  const unlocks = [
-    { tag: 'P1', title: 'Catalog, customers, booking', sub: 'Products, price rules, inventory, order builder, calendar' },
-    { tag: 'P2', title: 'Quotes, deposits, payments', sub: 'Quote link, signature, 30% deposit, invoices, receipts' },
-    { tag: 'P3', title: 'Operations', sub: 'Reminders, auto-charge, cancellations, reports' },
-    { tag: 'P4', title: 'Growth', sub: 'Lead pipeline, website forms, coach app' },
-  ];
 
   return (
     <>
@@ -156,21 +149,6 @@ export default async function Home({ params }: { params: Promise<{ tenant: strin
                   );
                 })}
               </ul>
-            </Card>
-            <Card className="anim-rise p-5" style={{ ['--d' as string]: '160ms' }}>
-              <h2 className="font-sans text-lg font-bold text-fg">What unlocks next</h2>
-              <Progress value={25} className="my-4" label="Product rollout" />
-              <ol className="flex flex-col gap-4">
-                {unlocks.map((u, i) => (
-                  <li key={u.tag} className="flex gap-3">
-                    <span className={`mono grid h-7 min-w-9 place-items-center rounded-md text-[11px] font-bold ${i === 0 ? 'bg-night text-volt' : 'bg-sunken text-fg-2'}`}>{u.tag}</span>
-                    <span className="min-w-0">
-                      <span className="block font-semibold text-fg">{u.title}</span>
-                      <span className="block text-[13px] text-fg-2">{u.sub}</span>
-                    </span>
-                  </li>
-                ))}
-              </ol>
             </Card>
           </aside>
         </div>

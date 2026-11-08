@@ -47,7 +47,8 @@ export default async function QuotePage({ params, searchParams }: { params: Prom
       number: o.number,
       status: o.status,
       eventType: o.eventType && !/^other$/i.test(o.eventType) ? o.eventType.toLowerCase() : 'event',
-      dateLong: fmtDate(o.eventStartsAt, { weekday: 'long', month: 'long', day: 'numeric' }),
+      // The year when it is not obvious: another year, or more than ~3 months away (QA D-16).
+      dateLong: fmtDate(o.eventStartsAt, { weekday: 'long', month: 'long', day: 'numeric', ...(o.eventStartsAt.getTime() - Date.now() > 90 * 86_400_000 || o.eventStartsAt.getUTCFullYear() !== new Date().getUTCFullYear() ? { year: 'numeric' as const } : {}) }),
       dateShort: fmtDate(o.eventStartsAt, { weekday: 'short', month: 'short', day: 'numeric' }),
       timeRange: `${time(o.eventStartsAt)} – ${time(o.eventEndsAt)}`,
       setupFrom: time(new Date(o.eventStartsAt.getTime() - 2 * 3_600_000)),

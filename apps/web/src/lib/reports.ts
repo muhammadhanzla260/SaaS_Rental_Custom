@@ -23,7 +23,8 @@ export async function loadReport(ctx: TenantContext, sp: ReportSearch) {
   return {
     def, key, period, from, to, today, locationId, location, result,
     locations: locations.map((l) => ({ id: l.id, name: l.name })),
-    label: def.asOf ? `As of ${periodLabel(today, today).replace(/ – \d+/, '')}` : periodLabel(from, to),
+    // Month to Date stops at today, so its heading does too (QA D-14: data to Nov 8 under "Nov 1 – 30").
+    label: def.asOf ? `As of ${periodLabel(today, today).replace(/ – \d+/, '')}` : periodLabel(from, key === 'month_to_date' && from <= today && to > today ? today : to),
     query: new URLSearchParams({ r: key, p: period, ...(period === 'custom' ? { from, to } : {}), ...(locationId !== 'all' ? { loc: locationId } : {}) }).toString(),
   };
 }

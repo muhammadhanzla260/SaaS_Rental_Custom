@@ -405,15 +405,16 @@ export function OrderBuilder({ data, coach = null }: { data: BuilderData; coach?
             <Button variant="secondary" size="lg" onClick={sendQuote} pending={busy === 'quote'} disabled={d.lines.length === 0}>{status === 'quote_sent' ? 'Resend quote' : 'Send quote'}</Button>
           </div>
           <Button size="lg" className="w-full text-[15px]" disabled={bookBlocked} onClick={() => { setError(null); setOptions('pay'); }}>Payment options · book →</Button>
-          {d.lines.length > 0 && missing.length > 0 ? (
+          {/* Say why the buttons are off from the start, not only once an item is added (QA D-11). */}
+          {d.lines.length === 0 || missing.length > 0 ? (
             <div role="status" className="rounded-[var(--radius-card)] border border-warning-mark/40 bg-warning-bg p-3 text-[13px] text-warning-fg">
               <p className="font-semibold">Still required to book:</p>
-              <ul className="mt-1 list-disc pl-5">{missing.map((m) => <li key={m}>{m}</li>)}</ul>
-              <p className="mt-1.5 text-[12px] opacity-80">You can still save a draft or send the quote.</p>
+              <ul className="mt-1 list-disc pl-5">{[...(d.lines.length === 0 ? ['At least one item'] : []), ...missing].map((m) => <li key={m}>{m}</li>)}</ul>
+              <p className="mt-1.5 text-[12px] opacity-80">{d.lines.length === 0 ? 'Add an item to send the quote.' : 'You can still save a draft or send the quote.'}</p>
             </div>
           ) : (
             <p className="text-center text-[12px] text-fg-2">
-              {short.size ? 'Some lines are not free for this time.' : 'Booking re-checks availability inside the database, so two people can’t book the last unit at once.'}
+              {short.size ? 'Some lines are not free for this time.' : 'Availability is checked again when you book, so two people can’t book the last unit at once.'}
             </p>
           )}
         </>

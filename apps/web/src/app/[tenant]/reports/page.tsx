@@ -15,7 +15,8 @@ function chartView(chart: NonNullable<ReportResult['chart']>, money: (c: number)
   const fmt = (v: number) => (chart.kind === 'money' ? money(v).replace(/\.00$/, '') : v.toLocaleString('en-US'));
   const max = Math.max(0, ...chart.points.map((p) => p.value));
   const unit = 10 ** Math.floor(Math.log10(Math.max(max, 1)));
-  const top = max <= 0 ? 1 : ([1, 2, 5, 10].map((m) => m * unit).find((t) => t >= max) ?? 10 * unit);
+  // An empty chart gets a whole-number scale ($100 or 2), not 1 cent ("$0.01 / $0.01 / $0", QA D-14).
+  const top = max <= 0 ? (chart.kind === 'money' ? 10_000 : 2) : ([1, 2, 5, 10].map((m) => m * unit).find((t) => t >= max) ?? 10 * unit);
   return {
     title: chart.title, top, axisTop: fmt(top), axisMid: fmt(top / 2), zero: fmt(0),
     points: chart.points.map((p) => ({ label: p.label, value: p.value, tip: `${p.label} · ${chart.kind === 'money' ? money(p.value) : p.value.toLocaleString('en-US')}` })),

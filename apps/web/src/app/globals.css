@@ -17,7 +17,8 @@
   --border-control: #d9dde3;
   --text-primary: #10131a;
   --text-secondary: #535c6b;
-  --text-disabled: #9aa2af;
+  /* Muted captions too, so 4.5:1 on surface, canvas and sunken (was #9aa2af, 2.3:1; QA D-a11y). */
+  --text-disabled: #626a77;
 
   --accent: #2c4fe0;
   --accent-hover: #2443c8;
@@ -62,7 +63,7 @@
   --border-control: #2e3442;
   --text-primary: #eef0f4;
   --text-secondary: #a3abb9;
-  --text-disabled: #646c7a;
+  --text-disabled: #8b93a1; /* 5.3:1 or more on every dark surface (was #646c7a, 3.4:1) */
   --ink-2: #10131a;
   --success: #3dd39a; --success-bg: #0f2a20; --success-fg: #5fe0ad;
   --info-bg: #17213f; --info-fg: #9fb3ff;

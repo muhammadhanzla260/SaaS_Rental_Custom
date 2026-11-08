@@ -218,6 +218,7 @@ export function OnboardingWizard({ slug, initial, startStep, logoUrl, ownerEmail
                     disabled={!reachable || pending}
                     onClick={() => go(i)}
                     aria-current={on ? 'step' : undefined}
+                    aria-label={`Step ${i + 1}: ${s.title}${isDone ? ', done' : ''}`}
                     className={cx(
                       'flex w-full items-center gap-3 rounded-[14px] px-3 py-2.5 text-left transition-colors',
                       on ? 'bg-surface shadow-[0_1px_3px_rgb(16_19_26/0.08)]' : reachable ? 'hover:bg-surface/60' : 'opacity-60',

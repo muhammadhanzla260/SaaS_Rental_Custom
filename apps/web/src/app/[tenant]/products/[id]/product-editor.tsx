@@ -471,7 +471,7 @@ function PricingTab({ v, set, err, locations, money }: TabProps & { locations: L
         {pricing[mode === 'staffed' ? 'priceStaffedCents' : mode === 'pickup' ? 'pricePickupCents' : 'priceDropoffCents'] == null && (
           <p className="mt-2 text-[13px] text-warning-mark">No {MODE_LABEL[mode].toLowerCase()} price set — the order screen will ask for one.</p>
         )}
-        <p className="mt-4 text-[13px] text-white/60">Same engine as the order screen and the server. Parity tests compare it with real Odoo orders to the cent.</p>
+        <p className="mt-4 text-[13px] text-white/60">Priced exactly as on the order screen and the customer’s quote.</p>
       </section>
     </div>
   );

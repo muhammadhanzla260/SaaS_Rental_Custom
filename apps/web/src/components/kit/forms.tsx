@@ -269,13 +269,13 @@ export function Tabs<T extends string>({
         return t.href ? (
           <Link key={t.value} href={t.href} role="tab" aria-selected={on} className={cls} scroll={false}>
             {t.label}
-            {t.badge}
+            {t.badge != null && <><span className="sr-only">, </span>{t.badge}</>}
             {bar}
           </Link>
         ) : (
           <button key={t.value} type="button" role="tab" aria-selected={on} onClick={() => onSelect?.(t.value)} className={cls}>
             {t.label}
-            {t.badge}
+            {t.badge != null && <><span className="sr-only">, </span>{t.badge}</>}
             {bar}
           </button>
         );
