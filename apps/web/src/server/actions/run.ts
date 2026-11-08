@@ -12,9 +12,19 @@ export async function run<T = undefined>(fn: () => Promise<ActionResult<T>>): Pr
   } catch (e) {
     unstable_rethrow(e);
     if (e instanceof OrgError || e instanceof ActionError) return { ok: false, error: e.message };
+    if (unstorableText(e)) return { ok: false, error: 'Some text has a character that can’t be saved, such as an emoji. Remove it and try again.' };
     console.error('[action]', e);
     return { ok: false, error: 'Something went wrong on our side. Please try again.' };
   }
+}
+
+/** Postgres could not store a character in the database's encoding (QA A-01: emoji on a WIN1252 database). */
+function unstorableText(e: unknown): boolean {
+  for (let x: unknown = e, i = 0; x && typeof x === 'object' && i < 4; x = (x as { cause?: unknown }).cause, i++) {
+    const code = (x as { code?: unknown }).code;
+    if (code === '22P05' || code === '22021') return true;
+  }
+  return false;
 }
 
 export async function readUpload(file: FormDataEntryValue | null) {

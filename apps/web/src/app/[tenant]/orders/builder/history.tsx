@@ -70,7 +70,7 @@ export function OrderHistory({
               <li key={v.version} className="relative">
                 <span className="absolute -left-[27px] top-1 size-3 rounded-full border-2 border-surface bg-accent" aria-hidden />
                 <p className="text-sm text-fg">
-                  <b>{ACTION[v.action] ?? v.action}</b> · <span className="mono text-fg-2">v{v.version}</span> · {v.actorName ?? 'Someone'} · <span className="text-fg-2">{timeAgo(new Date(v.at))}</span>
+                  <b>{ACTION[v.action] ?? v.action}</b> · <span className="mono text-fg-2">v{v.version}</span> · {v.actorName ?? 'Someone'} · <span className="text-fg-2" suppressHydrationWarning>{timeAgo(new Date(v.at))}</span>
                   {v.totals?.totalCents != null && <span className="mono text-fg-2"> · total {money(v.totals.totalCents)}</span>}
                 </p>
                 {v.reason && <p className="mt-0.5 text-[13px] text-fg-2">“{v.reason}”</p>}
@@ -131,7 +131,7 @@ export function OrderHistory({
                 <li key={p.id} className="flex items-center justify-between gap-3 py-2.5">
                   <span className="min-w-0">
                     <span className="mono block text-[13px] text-fg">{p.number}</span>
-                    <span className="block text-[12px] text-fg-2">{p.cardLast4 ? `Card •${p.cardLast4}` : METHOD[p.method] ?? p.method}{p.reference ? ` · ${p.reference}` : ''} · {new Date(p.receivedAt).toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}</span>
+                    <span className="block text-[12px] text-fg-2">{p.cardLast4 ? `Card •${p.cardLast4}` : METHOD[p.method] ?? p.method}{p.reference ? ` · ${p.reference}` : ''} · <span suppressHydrationWarning>{new Date(p.receivedAt).toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}</span></span>
                   </span>
                   <span className="shrink-0 text-right">
                     <span className="mono block text-sm font-semibold text-success-fg">{p.amountCents > 0 ? money(p.amountCents) : 'Tip only'}</span>

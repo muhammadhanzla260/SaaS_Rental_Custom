@@ -505,7 +505,8 @@ export function OrderBuilder({ data, coach = null }: { data: BuilderData; coach?
             <NotesSection d={d} set={set} slug={data.slug} />
           </fieldset>
 
-          <aside className="flex flex-col gap-3 lg:sticky lg:top-24 lg:self-start">
+          {/* Sticky, but never taller than the screen: on a 900 px tall window the Coaches & crew card sat below the edge (QA A-17). */}
+          <aside className="flex flex-col gap-3 lg:sticky lg:top-24 lg:max-h-[calc(100dvh-7rem)] lg:self-start lg:overflow-y-auto lg:overscroll-contain lg:-mx-3 lg:px-3 lg:pb-3">
             <SummaryPanel d={d} set={set} s={s} money={money} travel={priced.travel} taxPercent={priced.taxPercent} credits={credits}
               totalBeforeCredits={priced.totalBeforeCredits} couponMsg={couponMsg} onApplyCoupon={applyCoupon} canOverrideTax={data.perms.overrideTax}
               exempt={!!d.customer?.taxExempt} paidCents={meta.paidCents} readOnly={readOnly} />

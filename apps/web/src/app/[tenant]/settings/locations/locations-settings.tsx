@@ -126,7 +126,7 @@ function LocationPanel(props: Props & { row: LocationRow; tab: Tab; isNew?: bool
         <CodeBadge code={row.code} color={row.settings.pillColor} size="lg" />
         <div className="min-w-0 flex-1">
           <h2 className="truncate font-display text-[26px] font-bold tracking-[-0.01em] text-fg">{isNew ? 'New location' : row.name}</h2>
-          {!isNew && <p className="text-[13px] text-fg-2">{zoneLabel(tz).split(' — ')[0]} time · local time <span className="mono font-semibold text-fg">{localTime(tz, now)}</span></p>}
+          {!isNew && <p className="text-[13px] text-fg-2">{zoneLabel(tz).split(' — ')[0]} time · local time <span className="mono font-semibold text-fg" suppressHydrationWarning>{localTime(tz, now)}</span></p>}
         </div>
         {!isNew && !row.isPrimary && rows.length > 1 && <DeleteLocation slug={slug} row={row} readOnly={readOnly} />}
       </div>
