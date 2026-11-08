@@ -32,13 +32,20 @@ const app = createDb(process.env.DATABASE_URL!, { max: 5 });
 const hooks = { chargeBalance: balanceCharger(app.db) };
 
 const tasks: Record<string, Task> = {
-  /** Creates next month's audit_log partition before it is needed. */
+  /**
+   * Creates next month's audit_log partition before it is needed, and gives any month whose rows sit in
+   * audit_log_default (imported history, a missed month) its own partition (QA C-08), up to 24 a night.
+   */
   ensure_partitions: async (_payload, { withPgClient, logger }) => {
     await withPgClient(async (pg) => {
       const { rows } = await pg.query<{ part: string }>(
         `select app_ensure_audit_partition((date_trunc('month', now()) + interval '1 month')::date) as part`,
       );
       logger.info(`audit partition ready: ${rows[0]?.part}`);
+      const stray = await pg.query<{ part: string }>(
+        `select app_ensure_audit_partition(m) as part from (select distinct date_trunc('month', at at time zone 'UTC')::date as m from audit_log_default order by 1 limit 24) x`,
+      );
+      if (stray.rows.length) logger.info(`audit rows moved out of the default partition into: ${stray.rows.map((r) => r.part).join(', ')}`);
     });
   },
 

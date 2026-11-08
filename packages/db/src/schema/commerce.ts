@@ -399,6 +399,8 @@ export const orders = pgTable(
     index('orders_calendar_idx').on(t.tenantId, t.eventStartsAt),
     index('orders_customer_idx').on(t.tenantId, t.customerId),
     index('orders_status_idx').on(t.tenantId, t.status, t.eventStartsAt),
+    // Dashboard "booked this month" and booking-date reports (QA C-07).
+    index('orders_booked_at_idx').on(t.tenantId, t.bookedAt).where(sql`${t.status} in ('booked','completed')`),
   ],
 );
 
@@ -466,6 +468,8 @@ export const reservations = pgTable(
     foreignKey({ columns: [t.tenantId, t.productId], foreignColumns: [products.tenantId, products.id] }),
     check('reservations_qty', sql`${t.quantity} > 0`),
     index('reservations_lookup_idx').on(t.tenantId, t.productId, t.locationId, t.startsAt),
+    // Upcoming holds per location (inventory page, availability): filtered on blocked_until (QA C-07).
+    index('reservations_location_until_idx').on(t.tenantId, t.locationId, t.blockedUntil),
   ],
 );
 

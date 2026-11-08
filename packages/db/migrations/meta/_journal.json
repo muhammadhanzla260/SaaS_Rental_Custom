@@ -316,6 +316,13 @@
       "when": 1794148991252,
       "tag": "0045_availability_set_based",
       "breakpoints": true
+    },
+    {
+      "idx": 46,
+      "version": "7",
+      "when": 1794149405867,
+      "tag": "0046_query_indexes",
+      "breakpoints": true
     }
   ]
 }
