@@ -52,6 +52,11 @@ DirectorySlash Off
   Header always set X-Content-Type-Options "nosniff"
   Header always set Referrer-Policy "strict-origin-when-cross-origin"
   Header always set X-Frame-Options "SAMEORIGIN"
+  # HTTPS only for a year (this host only: www has no certificate yet, so no includeSubDomains).
+  Header always set Strict-Transport-Security "max-age=31536000"
+  # Only rules that cannot break the site: inline scripts and styles, analytics loaded after consent
+  # and Turnstile are left alone. Forms post to /api/form.php on this site.
+  Header always set Content-Security-Policy "base-uri 'self'; object-src 'none'; frame-ancestors 'self'; form-action 'self'; upgrade-insecure-requests"
   # Hashed build files never change; pages always revalidate.
   <FilesMatch "\.(js|css|woff2)$">
     Header set Cache-Control "public, max-age=31536000, immutable"
