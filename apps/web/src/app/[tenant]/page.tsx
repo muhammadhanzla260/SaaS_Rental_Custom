@@ -20,7 +20,7 @@ export default async function Home({ params }: { params: Promise<{ tenant: strin
     listProducts(db, tenant.id),
     getIntegrations(db, tenant.id),
     orderStats(db, tenant.id, tenant.timezone),
-    listOrders(db, tenant.id, { status: 'booked', from: new Date(), limit: 5 }),
+    listOrders(db, tenant.id, { status: 'booked', from: new Date(), limit: 5, lines: false }),
   ]);
   const base = `/${slug}/settings`;
   const manual = new Set(prefs.setupDone);

@@ -27,7 +27,7 @@ export default async function OrdersPage({
     cancelled: { status: 'cancelled' },
     all: { status: 'all' },
   };
-  const rows = await listOrders(db, ctx.tenant.id, { ...filters[view], search: q || undefined, locationId, limit: 300 });
+  const rows = await listOrders(db, ctx.tenant.id, { ...filters[view], search: q || undefined, locationId, limit: 300, lines: false });
   const tzOf = new Map(locations.map((l) => [l.id, l.timezone || ctx.tenant.timezone]));
   const data: OrderRow[] = rows.map((o) => ({
     id: o.id, number: o.number, status: o.status, customerName: o.customerName, startsAt: o.eventStartsAt.toISOString(), endsAt: o.eventEndsAt.toISOString(),

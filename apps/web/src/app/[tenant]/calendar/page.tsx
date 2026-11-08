@@ -108,8 +108,9 @@ async function monthPage(slug: string, ctx: Ctx, locations: Loc[], locationId: s
   const loc = locationId === 'all' ? undefined : locationId;
   const [inRange, open] = await Promise.all([
     // A day of slack each side: an event's local day can differ from its UTC day.
-    listOrders(db, ctx.tenant.id, { status: 'all', locationId: loc, from: wallTimeToUtc(addDays(gridStart, -1), '00:00', ctx.tenant.timezone), to: wallTimeToUtc(addDays(gridEnd, 1), '00:00', ctx.tenant.timezone), limit: 5000 }),
-    listOrders(db, ctx.tenant.id, { status: 'quotes', locationId: loc, limit: 2000 }),
+    listOrders(db, ctx.tenant.id, { status: 'all', locationId: loc, from: wallTimeToUtc(addDays(gridStart, -1), '00:00', ctx.tenant.timezone), to: wallTimeToUtc(addDays(gridEnd, 1), '00:00', ctx.tenant.timezone), limit: 5000, lines: false }),
+    // Only dates and who for the follow-up list: no item text (QA C-03).
+    listOrders(db, ctx.tenant.id, { status: 'quotes', locationId: loc, limit: 2000, items: false, lines: false }),
   ]);
   const tzOf = (id: string) => zone.get(id) ?? ctx.tenant.timezone;
   const counts = calendarDayCounts(inRange.map((o) => ({ id: o.id, status: o.status, startsAt: o.eventStartsAt, endsAt: o.eventEndsAt, timeZone: tzOf(o.locationId) })));

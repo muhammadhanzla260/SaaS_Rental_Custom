@@ -1152,6 +1152,9 @@ export type OrderListFilters = {
   locationId?: string;
   unpaid?: boolean;
   limit?: number;
+  /** Skip the per-order item text / line list when a page does not show it (QA C-03: thousands of rows). Both on by default. */
+  items?: boolean;
+  lines?: boolean;
 };
 
 export function listOrders(db: Db, tenantId: string, f: OrderListFilters = {}) {
@@ -1186,8 +1189,8 @@ export function listOrders(db: Db, tenantId: string, f: OrderListFilters = {}) {
         customerPhone: customers.phone,
         locationName: locations.name,
         locationCode: locations.code,
-        items: sql<string>`(select string_agg(l.name || case when l.quantity > 1 then ' ×' || l.quantity else '' end, ', ' order by l.sort) from order_lines l where l.tenant_id = orders.tenant_id and l.order_id = orders.id)`,
-        lines: sql<{ productId: string | null; name: string; quantity: number }[]>`coalesce((select json_agg(json_build_object('productId', l.product_id, 'name', l.name, 'quantity', l.quantity) order by l.sort) from order_lines l where l.tenant_id = orders.tenant_id and l.order_id = orders.id), '[]'::json)`,
+        items: f.items === false ? sql<string>`''` : sql<string>`(select string_agg(l.name || case when l.quantity > 1 then ' ×' || l.quantity else '' end, ', ' order by l.sort) from order_lines l where l.tenant_id = orders.tenant_id and l.order_id = orders.id)`,
+        lines: f.lines === false ? sql<{ productId: string | null; name: string; quantity: number }[]>`'[]'::json` : sql<{ productId: string | null; name: string; quantity: number }[]>`coalesce((select json_agg(json_build_object('productId', l.product_id, 'name', l.name, 'quantity', l.quantity) order by l.sort) from order_lines l where l.tenant_id = orders.tenant_id and l.order_id = orders.id), '[]'::json)`,
       })
       .from(orders)
       .innerJoin(customers, and(eq(customers.tenantId, orders.tenantId), eq(customers.id, orders.customerId)))
