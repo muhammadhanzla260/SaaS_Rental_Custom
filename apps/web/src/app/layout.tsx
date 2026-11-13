@@ -2,6 +2,7 @@ import type { Metadata, Viewport } from 'next';
 import { Bricolage_Grotesque, Geist, Geist_Mono } from 'next/font/google';
 import { ToastProvider } from '@/components/kit';
 import { MapboxTokenProvider } from '@/components/mapbox-token';
+import { InlineScript } from '@/components/inline-script';
 import { themeScript } from '@/lib/theme-script';
 import './globals.css';
 
@@ -36,7 +37,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
   return (
     <html lang="en" className={`${ui.variable} ${display.variable} ${mono.variable}`} suppressHydrationWarning>
       <head>
-        <script dangerouslySetInnerHTML={{ __html: themeScript('light') }} />
+        <InlineScript html={themeScript('light')} />
       </head>
       <body className="min-h-dvh bg-canvas antialiased">
         <a href="#main" className="sr-only z-[200] rounded-lg bg-accent px-4 py-2 font-semibold text-on-accent focus:not-sr-only focus:fixed focus:left-4 focus:top-4">

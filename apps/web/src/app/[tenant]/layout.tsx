@@ -7,6 +7,7 @@ import { LiveRefresh } from '@/components/shell/live-refresh';
 import { ORG_NAV, type NavGroup } from '@/components/shell/nav';
 import { TenantCard } from '@/components/shell/tenant-card';
 import { TenantThemeDefault } from '@/components/theme';
+import { InlineScript } from '@/components/inline-script';
 import { themeScript } from '@/lib/theme-script';
 import { fileUrl } from '@/lib/urls';
 import { getTenantContext } from '@/server/context';
@@ -41,7 +42,7 @@ export default async function TenantLayout({ children, params }: { children: Rea
     <>
       <style dangerouslySetInnerHTML={{ __html: themeCss(tenant.brandColor, tenant.radius as Corners) }} />
       <TenantThemeDefault mode={tenant.themeMode} />
-      <script dangerouslySetInnerHTML={{ __html: themeScript(tenant.themeMode) }} />
+      <InlineScript html={themeScript(tenant.themeMode)} />
       <AppShell
         base={`/${slug}`}
         groups={groups}

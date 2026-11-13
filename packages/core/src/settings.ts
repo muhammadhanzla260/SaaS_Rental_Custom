@@ -26,12 +26,9 @@ const optionalUrl = z
 
 // --- workspace address (slug) ---------------------------------------------------
 
-export const SLUG_RE = /^[a-z0-9](?:[a-z0-9-]{1,38}[a-z0-9])$/;
-export const RESERVED_SLUGS = new Set([
-  'api', 'app', 'admin', 'auth', 'invite', 'onboarding', 'sign-in', 'sign-up', 'register', 'settings', 'www',
-  'help', 'support', 'status', 'billing', 'static', 'assets', 'files', 'l', 'crew', 'coach', 'public', 'docs',
-  'console', 'platform', 'orgs', 'mail', 'blog', 'pricing', 'terms', 'privacy', 'quote', 'pay', 'q', 'print',
-]);
+import { RESERVED_SLUGS, SLUG_RE } from './edge';
+
+export { RESERVED_SLUGS, SLUG_RE };
 
 export function slugify(name: string): string {
   return name

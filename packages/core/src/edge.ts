@@ -1,0 +1,188 @@
+/**
+ * Edge guard: the cheap checks that run in `proxy.ts` before any page renders or any database call.
+ * Pure and dependency-free (it is bundled into the proxy), so it is unit-tested here.
+ *
+ *  - classifyPath: is this a known route, a workspace address, or something that cannot exist?
+ *  - RateLimiter: sliding-window counters per key, with a block list for repeat offenders.
+ *  - buildCsp: the Content-Security-Policy with a per-request nonce.
+ */
+
+// --- workspace addresses ------------------------------------------------------------------
+
+export const SLUG_RE = /^[a-z0-9](?:[a-z0-9-]{1,38}[a-z0-9])$/;
+export const RESERVED_SLUGS = new Set([
+  'api', 'app', 'admin', 'auth', 'invite', 'onboarding', 'sign-in', 'sign-up', 'register', 'settings', 'www',
+  'help', 'support', 'status', 'billing', 'static', 'assets', 'files', 'l', 'crew', 'coach', 'public', 'docs',
+  'console', 'platform', 'orgs', 'mail', 'blog', 'pricing', 'terms', 'privacy', 'quote', 'pay', 'q', 'print',
+  'access', 'login', 'logout', 'signin', 'signup', 'wp-admin', 'wp-login.php', 'xmlrpc.php', 'phpmyadmin',
+]);
+
+/** First path segments the app serves itself (everything else must be a workspace address). */
+export const APP_ROUTES = new Set([
+  'sign-in', 'sign-up', 'register', 'reset-password', 'api', 'coach', 'console', 'invite', 'onboarding', 'orgs',
+  'print', 'privacy', 'q', 'terms', '_next', 'icon.svg', 'favicon.ico', 'robots.txt', 'sitemap.xml',
+  'manifest.webmanifest', '.well-known',
+]);
+
+/** Routes that need no session (public pages and the auth API). */
+const PUBLIC_ROUTES = new Set(['', 'sign-in', 'sign-up', 'register', 'reset-password', 'invite', 'privacy', 'terms', 'q', 'api', '_next', 'icon.svg', 'favicon.ico', 'robots.txt', 'sitemap.xml', 'manifest.webmanifest', '.well-known']);
+
+export type PathClass =
+  /** A route the app serves; `public` means it works without signing in. */
+  | { kind: 'app'; segment: string; public: boolean }
+  /** Shaped like a workspace address (needs a session; the page itself checks membership). */
+  | { kind: 'workspace'; slug: string }
+  /** Cannot exist: answer 404 without rendering anything. */
+  | { kind: 'not_found'; reason: 'bad_segment' | 'reserved' | 'too_long' | 'bad_chars' };
+
+const SAFE_PATH = /^[A-Za-z0-9\-._~!$&'()*+,;=:@%/]*$/;
+
+export function classifyPath(pathname: string): PathClass {
+  if (pathname.length > 2048) return { kind: 'not_found', reason: 'too_long' };
+  if (!SAFE_PATH.test(pathname)) return { kind: 'not_found', reason: 'bad_chars' };
+  const first = pathname.split('/')[1] ?? '';
+  if (first === '') return { kind: 'app', segment: '', public: true };
+  if (APP_ROUTES.has(first)) return { kind: 'app', segment: first, public: PUBLIC_ROUTES.has(first) };
+  if (RESERVED_SLUGS.has(first)) return { kind: 'not_found', reason: 'reserved' };
+  if (!SLUG_RE.test(first)) return { kind: 'not_found', reason: 'bad_segment' };
+  return { kind: 'workspace', slug: first };
+}
+
+// --- rate limiting --------------------------------------------------------------------------
+
+export type LimitRule = { limit: number; windowMs: number };
+
+export type LimitResult = { ok: true; remaining: number } | { ok: false; retryAfterSec: number; blocked: boolean };
+
+type Counter = { windowStart: number; current: number; previous: number };
+
+/**
+ * Sliding-window counter (two fixed windows, the previous one weighted by how much of it still
+ * overlaps). Memory is bounded: past `maxKeys` the oldest keys are dropped. One instance per process;
+ * a shared store (Redis) replaces it when the app runs on several instances (plan: C4).
+ */
+export class RateLimiter {
+  private readonly counters = new Map<string, Counter>();
+  private readonly blocks = new Map<string, number>();
+
+  constructor(private readonly maxKeys = 50_000) {}
+
+  /** Count one hit for `key` under `rule`; refuse it when over the limit. */
+  hit(key: string, rule: LimitRule, now = Date.now()): LimitResult {
+    const until = this.blocks.get(key);
+    if (until !== undefined) {
+      if (until > now) return { ok: false, retryAfterSec: Math.ceil((until - now) / 1000), blocked: true };
+      this.blocks.delete(key);
+    }
+    const windowStart = now - (now % rule.windowMs);
+    let c = this.counters.get(key);
+    if (!c) {
+      c = { windowStart, current: 0, previous: 0 };
+      this.set(key, c);
+    } else if (c.windowStart !== windowStart) {
+      const gap = (windowStart - c.windowStart) / rule.windowMs;
+      c.previous = gap === 1 ? c.current : 0;
+      c.current = 0;
+      c.windowStart = windowStart;
+    }
+    const overlap = 1 - (now - windowStart) / rule.windowMs;
+    const estimate = c.current + c.previous * overlap;
+    if (estimate >= rule.limit) {
+      const retryAfterSec = Math.max(1, Math.ceil((windowStart + rule.windowMs - now) / 1000));
+      return { ok: false, retryAfterSec, blocked: false };
+    }
+    c.current += 1;
+    return { ok: true, remaining: Math.max(0, Math.floor(rule.limit - estimate - 1)) };
+  }
+
+  /** Refuse every request from `key` for `ms`. */
+  block(key: string, ms: number, now = Date.now()): void {
+    this.blocks.set(key, now + ms);
+    if (this.blocks.size > this.maxKeys) this.blocks.delete(this.blocks.keys().next().value!);
+  }
+
+  isBlocked(key: string, now = Date.now()): boolean {
+    const until = this.blocks.get(key);
+    return until !== undefined && until > now;
+  }
+
+  size(): number {
+    return this.counters.size;
+  }
+
+  private set(key: string, c: Counter) {
+    if (this.counters.size >= this.maxKeys) {
+      // Drop the oldest tenth in insertion order (Map keeps it), so a flood of new keys can't grow memory.
+      let drop = Math.ceil(this.maxKeys / 10);
+      for (const k of this.counters.keys()) {
+        this.counters.delete(k);
+        if (--drop <= 0) break;
+      }
+    }
+    this.counters.set(key, c);
+  }
+}
+
+/** Default limits per client address. Tuned so a person never meets them and a loop is cut in seconds. */
+export const EDGE_LIMITS = {
+  /** Every request that reaches the proxy. */
+  all: { limit: 300, windowMs: 60_000 },
+  /** Writes: server actions, form posts, API posts. */
+  write: { limit: 60, windowMs: 60_000 },
+  /** Sign-in, sign-up, reset and one-time links. */
+  auth: { limit: 20, windowMs: 60_000 },
+  /** Requests for paths that cannot exist; past this the address is blocked. */
+  notFound: { limit: 20, windowMs: 60_000 },
+  notFoundBlockMs: 10 * 60_000,
+} as const;
+
+/** The client's address as the hosting edge reports it (first hop of x-forwarded-for). */
+export function clientAddress(headers: { get(name: string): string | null }): string {
+  const xff = headers.get('x-forwarded-for');
+  const first = xff?.split(',')[0]?.trim();
+  const ip = first || headers.get('x-real-ip')?.trim() || 'unknown';
+  // IPv6: limit per /64, since one host usually controls a whole /64.
+  if (ip.includes(':')) return `${ip.split(':').slice(0, 4).join(':')}::/64`;
+  return ip;
+}
+
+// --- content security policy ------------------------------------------------------------------
+
+export type CspOptions = { nonce: string; dev?: boolean; reportUri?: string };
+
+/**
+ * Strict CSP: scripts only with this request's nonce ('strict-dynamic' lets Stripe.js and Mapbox load
+ * what they need). Styles allow inline because React style attributes and the tenant theme are inline;
+ * that does not allow script. Frames: Stripe only. Nobody may frame us.
+ */
+export function buildCsp({ nonce, dev = false, reportUri }: CspOptions): string {
+  const d: Record<string, string[]> = {
+    'default-src': ["'self'"],
+    'script-src': ["'self'", `'nonce-${nonce}'`, "'strict-dynamic'", ...(dev ? ["'unsafe-eval'"] : [])],
+    'style-src': ["'self'", "'unsafe-inline'"],
+    'img-src': ["'self'", 'data:', 'blob:', 'https://api.mapbox.com', 'https://*.stripe.com'],
+    'font-src': ["'self'", 'data:'],
+    'connect-src': ["'self'", 'https://api.stripe.com', 'https://api.mapbox.com', 'https://events.mapbox.com', ...(dev ? ['ws:', 'wss:'] : [])],
+    'frame-src': ['https://js.stripe.com', 'https://hooks.stripe.com'],
+    'worker-src': ["'self'", 'blob:'],
+    'child-src': ['blob:'],
+    'object-src': ["'none'"],
+    'base-uri': ["'self'"],
+    'form-action': ["'self'"],
+    'frame-ancestors': ["'none'"],
+    'manifest-src': ["'self'"],
+  };
+  const parts = Object.entries(d).map(([k, v]) => `${k} ${v.join(' ')}`);
+  if (!dev) parts.push('upgrade-insecure-requests');
+  if (reportUri) parts.push(`report-uri ${reportUri}`);
+  return parts.join('; ');
+}
+
+/** A fresh nonce (base64 of 16 random bytes) using Web Crypto, available in every runtime. */
+export function makeNonce(): string {
+  const bytes = new Uint8Array(16);
+  crypto.getRandomValues(bytes);
+  let s = '';
+  for (const b of bytes) s += String.fromCharCode(b);
+  return btoa(s);
+}
