@@ -46,6 +46,8 @@ export const PERMISSIONS = {
   'org.delete': 'Delete the organization',
   'coach.portal': 'Coach portal (assigned orders only)',
   'coach.manage': 'Coaches & crew: live map, checklists, reopen phases, maintenance tickets',
+  'approvals.decide': 'Approve or reject requests in the approvals inbox',
+  'rules.manage': 'Edit and publish settings and booking rules',
 } as const;
 export type Permission = keyof typeof PERMISSIONS;
 
@@ -65,6 +67,8 @@ const MATRIX: Record<Permission, readonly Role[]> = {
   'org.delete': ['owner'],
   'coach.portal': ['coach', 'crew'],
   'coach.manage': ['owner', 'admin', 'manager'],
+  'approvals.decide': ['owner', 'admin', 'manager'],
+  'rules.manage': ['owner', 'admin'],
 };
 
 /** Rows of the read-only permission matrix shown on the Team screen. */

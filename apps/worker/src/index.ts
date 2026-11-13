@@ -5,7 +5,10 @@
  *                     charge saved cards for balances due today
  *   daily_digest      every 15 min: tomorrow's events to the office at each workspace's digest time
  *   weekly_reports    every 15 min: on Mondays from 8:00 AM (workspace time), the reports set to Email weekly
- *   reconcile_payments every 15 min: card payments, refunds and disputes at Stripe the app has not recorded
+ *   workspace_jobs    every minute: each workspace's own due jobs (one workspace never delays another);
+ *                     reconcile_payments (every 15 min per workspace) runs here
+ *   relay_outbox      every minute: domain events from the transactional outbox to their subscribers
+ *   ensure_workspace_jobs nightly (and at start): schedule rows for every live workspace
  *   ensure_partitions nightly: next month's audit_log partition
  *   housekeeping      nightly: coach GPS history past its retention, closed workspaces past their grace
  *
@@ -18,7 +21,9 @@ import { run, type Task } from 'graphile-worker';
 import { resolve } from 'node:path';
 import { sql } from 'drizzle-orm';
 import { parsePreferences, resolveMessaging, utcToWallTime } from '@rental/core';
-import { createDb, enqueueMessage, purgeClosedWorkspaces, purgeOldGpsPings, queueWeeklyReports, tomorrowsEvents, withTenant } from '@rental/db';
+import {
+  createDb, enqueueMessage, ensureJobForLiveWorkspaces, purgeClosedWorkspaces, purgeOldGpsPings, queueWeeklyReports, relayOutbox, runDueJobs, tomorrowsEvents, withTenant,
+} from '@rental/db';
 import { dispatchDue } from '@rental/messaging';
 import { balanceCharger, reconcileStripe } from '@rental/payments';
 
@@ -30,6 +35,25 @@ const owner = createDb(connectionString, { max: 3 });
 const app = createDb(process.env.DATABASE_URL!, { max: 5 });
 /** Event-day balance charge: the saved card is charged when its charge_balance message comes due. */
 const hooks = { chargeBalance: balanceCharger(app.db) };
+
+/** Jobs that run per workspace (seconds between runs). */
+const WORKSPACE_JOBS: Record<string, number> = { reconcile_payments: 900 };
+
+const workspaceJobHandlers: Record<string, (tenantId: string) => Promise<void>> = {
+  /**
+   * Card payments Stripe took that the app never recorded (a closed tab, a lost connection), refunds made
+   * in the Stripe dashboard and new disputes. Workspaces without Stripe return at once.
+   */
+  reconcile_payments: async (tenantId) => {
+    const [t] = await owner.db.execute<{ live: boolean }>(
+      sql`select t.status in ('active','trial','past_due') and exists (select 1 from payment_accounts a where a.tenant_id = t.id and a.provider = 'stripe' and a.secret_enc is not null) as live
+          from tenants t where t.id = ${tenantId}`,
+    );
+    if (!t?.live) return;
+    const r = await reconcileStripe(app.db, tenantId);
+    if (r.errors.length) throw new Error(r.errors.join('; ').slice(0, 500));
+  },
+};
 
 const tasks: Record<string, Task> = {
   /** Creates next month's audit_log partition before it is needed. */
@@ -101,28 +125,32 @@ const tasks: Record<string, Task> = {
     }
   },
 
-  /**
-   * Card payments Stripe took that the app never recorded (a closed tab, a lost connection),
-   * refunds made in the Stripe dashboard and new disputes, for every live workspace with Stripe.
-   */
-  reconcile_payments: async (_payload, { logger }) => {
-    const tenants = await owner.db.execute<{ id: string }>(
-      sql`select t.id from tenants t where t.status in ('active','trial','past_due')
-          and exists (select 1 from payment_accounts a where a.tenant_id = t.id and a.provider = 'stripe' and a.secret_enc is not null)`,
-    );
-    for (const t of tenants) {
-      try {
-        const r = await reconcileStripe(app.db, t.id);
-        if (r.payments || r.refunds || r.disputes || r.errors.length) logger.info(`reconciled ${t.id}: ${JSON.stringify(r)}`);
-      } catch (e) {
-        logger.error(`reconcile ${t.id} failed: ${(e as Error).message}`);
-      }
+  /** Each workspace's due jobs, one workspace at a time; a failure backs off for that workspace only. */
+  workspace_jobs: async (_payload, { logger }) => {
+    const r = await runDueJobs(owner.db, workspaceJobHandlers, { limit: 200, log: (m) => logger.error(m) });
+    if (r.ran) logger.info(`workspace jobs: ${r.ran} ran, ${r.failed} failed`);
+  },
+
+  /** Domain events written by commands (same transaction) go to their subscribers, each at most once. */
+  relay_outbox: async (_payload, { logger }) => {
+    for (let i = 0; i < 20; i++) {
+      const r = await relayOutbox(owner.db, app.db, { limit: 100 });
+      if (r.published || r.failed) logger.info(`outbox: ${r.published} published, ${r.failed} to retry`);
+      if (r.published + r.failed < 100) break;
+    }
+  },
+
+  /** Every live workspace gets its schedule rows (new workspaces join within a day, or at worker start). */
+  ensure_workspace_jobs: async (_payload, { logger }) => {
+    for (const [job, every] of Object.entries(WORKSPACE_JOBS)) {
+      const added = await ensureJobForLiveWorkspaces(owner.db, job, every);
+      if (added) logger.info(`scheduled ${job} for ${added} workspace(s)`);
     }
   },
 };
 
 // Times are UTC. Fields: minute hour day month weekday task
-const crontab = ['* * * * * dispatch_due', '*/15 * * * * daily_digest', '*/15 * * * * weekly_reports', '15 3 * * * ensure_partitions', '45 3 * * * housekeeping', '*/15 * * * * reconcile_payments'].join('\n');
+const crontab = ['* * * * * dispatch_due', '*/15 * * * * daily_digest', '*/15 * * * * weekly_reports', '15 3 * * * ensure_partitions', '45 3 * * * housekeeping', '* * * * * workspace_jobs', '* * * * * relay_outbox', '30 2 * * * ensure_workspace_jobs'].join('\n');
 
 const once = process.argv.includes('--once');
 const runner = await run({
@@ -137,11 +165,14 @@ const runner = await run({
 if (once) {
   await runner.addJob('dispatch_due', {});
   await runner.addJob('ensure_partitions', {});
+  await runner.addJob('ensure_workspace_jobs', {});
+  await runner.addJob('relay_outbox', {});
   await new Promise((r) => setTimeout(r, 6000));
   await runner.stop();
   await owner.client.end();
   await app.client.end();
   console.log('Worker smoke test finished.');
 } else {
+  await runner.addJob('ensure_workspace_jobs', {}, { jobKey: 'ensure_workspace_jobs:start' });
   await runner.promise;
 }

@@ -28,14 +28,14 @@ This folder holds the per-phase notes. Work stays local (branch per phase, `cars
 | 4 | Rules evaluator (rules as data, deterministic conflicts) | done | `packages/kernel/src/rules.ts` |
 | 5 | Settings registry, six levels, country bounds (stricter only), provenance | done | `packages/kernel/src/settings.ts` |
 | 6 | Policy snapshot hash (stable canonical JSON + SHA-256) | done | `packages/kernel/src/snapshot.ts` |
-| 7 | Security baseline in `proxy.ts`: edge rate limits, early 404, nonce CSP, HSTS | see notes | `apps/web/src/proxy.ts` |
-| 8 | Database timeouts for the app role | see notes | migration |
-| 9 | Currency stored on every money row | see notes | migration |
-| 10 | Shared order header: `vertical` + `(tenant_id, id, vertical)` key | see notes | migration |
-| 11 | Transactional outbox + one job per workspace | see notes | migration + worker |
-| 12 | Approvals inbox | see notes | migration + service + screen |
-| 13 | Settings & rules storage with draft / publish | see notes | migration + service |
-| 14 | Table-policy check (every table declares RLS) | see notes | `packages/db/scripts/check-policies.ts` |
+| 7 | Security baseline in `proxy.ts`: edge rate limits, early 404, nonce CSP, HSTS | done | `apps/web/src/proxy.ts`, `packages/core/src/edge.ts` |
+| 8 | Database timeouts for the app role (15 s statement, 5 s lock, 30 s idle-in-tx) | done | `0044_platform_foundations.sql` |
+| 9 | Currency stored on every money row (trigger fills from the workspace) | done | `0044` |
+| 10 | Shared order header: `vertical` (immutable), payer kind, bill-to, `(tenant_id, id, vertical)` key | done | `0044` |
+| 11 | Transactional outbox + one job per workspace (reconcile_payments moved) | done | `services/outbox.ts`, `services/workspace-jobs.ts`, worker |
+| 12 | Approvals inbox | done | `services/approvals.ts`, `/[tenant]/approvals` |
+| 13 | Settings & rules storage with draft / publish / scheduled effective dates | done (service; UI in C1) | `services/settings-store.ts` |
+| 14 | Table-policy check (every table declares RLS) | done, in CI | `packages/db/scripts/check-policies.ts` |
 | 15 | MFA (TOTP) for owners/admins + step-up | todo | better-auth two-factor |
 | 16 | Secret key format v2 (key id, rotation) | todo | `packages/db/src/crypto.ts` |
 | 17 | i18n + RTL base | todo | |
@@ -44,3 +44,14 @@ This folder holds the per-phase notes. Work stays local (branch per phase, `cars
 
 Exit criteria (plan): events fully green; a request loop at an unknown path is cut off at the edge and causes no
 database calls; existing workspaces work unchanged.
+
+## How to check C0 locally
+
+1. `cd packages/db && npx tsx scripts/local-postgres.ts` (keep running), then `npx tsx scripts/migrate.ts`
+2. Demo data: `npx tsx ../../apps/web/scripts/seed-demo.ts`, then `npx tsx ../../apps/web/scripts/seed-c0-approvals.ts`
+3. `cd apps/web && npx next dev --port 3000`, sign in as `jordan@demo.tentpole.test` / `Tentpole-2026!`
+4. Automated browser pass: `node apps/web/scripts/e2e-c0-security.mjs`
+5. Table policies: `cd packages/db && npx tsx scripts/check-policies.ts`
+
+Worker smoke test locally: `cd apps/worker && MESSAGING_DELIVERY=outbox npx tsx src/index.ts --once` (the outbox
+setting keeps it from emailing anyone).

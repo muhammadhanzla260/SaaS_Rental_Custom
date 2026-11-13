@@ -18,3 +18,7 @@ export * from './services/ops';
 export * from './services/reports';
 export * from './services/coach';
 export * from './services/coach-admin';
+export * from './services/outbox';
+export * from './services/workspace-jobs';
+export * from './services/approvals';
+export * from './services/settings-store';

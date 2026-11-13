@@ -78,6 +78,52 @@ if (orderHref) {
   check(res.status() < 400, `order page ${orderHref} → ${res.status()}`);
 }
 
+// 3b. Approvals inbox (reseed first: cd packages/db && npx tsx ../../apps/web/scripts/seed-c0-approvals.ts): owner approves one, rejects one with a reason.
+res = await go(`/${SLUG}/approvals`);
+const navHasApprovals = await page.evaluate(() => [...document.querySelectorAll('nav a')].some((a) => a.textContent?.trim() === 'Approvals'));
+const cards = await page.$$eval('main li', (els) => els.map((e) => e.textContent ?? ''));
+check(res.status() === 200 && navHasApprovals && cards.length >= 3, `approvals inbox: ${cards.length} waiting, nav item shown`);
+await page.setViewport({ width: 390, height: 844 });
+await page.screenshot({ path: 'scripts/shots/c0-approvals-phone.png', fullPage: true }).catch(() => {});
+await page.setViewport({ width: 1440, height: 1000 });
+await page.screenshot({ path: 'scripts/shots/c0-approvals.png', fullPage: true }).catch(() => {});
+const clickIn = async (cardText, button) => {
+  await page.evaluate((cardText, button) => {
+    const li = [...document.querySelectorAll('main li')].find((e) => e.textContent?.includes(cardText));
+    [...(li?.querySelectorAll('button') ?? [])].find((b) => b.textContent?.trim() === button)?.click();
+  }, cardText, button);
+};
+await clickIn('Lamborghini', 'Approve');
+await page.waitForFunction(() => ![...document.querySelectorAll('main li')].some((e) => e.textContent?.includes('Lamborghini')), { timeout: 15000 }).catch(() => {});
+const visible = () => page.$$eval('main li h2', (els) => els.map((e) => e.textContent ?? ''));
+check(!(await visible()).some((t) => t.includes('Lamborghini')), 'approve: the request leaves the waiting list');
+await clickIn('fine admin fee', 'Reject');
+await page.waitForSelector('#reject-note', { visible: true });
+const rejectDisabled = await page.evaluate(() => [...document.querySelectorAll('dialog button')].find((b) => b.textContent?.trim() === 'Reject')?.disabled ?? null);
+await page.type('#reject-note', 'Evidence shows the fine is valid.');
+await page.evaluate(() => [...document.querySelectorAll('dialog button')].find((b) => b.textContent?.trim() === 'Reject')?.click());
+await page.waitForFunction(() => ![...document.querySelectorAll('main li')].some((e) => e.textContent?.includes('fine admin fee')), { timeout: 15000 }).catch(() => {});
+check(rejectDisabled === true, 'reject: the button stays disabled until a reason is typed');
+check(!(await visible()).some((t) => t.includes('Waive the AED 50')), 'reject with a reason: the request leaves the waiting list');
+res = await go(`/${SLUG}/approvals?show=approved`);
+check((await visible()).some((t) => t.includes('Lamborghini')), 'approved tab shows the decided request');
+res = await go(`/${SLUG}/approvals?show=rejected`);
+check(await page.$$eval('main li', (els) => els.some((e) => e.textContent?.includes('Evidence shows the fine is valid.'))), 'rejected tab shows the reason');
+
+// Sales cannot see the inbox (404, not 403) and has no nav item.
+await page.deleteCookie(...(await page.cookies()));
+await go('/sign-in');
+await page.type('#si-email', 'sam@demo.tentpole.test');
+await page.keyboard.press('Enter');
+await page.waitForSelector('#si-pass', { visible: true });
+await page.type('#si-pass', PASSWORD);
+await page.keyboard.press('Enter');
+await page.waitForFunction(() => !location.pathname.startsWith('/sign-in'), { timeout: 30000 });
+res = await go(`/${SLUG}/approvals`);
+check(res.status() === 404, `sales: /approvals → ${res.status()} (not found, not forbidden)`);
+res = await go(`/${SLUG}`);
+check(!(await page.evaluate(() => [...document.querySelectorAll('nav a')].some((a) => a.textContent?.trim() === 'Approvals'))), 'sales: no Approvals item in the sidebar');
+
 // 4. A cached 404 for a path that cannot exist, served by the proxy (no app shell)
 res = await go('/access');
 const body = await page.content();

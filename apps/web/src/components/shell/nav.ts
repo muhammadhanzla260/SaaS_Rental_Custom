@@ -23,6 +23,7 @@ export const ICONS = {
   orgs: 'M4 21V5l8-3 8 3v16M9 21v-5h6v5M8 9h1M15 9h1M8 13h1M15 13h1',
   audit: 'M14 3H6v18h12V7zM14 3v4h4M9 13h6M9 17h6',
   users: 'M16 19v-1a4 4 0 0 0-4-4H7a4 4 0 0 0-4 4v1M9.5 10a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7',
+  approvals: 'M9 11l3 3 8-8M20 12v7a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11',
   plans: 'M20.6 13.4 13.4 20.6a2 2 0 0 1-2.8 0L3 13V3h10l7.6 7.6a2 2 0 0 1 0 2.8zM7.5 7.5h.01',
 } as const;
 export type IconKey = keyof typeof ICONS;
@@ -50,6 +51,7 @@ export const ORG_NAV: NavGroup[] = [
     items: [
       { id: 'home', label: 'Home', icon: 'home', href: '' },
       { id: 'ops', label: 'Action needed', icon: 'ops', href: '/actions', permission: 'orders.view' },
+      { id: 'approvals', label: 'Approvals', icon: 'approvals', href: '/approvals', permission: 'approvals.decide' },
       { id: 'calendar', label: 'Calendar', icon: 'calendar', href: '/calendar', permission: 'orders.view' },
       { id: 'orders', label: 'Orders', icon: 'orders', href: '/orders', permission: 'orders.view' },
       { id: 'pos', label: 'New order', icon: 'pos', href: '/orders/new', permission: 'orders.create' },

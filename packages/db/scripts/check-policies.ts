@@ -1,0 +1,40 @@
+/**
+ * CI gate (plan finding W8): every table must declare its row-level security. A table without RLS,
+ * or with RLS but no policy, fails the build unless it is listed below with the reason.
+ *
+ *   npx tsx scripts/check-policies.ts      (after migrations, as the owner)
+ */
+import postgres from 'postgres';
+import { requireEnv } from './env';
+
+/** Tables that are deliberately outside tenant RLS, and why. Adding one needs a review. */
+const EXEMPT: Record<string, string> = {
+  users: 'login table (better-auth); finding W5: moves behind definer functions',
+  sessions: 'login table (better-auth); W5',
+  accounts: 'login table (better-auth); W5',
+  verifications: 'login table (better-auth); W5',
+  platform_impersonations: 'RLS on with no policy = no access for the app role; only definer functions read it',
+  released_slugs: 'RLS on with no policy = no access for the app role; only definer functions read it',
+};
+
+const sql = postgres(requireEnv('DATABASE_URL_OWNER'), { max: 1, onnotice: () => {} });
+try {
+  const rows = await sql<{ table: string; rls: boolean; policies: number }[]>`
+    select c.relname as table, c.relrowsecurity as rls,
+           (select count(*)::int from pg_policy p where p.polrelid = c.oid) as policies
+    from pg_class c join pg_namespace n on n.oid = c.relnamespace
+    where n.nspname = 'public' and c.relkind in ('r', 'p') and not c.relispartition
+    order by 1`;
+  const problems = rows.filter((r) => !EXEMPT[r.table] && (!r.rls || r.policies === 0));
+  const staleExempt = Object.keys(EXEMPT).filter((t) => !rows.some((r) => r.table === t));
+  for (const p of problems) console.error(`✗ ${p.table}: ${!p.rls ? 'row-level security is off' : 'no policy'}`);
+  for (const t of staleExempt) console.error(`✗ exemption for missing table ${t}: remove it`);
+  if (problems.length || staleExempt.length) {
+    console.error(`\n${problems.length + staleExempt.length} table policy problem(s). Every table needs RLS and a policy (or a reviewed exemption).`);
+    process.exitCode = 1;
+  } else {
+    console.log(`✓ ${rows.length} tables: every table has row-level security and a policy (${Object.keys(EXEMPT).length} reviewed exemptions).`);
+  }
+} finally {
+  await sql.end();
+}

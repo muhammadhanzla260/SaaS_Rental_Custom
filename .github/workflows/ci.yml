@@ -37,6 +37,8 @@ jobs:
       - run: pnpm install --frozen-lockfile
       - name: Migrate
         run: pnpm db:migrate
+      - name: Every table declares row-level security
+        run: pnpm --filter @rental/db check:policies
       - name: Typecheck
         run: pnpm typecheck
       - name: Unit and database tests

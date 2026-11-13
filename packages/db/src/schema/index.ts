@@ -6,3 +6,4 @@ export * from './platform';
 export * from './integrations';
 export * from './messaging';
 export * from './coach';
+export * from './foundations';

@@ -277,6 +277,12 @@ export const orders = pgTable(
     tenantId: tenantId().references(() => tenants.id, { onDelete: 'cascade' }),
     id: id(),
     number: text('number').notNull(),
+    /** Shared order header (C0): which vertical owns the details. Never changes after creation. */
+    vertical: text('vertical').$type<'events' | 'cars'>().notNull().default('events'),
+    payerKind: text('payer_kind').$type<'customer' | 'company' | 'broker' | 'insurer'>().notNull().default('customer'),
+    billToCustomerId: uuid('bill_to_customer_id'),
+    /** ISO 4217; filled from the workspace by a trigger when left out. */
+    currency: text('currency'),
     locationId: uuid('location_id').notNull(),
     customerId: uuid('customer_id').notNull(),
     status: text('status').notNull().default('draft'),
