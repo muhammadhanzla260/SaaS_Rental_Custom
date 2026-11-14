@@ -2,14 +2,14 @@
 
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { ArrowLeft, ArrowRight, Mail } from 'lucide-react';
+import { ArrowLeft, ArrowRight, Mail, ShieldCheck } from 'lucide-react';
 import { useState, useTransition, type FormEvent } from 'react';
 import { safeNextPath } from '@rental/core';
 import { Button, cx, Field, Input, Notice } from '@/components/kit';
 import { authClient } from '@/lib/auth-client';
 import { landingAction } from '@/server/actions/auth';
 
-type Step = 'email' | 'password' | 'link-sent' | 'reset-sent';
+type Step = 'email' | 'password' | 'code' | 'link-sent' | 'reset-sent';
 
 export function SignInForm({ next, email: initialEmail, linkError }: { next: string | null; email: string; linkError: string | null }) {
   const router = useRouter();
@@ -17,6 +17,9 @@ export function SignInForm({ next, email: initialEmail, linkError }: { next: str
   const [email, setEmail] = useState(initialEmail);
   const [password, setPassword] = useState('');
   const [error, setError] = useState<string | null>(linkError ? 'That sign-in link has expired or was already used. Ask for a new one.' : null);
+  const [code, setCode] = useState('');
+  const [useBackup, setUseBackup] = useState(false);
+  const [trustDevice, setTrustDevice] = useState(false);
   const [pending, start] = useTransition();
   const segment = step === 'email' ? 0 : step === 'password' ? 1 : 2;
 
@@ -37,6 +40,27 @@ export function SignInForm({ next, email: initialEmail, linkError }: { next: str
       const r = await authClient.signIn.email({ email: email.trim(), password });
       if (r.error) {
         setError(r.error.status === 429 ? 'Too many attempts. Wait a minute and try again.' : 'That email and password do not match.');
+        return;
+      }
+      // Two-step verification: the password was right; the session starts only after the code.
+      if (r.data && 'twoFactorRedirect' in r.data && r.data.twoFactorRedirect) {
+        setPassword('');
+        setStep('code');
+        return;
+      }
+      router.push(await landingAction(next));
+      router.refresh();
+    });
+  };
+
+  const verifyCode = (e: FormEvent) => {
+    e.preventDefault();
+    start(async () => {
+      setError(null);
+      const clean = useBackup ? code.trim() : code.replace(/\D/g, '');
+      const r = useBackup ? await authClient.twoFactor.verifyBackupCode({ code: clean, trustDevice }) : await authClient.twoFactor.verifyTotp({ code: clean, trustDevice });
+      if (r.error) {
+        setError(r.error.status === 429 ? 'Too many attempts. Wait a minute and try again.' : useBackup ? 'That backup code is not valid or was already used.' : 'That code is not right. Check the time on your phone and try the newest code.');
         return;
       }
       router.push(await landingAction(next));
@@ -111,6 +135,44 @@ export function SignInForm({ next, email: initialEmail, linkError }: { next: str
           <Button variant="secondary" size="lg" className="w-full" icon={<Mail className="size-4" />} onClick={sendLink} disabled={pending}>
             Email me a sign-in link
           </Button>
+        </form>
+      )}
+
+      {step === 'code' && (
+        <form onSubmit={verifyCode}>
+          <div className="anim-pop mb-6 grid size-14 place-items-center rounded-2xl bg-accent-soft text-accent-text"><ShieldCheck className="size-6" /></div>
+          <h1 className="font-display text-[34px] font-extrabold leading-tight tracking-[-0.02em] text-fg sm:text-[40px]">Two-step verification</h1>
+          <p className="mt-2 text-base text-fg-2">
+            {useBackup ? 'Enter one of the backup codes you saved. Each works once.' : 'Enter the 6-digit code from your authenticator app.'}
+          </p>
+          {error && <Notice kind="danger" className="mt-5">{error}</Notice>}
+          <Field label={useBackup ? 'Backup code' : 'Code'} htmlFor="si-code" className="mt-7">
+            <Input
+              id="si-code"
+              autoFocus
+              autoComplete="one-time-code"
+              inputMode={useBackup ? 'text' : 'numeric'}
+              maxLength={useBackup ? 24 : 7}
+              value={code}
+              onChange={(e) => setCode(e.target.value)}
+              mono
+              className="h-12 text-lg tracking-[0.2em]"
+            />
+          </Field>
+          <label className="mt-4 flex items-center gap-2 text-sm text-fg-2">
+            <input type="checkbox" checked={trustDevice} onChange={(e) => setTrustDevice(e.target.checked)} className="size-4 accent-[var(--accent)]" />
+            Trust this device for 30 days
+          </label>
+          <Button type="submit" size="lg" className="mt-5 w-full" pending={pending} disabled={useBackup ? code.trim().length < 6 : code.replace(/\D/g, '').length !== 6}>
+            Verify <ArrowRight className="size-4" />
+          </Button>
+          <button
+            type="button"
+            onClick={() => { setUseBackup((v) => !v); setCode(''); setError(null); }}
+            className="mt-5 text-sm font-semibold text-accent-text hover:underline"
+          >
+            {useBackup ? 'Use the authenticator app instead' : 'Lost your phone? Use a backup code'}
+          </button>
         </form>
       )}
 

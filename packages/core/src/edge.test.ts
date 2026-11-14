@@ -86,3 +86,15 @@ describe('buildCsp', () => {
     expect(dev).toContain('ws:');
   });
 });
+
+describe('mfa policy', async () => {
+  const { mfaRequirement, mfaMode } = await import('./security-policy');
+  it('requires owners and admins in production, suggests in development', () => {
+    expect(mfaMode({ NODE_ENV: 'production' })).toBe('on');
+    expect(mfaMode({ NODE_ENV: 'development' })).toBe('warn');
+    expect(mfaMode({ NODE_ENV: 'production', MFA_ENFORCE: 'off' })).toBe('off');
+    expect(mfaRequirement(['owner'], 'on')).toBe('required');
+    expect(mfaRequirement(['sales', 'admin'], 'warn')).toBe('suggested');
+    expect(mfaRequirement(['sales', 'viewer'], 'on')).toBe('none');
+  });
+});

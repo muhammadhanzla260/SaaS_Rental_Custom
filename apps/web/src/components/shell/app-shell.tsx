@@ -2,7 +2,7 @@
 
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
-import { LogOut, Menu, Moon, Search, Sun, X } from 'lucide-react';
+import { LogOut, ShieldCheck, Menu, Moon, Search, Sun, X } from 'lucide-react';
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { authClient } from '@/lib/auth-client';
 import { Avatar, BrandMark, cx, PRODUCT_NAME } from '@/components/kit';
@@ -129,6 +129,9 @@ function Sidebar({ base, groups, header, user, sidebar = 'dark', product = false
           <span className={cx('truncate text-xs', s.label)}>{user.sub ?? user.email}</span>
         </span>
         <AppearanceButton className={s.item} />
+        <Link href="/account/security" aria-label="Account security" title="Account security" className={cx('grid size-8 place-items-center rounded-lg transition-colors', s.item)}>
+          <ShieldCheck className="size-4" />
+        </Link>
         <button type="button" onClick={signOut} aria-label="Sign out" title="Sign out" className={cx('grid size-8 place-items-center rounded-lg transition-colors', s.item)}>
           <LogOut className="size-4" />
         </button>

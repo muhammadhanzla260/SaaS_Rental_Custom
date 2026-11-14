@@ -14,12 +14,12 @@ export const RESERVED_SLUGS = new Set([
   'api', 'app', 'admin', 'auth', 'invite', 'onboarding', 'sign-in', 'sign-up', 'register', 'settings', 'www',
   'help', 'support', 'status', 'billing', 'static', 'assets', 'files', 'l', 'crew', 'coach', 'public', 'docs',
   'console', 'platform', 'orgs', 'mail', 'blog', 'pricing', 'terms', 'privacy', 'quote', 'pay', 'q', 'print',
-  'access', 'login', 'logout', 'signin', 'signup', 'wp-admin', 'wp-login.php', 'xmlrpc.php', 'phpmyadmin',
+  'access', 'account', 'login', 'logout', 'signin', 'signup', 'wp-admin', 'wp-login.php', 'xmlrpc.php', 'phpmyadmin',
 ]);
 
 /** First path segments the app serves itself (everything else must be a workspace address). */
 export const APP_ROUTES = new Set([
-  'sign-in', 'sign-up', 'register', 'reset-password', 'api', 'coach', 'console', 'invite', 'onboarding', 'orgs',
+  'sign-in', 'sign-up', 'register', 'reset-password', 'api', 'account', 'coach', 'console', 'invite', 'onboarding', 'orgs',
   'print', 'privacy', 'q', 'terms', '_next', 'icon.svg', 'favicon.ico', 'robots.txt', 'sitemap.xml',
   'manifest.webmanifest', '.well-known',
 ]);

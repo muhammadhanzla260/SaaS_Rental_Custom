@@ -1,7 +1,7 @@
 import type { Metadata } from 'next';
 import { redirect } from 'next/navigation';
-import { can, FIELD_ROLES, ROLE_LABELS, themeCss, type Corners } from '@rental/core';
-import { listUserTenants } from '@rental/db';
+import { can, FIELD_ROLES, mfaMode, mfaRequirement, ROLE_LABELS, themeCss, type Corners } from '@rental/core';
+import { listUserTenants, twoFactorEnabledFor } from '@rental/db';
 import { AppShell } from '@/components/shell/app-shell';
 import { LiveRefresh } from '@/components/shell/live-refresh';
 import { ORG_NAV, type NavGroup } from '@/components/shell/nav';
@@ -25,6 +25,10 @@ export default async function TenantLayout({ children, params }: { children: Rea
   const { tenant, prefs, role } = ctx;
   // Coaches and crew work in the coach portal (support sessions still see the staff app).
   if (!ctx.impersonation && FIELD_ROLES.includes(role)) redirect(`/coach/${slug}`);
+  // Two-step verification for owners and admins (required in production, suggested in development).
+  const mfa = ctx.impersonation ? 'none' : mfaRequirement([role], mfaMode(process.env));
+  const mfaOn = mfa === 'none' ? true : await twoFactorEnabledFor(db, { userId: ctx.user.id });
+  if (mfa === 'required' && !mfaOn) redirect(`/account/security?required=1&next=${encodeURIComponent(`/${slug}`)}`);
   const orgs = await listUserTenants(db, ctx.user.id);
   const mine = orgs.find((o) => o.tenant_id === tenant.id);
   const extra = ctx.membership?.permissions ?? [];
@@ -66,6 +70,12 @@ export default async function TenantLayout({ children, params }: { children: Rea
           <div role="status" className="sticky top-0 z-40 flex flex-wrap items-center justify-center gap-x-3 gap-y-1 bg-danger px-4 py-2 text-center text-[13px] font-semibold text-white">
             <span>Support session · read-only · every action is audited. Reason: {ctx.impersonation.reason}</span>
             <EndSupportButton />
+          </div>
+        )}
+        {mfa === 'suggested' && !mfaOn && (
+          <div role="status" className="sticky top-0 z-40 bg-info-bg px-4 py-2 text-center text-[13px] font-semibold text-info-fg">
+            Protect this workspace: turn on two-step verification for your account.{' '}
+            <a href={`/account/security?next=${encodeURIComponent(`/${slug}`)}`} className="underline underline-offset-2">Set it up</a>
           </div>
         )}
         {!ctx.impersonation && ctx.suspended && (

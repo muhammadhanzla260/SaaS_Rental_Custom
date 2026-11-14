@@ -13,6 +13,7 @@ const EXEMPT: Record<string, string> = {
   sessions: 'login table (better-auth); W5',
   accounts: 'login table (better-auth); W5',
   verifications: 'login table (better-auth); W5',
+  two_factors: 'login table (better-auth two-factor; secrets encrypted by better-auth); W5',
   platform_impersonations: 'RLS on with no policy = no access for the app role; only definer functions read it',
   released_slugs: 'RLS on with no policy = no access for the app role; only definer functions read it',
 };

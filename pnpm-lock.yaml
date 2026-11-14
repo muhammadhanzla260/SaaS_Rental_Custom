@@ -188,6 +188,9 @@ importers:
       server-only:
         specifier: 0.0.1
         version: 0.0.1
+      uqr:
+        specifier: 0.1.2
+        version: 0.1.2
       zod:
         specifier: 4.6.7
         version: 4.6.7
@@ -3510,6 +3513,9 @@ packages:
       uploadthing:
         optional: true
 
+  uqr@0.1.2:
+    resolution: {integrity: sha512-MJu7ypHq6QasgF5YRTjqscSzQp/W11zoUk6kvmlH+fmWEs63Y0Eib13hYFwAzagRJcVY8WVnlV+eBDUGMJ5IbA==}
+
   util-deprecate@1.0.2:
     resolution: {integrity: sha512-EPD5q1uXyFxJpCrLnCc1nHnq3gOa6DZBocAIiI2TaSCA7VCJ1UJDMagCzIkXNsUYfD1daK//LTEQ8xiIbrHtcw==}
 
@@ -6495,6 +6501,8 @@ snapshots:
     optionalDependencies:
       '@vercel/functions': 3.10.6(@aws-sdk/credential-provider-web-identity@3.972.82)(ws@8.22.0)
       aws4fetch: 1.0.20
+
+  uqr@0.1.2: {}
 
   util-deprecate@1.0.2: {}
 

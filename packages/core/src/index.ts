@@ -19,3 +19,4 @@ export * from './reports';
 export * from './invoicing';
 export * from './coach';
 export * from './safety';
+export * from './security-policy';

@@ -3,8 +3,9 @@ import { betterAuth } from 'better-auth';
 import { drizzleAdapter } from 'better-auth/adapters/drizzle';
 import { nextCookies } from 'better-auth/next-js';
 import { magicLink } from 'better-auth/plugins/magic-link';
+import { twoFactor } from 'better-auth/plugins/two-factor';
 import { PASSWORD_MIN } from '@rental/core';
-import { schema } from '@rental/db';
+import { schema, twoFactorEnabledFor } from '@rental/db';
 import { db } from './db';
 import { platformEmail, sendPlatformEmail } from './mailer';
 
@@ -20,6 +21,7 @@ export const auth = betterAuth({
       sessions: schema.sessions,
       accounts: schema.accounts,
       verifications: schema.verifications,
+      twoFactors: schema.twoFactors,
     },
   }),
   emailAndPassword: {
@@ -61,6 +63,19 @@ export const auth = betterAuth({
       disableSignUp: true,
       expiresIn: 60 * 15,
       sendMagicLink: async ({ email, url }) => {
+        // A sign-in link would skip the second step, so accounts with two-step verification don't get one.
+        if (await twoFactorEnabledFor(db, { email })) {
+          const notice = platformEmail({
+            title: 'Sign in with your password',
+            lines: [
+              'Someone asked for a sign-in link for this account. Your account uses two-step verification, so sign-in links are switched off.',
+              'Sign in with your password and the code from your authenticator app. If it was not you, you can ignore this email.',
+            ],
+            cta: { label: 'Go to sign-in', url: `${(process.env.BETTER_AUTH_URL ?? '').replace(/\/$/, '')}/sign-in` },
+          });
+          await sendPlatformEmail({ to: email, subject: 'Sign in to Rent Hatch with your password', ...notice });
+          return;
+        }
         const mail = platformEmail({
           title: 'Your sign-in link',
           lines: ['Use this link to sign in to Rent Hatch. It works once and expires in 15 minutes.', 'If you did not ask for it, ignore this email.'],
@@ -68,6 +83,11 @@ export const auth = betterAuth({
         });
         await sendPlatformEmail({ to: email, subject: 'Sign in to Rent Hatch', ...mail });
       },
+    }),
+    twoFactor({
+      issuer: 'Rent Hatch',
+      // Ten single-use backup codes, shown once when two-step verification is switched on.
+      backupCodeOptions: { amount: 10, length: 10 },
     }),
     nextCookies(),
   ],

@@ -36,7 +36,7 @@ This folder holds the per-phase notes. Work stays local (branch per phase, `cars
 | 12 | Approvals inbox | done | `services/approvals.ts`, `/[tenant]/approvals` |
 | 13 | Settings & rules storage with draft / publish / scheduled effective dates | done (service; UI in C1) | `services/settings-store.ts` |
 | 14 | Table-policy check (every table declares RLS) | done, in CI | `packages/db/scripts/check-policies.ts` |
-| 15 | MFA (TOTP) for owners/admins + step-up | todo | better-auth two-factor |
+| 15 | MFA (TOTP + backup codes) for owners/admins: required in production (`MFA_ENFORCE`), banner in development; sign-in links off for 2FA accounts. Step-up: storage + service only, wired to refunds/exports in C3 | done (step-up partial) | `/account/security`, `server/auth.ts`, `0045_two_factor.sql` |
 | 16 | Secret key format v2 (key id, key ring, rotation script, optional column binding) | done | `packages/db/src/crypto.ts`, `scripts/rotate-secrets.ts` |
 | 17 | i18n + RTL base | todo | |
 | 18 | Observability: error tracking, request ids, alerts | todo | |
@@ -50,7 +50,7 @@ database calls; existing workspaces work unchanged.
 1. `cd packages/db && npx tsx scripts/local-postgres.ts` (keep running), then `npx tsx scripts/migrate.ts`
 2. Demo data: `npx tsx ../../apps/web/scripts/seed-demo.ts`, then `npx tsx ../../apps/web/scripts/seed-c0-approvals.ts`
 3. `cd apps/web && npx next dev --port 3000`, sign in as `jordan@demo.tentpole.test` / `Tentpole-2026!`
-4. Automated browser pass: `node apps/web/scripts/e2e-c0-security.mjs`
+4. Automated browser passes: `node apps/web/scripts/e2e-c0-security.mjs` and `node apps/web/scripts/e2e-c0-mfa.mjs`
 5. Table policies: `cd packages/db && npx tsx scripts/check-policies.ts`
 
 Worker smoke test locally: `cd apps/worker && MESSAGING_DELIVERY=outbox npx tsx src/index.ts --once` (the outbox
