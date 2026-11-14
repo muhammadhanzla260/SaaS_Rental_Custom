@@ -64,7 +64,7 @@ export function Drawer({ open, onClose, title, sub, children, footer, width = 48
       ref={ref}
       aria-labelledby={titleId}
       onClick={(e) => { if (e.target === e.currentTarget) onClose(); }}
-      className="m-0 ml-auto h-dvh max-h-dvh w-full max-w-none bg-transparent p-0 backdrop:bg-[var(--scrim)] open:flex"
+      className="m-0 ms-auto h-dvh max-h-dvh w-full max-w-none bg-transparent p-0 backdrop:bg-[var(--scrim)] open:flex"
       style={{ maxWidth: `min(${width}px, 100%)` }}
     >
       {open && (
@@ -74,7 +74,7 @@ export function Drawer({ open, onClose, title, sub, children, footer, width = 48
               <h2 id={titleId} className="font-display text-xl font-bold tracking-tight text-fg">{title}</h2>
               {sub && <p className="mt-1 text-[13px] text-fg-2">{sub}</p>}
             </div>
-            <button type="button" onClick={onClose} aria-label="Close" className="press -mr-1 grid size-9 shrink-0 place-items-center rounded-[var(--radius-control)] text-fg-2 hover:bg-sunken hover:text-fg">
+            <button type="button" onClick={onClose} aria-label="Close" className="press -me-1 grid size-9 shrink-0 place-items-center rounded-[var(--radius-control)] text-fg-2 hover:bg-sunken hover:text-fg">
               <X className="size-5" />
             </button>
           </header>
@@ -106,7 +106,7 @@ export function Sheet({ open, onClose, title, sub, children, footer, width = 560
               <h2 id={titleId} className="font-display text-lg font-bold tracking-tight text-fg sm:text-xl">{title}</h2>
               {sub && <div className="mt-1 text-[13px] text-fg-2">{sub}</div>}
             </div>
-            <button type="button" onClick={onClose} aria-label="Close" className="press -mr-1 grid size-9 shrink-0 place-items-center rounded-[var(--radius-control)] text-fg-2 hover:bg-sunken hover:text-fg">
+            <button type="button" onClick={onClose} aria-label="Close" className="press -me-1 grid size-9 shrink-0 place-items-center rounded-[var(--radius-control)] text-fg-2 hover:bg-sunken hover:text-fg">
               <X className="size-5" />
             </button>
           </header>
@@ -136,7 +136,7 @@ export function Modal({ open, onClose, title, sub, children, footer, width = 520
               <h2 id={titleId} className="font-display text-xl font-bold tracking-tight text-fg">{title}</h2>
               {sub && <p className="mt-1 text-[13px] text-fg-2">{sub}</p>}
             </div>
-            <button type="button" onClick={onClose} aria-label="Close" className="press -mr-2 grid size-9 shrink-0 place-items-center rounded-[var(--radius-control)] text-fg-2 hover:bg-sunken hover:text-fg">
+            <button type="button" onClick={onClose} aria-label="Close" className="press -me-2 grid size-9 shrink-0 place-items-center rounded-[var(--radius-control)] text-fg-2 hover:bg-sunken hover:text-fg">
               <X className="size-5" />
             </button>
           </header>

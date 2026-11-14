@@ -205,7 +205,7 @@ export function OnboardingWizard({ slug, initial, startStep, logoUrl, ownerEmail
       </header>
 
       <div className="grid grid-cols-1 xl:grid-cols-[260px_minmax(0,1fr)_400px] lg:grid-cols-[240px_minmax(0,1fr)]">
-        <nav aria-label="Setup steps" className="border-subtle lg:sticky lg:top-16 lg:h-[calc(100dvh-64px)] lg:border-r lg:p-5">
+        <nav aria-label="Setup steps" className="border-subtle lg:sticky lg:top-16 lg:h-[calc(100dvh-64px)] lg:border-e lg:p-5">
           <ol className="no-scrollbar flex gap-1.5 overflow-x-auto px-[var(--gutter)] py-3 lg:flex-col lg:px-0 lg:py-0">
             {ONBOARDING_STEPS.map((s, i) => {
               const on = i === step;
@@ -219,7 +219,7 @@ export function OnboardingWizard({ slug, initial, startStep, logoUrl, ownerEmail
                     onClick={() => go(i)}
                     aria-current={on ? 'step' : undefined}
                     className={cx(
-                      'flex w-full items-center gap-3 rounded-[14px] px-3 py-2.5 text-left transition-colors',
+                      'flex w-full items-center gap-3 rounded-[14px] px-3 py-2.5 text-start transition-colors',
                       on ? 'bg-surface shadow-[0_1px_3px_rgb(16_19_26/0.08)]' : reachable ? 'hover:bg-surface/60' : 'opacity-60',
                     )}
                   >
@@ -263,14 +263,14 @@ export function OnboardingWizard({ slug, initial, startStep, logoUrl, ownerEmail
           </div>
         </main>
 
-        <aside className="hidden border-l border-subtle p-6 xl:block" aria-label="Live preview">
+        <aside className="hidden border-s border-subtle p-6 xl:block" aria-label="Live preview">
           <div className="sticky top-24">
             <LivePreview v={v} logoSrc={logoSrc} />
           </div>
         </aside>
       </div>
 
-      <footer className="fixed inset-x-0 bottom-0 z-30 border-t border-subtle bg-surface/95 backdrop-blur-md lg:left-[240px] xl:left-[260px] xl:right-[400px]">
+      <footer className="fixed inset-x-0 bottom-0 z-30 border-t border-subtle bg-surface/95 backdrop-blur-md lg:start-[240px] xl:start-[260px] xl:end-[400px]">
         <div className="mx-auto flex max-w-[760px] items-center gap-3 px-[var(--gutter)] py-3 pb-[max(0.75rem,env(safe-area-inset-bottom))]">
           <Button variant="ghost" onClick={() => go(step - 1)} disabled={step === 0 || pending} className={cx(step === 0 && 'invisible')}>
             <ArrowLeft className="size-4" /> Back
@@ -685,7 +685,7 @@ function DoneScreen({ name, slug, logoSrc, brand, accent }: { name: string; slug
         <div className="anim-pop mx-auto w-fit"><PreviewMark src={logoSrc} adjust={brand.logo.icon} name={name} accent={accent} size={72} /></div>
         <h1 className="anim-rise mt-6 font-display text-[40px] font-extrabold leading-tight tracking-[-0.02em] sm:text-5xl">{name} is set up.</h1>
         <p className="anim-rise mt-3 text-lg text-[#A3ABB9]" style={{ ['--d' as string]: '100ms' }}>Next, add what you rent. Each stage unlocks the next one.</p>
-        <ol className="mt-8 flex flex-col gap-2.5 text-left">
+        <ol className="mt-8 flex flex-col gap-2.5 text-start">
           {roadmap.map((r, i) => (
             <li
               key={r.tag}

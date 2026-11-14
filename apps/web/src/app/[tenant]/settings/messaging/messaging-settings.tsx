@@ -317,7 +317,7 @@ function AutomationsTab({ slug, initial, customTemplates, readOnly, timezone }: 
                 <span className="mono text-[12px] text-fg-2">{describeRule(r)}</span>
               </div>
               {r.enabled && (
-                <div className="mt-3 flex flex-wrap items-center gap-2 pl-[52px] max-sm:pl-0">
+                <div className="mt-3 flex flex-wrap items-center gap-2 ps-[52px] max-sm:ps-0">
                   <Input aria-label={`${MESSAGE_TYPES[t].label} days`} mono inputMode="numeric" value={String(r.days)} onChange={(e) => setRule(t, { days: Math.min(60, Number(e.target.value.replace(/\D/g, '')) || 0) })} className="h-9 w-16 text-center" />
                   <span className="text-[13px] text-fg-2">days</span>
                   <Select aria-label={`${MESSAGE_TYPES[t].label} before or after`} value={r.direction} onChange={(e) => setRule(t, { direction: e.target.value as 'before' })} className="h-9 w-28">
@@ -328,7 +328,7 @@ function AutomationsTab({ slug, initial, customTemplates, readOnly, timezone }: 
                   </Select>
                   <span className="text-[13px] text-fg-2">at</span>
                   <Input type="time" aria-label={`${MESSAGE_TYPES[t].label} send time`} mono value={r.time} onChange={(e) => e.target.value && setRule(t, { time: e.target.value })} className="h-9 w-32" />
-                  <span className="ml-auto flex items-center gap-1.5">
+                  <span className="ms-auto flex items-center gap-1.5">
                     {(t === 'charge_balance' ? ['charge', 'email'] : (['email', 'sms'] as const)).map((c) => {
                       const onC = r.channels.includes(c as 'email');
                       return (
@@ -339,7 +339,7 @@ function AutomationsTab({ slug, initial, customTemplates, readOnly, timezone }: 
                         </button>
                       );
                     })}
-                    <Link href={tpl(t, r.channels.includes('sms') && !r.channels.includes('email') ? 'sms' : 'email')} className="ml-2 text-[13px] font-semibold text-accent-text hover:underline">Template</Link>
+                    <Link href={tpl(t, r.channels.includes('sms') && !r.channels.includes('email') ? 'sms' : 'email')} className="ms-2 text-[13px] font-semibold text-accent-text hover:underline">Template</Link>
                   </span>
                 </div>
               )}
@@ -437,9 +437,9 @@ function LogTab({ slug, log, readOnly, timezone }: { slug: string; log: { rows: 
             { value: 'sent', label: 'Sent', count: log.counts.sent }, { value: 'failed', label: 'Failed', count: log.counts.failed }, { value: 'skipped', label: 'Skipped', count: log.counts.skipped },
           ]} />
         <div className="relative min-w-0 flex-1">
-          <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-fg-3" aria-hidden />
-          <Input type="search" value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Recipient, subject or order" aria-label="Search messages" className="pl-9" />
-          {pending && <Spinner className="absolute right-3 top-1/2 size-4 -translate-y-1/2 text-fg-2" />}
+          <Search className="pointer-events-none absolute start-3 top-1/2 size-4 -translate-y-1/2 text-fg-3" aria-hidden />
+          <Input type="search" value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Recipient, subject or order" aria-label="Search messages" className="ps-9" />
+          {pending && <Spinner className="absolute end-3 top-1/2 size-4 -translate-y-1/2 text-fg-2" />}
         </div>
       </div>
       <Card className={cx('overflow-hidden transition-opacity', pending && 'opacity-70')}>
@@ -452,7 +452,7 @@ function LogTab({ slug, log, readOnly, timezone }: { slug: string; log: { rows: 
               <li key={m.id} className="grid grid-cols-[minmax(0,1fr)_auto] gap-x-4 gap-y-1 px-5 py-3.5 lg:grid-cols-[110px_minmax(0,1.3fr)_minmax(0,2fr)_110px_minmax(0,1.2fr)_72px] lg:items-center">
                 <span className="flex items-center gap-2"><Pill tone={STATUS_TONE[m.status] ?? 'neutral'}>{STATUS_LABEL[m.status] ?? m.status}</Pill></span>
                 <span className="flex min-w-0 items-center text-sm text-fg max-lg:order-3 max-lg:col-span-2">
-                  <span className="mr-1.5 shrink-0 rounded bg-sunken px-1.5 py-0.5 text-[10px] font-bold uppercase text-fg-2">{m.channel}</span>
+                  <span className="me-1.5 shrink-0 rounded bg-sunken px-1.5 py-0.5 text-[10px] font-bold uppercase text-fg-2">{m.channel}</span>
                   <span className="min-w-0 truncate" title={m.toAddress ?? undefined}>{m.toAddress ?? '—'}</span>
                 </span>
                 <span className="min-w-0 max-lg:order-2 max-lg:col-span-2">

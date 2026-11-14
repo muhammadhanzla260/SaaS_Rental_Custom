@@ -98,9 +98,9 @@ export function InvoicesView({
             <div className="min-w-0">
               <div className="mb-4 flex flex-col gap-3 md:flex-row md:items-center">
                 <div className="relative min-w-0 flex-1">
-                  <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-fg-3" aria-hidden />
-                  <Input type="search" value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Invoice, order or customer" aria-label="Search invoices" className="pl-9" />
-                  {pending && <Spinner className="absolute right-3 top-1/2 size-4 -translate-y-1/2 text-fg-2" />}
+                  <Search className="pointer-events-none absolute start-3 top-1/2 size-4 -translate-y-1/2 text-fg-3" aria-hidden />
+                  <Input type="search" value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Invoice, order or customer" aria-label="Search invoices" className="ps-9" />
+                  {pending && <Spinner className="absolute end-3 top-1/2 size-4 -translate-y-1/2 text-fg-2" />}
                 </div>
                 <FilterChips
                   label="Show"
@@ -132,7 +132,7 @@ export function InvoicesView({
                             onClick={() => go({ id: r.id })}
                             aria-current={on || undefined}
                             className={cx(
-                              'grid w-full grid-cols-[minmax(0,1fr)_auto] items-center gap-x-4 gap-y-1 border-l-[3px] px-5 py-3.5 text-left transition-colors md:grid-cols-[150px_minmax(0,1fr)_110px_110px]',
+                              'grid w-full grid-cols-[minmax(0,1fr)_auto] items-center gap-x-4 gap-y-1 border-s-[3px] px-5 py-3.5 text-start transition-colors md:grid-cols-[150px_minmax(0,1fr)_110px_110px]',
                               on ? 'border-accent bg-accent-soft/30' : 'border-transparent hover:bg-hover',
                             )}
                           >
@@ -140,13 +140,13 @@ export function InvoicesView({
                               <span className="mono block font-bold text-fg">{r.number}</span>
                               <span className="block text-[13px] text-fg-2">{r.kindLabel}</span>
                             </span>
-                            <span className="mono text-right font-semibold text-fg md:hidden">{r.amount}</span>
+                            <span className="mono text-end font-semibold text-fg md:hidden">{r.amount}</span>
                             <span className="min-w-0">
                               <span className="block truncate font-medium text-fg">{r.customer}</span>
                               <span className="block truncate text-[13px] text-fg-2">{r.sub}</span>
                             </span>
                             <span className="mono font-semibold text-fg max-md:hidden">{r.amount}</span>
-                            <span className="max-md:text-right"><Pill tone={st.tone}>{st.label}</Pill></span>
+                            <span className="max-md:text-end"><Pill tone={st.tone}>{st.label}</Pill></span>
                           </button>
                         </li>
                       );
@@ -179,7 +179,7 @@ function InvoicePanel({ slug, doc, canRecord, onPay }: { slug: string; doc: Invo
     <div className="flex flex-col gap-4">
       <Card className="p-5 shadow-[var(--shadow-lift)] sm:p-7">
         <InvoiceDocument doc={doc}>
-          {doc.lastChargeError && doc.status === 'overdue' && <Notice kind="danger"><TriangleAlert className="mr-1 inline size-4" />Auto-charge failed: {doc.lastChargeError}</Notice>}
+          {doc.lastChargeError && doc.status === 'overdue' && <Notice kind="danger"><TriangleAlert className="me-1 inline size-4" />Auto-charge failed: {doc.lastChargeError}</Notice>}
           <div className="flex flex-wrap gap-2">
             {canRecord && (
               <Button icon={<Mail className="size-4" />} pending={busy === 'email'} onClick={async () => {
@@ -378,12 +378,12 @@ function PaymentsTable({ rows, timezone }: { rows: PaymentRow[]; timezone: strin
               <span className="mono block font-bold text-fg">{p.number}</span>
               <span className="block text-[13px] text-fg-2">{when(p.at)}</span>
             </span>
-            <span className="mono text-right font-semibold text-fg lg:hidden">{p.amount}</span>
+            <span className="mono text-end font-semibold text-fg lg:hidden">{p.amount}</span>
             <span className="min-w-0">
               <span className="block truncate font-medium text-fg">{p.customer}</span>
               <span className="mono block truncate text-[13px] text-fg-2">{p.orderNumber}{p.invoiceNumber ? ` · ${p.invoiceNumber}` : ''}</span>
             </span>
-            <span className="mono text-sm text-fg max-lg:text-right">{p.method}</span>
+            <span className="mono text-sm text-fg max-lg:text-end">{p.method}</span>
             <span className="mono font-semibold text-fg max-lg:hidden">{p.amount}</span>
             <span className="mono text-sm text-fg-2 max-lg:hidden">{p.tip ?? '—'}</span>
             <span className="flex flex-wrap items-center gap-1 text-[12px] max-lg:col-span-2">

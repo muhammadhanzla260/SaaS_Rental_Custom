@@ -141,7 +141,7 @@ export function StreetAutocomplete({
         autoComplete={token ? 'off' : 'address-line1'}
         placeholder={placeholder ?? (token ? 'Start typing the address…' : undefined)}
         value={value}
-        className={token ? 'pr-9' : undefined}
+        className={token ? 'pe-9' : undefined}
         onChange={(e) => { typed.current = true; onType(e.target.value); }}
         onFocus={() => items.length && setOpen(true)}
         onBlur={() => setTimeout(() => setOpen(false), 200)}
@@ -154,7 +154,7 @@ export function StreetAutocomplete({
         }}
       />
       {token && (
-        <span className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-muted">
+        <span className="pointer-events-none absolute end-3 top-1/2 -translate-y-1/2 text-muted">
           {loading ? <LoaderCircle aria-hidden className="size-4 animate-spin" /> : <MapPin aria-hidden className="size-4" />}
         </span>
       )}
@@ -177,7 +177,7 @@ export function StreetAutocomplete({
               </span>
             </li>
           ))}
-          <li aria-hidden className="px-3 pb-1 pt-1.5 text-right text-[11px] text-muted">Search by Mapbox</li>
+          <li aria-hidden className="px-3 pb-1 pt-1.5 text-end text-[11px] text-muted">Search by Mapbox</li>
         </ul>
       )}
       {open && !loading && typed.current && value.trim().length >= SUGGEST.minChars && items.length === 0 && !error && (

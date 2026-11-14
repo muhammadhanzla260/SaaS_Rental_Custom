@@ -118,7 +118,7 @@ export function TemplateEditor({
                       <li key={`${t}:${c}`}>
                         <Link href={`/${slug}/settings/messaging/templates?type=${t}&channel=${c}`}
                           className={cx('flex items-center justify-between gap-2 rounded-[var(--radius-control)] px-3 py-2 text-sm transition-colors', on ? 'bg-surface font-semibold text-fg shadow-[0_1px_3px_rgb(16_19_26/0.08)]' : 'text-fg-2 hover:bg-hover hover:text-fg')}>
-                          <span className="truncate">{MESSAGE_TYPES[t].label}{edited.includes(`${t}:${c}`) && <span className="ml-1 text-accent-text">•</span>}</span>
+                          <span className="truncate">{MESSAGE_TYPES[t].label}{edited.includes(`${t}:${c}`) && <span className="ms-1 text-accent-text">•</span>}</span>
                           <span className={cx('rounded px-1.5 py-0.5 text-[10px] font-bold uppercase', c === 'sms' ? 'bg-teal-bg text-teal-fg' : 'bg-info-bg text-info-fg')}>{c}</span>
                         </Link>
                       </li>
@@ -140,7 +140,7 @@ export function TemplateEditor({
                 <div role="radiogroup" aria-label="Template type" className="grid grid-cols-2 gap-1 rounded-[calc(var(--radius-control)+4px)] bg-sunken p-1">
                   {([['builder', 'Builder', 'Write text, we style it', ListChecks], ['raw', 'Upload HTML or XML', 'Sent exactly as uploaded', Code2]] as const).map(([m, label, sub, Icon]) => (
                     <button key={m} type="button" role="radio" aria-checked={v.mode === m} onClick={() => form.set('mode', m)}
-                      className={cx('flex items-center gap-3 rounded-[var(--radius-control)] px-3 py-2.5 text-left transition-colors', v.mode === m ? 'bg-surface shadow-[0_1px_3px_rgb(16_19_26/0.15)]' : 'text-fg-2 hover:text-fg')}>
+                      className={cx('flex items-center gap-3 rounded-[var(--radius-control)] px-3 py-2.5 text-start transition-colors', v.mode === m ? 'bg-surface shadow-[0_1px_3px_rgb(16_19_26/0.15)]' : 'text-fg-2 hover:text-fg')}>
                       <Icon className="size-4 shrink-0" />
                       <span className="min-w-0"><span className="block text-sm font-semibold text-fg">{label}</span><span className="block truncate text-[12px] text-fg-2">{sub}</span></span>
                     </button>
@@ -246,7 +246,7 @@ export function TemplateEditor({
               {channel === 'sms' ? (
                 <div className="mx-auto flex max-w-[320px] flex-col gap-2 rounded-[28px] border-8 border-night bg-surface p-4">
                   <p className="text-center text-[11px] text-fg-3">Text message</p>
-                  <div className="anim-pop self-start rounded-[18px] rounded-bl-[6px] bg-[#E9E9EB] px-3.5 py-2 text-[14px] leading-snug text-[#10131A]">{rendered.text}</div>
+                  <div className="anim-pop self-start rounded-[18px] rounded-es-[6px] bg-[#E9E9EB] px-3.5 py-2 text-[14px] leading-snug text-[#10131A]">{rendered.text}</div>
                   <p className="text-center text-[11px] text-fg-3">{seg?.segments} segment{seg?.segments === 1 ? '' : 's'} · {seg?.encoding}</p>
                 </div>
               ) : (

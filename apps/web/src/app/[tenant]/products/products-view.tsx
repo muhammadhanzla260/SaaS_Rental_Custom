@@ -88,7 +88,7 @@ export function ProductsView({ slug, products, categories, currency, canEdit }: 
         aria-pressed={on}
         onClick={() => setCat(value)}
         className={cx(
-          'press flex w-full items-center gap-2.5 rounded-[var(--radius-control)] px-3 py-2 text-left text-sm transition-colors',
+          'press flex w-full items-center gap-2.5 rounded-[var(--radius-control)] px-3 py-2 text-start text-sm transition-colors',
           on ? 'bg-surface font-semibold text-fg shadow-[0_1px_3px_rgb(16_19_26/0.08)]' : 'text-fg-2 hover:bg-hover hover:text-fg',
         )}
       >
@@ -168,15 +168,15 @@ export function ProductsView({ slug, products, categories, currency, canEdit }: 
                   options={[{ value: 'active', label: `Active & draft · ${counts.active}` }, { value: 'archived', label: `Archived · ${counts.archived}` }]}
                 />
                 {canEdit && (
-                  <Button variant="ghost" size="sm" onClick={() => setCatsOpen(true)} className="ml-auto">Categories</Button>
+                  <Button variant="ghost" size="sm" onClick={() => setCatsOpen(true)} className="ms-auto">Categories</Button>
                 )}
               </div>
             </div>
 
             <div className="mb-4 flex items-center gap-3">
               <div className="relative min-w-0 flex-1">
-                <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-fg-3" aria-hidden />
-                <Input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search by name or SKU" aria-label="Search products" className="pl-9" type="search" />
+                <Search className="pointer-events-none absolute start-3 top-1/2 size-4 -translate-y-1/2 text-fg-3" aria-hidden />
+                <Input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search by name or SKU" aria-label="Search products" className="ps-9" type="search" />
               </div>
               <Segmented
                 label="Layout"
@@ -220,8 +220,8 @@ export function ProductsView({ slug, products, categories, currency, canEdit }: 
                             </svg>
                           </>
                         )}
-                        <span className="absolute left-3 top-3 rounded-md bg-surface/95 px-2 py-0.5 text-xs font-semibold text-fg">{KIND_LABEL[p.kind] ?? p.kind}</span>
-                        {p.status === 'draft' && <span className="absolute right-3 top-3 rounded-md bg-warning-bg px-2 py-0.5 text-xs font-semibold text-warning-fg">Draft</span>}
+                        <span className="absolute start-3 top-3 rounded-md bg-surface/95 px-2 py-0.5 text-xs font-semibold text-fg">{KIND_LABEL[p.kind] ?? p.kind}</span>
+                        {p.status === 'draft' && <span className="absolute end-3 top-3 rounded-md bg-warning-bg px-2 py-0.5 text-xs font-semibold text-warning-fg">Draft</span>}
                       </div>
                       <div className="p-4">
                         <p className="truncate text-[17px] font-semibold text-fg">{p.name}</p>
@@ -237,7 +237,7 @@ export function ProductsView({ slug, products, categories, currency, canEdit }: 
             ) : (
               <Card className="overflow-hidden">
                 <div className="hidden grid-cols-[minmax(0,2.2fr)_1fr_1.2fr_1fr_0.9fr] gap-4 border-b border-subtle bg-sunken/60 px-5 py-3 text-xs font-bold uppercase tracking-[0.06em] text-fg-2 md:grid">
-                  <span>Product</span><span>Kind</span><span>Inventory</span><span className="text-right">Staffed</span><span className="text-right">Status</span>
+                  <span>Product</span><span>Kind</span><span>Inventory</span><span className="text-end">Staffed</span><span className="text-end">Status</span>
                 </div>
                 <ul className="divide-y divide-subtle">
                   {items.map((p) => (
@@ -255,8 +255,8 @@ export function ProductsView({ slug, products, categories, currency, canEdit }: 
                           {trackingLabel(p)}
                           {p.outOfService > 0 && <span className="text-warning-fg"> · {p.outOfService} held</span>}
                         </span>
-                        <span className="mono text-right text-sm font-semibold text-fg">{money(p.staffedCents)}</span>
-                        <span className="text-right max-md:hidden">
+                        <span className="mono text-end text-sm font-semibold text-fg">{money(p.staffedCents)}</span>
+                        <span className="text-end max-md:hidden">
                           <Pill tone={p.status === 'active' ? 'success' : p.status === 'draft' ? 'warning' : 'neutral'}>{p.status === 'active' ? 'Active' : p.status === 'draft' ? 'Draft' : 'Archived'}</Pill>
                         </span>
                       </Link>

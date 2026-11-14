@@ -219,7 +219,7 @@ function Policies({ view: v, onNext }: { view: QuoteView; onNext: () => void }) 
           return (
             <li key={p.key}>
               <button type="button" aria-pressed={on} onClick={() => save({ ...ticks, [p.key]: !on })}
-                className={cx('press flex w-full items-start gap-3 rounded-[var(--radius-card)] border p-4 text-left transition-colors', on ? 'border-success bg-success-bg/60' : 'border-subtle hover:border-control')}>
+                className={cx('press flex w-full items-start gap-3 rounded-[var(--radius-card)] border p-4 text-start transition-colors', on ? 'border-success bg-success-bg/60' : 'border-subtle hover:border-control')}>
                 <span className={cx('mt-0.5 grid size-6 shrink-0 place-items-center rounded-full border-2 transition-colors', on ? 'border-success bg-success text-white' : 'border-control')}>
                   {on && <Check className="anim-pop size-3.5" strokeWidth={3.5} />}
                 </span>
@@ -338,7 +338,7 @@ function Pay({ view: v, onPaid }: { view: QuoteView; onPaid: (p: { number: strin
           {([['full', 'Pay in full', v.order.full, 'Pay once now. Then relax knowing your event balance is taken care of.', 'Easiest option'],
             ['deposit', 'Pay deposit', v.order.deposit, `Reserve your date now. The balance of ${v.order.balance} is due ${v.order.balanceDue ? `by ${v.order.balanceDue}` : 'on the event day'}.`, 'Minimum payment']] as const).map(([key, title, amount, text, badge]) => (
             <button key={key} type="button" role="radio" aria-checked={plan === key} onClick={() => setPlan(key)}
-              className={cx('press rounded-[var(--radius-card)] border-2 p-4 text-left transition-colors', plan === key ? 'border-[var(--qb)] bg-[color-mix(in_srgb,var(--qb)_6%,transparent)]' : 'border-subtle hover:border-control')}>
+              className={cx('press rounded-[var(--radius-card)] border-2 p-4 text-start transition-colors', plan === key ? 'border-[var(--qb)] bg-[color-mix(in_srgb,var(--qb)_6%,transparent)]' : 'border-subtle hover:border-control')}>
               <span className="text-[11px] font-bold uppercase tracking-[0.08em] text-fg-2">{badge}</span>
               <span className="mt-1 flex items-baseline justify-between gap-2"><span className="font-semibold text-fg">{title}</span><span className="mono text-lg font-bold text-fg">{amount}</span></span>
               <span className="mt-1 block text-[13px] text-fg-2">{text}</span>
@@ -439,7 +439,7 @@ function Done({ view: v, paid }: { view: QuoteView; paid: { number: string; last
       <span className="anim-pop mx-auto grid size-16 place-items-center rounded-full bg-success text-white"><Check className="size-8" strokeWidth={3} /></span>
       <h1 className="mt-5 font-display text-[30px] font-extrabold tracking-tight text-fg">You’re booked, {v.firstName}!</h1>
       <p className="mt-2 text-fg-2">{v.order.dateLong} · {v.order.timeRange} · {v.order.where}</p>
-      <dl className="mx-auto mt-6 max-w-sm divide-y divide-subtle rounded-[var(--radius-card)] border border-subtle text-left text-[15px]">
+      <dl className="mx-auto mt-6 max-w-sm divide-y divide-subtle rounded-[var(--radius-card)] border border-subtle text-start text-[15px]">
         {receipt && <div className="flex justify-between gap-3 px-4 py-3"><dt className="text-fg-2">Paid{last4 ? ` · card ending ${last4}` : ''}</dt><dd className="mono font-semibold text-fg">{last?.amount ?? v.order.paid}</dd></div>}
         <div className="flex justify-between gap-3 px-4 py-3">
           <dt className="text-fg-2">Balance{v.order.balanceDue ? ` · ${v.order.autoCharge ? 'charged' : 'due'} ${v.order.balanceDue}` : ''}</dt>

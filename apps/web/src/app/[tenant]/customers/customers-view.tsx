@@ -101,9 +101,9 @@ export function CustomersView({
           <div className="min-w-0">
             <div className="mb-4 flex flex-col gap-3 md:flex-row md:items-center">
               <div className="relative min-w-0 flex-1">
-                <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-fg-3" aria-hidden />
-                <Input type="search" value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Name, email, phone or company" aria-label="Search customers" className="pl-9" />
-                {pending && <Spinner className="absolute right-3 top-1/2 size-4 -translate-y-1/2 text-fg-2" />}
+                <Search className="pointer-events-none absolute start-3 top-1/2 size-4 -translate-y-1/2 text-fg-3" aria-hidden />
+                <Input type="search" value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Name, email, phone or company" aria-label="Search customers" className="ps-9" />
+                {pending && <Spinner className="absolute end-3 top-1/2 size-4 -translate-y-1/2 text-fg-2" />}
               </div>
               <FilterChips
                 label="Show"
@@ -141,7 +141,7 @@ export function CustomersView({
                             onClick={() => go({ id: on ? null : r.id })}
                             aria-current={on || undefined}
                             className={cx(
-                              'grid w-full grid-cols-[minmax(0,1fr)_auto] items-center gap-x-4 gap-y-1 border-l-[3px] px-5 py-3.5 text-left transition-colors',
+                              'grid w-full grid-cols-[minmax(0,1fr)_auto] items-center gap-x-4 gap-y-1 border-s-[3px] px-5 py-3.5 text-start transition-colors',
                               cols,
                               on ? 'border-accent bg-accent-soft/30' : 'border-transparent hover:bg-hover',
                             )}
@@ -161,7 +161,7 @@ export function CustomersView({
                               <span className="mono block text-[13px] text-fg-2">{r.phone ? formatPhone(r.phone, r.country) : ''}</span>
                             </span>
                             <span className="mono text-sm text-fg max-md:hidden">{r.orderCount}</span>
-                            <span className="mono text-right text-sm font-semibold text-fg md:text-left">{money(r.lifetimeCents)}</span>
+                            <span className="mono text-end text-sm font-semibold text-fg md:text-start">{money(r.lifetimeCents)}</span>
                             <span className={cx('text-sm text-fg-2 max-md:col-span-2 max-md:text-[13px]', side && 'md:hidden')}>
                               <span className="md:hidden">{r.orderCount} order{r.orderCount === 1 ? '' : 's'} · </span>{lastLabel(r)}
                             </span>

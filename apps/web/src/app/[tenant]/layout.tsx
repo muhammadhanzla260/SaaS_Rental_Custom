@@ -1,6 +1,6 @@
 import type { Metadata } from 'next';
 import { redirect } from 'next/navigation';
-import { can, FIELD_ROLES, mfaMode, mfaRequirement, ROLE_LABELS, themeCss, type Corners } from '@rental/core';
+import { can, createTranslator, FIELD_ROLES, mfaMode, mfaRequirement, ROLE_LABELS, SHELL_MESSAGES, textDirection, themeCss, type Corners } from '@rental/core';
 import { listUserTenants, twoFactorEnabledFor } from '@rental/db';
 import { AppShell } from '@/components/shell/app-shell';
 import { LiveRefresh } from '@/components/shell/live-refresh';
@@ -34,9 +34,16 @@ export default async function TenantLayout({ children, params }: { children: Rea
   const extra = ctx.membership?.permissions ?? [];
 
   // Role logic stays on the server: the browser only receives the items this person may see.
+  // Direction and language follow the workspace locale (Arabic → right to left); labels use the catalog where translated.
+  const dir = textDirection(tenant.locale);
+  const t = createTranslator(SHELL_MESSAGES, tenant.locale);
+  const label = (id: string, fallback: string) => {
+    const v = t(`nav.${id}`);
+    return v === `nav.${id}` ? fallback : v;
+  };
   const groups: NavGroup[] = ORG_NAV.map((g) => ({
     ...g,
-    items: g.items.filter((it) => !it.permission || can(role, it.permission, extra) || (ctx.impersonation && it.permission !== 'orders.create')),
+    items: g.items.map((it) => ({ ...it, label: label(it.id, it.label) })).filter((it) => !it.permission || can(role, it.permission, extra) || (ctx.impersonation && it.permission !== 'orders.create')),
   })).filter((g) => g.items.length);
 
   const locCount = mine?.locations ?? 0;
@@ -47,6 +54,7 @@ export default async function TenantLayout({ children, params }: { children: Rea
       <style dangerouslySetInnerHTML={{ __html: themeCss(tenant.brandColor, tenant.radius as Corners) }} />
       <TenantThemeDefault mode={tenant.themeMode} />
       <InlineScript html={themeScript(tenant.themeMode)} />
+      <div dir={dir} lang={tenant.locale} className="contents">
       <AppShell
         base={`/${slug}`}
         groups={groups}
@@ -85,6 +93,7 @@ export default async function TenantLayout({ children, params }: { children: Rea
         )}
         {children}
       </AppShell>
+      </div>
     </>
   );
 }

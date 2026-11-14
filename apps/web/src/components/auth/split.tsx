@@ -50,12 +50,12 @@ export function CalendarIllustration() {
         </span>
       </div>
       <div className="relative">
-        <div className="mono ml-[28%] grid grid-cols-4 pb-2 text-[11px] text-[#7D8594]">
+        <div className="mono ms-[28%] grid grid-cols-4 pb-2 text-[11px] text-[#7D8594]">
           {['10:00', '14:00', '18:00', '22:00'].map((t) => <span key={t}>{t}</span>)}
         </div>
         {rows.map((r) => (
           <div key={r.name} className="flex items-center border-t border-white/8 py-3">
-            <div className="w-[28%] shrink-0 pr-3">
+            <div className="w-[28%] shrink-0 pe-3">
               <p className="text-sm font-semibold">{r.name}</p>
               <p className="mono text-[11px] text-[#7D8594]">{r.meta}</p>
             </div>
@@ -63,18 +63,18 @@ export function CalendarIllustration() {
               {r.bars.map((b) => (
                 <div key={b.id} className="absolute inset-y-0 flex" style={{ left: `${b.l}%`, width: `${b.w + b.buf}%` }}>
                   <span
-                    className={`mono flex items-center truncate rounded-l-md px-2 text-[11px] font-semibold ${b.tone === 'accent' ? 'bg-[#2C4FE0] text-white' : b.tone === 'volt' ? 'bg-volt text-night' : 'bg-white text-night'}`}
+                    className={`mono flex items-center truncate rounded-s-md px-2 text-[11px] font-semibold ${b.tone === 'accent' ? 'bg-[#2C4FE0] text-white' : b.tone === 'volt' ? 'bg-volt text-night' : 'bg-white text-night'}`}
                     style={{ width: `${(b.w / (b.w + b.buf)) * 100}%` }}
                   >
                     {b.id}
                   </span>
-                  <span className="flex-1 rounded-r-md border border-white/15 bg-[repeating-linear-gradient(135deg,rgb(255_255_255/0.12)_0_4px,transparent_4px_9px)]" />
+                  <span className="flex-1 rounded-e-md border border-white/15 bg-[repeating-linear-gradient(135deg,rgb(255_255_255/0.12)_0_4px,transparent_4px_9px)]" />
                 </div>
               ))}
             </div>
           </div>
         ))}
-        <span aria-hidden="true" className="absolute inset-y-6 left-[calc(28%+11%)] w-0.5 rounded-full bg-volt shadow-[0_0_12px_#D4FF3A]" />
+        <span aria-hidden="true" className="absolute inset-y-6 start-[calc(28%+11%)] w-0.5 rounded-full bg-volt shadow-[0_0_12px_#D4FF3A]" />
       </div>
       <figcaption className="mt-3 text-xs text-[#7D8594]">Sample bookings shown for illustration.</figcaption>
     </figure>

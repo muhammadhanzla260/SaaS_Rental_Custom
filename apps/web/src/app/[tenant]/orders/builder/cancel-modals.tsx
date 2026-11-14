@@ -131,7 +131,7 @@ export function CancelOrderModal({
                   const Icon = o.icon;
                   return (
                     <button key={o.id} type="button" role="radio" aria-checked={on} onClick={() => setOutcome(o.id)}
-                      className={cx('press flex flex-col gap-1.5 rounded-[var(--radius-card)] border p-3 text-left transition-colors', on ? 'border-accent bg-accent-soft/30 shadow-[0_0_0_1px_var(--accent)]' : 'border-subtle hover:border-control')}>
+                      className={cx('press flex flex-col gap-1.5 rounded-[var(--radius-card)] border p-3 text-start transition-colors', on ? 'border-accent bg-accent-soft/30 shadow-[0_0_0_1px_var(--accent)]' : 'border-subtle hover:border-control')}>
                       <span className={cx('grid size-8 place-items-center rounded-full', on ? 'bg-accent text-on-accent' : 'bg-sunken text-fg-2')}><Icon className="size-4" /></span>
                       <span className="text-sm font-semibold text-fg">{o.label}</span>
                       <span className="text-[12px] leading-snug text-fg-2">{o.sub}</span>
@@ -266,7 +266,7 @@ export function RainCheckModal({
           <div role="radiogroup" aria-label="Rain check" className="grid grid-cols-2 gap-2">
             {([['later', 'Use later', 'Rain check credit; the order is rained out'], ['reschedule', 'Reschedule now', 'Same order on a new date']] as const).map(([k, label, sub]) => (
               <button key={k} type="button" role="radio" aria-checked={mode === k} onClick={() => setMode(k)}
-                className={cx('press rounded-[var(--radius-card)] border p-3 text-left', mode === k ? 'border-accent bg-accent-soft/30 shadow-[0_0_0_1px_var(--accent)]' : 'border-subtle hover:border-control')}>
+                className={cx('press rounded-[var(--radius-card)] border p-3 text-start', mode === k ? 'border-accent bg-accent-soft/30 shadow-[0_0_0_1px_var(--accent)]' : 'border-subtle hover:border-control')}>
                 <span className="block text-sm font-semibold text-fg">{label}</span>
                 <span className="block text-[12px] text-fg-2">{sub}</span>
               </button>

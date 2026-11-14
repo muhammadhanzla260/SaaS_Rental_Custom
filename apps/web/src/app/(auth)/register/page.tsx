@@ -18,8 +18,8 @@ export default async function RegisterPage() {
           <div className="anim-rise mt-14 max-w-[600px] -rotate-1 overflow-hidden rounded-[20px] bg-white text-night shadow-[0_40px_80px_-30px_rgb(0_0_0/0.7)]" style={{ ['--d' as string]: '240ms' }} aria-hidden="true">
             <div className="flex items-center gap-2 bg-[#ECEEF2] px-4 py-3">
               <span className="flex gap-1.5">{[0, 1, 2].map((i) => <span key={i} className="size-2.5 rounded-full bg-[#C5CAD3]" />)}</span>
-              <span className="mono ml-2 flex-1 rounded-lg bg-white px-3 py-1.5 text-[13px] text-[#535C6B]">
-                https://<b className="text-night">yourbusiness</b>.{domain}<span className="anim-blink ml-px inline-block h-3.5 w-px translate-y-0.5 bg-accent" />
+              <span className="mono ms-2 flex-1 rounded-lg bg-white px-3 py-1.5 text-[13px] text-[#535C6B]">
+                https://<b className="text-night">yourbusiness</b>.{domain}<span className="anim-blink ms-px inline-block h-3.5 w-px translate-y-0.5 bg-accent" />
               </span>
             </div>
             <div className="flex">

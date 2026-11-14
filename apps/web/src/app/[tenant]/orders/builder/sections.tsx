@@ -192,7 +192,7 @@ export function EventSection({
         <Checkbox checked={d.multiDay} onChange={(on) => set({ multiDay: on, ...(on ? {} : { durationMin: Math.min(dur, 1440) }) })}>
           Rental spans multiple calendar days (start date &amp; time → end date &amp; time)
         </Checkbox>
-        {d.multiDay && <p className="mt-1.5 pl-7 text-[12px] text-fg-2">Each item is charged its package price once for the whole rental, with no hourly extras. Type a price on a line to charge more.</p>}
+        {d.multiDay && <p className="mt-1.5 ps-7 text-[12px] text-fg-2">Each item is charged its package price once for the whole rental, with no hourly extras. Type a price on a line to charge more.</p>}
       </div>
       {d.multiDay && (
         <div className="anim-fade mt-3 grid grid-cols-2 gap-4 lg:grid-cols-4">
@@ -226,7 +226,7 @@ export function EventSection({
               const on = d.addressChoice === ch.key;
               return (
                 <button key={ch.key} type="button" role="radio" aria-checked={on} onClick={() => pick(ch.key, ch.addr)}
-                  className={cx('press flex items-center gap-3 rounded-[var(--radius-card)] border px-3.5 py-3 text-left transition-colors', on ? 'border-accent bg-accent-soft/30 shadow-[0_0_0_1px_var(--accent)]' : 'border-subtle hover:border-control')}>
+                  className={cx('press flex items-center gap-3 rounded-[var(--radius-card)] border px-3.5 py-3 text-start transition-colors', on ? 'border-accent bg-accent-soft/30 shadow-[0_0_0_1px_var(--accent)]' : 'border-subtle hover:border-control')}>
                   <MapPin className={cx('size-4 shrink-0', on ? 'text-accent-text' : 'text-fg-2')} aria-hidden />
                   <span className="min-w-0 flex-1">
                     <span className="block truncate text-sm font-semibold text-fg">{ch.label}</span>
@@ -340,8 +340,8 @@ export function ItemsSection({
             const state = !tracked || a?.overbook ? 'open' : a == null ? 'unknown' : a.owned === 0 ? 'none' : a.free <= 0 && qty === 0 ? 'booked' : left! <= 0 ? 'all' : 'free';
             return (
               <button key={p.id} type="button" onClick={() => onAdd(p)} aria-label={`Add ${p.name}`}
-                className={cx('press relative flex flex-col gap-2 rounded-[var(--radius-card)] border p-2.5 text-left transition-[border-color,box-shadow] hover:border-control hover:shadow-[var(--shadow-lift)]', qty ? 'border-accent' : 'border-subtle', (state === 'booked' || state === 'none') && 'opacity-60')}>
-                {qty > 0 && <span key={qty} className="anim-pop absolute right-2 top-2 z-10 grid size-6 place-items-center rounded-full bg-accent text-xs font-bold text-on-accent">{qty}</span>}
+                className={cx('press relative flex flex-col gap-2 rounded-[var(--radius-card)] border p-2.5 text-start transition-[border-color,box-shadow] hover:border-control hover:shadow-[var(--shadow-lift)]', qty ? 'border-accent' : 'border-subtle', (state === 'booked' || state === 'none') && 'opacity-60')}>
+                {qty > 0 && <span key={qty} className="anim-pop absolute end-2 top-2 z-10 grid size-6 place-items-center rounded-full bg-accent text-xs font-bold text-on-accent">{qty}</span>}
                 <ProductArt product={p} size="fill" imageUrl={p.imageUrl} className="h-20 w-full" iconSize={30} />
                 <span className="line-clamp-2 min-h-[2.5em] text-[13px] font-semibold leading-tight text-fg">{p.name}</span>
                 <span className="flex items-center justify-between gap-1">
@@ -433,10 +433,10 @@ export function LinesSection({
                     <Qty l={l} setLine={setLine} />
                     <div className="flex items-center gap-1.5">
                       <span className="whitespace-nowrap text-[13px] text-fg-2">Unit</span>
-                      <AffixInput aria-label="Unit price" prefix="$" mono inputMode="decimal" value={l.price} placeholder="0.00" onChange={(e) => setLine(l.key, { price: e.target.value })} className="w-28 text-right" />
+                      <AffixInput aria-label="Unit price" prefix="$" mono inputMode="decimal" value={l.price} placeholder="0.00" onChange={(e) => setLine(l.key, { price: e.target.value })} className="w-28 text-end" />
                     </div>
                     <Checkbox checked={l.taxable} onChange={(x) => setLine(l.key, { taxable: x })}>Taxable</Checkbox>
-                    <span className="mono ml-auto text-[15px] font-bold text-fg">{money(q?.lineTotalCents ?? 0)}</span>
+                    <span className="mono ms-auto text-[15px] font-bold text-fg">{money(q?.lineTotalCents ?? 0)}</span>
                   </div>
                 )}
                 {(q?.warnings.length || short.get(l.key) || refused.has(l.key)) ? <div className="px-3.5 pb-3">{warnings}</div> : null}
@@ -495,7 +495,7 @@ function ProductLine({
             return (
               <button key={m.value} type="button" role="radio" aria-checked={on}
                 onClick={() => { if (!on) setLine(l.key, { serviceMode: m.value, ...lockedFor(p, m.value, d.locationId), price: canOverride ? l.price : '' }); }}
-                className={cx('press flex flex-col rounded-[var(--radius-card)] border px-3.5 py-2.5 text-left transition-colors', on ? 'border-accent bg-accent-soft/25 shadow-[0_0_0_1px_var(--accent)]' : 'border-subtle bg-surface hover:border-control')}>
+                className={cx('press flex flex-col rounded-[var(--radius-card)] border px-3.5 py-2.5 text-start transition-colors', on ? 'border-accent bg-accent-soft/25 shadow-[0_0_0_1px_var(--accent)]' : 'border-subtle bg-surface hover:border-control')}>
                 <span className="text-[14px] font-semibold text-fg">{m.label}</span>
                 <span className="mono text-[12px] text-fg-2">{money(on && l.basePrice ? Math.round(num(l.basePrice) * 100) : modePrice(m.value))} base package</span>
               </button>
@@ -515,7 +515,7 @@ function ProductLine({
             <p className="text-[12px] text-fg-2">{flat ? 'Package only' : `Includes ${durationLabel(Math.round((t?.includedHours ?? p.pricing.baseHours ?? 1) * 60))}`}</p>
           </div>
           {canOverride
-            ? <AffixInput aria-label={`${modeLabel} base package price`} prefix="$" mono inputMode="decimal" value={l.basePrice} placeholder={(modePrice(l.serviceMode) / 100).toFixed(2)} onChange={(e) => setLine(l.key, { basePrice: e.target.value })} className="w-32 text-right" />
+            ? <AffixInput aria-label={`${modeLabel} base package price`} prefix="$" mono inputMode="decimal" value={l.basePrice} placeholder={(modePrice(l.serviceMode) / 100).toFixed(2)} onChange={(e) => setLine(l.key, { basePrice: e.target.value })} className="w-32 text-end" />
             : locked(l.basePrice, (modePrice(l.serviceMode) / 100).toFixed(2))}
         </div>
         {!flat && (
@@ -525,7 +525,7 @@ function ProductLine({
               <div className="mt-1 flex flex-wrap items-center gap-1.5 text-[12px] text-fg-2">
                 <span className="mono">{rate.kind === 'hourly' ? `${extraHours.toFixed(2)} hours ×` : `${t?.units ?? 0} × ${rate.minutes} min ×`}</span>
                 {canOverride
-                  ? <AffixInput aria-label="Additional time rate" prefix="$" mono inputMode="decimal" value={l.extraRate} placeholder={(rate.cents / 100).toFixed(2)} onChange={(e) => setLine(l.key, { extraRate: e.target.value })} className="h-8 w-32 text-right" />
+                  ? <AffixInput aria-label="Additional time rate" prefix="$" mono inputMode="decimal" value={l.extraRate} placeholder={(rate.cents / 100).toFixed(2)} onChange={(e) => setLine(l.key, { extraRate: e.target.value })} className="h-8 w-32 text-end" />
                   : <span className="mono">${l.extraRate || (rate.cents / 100).toFixed(2)}</span>}
                 <span>{rate.kind === 'hourly' ? 'per hour' : `per ${rate.minutes} min`}</span>
               </div>
@@ -540,10 +540,10 @@ function ProductLine({
           </div>
           <div className="flex items-center gap-1.5">
             {canOverride
-              ? <AffixInput aria-label="Unit price" prefix="$" mono inputMode="decimal" value={l.price} placeholder={((q?.autoUnitCents ?? 0) / 100).toFixed(2)} onChange={(e) => setLine(l.key, { price: e.target.value })} className={cx('w-32 text-right', l.price && 'border-accent')} />
+              ? <AffixInput aria-label="Unit price" prefix="$" mono inputMode="decimal" value={l.price} placeholder={((q?.autoUnitCents ?? 0) / 100).toFixed(2)} onChange={(e) => setLine(l.key, { price: e.target.value })} className={cx('w-32 text-end', l.price && 'border-accent')} />
               : <span className="mono inline-flex h-9 items-center rounded-[var(--radius-control)] bg-sunken px-3 text-sm text-fg">{money(q?.unitCents ?? 0)}</span>}
             {l.price && canOverride && <button type="button" onClick={() => setLine(l.key, { price: '' })} className="rounded-md bg-accent-soft px-2 py-1 text-[11px] font-bold text-accent-text">Auto</button>}
-            {l.quantity > 1 && <span className="mono ml-2 text-[15px] font-bold text-fg">= {money(q?.lineTotalCents ?? 0)}</span>}
+            {l.quantity > 1 && <span className="mono ms-2 text-[15px] font-bold text-fg">= {money(q?.lineTotalCents ?? 0)}</span>}
           </div>
         </div>
       </div>

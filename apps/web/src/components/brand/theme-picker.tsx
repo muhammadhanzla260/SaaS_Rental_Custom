@@ -33,10 +33,10 @@ export function ThemePicker({ value, onChange, id = 'brand-hex' }: { value: stri
             </button>
           );
         })}
-        <label htmlFor={id} className="ml-1 flex items-center gap-2">
+        <label htmlFor={id} className="ms-1 flex items-center gap-2">
           <span className="text-[13px] font-semibold text-fg">Custom</span>
           <span className="relative">
-            <span aria-hidden="true" className="absolute left-2.5 top-1/2 size-4 -translate-y-1/2 rounded-full border border-subtle" style={{ background: valid ? text : value }} />
+            <span aria-hidden="true" className="absolute start-2.5 top-1/2 size-4 -translate-y-1/2 rounded-full border border-subtle" style={{ background: valid ? text : value }} />
             <input
               id={id}
               value={text}
@@ -48,7 +48,7 @@ export function ThemePicker({ value, onChange, id = 'brand-hex' }: { value: stri
                 if (HEX_RE.test(t) && checkAccent(t.toUpperCase()).level !== 'fail') onChange(t.toUpperCase());
               }}
               aria-invalid={!valid || undefined}
-              className="mono h-9 w-[118px] rounded-[var(--radius-control)] border border-control bg-surface pl-8 pr-2 text-[13px] uppercase text-fg focus:border-accent focus:shadow-[0_0_0_4px_var(--accent-soft)] focus:outline-none aria-[invalid=true]:border-danger"
+              className="mono h-9 w-[118px] rounded-[var(--radius-control)] border border-control bg-surface ps-8 pe-2 text-[13px] uppercase text-fg focus:border-accent focus:shadow-[0_0_0_4px_var(--accent-soft)] focus:outline-none aria-[invalid=true]:border-danger"
             />
           </span>
         </label>

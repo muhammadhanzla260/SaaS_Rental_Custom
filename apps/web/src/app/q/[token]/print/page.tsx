@@ -69,7 +69,7 @@ function Letterhead({ q, kind, number }: { q: QuoteContext; kind: string; number
           <span className="block truncate text-[13px] text-fg-2">{[q.location.name, phone].filter(Boolean).join(' · ')}</span>
         </span>
       </div>
-      <div className="text-right">
+      <div className="text-end">
         <p className="text-[11px] font-bold uppercase tracking-[0.12em] text-fg-2">{kind}</p>
         <p className="mono text-lg font-bold text-fg">{number}</p>
       </div>
@@ -96,7 +96,7 @@ function Receipt({ q, pay, at }: { q: QuoteContext; pay: QuoteContext['payments'
       <p className="text-[14px] text-fg-2">Received from <span className="font-semibold text-fg">{q.customer.displayName ?? 'Customer'}</span>{q.customer.email ? ` · ${q.customer.email}` : ''}</p>
       <dl className="flex flex-col gap-2.5 border-y border-subtle py-4 text-[14px]">
         {rows.map(([k, v]) => (
-          <div key={k} className="flex justify-between gap-4"><dt className="text-fg-2">{k}</dt><dd className="text-right text-fg">{v}</dd></div>
+          <div key={k} className="flex justify-between gap-4"><dt className="text-fg-2">{k}</dt><dd className="text-end text-fg">{v}</dd></div>
         ))}
       </dl>
       <dl className="flex flex-col gap-1.5">
@@ -146,10 +146,10 @@ function Agreement({ q, at }: { q: QuoteContext; at: (d: Date) => string }) {
         <h2 className="text-[11px] font-bold uppercase tracking-[0.12em] text-fg-2">Signature</h2>
         <p className="mt-2 font-display text-2xl italic text-fg">{s.typedName}</p>
         <dl className="mt-3 flex flex-col gap-1.5">
-          <div className="flex justify-between gap-4"><dt className="text-fg-2">Signed</dt><dd className="text-right text-fg">{at(s.signedAt)} · online</dd></div>
+          <div className="flex justify-between gap-4"><dt className="text-fg-2">Signed</dt><dd className="text-end text-fg">{at(s.signedAt)} · online</dd></div>
           <div className="flex justify-between gap-4"><dt className="text-fg-2">Agreement version</dt><dd className="mono text-fg">{s.agreementVersion}</dd></div>
           {accepted.map(([k, when]) => (
-            <div key={k} className="flex justify-between gap-4"><dt className="text-fg-2">Accepted · {titles[k] ?? k}</dt><dd className="text-right text-fg">{at(new Date(when))}</dd></div>
+            <div key={k} className="flex justify-between gap-4"><dt className="text-fg-2">Accepted · {titles[k] ?? k}</dt><dd className="text-end text-fg">{at(new Date(when))}</dd></div>
           ))}
           <div className="flex justify-between gap-4"><dt className="text-fg-2">Damage waiver</dt><dd className="text-fg">{s.waiverAccepted ? 'Accepted' : 'Declined'}</dd></div>
           {s.ip && <div className="flex justify-between gap-4"><dt className="text-fg-2">IP address</dt><dd className="mono text-fg">{s.ip}</dd></div>}
@@ -178,7 +178,7 @@ function Quote({ q, token }: { q: QuoteContext; token: string }) {
       <Letterhead q={q} kind={o.status === 'booked' || o.status === 'completed' ? 'Order' : 'Quote'} number={o.number} />
       <dl className="flex flex-col gap-2.5 border-y border-subtle py-4 text-[14px]">
         {rows.map(([k, v]) => (
-          <div key={k} className="flex justify-between gap-4"><dt className="shrink-0 text-fg-2">{k}</dt><dd className="text-right text-fg">{v}</dd></div>
+          <div key={k} className="flex justify-between gap-4"><dt className="shrink-0 text-fg-2">{k}</dt><dd className="text-end text-fg">{v}</dd></div>
         ))}
       </dl>
       <ul className="flex flex-col divide-y divide-subtle text-[14px]">

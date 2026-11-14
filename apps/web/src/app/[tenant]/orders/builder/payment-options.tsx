@@ -415,13 +415,13 @@ function Body(props: Props & { setLocked: (x: boolean) => void }) {
                         {option('custom', 'Collect Custom Amount', (
                           <Input aria-label="Custom amount" mono inputMode="decimal" value={plan === 'custom' ? amount : ''} placeholder="Enter an amount" invalid={!!errs.amount}
                             onClick={(e) => e.stopPropagation()} onFocus={() => { if (plan !== 'custom') { setPlan('custom'); setAmount(''); } }}
-                            onChange={(e) => { setPlan('custom'); setAmount(e.target.value); }} className="h-9 w-40 text-right" />
+                            onChange={(e) => { setPlan('custom'); setAmount(e.target.value); }} className="h-9 w-40 text-end" />
                         ))}
                         {!booked && depositCents > 0 && option('deposit', `Collect Deposit (${summary.depositPercent.toFixed(2)}%)`, <span className="mono text-[15px] font-bold text-fg">{money(depositCents)}</span>, 'sm:col-span-2')}
                       </div>
                       {errs.amount && <p role="alert" className="mt-1.5 text-[13px] font-medium text-danger">{errs.amount}</p>}
                       {!booked && plan !== 'full' && (
-                        <p className="mt-2 rounded-[var(--radius-control)] border-l-4 border-warning-mark bg-warning-bg/60 px-4 py-2.5 text-[13px] text-fg">
+                        <p className="mt-2 rounded-[var(--radius-control)] border-s-4 border-warning-mark bg-warning-bg/60 px-4 py-2.5 text-[13px] text-fg">
                           Many customers pay in full so they do not have to worry about the remaining balance later.
                         </p>
                       )}
@@ -429,7 +429,7 @@ function Body(props: Props & { setLocked: (x: boolean) => void }) {
                     {tipPicker}
                     <div className="rounded-[var(--radius-card)] border border-info-fg/20 bg-info-bg/60 p-3.5">
                       <Checkbox checked={receipt} onChange={setReceipt}>Email payment receipt to the customer{customerEmail ? ` (${customerEmail})` : ''}</Checkbox>
-                      <p className="mt-1 pl-7 text-[12px] text-fg-2">Selected by default. Clear only when the customer specifically requests no receipt.</p>
+                      <p className="mt-1 ps-7 text-[12px] text-fg-2">Selected by default. Clear only when the customer specifically requests no receipt.</p>
                     </div>
                     <p className="flex items-center justify-between rounded-[var(--radius-card)] border border-info-fg/20 bg-info-bg/60 px-4 py-3.5">
                       <span className="text-[15px] text-fg">Total payment to record</span>

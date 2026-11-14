@@ -26,7 +26,7 @@ export default async function CoachAccountPage({ params }: { params: Promise<{ t
       </Card>
       <Card className="divide-y divide-subtle">
         {rows.filter(([, v]) => v).map(([k, v]) => (
-          <div key={k} className="flex justify-between gap-3 px-4 py-3 text-sm"><span className="text-fg-3">{k}</span><span className="text-right font-medium text-fg">{v}</span></div>
+          <div key={k} className="flex justify-between gap-3 px-4 py-3 text-sm"><span className="text-fg-3">{k}</span><span className="text-end font-medium text-fg">{v}</span></div>
         ))}
       </Card>
       <p className="px-1 text-[12px] text-fg-3">Your name, vehicle and title are set by your manager in Team settings.</p>

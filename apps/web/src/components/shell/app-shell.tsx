@@ -50,7 +50,7 @@ const STYLE: Record<SidebarStyle, { panel: string; item: string; on: string; off
     off: 'text-[#7D8594]', label: 'text-[#7D8594]', search: 'border-[#1C212B] bg-white/4 text-[#A3ABB9] hover:bg-white/7', line: 'border-[#1C212B]', dot: 'bg-volt',
   },
   light: {
-    panel: 'bg-surface text-fg border-r border-subtle', item: 'text-fg-2 hover:bg-sunken hover:text-fg', on: 'bg-accent-soft text-accent-text',
+    panel: 'bg-surface text-fg border-e border-subtle', item: 'text-fg-2 hover:bg-sunken hover:text-fg', on: 'bg-accent-soft text-accent-text',
     off: 'text-fg-3', label: 'text-fg-2', search: 'border-subtle bg-sunken text-fg-2 hover:bg-hover', line: 'border-subtle', dot: 'bg-accent',
   },
   brand: {
@@ -82,7 +82,7 @@ function Sidebar({ base, groups, header, user, sidebar = 'dark', product = false
 
       <button type="button" onClick={onSearch} className={cx('flex h-[38px] shrink-0 items-center gap-2.5 rounded-[10px] border px-2.5 text-[13px] transition-colors', s.search)}>
         <Search className="size-[15px]" aria-hidden="true" />
-        <span className="flex-1 text-left">Search or jump to…</span>
+        <span className="flex-1 text-start">Search or jump to…</span>
         <kbd className="mono rounded-md border border-current/25 px-1.5 py-0.5 text-[11px] opacity-80">⌘K</kbd>
       </button>
 
@@ -216,7 +216,7 @@ function CommandPalette({ open, onClose, base, groups, jumps }: { open: boolean;
                   type="button"
                   onMouseEnter={() => setI(idx)}
                   onClick={() => go(x.href)}
-                  className={cx('flex w-full items-center justify-between gap-3 rounded-[10px] px-3 py-2.5 text-left text-sm', idx === i ? 'bg-accent-soft text-fg' : 'text-fg')}
+                  className={cx('flex w-full items-center justify-between gap-3 rounded-[10px] px-3 py-2.5 text-start text-sm', idx === i ? 'bg-accent-soft text-fg' : 'text-fg')}
                 >
                   <span className="font-medium">{x.label}</span>
                   {x.hint && <span className="text-xs text-fg-2">{x.hint}</span>}
@@ -260,9 +260,9 @@ export function AppShell(props: ShellProps) {
         {navOpen && (
           <div className="fixed inset-0 z-50 lg:hidden" role="dialog" aria-modal="true" aria-label="Menu">
             <button type="button" className="anim-fade absolute inset-0 bg-[var(--scrim)]" aria-label="Close menu" onClick={() => setNavOpen(false)} />
-            <div className="anim-slide-left absolute inset-y-0 left-0 w-[min(288px,86vw)] shadow-[var(--shadow-float)]">
+            <div className="anim-slide-left absolute inset-y-0 start-0 w-[min(288px,86vw)] shadow-[var(--shadow-float)]">
               <Sidebar {...props} onSearch={openSearch} onNavigate={() => setNavOpen(false)} />
-              <button type="button" onClick={() => setNavOpen(false)} aria-label="Close menu" className="absolute right-3 top-[max(1rem,env(safe-area-inset-top))] grid size-9 place-items-center rounded-lg text-white/70 hover:bg-white/10">
+              <button type="button" onClick={() => setNavOpen(false)} aria-label="Close menu" className="absolute end-3 top-[max(1rem,env(safe-area-inset-top))] grid size-9 place-items-center rounded-lg text-white/70 hover:bg-white/10">
                 <X className="size-5" />
               </button>
             </div>
@@ -281,7 +281,7 @@ export function Topbar({ crumbs, actions }: { crumbs: { label: string; href?: st
   return (
     <header className="sticky top-0 z-30 border-b border-subtle bg-surface/90 backdrop-blur-md">
       <div className="flex h-14 items-center gap-3 px-[var(--gutter)] pt-[env(safe-area-inset-top)] sm:h-16">
-        <button type="button" onClick={openNav} aria-label="Open menu" className="-ml-1.5 grid size-10 place-items-center rounded-[var(--radius-control)] text-fg-2 hover:bg-sunken hover:text-fg lg:hidden">
+        <button type="button" onClick={openNav} aria-label="Open menu" className="-ms-1.5 grid size-10 place-items-center rounded-[var(--radius-control)] text-fg-2 hover:bg-sunken hover:text-fg lg:hidden">
           <Menu className="size-5" />
         </button>
         <nav aria-label="Breadcrumb" className="min-w-0 flex-1">

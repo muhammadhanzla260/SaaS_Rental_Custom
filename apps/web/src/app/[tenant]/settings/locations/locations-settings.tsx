@@ -83,7 +83,7 @@ export function LocationsSettings(props: Props) {
                   >
                     <CodeBadge code={r.code} color={r.settings.pillColor} />
                     <span className="min-w-0 flex-1">
-                      <span className="block truncate font-semibold text-fg">{r.name}{r.isPrimary && <span className="ml-1.5 text-xs font-medium text-fg-2">· primary</span>}</span>
+                      <span className="block truncate font-semibold text-fg">{r.name}{r.isPrimary && <span className="ms-1.5 text-xs font-medium text-fg-2">· primary</span>}</span>
                       <span className="block truncate text-[13px] text-fg-2">{[r.address.city, r.address.region].filter(Boolean).join(', ') || 'No address'}</span>
                     </span>
                     <StatusPill r={r} />

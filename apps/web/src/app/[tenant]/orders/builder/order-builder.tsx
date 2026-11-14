@@ -405,7 +405,7 @@ export function OrderBuilder({ data, coach = null }: { data: BuilderData; coach?
           {d.lines.length > 0 && missing.length > 0 ? (
             <div role="status" className="rounded-[var(--radius-card)] border border-warning-mark/40 bg-warning-bg p-3 text-[13px] text-warning-fg">
               <p className="font-semibold">Still required to book:</p>
-              <ul className="mt-1 list-disc pl-5">{missing.map((m) => <li key={m}>{m}</li>)}</ul>
+              <ul className="mt-1 list-disc ps-5">{missing.map((m) => <li key={m}>{m}</li>)}</ul>
               <p className="mt-1.5 text-[12px] opacity-80">You can still save a draft or send the quote.</p>
             </div>
           ) : (

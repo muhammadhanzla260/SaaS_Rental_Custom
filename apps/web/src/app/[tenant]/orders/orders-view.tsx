@@ -63,9 +63,9 @@ export function OrdersView({
           />
           <div className="flex flex-1 gap-2">
             <div className="relative min-w-0 flex-1">
-              <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-fg-3" aria-hidden />
-              <Input type="search" value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Number, customer, city or street" aria-label="Search orders" className="pl-9" />
-              {pending && <Spinner className="absolute right-3 top-1/2 size-4 -translate-y-1/2 text-fg-2" />}
+              <Search className="pointer-events-none absolute start-3 top-1/2 size-4 -translate-y-1/2 text-fg-3" aria-hidden />
+              <Input type="search" value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Number, customer, city or street" aria-label="Search orders" className="ps-9" />
+              {pending && <Spinner className="absolute end-3 top-1/2 size-4 -translate-y-1/2 text-fg-2" />}
             </div>
             {locations.length > 1 && (
               <Select aria-label="Location" value={locationId} onChange={(e) => go({ loc: e.target.value || null })} className="w-40">
@@ -86,7 +86,7 @@ export function OrdersView({
           ) : (
             <>
               <div className="hidden grid-cols-[150px_minmax(0,1.3fr)_minmax(0,1.4fr)_minmax(0,1.6fr)_110px_150px] gap-4 border-b border-subtle bg-sunken/60 px-5 py-3 text-xs font-bold uppercase tracking-[0.06em] text-fg-2 lg:grid">
-                <span>Order</span><span>Customer</span><span>Event</span><span>Items</span><span className="text-right">Total</span><span>Payment</span>
+                <span>Order</span><span>Customer</span><span>Event</span><span>Items</span><span className="text-end">Total</span><span>Payment</span>
               </div>
               <ul className="divide-y divide-subtle">
                 {rows.map((o, i) => {
@@ -99,14 +99,14 @@ export function OrdersView({
                           <span className="mono text-[13px] font-semibold text-fg">{o.number}</span>
                           <Pill tone={(st?.tone ?? 'neutral') as 'neutral'}>{st?.label ?? o.status}</Pill>
                         </span>
-                        <span className="mono text-right text-sm font-semibold text-fg lg:hidden">{money(o.totalCents)}</span>
+                        <span className="mono text-end text-sm font-semibold text-fg lg:hidden">{money(o.totalCents)}</span>
                         <span className="truncate font-semibold text-fg max-lg:col-span-2">{o.customerName}</span>
                         <span className="text-sm text-fg-2 max-lg:col-span-2">
                           {formatEventTime(new Date(o.startsAt), new Date(o.endsAt), o.tz)}
                           <span className="block text-[12px] text-fg-3">{[o.city, o.locationCode].filter(Boolean).join(' · ')}</span>
                         </span>
                         <span className="truncate text-sm text-fg-2 max-lg:col-span-2">{o.items || '—'}</span>
-                        <span className="mono hidden text-right text-sm font-semibold text-fg lg:block">{money(o.totalCents)}</span>
+                        <span className="mono hidden text-end text-sm font-semibold text-fg lg:block">{money(o.totalCents)}</span>
                         <span className="max-lg:col-span-2">{pay && <Pill tone={pay.tone}>{pay.label}</Pill>}</span>
                       </Link>
                     </li>

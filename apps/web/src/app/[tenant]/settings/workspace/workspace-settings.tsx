@@ -479,11 +479,11 @@ function FormulaCard({ formula, waiverPercent, currency, onChange, readOnly }: {
       <div className="rounded-[var(--radius-control)] bg-sunken p-4 text-[13px]">
         <p className="mb-2 font-semibold text-fg">Example: {money(100000)} rental, {money(5000)} custom item, {money(3500)} setup, {money(5000)} travel, {money(2000)} other fees, 10% discount, 8.25% tax</p>
         <dl className="tnum grid grid-cols-[1fr_auto] gap-x-6 gap-y-1 text-fg-2">
-          <dt>Damage waiver ({waiverPercent}%)</dt><dd className="text-right">{money(ex.damageWaiverCents)}</dd>
-          <dt>Discount</dt><dd className="text-right">−{money(ex.preTaxDiscountCents)}</dd>
-          <dt>Taxed amount</dt><dd className="text-right">{money(ex.taxableBaseCents)}</dd>
-          <dt>Tax</dt><dd className="text-right">{money(ex.taxCents)}</dd>
-          <dt className="font-semibold text-fg">Total</dt><dd className="text-right font-semibold text-fg">{money(ex.totalCents)}</dd>
+          <dt>Damage waiver ({waiverPercent}%)</dt><dd className="text-end">{money(ex.damageWaiverCents)}</dd>
+          <dt>Discount</dt><dd className="text-end">−{money(ex.preTaxDiscountCents)}</dd>
+          <dt>Taxed amount</dt><dd className="text-end">{money(ex.taxableBaseCents)}</dd>
+          <dt>Tax</dt><dd className="text-end">{money(ex.taxCents)}</dd>
+          <dt className="font-semibold text-fg">Total</dt><dd className="text-end font-semibold text-fg">{money(ex.totalCents)}</dd>
         </dl>
       </div>
     </Card>
