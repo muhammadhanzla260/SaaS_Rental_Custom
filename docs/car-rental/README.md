@@ -37,7 +37,7 @@ This folder holds the per-phase notes. Work stays local (branch per phase, `cars
 | 13 | Settings & rules storage with draft / publish / scheduled effective dates | done (service; UI in C1) | `services/settings-store.ts` |
 | 14 | Table-policy check (every table declares RLS) | done, in CI | `packages/db/scripts/check-policies.ts` |
 | 15 | MFA (TOTP) for owners/admins + step-up | todo | better-auth two-factor |
-| 16 | Secret key format v2 (key id, rotation) | todo | `packages/db/src/crypto.ts` |
+| 16 | Secret key format v2 (key id, key ring, rotation script, optional column binding) | done | `packages/db/src/crypto.ts`, `scripts/rotate-secrets.ts` |
 | 17 | i18n + RTL base | todo | |
 | 18 | Observability: error tracking, request ids, alerts | todo | |
 | 19 | CI: linter, browser tests, migration linter | todo | `.github/workflows/ci.yml` |
