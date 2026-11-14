@@ -21,3 +21,4 @@ export * from './coach';
 export * from './safety';
 export * from './security-policy';
 export * from './i18n';
+export * from './observability';

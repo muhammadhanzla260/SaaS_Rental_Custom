@@ -7,7 +7,7 @@
  *  2. Paths that cannot exist (not an app route, not shaped like a workspace address) get a tiny 404
  *     that the edge may cache. An address that keeps asking for them is blocked for 10 minutes.
  *  3. Workspace and staff pages without a session cookie go to sign-in without rendering.
- *  4. A fresh nonce and a strict Content-Security-Policy on every page.
+ *  4. A fresh nonce and a strict Content-Security-Policy on every page, and a request id (x-request-id).
  *
  * Limits are counted per server instance; the shared Redis store replaces this in C4.
  */
@@ -77,10 +77,14 @@ export function proxy(request: NextRequest) {
   const nonce = makeNonce();
   const csp = buildCsp({ nonce, dev });
   const requestHeaders = new Headers(request.headers);
+  // One id per request, in logs and error reports, and returned so support can find a request.
+  const requestId = crypto.randomUUID();
+  requestHeaders.set('x-request-id', requestId);
   requestHeaders.set('x-nonce', nonce);
   requestHeaders.set('content-security-policy', csp);
   const response = NextResponse.next({ request: { headers: requestHeaders } });
   response.headers.set('content-security-policy', csp);
+  response.headers.set('x-request-id', requestId);
   return response;
 }
 

@@ -39,7 +39,7 @@ This folder holds the per-phase notes. Work stays local (branch per phase, `cars
 | 15 | MFA (TOTP + backup codes) for owners/admins: required in production (`MFA_ENFORCE`), banner in development; sign-in links off for 2FA accounts. Step-up: storage + service only, wired to refunds/exports in C3 | done (step-up partial) | `/account/security`, `server/auth.ts`, `0045_two_factor.sql` |
 | 16 | Secret key format v2 (key id, key ring, rotation script, optional column binding) | done | `packages/db/src/crypto.ts`, `scripts/rotate-secrets.ts` |
 | 17 | i18n + RTL base: ICU-style messages with fallback, Arabic plurals, en/ar shell catalog (Arabic marked verify), workspace locale sets `dir`; the whole web app moved to logical CSS (213 lines) | done (base; screens translated per phase) | `packages/core/src/i18n.ts` |
-| 18 | Observability: error tracking, request ids, alerts | todo | |
+| 18 | Observability: request id per request, scrubbed JSON logs, error reference shown to people, server error capture (instrumentation) with optional alert webhook (de-duplicated), `/api/health`. Hosted tracker plugs into `server/log.ts` | done | `server/log.ts`, `instrumentation.ts`, `core/observability.ts` |
 | 19 | CI: linter, browser tests, migration linter | todo | `.github/workflows/ci.yml` |
 
 Exit criteria (plan): events fully green; a request loop at an unknown path is cut off at the edge and causes no
