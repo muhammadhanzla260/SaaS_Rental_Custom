@@ -30,15 +30,15 @@ export const S = {
     schema: z.number().int().min(16).max(99), default: 25, levels: ['workspace', 'branch', 'vehicle_class'], editRoles: EDITORS, locksAtConfirm: true,
   }),
   youngDriverFeePerDay: carsSettings.define({
-    key: 'cars.young_driver_fee_per_day', context: 'cars', label: 'Young driver fee per day', description: 'Minor units of the workspace currency.',
+    key: 'cars.young_driver_fee_per_day', context: 'cars', label: 'Young driver fee per day', description: 'Charged per day for each driver under the young driver age.',
     schema: minor, default: 0, levels: PRICING_LEVELS, editRoles: MANAGERS, locksAtConfirm: true,
   }),
   additionalDriverFeePerDay: carsSettings.define({
-    key: 'cars.additional_driver_fee_per_day', context: 'cars', label: 'Additional driver per day', description: 'Minor units.',
+    key: 'cars.additional_driver_fee_per_day', context: 'cars', label: 'Additional driver per day', description: 'Charged per day for each extra driver.',
     schema: minor, default: 0, levels: PRICING_LEVELS, editRoles: MANAGERS, locksAtConfirm: true,
   }),
   depositAmount: carsSettings.define({
-    key: 'cars.deposit_amount', context: 'cars', label: 'Security deposit', description: 'Minor units, held at pickup.',
+    key: 'cars.deposit_amount', context: 'cars', label: 'Security deposit', description: 'Held at pickup, released after return.',
     schema: minor, default: 0, levels: PRICING_LEVELS, editRoles: MANAGERS, locksAtConfirm: true,
   }),
   depositStrategy: carsSettings.define({
@@ -58,19 +58,19 @@ export const S = {
     schema: z.number().int().min(0).max(12), default: 2, levels: ['workspace', 'branch', 'vehicle_class'], editRoles: EDITORS, locksAtConfirm: true,
   }),
   kmPerDay: carsSettings.define({
-    key: 'cars.km_per_day', context: 'cars', label: 'Included km per day', description: 'null = unlimited.',
+    key: 'cars.km_per_day', context: 'cars', label: 'Included km per day', description: 'Blank = unlimited.',
     schema: z.number().int().min(0).nullable(), default: null, levels: PRICING_LEVELS, editRoles: MANAGERS, locksAtConfirm: true,
   }),
   kmPerMonth: carsSettings.define({
-    key: 'cars.km_per_month', context: 'cars', label: 'Included km per month', description: 'null = 30 × daily allowance.',
+    key: 'cars.km_per_month', context: 'cars', label: 'Included km per month', description: 'For monthly blocks. Blank = 30 × the daily allowance.',
     schema: z.number().int().min(0).nullable(), default: null, levels: PRICING_LEVELS, editRoles: MANAGERS, locksAtConfirm: true,
   }),
   excessPerKm: carsSettings.define({
-    key: 'cars.excess_per_km', context: 'cars', label: 'Excess distance per km', description: 'Minor units.',
+    key: 'cars.excess_per_km', context: 'cars', label: 'Excess distance per km', description: 'Charged for each km over the allowance.',
     schema: minor, default: 0, levels: PRICING_LEVELS, editRoles: MANAGERS, locksAtConfirm: true,
   }),
   vatBp: carsSettings.define({
-    key: 'cars.vat_bp', context: 'cars', label: 'VAT (basis points)', description: '500 = 5%. Set by the country.',
+    key: 'cars.vat_bp', context: 'cars', label: 'VAT', description: 'Set by the country.',
     schema: z.number().int().min(0).max(5000), default: 0, levels: ['workspace'], editRoles: EDITORS, locksAtConfirm: true,
   }),
   pricesIncludeVat: carsSettings.define({
@@ -78,11 +78,11 @@ export const S = {
     schema: z.boolean(), default: false, levels: ['workspace'], editRoles: EDITORS, locksAtConfirm: true,
   }),
   tollAdminFee: carsSettings.define({
-    key: 'cars.toll_admin_fee', context: 'cars', label: 'Admin fee per toll', description: 'Added to each Salik/Darb crossing, minor units.',
+    key: 'cars.toll_admin_fee', context: 'cars', label: 'Admin fee per toll', description: 'Added to each Salik/Darb crossing.',
     schema: minor, default: 0, levels: ['workspace', 'branch'], editRoles: EDITORS, locksAtConfirm: true,
   }),
   fineAdminFee: carsSettings.define({
-    key: 'cars.fine_admin_fee', context: 'cars', label: 'Admin fee per fine', description: 'Minor units.',
+    key: 'cars.fine_admin_fee', context: 'cars', label: 'Admin fee per fine', description: 'Added to each traffic fine passed on.',
     schema: minor, default: 0, levels: ['workspace', 'branch'], editRoles: EDITORS, locksAtConfirm: true,
   }),
   overbookingPct: carsSettings.define({
@@ -136,3 +136,36 @@ export function countryLayer(country: CountryCode, key: string): LayerValue[] {
   const v = COUNTRY_PACKS[country]?.values[key];
   return v === undefined ? [] : [{ level: 'country', value: v, refLabel: country }];
 }
+
+/** How each setting is shown and typed on screens (explicit, never guessed from the key). */
+export const SETTING_UNITS: Readonly<Record<string, 'money' | 'percent_bp' | 'km' | 'days' | 'minutes' | 'hours' | 'years' | 'percent' | 'boolean' | 'choice'>> = {
+  'cars.min_driver_age': 'years',
+  'cars.max_driver_age': 'years',
+  'cars.young_driver_age': 'years',
+  'cars.young_driver_fee_per_day': 'money',
+  'cars.additional_driver_fee_per_day': 'money',
+  'cars.deposit_amount': 'money',
+  'cars.deposit_strategy': 'choice',
+  'cars.deposit_release_days': 'days',
+  'cars.grace_minutes': 'minutes',
+  'cars.late_hours_max': 'hours',
+  'cars.km_per_day': 'km',
+  'cars.km_per_month': 'km',
+  'cars.excess_per_km': 'money',
+  'cars.vat_bp': 'percent_bp',
+  'cars.prices_include_vat': 'boolean',
+  'cars.toll_admin_fee': 'money',
+  'cars.fine_admin_fee': 'money',
+  'cars.overbooking_pct': 'percent',
+  'cars.booked_as': 'choice',
+};
+
+export const CHOICE_LABELS: Readonly<Record<string, string>> = {
+  card_hold: 'Card hold',
+  charge_refund: 'Charge, then refund',
+  surcharge: 'No deposit, with a surcharge',
+  none: 'No deposit',
+  class: 'Class (“or similar”)',
+  model: 'Guaranteed model',
+  vehicle: 'Specific car',
+};

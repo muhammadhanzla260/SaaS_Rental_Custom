@@ -140,12 +140,18 @@ importers:
 
   apps/web:
     dependencies:
+      '@rental/cars':
+        specifier: workspace:*
+        version: link:../../packages/verticals/cars
       '@rental/core':
         specifier: workspace:*
         version: link:../../packages/core
       '@rental/db':
         specifier: workspace:*
         version: link:../../packages/db
+      '@rental/kernel':
+        specifier: workspace:*
+        version: link:../../packages/kernel
       '@rental/messaging':
         specifier: workspace:*
         version: link:../../packages/messaging

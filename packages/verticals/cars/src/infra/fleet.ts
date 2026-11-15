@@ -7,7 +7,7 @@ import { audit, loadPublishedRules, loadSettingLayers, OrgError, schema, withTen
 import { quoteBooking, type BookingQuote } from '../domain/booking-quote';
 import { PRESETS } from '../domain/presets';
 import type { Extra, Protection, RatePlan } from '../domain/pricing';
-import { carsSettings, COUNTRY_PACKS, type CountryCode } from '../domain/settings';
+import { carsSettings, COUNTRY_PACKS, SETTING_UNITS, type CountryCode } from '../domain/settings';
 import {
   classInput, extraInput, modelInput, protectionInput, ratePlanInput, testBenchInput, vehicleInput,
   type ClassInput, type ExtraInput, type ModelInput, type ProtectionInput, type RatePlanInput, type TestBenchInput, type VehicleInput,
@@ -224,7 +224,8 @@ export async function listDeliveryZones(db: Db, tenantId: string) {
 /**
  * Apply a preset in one transaction: switch the cars vertical on, add its classes (with a sample model),
  * rate plans, extras, protection, publish its settings at workspace and class level, and publish its
- * rules. Existing classes and codes are kept (a preset never overwrites what the business changed).
+ * rules. Existing classes and codes are kept (a preset never overwrites what the business changed). Only
+ * the first preset writes business-wide settings; a later one scopes them to its own classes.
  */
 export async function applyPreset(db: Db, tenantId: string, actor: Actor & { role: string }, presetCode: string) {
   const preset = PRESETS[presetCode];
@@ -248,17 +249,29 @@ export async function applyPreset(db: Db, tenantId: string, actor: Actor & { rol
       added.settings++;
     };
 
-    for (const [k, v] of Object.entries(preset.settings)) await publish(k, 'workspace', '', v);
+    // The first preset sets the business-wide values. A preset added later (luxury on top of standard)
+    // must not change other classes, so its business-wide values apply to its own classes only.
+    const firstPreset = !ws.enabled;
+    if (firstPreset) for (const [k, v] of Object.entries(preset.settings)) await publish(k, 'workspace', '', v);
+    // What the business uses today for this preset's keys; a later preset only scopes values that differ.
+    const current = new Map<string, unknown>();
+    if (!firstPreset) {
+      const layers = await loadSettingLayers(tx, Object.keys(preset.settings), {});
+      for (const k of Object.keys(preset.settings)) {
+        const countryValue = COUNTRY_PACKS[preset.country].values[k];
+        current.set(k, carsSettings.resolve(k, [...(countryValue !== undefined ? [{ level: 'country' as const, value: countryValue }] : []), ...(layers[k] ?? [])]).value);
+      }
+    }
 
     for (const [i, c] of preset.classes.entries()) {
       let [cls] = await tx.select().from(vehicleClasses).where(eq(vehicleClasses.code, c.code)).limit(1);
       if (!cls) {
         [cls] = await tx.insert(vehicleClasses).values({ tenantId, code: c.code, name: c.name, example: c.example, bookedAs: c.bookedAs, sort: (i + 1) * 10 }).returning();
         added.classes++;
-        const [make, ...rest] = c.example.replace(/ or similar$/i, '').split(' ');
-        await tx.insert(vehicleModels).values({ tenantId, classId: cls!.id, make: make ?? c.name, model: rest.join(' ') || c.name }).onConflictDoNothing();
+        // No models are invented from the example text: the business adds the models it really runs.
       }
       for (const [k, v] of Object.entries(c.settings)) await publish(k, 'vehicle_class', cls!.id, v);
+      if (!firstPreset) for (const [k, v] of Object.entries(preset.settings)) if (JSON.stringify(current.get(k)) !== JSON.stringify(v)) await publish(k, 'vehicle_class', cls!.id, v);
       const [hasPlan] = await tx.select({ id: ratePlans.id }).from(ratePlans).where(and(eq(ratePlans.classId, cls!.id), isNull(ratePlans.locationId), eq(ratePlans.active, true))).limit(1);
       if (!hasPlan) {
         const p = c.ratePlan;
@@ -347,5 +360,51 @@ export async function quoteFromStore(db: Db, tenantId: string, raw: TestBenchInp
       stage: v.stage,
     });
     return { ...q, className: cls.name };
+  });
+}
+
+// --- settings screen -------------------------------------------------------------------------------
+
+export type SettingView = {
+  key: string;
+  label: string;
+  description: string;
+  value: unknown;
+  level: string;
+  setBy?: string;
+  clamped: boolean;
+  countryValue: unknown;
+  legal: 'higher' | 'lower' | 'subset' | 'true' | null;
+  workspaceEditable: boolean;
+  kind: 'money' | 'number' | 'nullable_number' | 'boolean' | 'choice' | 'percent_bp';
+  unit: string;
+  choices: string[];
+};
+
+/** Every car rental setting as resolved for the whole business, with where it came from. */
+export async function carsSettingsView(db: Db, tenantId: string): Promise<{ country: CountryCode | null; currency: string; settings: SettingView[]; rules: { ruleId: string; code: string; name: string; version: number }[] }> {
+  return withTenant(db, tenantId, async (tx) => {
+    const ws = await workspaceCars(tx);
+    const defs = carsSettings.list();
+    const layers = await loadSettingLayers(tx, defs.map((d) => d.key), {});
+    const settings = defs.map((d): SettingView => {
+      const countryValue = ws.country ? COUNTRY_PACKS[ws.country].values[d.key] : undefined;
+      const r = carsSettings.resolve(d.key, [...(countryValue !== undefined ? [{ level: 'country' as const, value: countryValue, refLabel: ws.country! }] : []), ...(layers[d.key] ?? [])]);
+      const unit = SETTING_UNITS[d.key] ?? 'number';
+      const opts = (d.schema as unknown as { options?: string[] }).options;
+      return {
+        key: d.key, label: d.label, description: d.description, value: r.value, level: r.level, setBy: r.setBy, clamped: !!r.clamped,
+        countryValue: countryValue ?? null, legal: d.legal ?? null, workspaceEditable: d.levels.includes('workspace'),
+        kind: unit === 'boolean' ? 'boolean' : unit === 'choice' ? 'choice' : unit === 'money' ? 'money' : unit === 'percent_bp' ? 'percent_bp' : d.default === null ? 'nullable_number' : 'number',
+        unit,
+        choices: opts ?? [],
+      };
+    });
+    const rules = await tx
+      .select({ ruleId: schema.ruleVersions.ruleId, code: schema.ruleVersions.code, name: schema.ruleVersions.name, version: schema.ruleVersions.version })
+      .from(schema.ruleVersions)
+      .where(and(eq(schema.ruleVersions.status, 'published'), isNull(schema.ruleVersions.supersededAt)))
+      .orderBy(asc(schema.ruleVersions.code));
+    return { country: ws.country, currency: ws.currency, settings, rules };
   });
 }

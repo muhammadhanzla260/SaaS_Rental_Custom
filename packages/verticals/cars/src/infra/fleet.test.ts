@@ -132,3 +132,18 @@ describe('fleet', () => {
     expect((await listRatePlans(db, tenantId)).map((p) => p.code).sort()).toEqual(['ECON-STD', 'PREM-STD', 'SUV-STD']);
   });
 });
+
+describe('stacking presets', () => {
+  it('a second preset scopes its business-wide settings to its own classes', async () => {
+    await applyPreset(db, tenantId, ownerActor, 'dubai_luxury');
+    const classes = await listClasses(db, tenantId);
+    const lux = classes.find((c) => c.code === 'LUX')!;
+    const econ = classes.find((c) => c.code === 'ECON')!;
+    const at = (id: string) => quoteFromStore(db, tenantId, { classId: id, locationId, pickupAt: dubai(1, 10), returnAt: dubai(2, 10), drivers: [{ age: 40, primary: true, resident: true, licenceCountry: 'AE' }] });
+    const [l, e] = await Promise.all([at(lux.id), at(econ.id)]);
+    expect(l.settings['cars.booked_as']).toBe('vehicle');
+    expect(l.provenance['cars.booked_as']).toMatchObject({ level: 'vehicle_class' });
+    expect(e.settings['cars.booked_as']).toBe('class'); // economy untouched
+    expect(e.settings['cars.excess_per_km']).toBe(75);
+  });
+});

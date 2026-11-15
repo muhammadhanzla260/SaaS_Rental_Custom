@@ -10,8 +10,10 @@
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
+    "@rental/cars": "workspace:*",
     "@rental/core": "workspace:*",
     "@rental/db": "workspace:*",
+    "@rental/kernel": "workspace:*",
     "@rental/messaging": "workspace:*",
     "@rental/payments": "workspace:*",
     "@stripe/react-stripe-js": "7.0.0",

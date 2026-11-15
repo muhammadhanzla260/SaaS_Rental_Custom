@@ -1,0 +1,247 @@
+'use server';
+
+import { revalidatePath } from 'next/cache';
+import { z } from 'zod';
+import { carsSettings, COUNTRY_PACKS, SETTING_UNITS, type CountryCode } from '@rental/cars';
+import {
+  applyPreset, createModel, createVehicle, quoteFromStore, setVehicleStatus, upsertExtra, upsertProtection, upsertRatePlan,
+} from '@rental/cars/server';
+import { format, money, parseMajor, percentLabel } from '@rental/kernel';
+import { publishSettingDrafts, saveSettingDraft } from '@rental/db';
+import type { ActionResult } from '@/lib/result';
+import { requirePermission, requireView } from '../context';
+import { db } from '../db';
+import { run } from './run';
+
+/** Major-unit text ("199", "12.500") → minor units in the workspace currency; blank → null. */
+function minor(text: unknown, currency: string): number | null {
+  if (text === null || text === undefined || String(text).trim() === '') return null;
+  return parseMajor(String(text), currency).amount;
+}
+
+function req(text: unknown, currency: string, label: string): number {
+  const v = minor(text, currency);
+  if (v === null) throw new FieldError(`${label} is required`);
+  return v;
+}
+
+class FieldError extends Error {}
+
+async function guarded<T>(fn: () => Promise<ActionResult<T>>): Promise<ActionResult<T>> {
+  return run(async () => {
+    try {
+      return await fn();
+    } catch (e) {
+      if (e instanceof FieldError) return { ok: false, error: e.message };
+      if (e instanceof z.ZodError) return { ok: false, error: e.issues[0]?.message ?? 'Check the form.' };
+      if (e instanceof Error && e.name === 'MoneyError') return { ok: false, error: `Amount: ${e.message}` };
+      throw e;
+    }
+  });
+}
+
+export async function applyPresetAction(slug: string, presetCode: string): Promise<ActionResult<{ summary: string }>> {
+  return guarded(async () => {
+    const ctx = await requirePermission(slug, 'rules.manage');
+    const r = await applyPreset(db, ctx.tenant.id, { ...ctx.actor, role: ctx.role }, presetCode);
+    revalidatePath(`/${slug}`, 'layout');
+    return { ok: true, data: { summary: `${r.classes} classes, ${r.ratePlans} rate plans, ${r.extras} extras, ${r.protection} protection plans, ${r.settings} settings, ${r.rules} rules` } };
+  });
+}
+
+export async function createModelAction(slug: string, raw: { classId: string; make: string; model: string; seats: number; transmission: 'automatic' | 'manual'; fuel: 'petrol' | 'diesel' | 'hybrid' | 'electric' }): Promise<ActionResult> {
+  return guarded(async () => {
+    const ctx = await requirePermission(slug, 'catalog.manage');
+    await createModel(db, ctx.tenant.id, ctx.actor, raw);
+    revalidatePath(`/${slug}/fleet`);
+    return { ok: true, message: `${raw.make} ${raw.model} added` };
+  });
+}
+
+export async function createVehicleAction(
+  slug: string,
+  raw: { modelId: string; homeLocationId: string; plate: string; plateEmirate?: string; vin?: string; colour?: string; year?: string; odometerKm?: string; ownership: 'owned' | 'leased' | 'investor' | 'hired_in'; ownerName?: string; investorSharePct?: string; monthlyCost?: string; purchaseCost?: string },
+): Promise<ActionResult> {
+  return guarded(async () => {
+    const ctx = await requirePermission(slug, 'catalog.manage');
+    const cur = ctx.tenant.currency;
+    const share = raw.investorSharePct?.trim() ? Math.round(Number(raw.investorSharePct) * 100) : null;
+    if (share !== null && !Number.isFinite(share)) throw new FieldError('Revenue share is a percentage');
+    await createVehicle(db, ctx.tenant.id, ctx.actor, {
+      modelId: raw.modelId,
+      homeLocationId: raw.homeLocationId,
+      plate: raw.plate,
+      plateEmirate: raw.plateEmirate,
+      vin: raw.vin,
+      colour: raw.colour,
+      year: raw.year?.trim() ? Number(raw.year) : null,
+      odometerKm: raw.odometerKm?.trim() ? Number(raw.odometerKm) : 0,
+      ownership: raw.ownership,
+      ownerName: raw.ownerName,
+      investorShareBp: share,
+      monthlyCost: minor(raw.monthlyCost, cur),
+      purchaseCost: minor(raw.purchaseCost, cur),
+    });
+    revalidatePath(`/${slug}/fleet`);
+    return { ok: true, message: `${raw.plate.toUpperCase()} added to the fleet` };
+  });
+}
+
+export async function setVehicleStatusAction(slug: string, vehicleId: string, status: 'available' | 'maintenance' | 'out_of_service' | 'retired'): Promise<ActionResult> {
+  return guarded(async () => {
+    const ctx = await requirePermission(slug, 'catalog.manage');
+    await setVehicleStatus(db, ctx.tenant.id, ctx.actor, vehicleId, status);
+    revalidatePath(`/${slug}/fleet`);
+    return { ok: true };
+  });
+}
+
+export async function saveRatePlanAction(
+  slug: string,
+  raw: { code: string; name: string; classId: string; daily: string; weekly?: string; monthly?: string; hourly?: string; kmPerDay?: string; kmPerMonth?: string; excessPerKm?: string; minDays?: string },
+): Promise<ActionResult> {
+  return guarded(async () => {
+    const ctx = await requirePermission(slug, 'catalog.manage');
+    const cur = ctx.tenant.currency;
+    const int = (v?: string) => (v?.trim() ? Number(v) : null);
+    await upsertRatePlan(db, ctx.tenant.id, ctx.actor, {
+      code: raw.code,
+      name: raw.name,
+      classId: raw.classId,
+      daily: req(raw.daily, cur, 'Daily rate'),
+      weekly: minor(raw.weekly, cur),
+      monthly: minor(raw.monthly, cur),
+      hourly: minor(raw.hourly, cur),
+      kmPerDay: int(raw.kmPerDay),
+      kmPerMonth: int(raw.kmPerMonth),
+      excessPerKm: minor(raw.excessPerKm, cur) ?? 0,
+      minDays: int(raw.minDays) ?? 1,
+    });
+    revalidatePath(`/${slug}/fleet/rates`);
+    return { ok: true, message: `${raw.code.toUpperCase()} saved` };
+  });
+}
+
+export async function saveExtraAction(slug: string, raw: { code: string; label: string; price: string; per: 'day' | 'rental'; capPerUnit?: string; stock?: string }): Promise<ActionResult> {
+  return guarded(async () => {
+    const ctx = await requirePermission(slug, 'catalog.manage');
+    const cur = ctx.tenant.currency;
+    await upsertExtra(db, ctx.tenant.id, ctx.actor, { code: raw.code, label: raw.label, price: req(raw.price, cur, 'Price'), per: raw.per, capPerUnit: minor(raw.capPerUnit, cur), stock: raw.stock?.trim() ? Number(raw.stock) : null });
+    revalidatePath(`/${slug}/fleet/rates`);
+    return { ok: true, message: `${raw.label} saved` };
+  });
+}
+
+export async function saveProtectionAction(slug: string, raw: { code: string; label: string; perDay: string; excess?: string }): Promise<ActionResult> {
+  return guarded(async () => {
+    const ctx = await requirePermission(slug, 'catalog.manage');
+    const cur = ctx.tenant.currency;
+    await upsertProtection(db, ctx.tenant.id, ctx.actor, { code: raw.code, label: raw.label, perDay: req(raw.perDay, cur, 'Price per day'), excess: minor(raw.excess, cur) });
+    revalidatePath(`/${slug}/fleet/rates`);
+    return { ok: true, message: `${raw.label} saved` };
+  });
+}
+
+/** Change one car rental setting for the whole business (draft, then published at once). */
+export async function saveCarsSettingAction(slug: string, raw: { key: string; value: string }): Promise<ActionResult> {
+  return guarded(async () => {
+    const ctx = await requirePermission(slug, 'rules.manage');
+    const def = carsSettings.get(raw.key);
+    if (!def) return { ok: false, error: 'Unknown setting.' };
+    const cur = ctx.tenant.currency;
+    const text = raw.value.trim();
+    // Values come from the screen as text; convert by the setting's declared unit.
+    const unit = SETTING_UNITS[def.key] ?? 'number';
+    let value: unknown;
+    if (unit === 'boolean') value = text === 'true';
+    else if (unit === 'choice') value = text;
+    else if (unit === 'money') value = text === '' ? 0 : parseMajor(text, cur).amount;
+    else if (unit === 'percent_bp') {
+      const pct = Number(text || '0');
+      if (!Number.isFinite(pct)) throw new FieldError('Enter a percentage, like 5');
+      value = Math.round(pct * 100);
+    } else if (text === '') value = def.default === null ? null : 0;
+    else {
+      const n = Number(text);
+      if (!Number.isInteger(n)) throw new FieldError('Enter a whole number');
+      value = n;
+    }
+    const country = (ctx.tenant.country in COUNTRY_PACKS ? COUNTRY_PACKS[ctx.tenant.country as CountryCode].values[def.key] : undefined);
+    const draft = await saveSettingDraft(db, ctx.tenant.id, { ...ctx.actor, role: ctx.role }, carsSettings, { key: def.key, level: 'workspace', value }, country);
+    await publishSettingDrafts(db, ctx.tenant.id, ctx.actor, [draft.id]);
+    revalidatePath(`/${slug}/settings/cars`);
+    return { ok: true, message: `${def.label} saved` };
+  });
+}
+
+export type BenchResult = {
+  className: string;
+  decision: 'allow' | 'approval' | 'deny';
+  days: number;
+  lateHours: number;
+  blocks: string;
+  includedKm: number | null;
+  lines: { label: string; amount: string; kind: string }[];
+  subtotal: string;
+  discount: string;
+  tax: string;
+  total: string;
+  deposit: string;
+  taxInclusive: boolean;
+  denies: string[];
+  approvals: string[];
+  requirements: { label: string; by: string; who: string }[];
+  warnings: string[];
+  fired: string[];
+  unknownFacts: string[];
+  snapshotHash: string;
+  provenance: { key: string; label: string; value: string; source: string }[];
+};
+
+/** Rule test bench: price and check a sample booking against the published settings and rules. */
+export async function testBenchAction(slug: string, raw: unknown): Promise<ActionResult<BenchResult>> {
+  return guarded(async () => {
+    const ctx = await requireView(slug, 'orders.view');
+    const r = await quoteFromStore(db, ctx.tenant.id, raw as never);
+    const loc = ctx.tenant.locale;
+    const fm = (m: { amount: number; currency: string }) => format(money(m.amount, m.currency), loc);
+    const who = (s: { kind: string; index?: number }) => (s.kind === 'driver' ? `Driver ${(s.index ?? 0) + 1}` : 'Booking');
+    const b = r.quote.blocks;
+    const blocks = [b.months && `${b.months} mo`, b.weeks && `${b.weeks} wk`, b.days && `${b.days} d`].filter(Boolean).join(' + ');
+    const shown = ['cars.deposit_amount', 'cars.min_driver_age', 'cars.young_driver_age', 'cars.km_per_day', 'cars.grace_minutes', 'cars.deposit_release_days', 'cars.vat_bp', 'cars.prices_include_vat'];
+    const labelFor = (k: string) => (k === 'cars.vat_bp' ? 'VAT' : carsSettings.get(k)!.label);
+    return {
+      ok: true,
+      data: {
+        className: r.className,
+        decision: r.outcome.decision,
+        days: r.quote.length.days,
+        lateHours: r.quote.length.lateHours,
+        blocks,
+        includedKm: r.quote.includedKm,
+        lines: r.quote.lines.map((l) => ({ label: l.label, amount: fm(l.amount), kind: l.kind })),
+        subtotal: fm(r.quote.subtotal),
+        discount: fm(r.quote.discount),
+        tax: fm(r.quote.tax),
+        total: fm(r.quote.total),
+        deposit: fm(r.quote.deposit),
+        taxInclusive: r.quote.taxInclusive,
+        denies: r.outcome.denies.map((d) => `${who(d.subject)}: ${d.reason}`),
+        approvals: r.outcome.approvals.map((a) => `${who(a.subject)}: ${a.reason}${a.role ? ` (${a.role})` : ''}`),
+        requirements: r.outcome.requirements.map((q) => ({ label: q.label ?? q.key, by: q.by === 'confirm' ? 'by Confirm' : 'by hand-over', who: who(q.subject) })),
+        warnings: r.outcome.warnings.map((w) => w.message),
+        fired: r.outcome.fired,
+        unknownFacts: r.outcome.unknownFacts,
+        snapshotHash: r.snapshot.hash.slice(0, 12),
+        provenance: shown.map((k) => {
+          const def = carsSettings.get(k)!;
+          const v = r.settings[k];
+          const p = r.provenance[k]!;
+          const isMoney = k.endsWith('_amount');
+          const value = v === null ? 'Unlimited' : isMoney ? fm({ amount: v as number, currency: ctx.tenant.currency }) : typeof v === 'boolean' ? (v ? 'Yes' : 'No') : k === 'cars.vat_bp' ? percentLabel(v as number) : String(v);
+          return { key: k, label: labelFor(k), value, source: `${p.level.replace('_', ' ')}${p.refLabel ? ` ${p.refLabel}` : ''}${p.clamped ? ' (legal cap)' : ''}` };
+        }),
+      },
+    };
+  });
+}

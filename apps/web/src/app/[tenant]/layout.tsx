@@ -43,7 +43,7 @@ export default async function TenantLayout({ children, params }: { children: Rea
   };
   const groups: NavGroup[] = ORG_NAV.map((g) => ({
     ...g,
-    items: g.items.map((it) => ({ ...it, label: label(it.id, it.label) })).filter((it) => !it.permission || can(role, it.permission, extra) || (ctx.impersonation && it.permission !== 'orders.create')),
+    items: g.items.map((it) => ({ ...it, label: label(it.id, it.label) })).filter((it) => !it.vertical || tenant.verticals.includes(it.vertical)).filter((it) => !it.permission || can(role, it.permission, extra) || (ctx.impersonation && it.permission !== 'orders.create')),
   })).filter((g) => g.items.length);
 
   const locCount = mine?.locations ?? 0;

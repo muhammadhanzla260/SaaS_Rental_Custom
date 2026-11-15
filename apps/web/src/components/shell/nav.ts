@@ -24,6 +24,7 @@ export const ICONS = {
   audit: 'M14 3H6v18h12V7zM14 3v4h4M9 13h6M9 17h6',
   users: 'M16 19v-1a4 4 0 0 0-4-4H7a4 4 0 0 0-4 4v1M9.5 10a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7',
   approvals: 'M9 11l3 3 8-8M20 12v7a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11',
+  car: 'M5 17h14M5 17a2 2 0 1 0 4 0M15 17a2 2 0 1 0 4 0M3 17v-5l2-5h14l2 5v5M3 12h18',
   plans: 'M20.6 13.4 13.4 20.6a2 2 0 0 1-2.8 0L3 13V3h10l7.6 7.6a2 2 0 0 1 0 2.8zM7.5 7.5h.01',
 } as const;
 export type IconKey = keyof typeof ICONS;
@@ -41,6 +42,8 @@ export type NavItem = {
   hideFor?: readonly Role[];
   /** Matches these extra path prefixes as active. */
   match?: string[];
+  /** Shown only in workspaces that run this vertical. */
+  vertical?: 'events' | 'cars';
 };
 
 export type NavGroup = { label: string; items: NavItem[] };
@@ -73,6 +76,13 @@ export const ORG_NAV: NavGroup[] = [
     ],
   },
   {
+    label: 'Car rental',
+    items: [
+      { id: 'fleet', label: 'Fleet', icon: 'car', href: '/fleet', permission: 'orders.view', vertical: 'cars', match: ['/fleet/vehicles'] },
+      { id: 'rates', label: 'Rates & extras', icon: 'plans', href: '/fleet/rates', permission: 'orders.view', vertical: 'cars' },
+    ],
+  },
+  {
     label: 'Growth',
     items: [
       { id: 'leads', label: 'Leads', icon: 'leads', phase: 4 },
@@ -86,6 +96,7 @@ export const ORG_NAV: NavGroup[] = [
       { id: 'locations', label: 'Locations', icon: 'locations', href: '/settings/locations', permission: 'settings.manage' },
       { id: 'team', label: 'Team & roles', icon: 'team', href: '/settings/team', permission: 'members.manage' },
       { id: 'messaging', label: 'Email & SMS', icon: 'messaging', href: '/settings/messaging', permission: 'settings.manage', match: ['/settings/messaging/'] },
+      { id: 'cars-settings', label: 'Car rental', icon: 'car', href: '/settings/cars', permission: 'rules.manage', match: ['/settings/cars/'] },
       { id: 'activity', label: 'Activity log', icon: 'activity', href: '/settings/activity', permission: 'settings.manage' },
     ],
   },

@@ -8,7 +8,7 @@ This folder holds the per-phase notes. Work stays local (branch per phase, `cars
 | Phase | Weeks | Status |
 | --- | --- | --- |
 | C0 Foundations, security | 1–5 | done (local; step-up UI moves to C3) |
-| C1 Fleet, rates, config | 6–9 | not started |
+| C1 Fleet, rates, config | 6–9 | done (local) — impact preview and test mode move to C2/C3 |
 | C2 Booking core, risk | 10–14 | not started |
 | C3 Payments, webhooks | 13–16 | not started |
 | C4 Drivers, KYC, WhatsApp | 17–20 | not started |
@@ -62,3 +62,25 @@ setting keeps it from emailing anyone).
   went from 300 to 1,200 a minute per address (a loop is still cut within seconds).
 - Zod 4 probes `new Function("")`, which the strict CSP reports on every page; zod runs jitless.
 - `upgrade-insecure-requests` is sent only over https, so a local production run works on http.
+
+## C1 checklist
+
+| # | Item | Status | Where |
+| --- | --- | --- | --- |
+| 1 | Classes, models, vehicles with ownership and cost (owned, leased, investor share, hired in) | done | `cars.vehicle_*`, `/[tenant]/fleet` |
+| 2 | Branches (existing locations) and delivery zones (table; zone pricing UI in C2 with delivery bookings) | partial | `cars.delivery_zones` |
+| 3 | Extras (caps, tracked stock) and protection plans | done | `/[tenant]/fleet/rates` |
+| 4 | Pure rate engine incl. monthly | done | `packages/verticals/cars/src/domain/pricing.ts` |
+| 5 | Policies as settings (deposit, release days, grace, mileage, fees) with country legal bounds | done | `domain/settings.ts` |
+| 6 | Presets: Dubai standard, Dubai luxury, Monthly UAE, Doha, Muscat (stackable) | done | `domain/presets.ts`, Settings › Car rental |
+| 7 | Settings UI with provenance and legal bounds | done | `/[tenant]/settings/cars` |
+| 8 | Rule test bench | done | `/[tenant]/settings/cars/test-bench` |
+| 9 | Impact preview ("would have affected 37 bookings") | moved to C2 | needs car bookings to measure against |
+| 10 | Test mode (test bookings, test gateway, no real messages) | moved to C3 | needs bookings and the gateway port |
+| 11 | Paging and search base | done | keyset paging + search on the fleet list |
+
+Exit: 41 golden quotes (AED + OMR 3-decimal) and reference cases R1–R8 pass; the test bench reproduces
+R1, R2, R5 and R6 from published data in the browser (`e2e-c1-cars.mjs`).
+
+Local QA data: `cd packages/db && npx tsx ../../apps/web/scripts/seed-c1-cars.ts` → `/marina-drive-demo`
+(same login as the events demo: jordan@demo.tentpole.test).
