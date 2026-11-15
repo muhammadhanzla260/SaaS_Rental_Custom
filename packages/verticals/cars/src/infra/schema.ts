@@ -149,3 +149,73 @@ export const deliveryZones = cars.table(
   },
   (t) => [primaryKey({ columns: [t.tenantId, t.id] })],
 );
+
+export const reservations = cars.table(
+  'reservations',
+  {
+    tenantId: tenantId(),
+    id: uuid('id').notNull(),
+    vertical: text('vertical').notNull().default('cars'),
+    status: text('status').$type<import('../domain/reservation').ReservationStatus>().notNull().default('draft'),
+    classId: uuid('class_id').notNull(),
+    modelId: uuid('model_id'),
+    vehicleId: uuid('vehicle_id'),
+    bookedAs: text('booked_as').$type<'class' | 'model' | 'vehicle'>().notNull().default('class'),
+    serviceMode: text('service_mode').notNull().default('self_drive'),
+    pickupLocationId: uuid('pickup_location_id').notNull(),
+    returnLocationId: uuid('return_location_id').notNull(),
+    pickupAt: timestamp('pickup_at', { withTimezone: true }).notNull(),
+    returnAt: timestamp('return_at', { withTimezone: true }).notNull(),
+    pickupKind: text('pickup_kind').$type<'branch' | 'delivery' | 'airport'>().notNull().default('branch'),
+    channel: text('channel').notNull().default('counter'),
+    flightNumber: text('flight_number'),
+    holdExpiresAt: timestamp('hold_expires_at', { withTimezone: true }),
+    quote: jsonb('quote'),
+    policySnapshot: jsonb('policy_snapshot'),
+    snapshotHash: text('snapshot_hash'),
+    riskScore: integer('risk_score'),
+    riskDecision: text('risk_decision'),
+    decision: text('decision'),
+    approvalId: uuid('approval_id'),
+    confirmedAt: timestamp('confirmed_at', { withTimezone: true }),
+    readyAt: timestamp('ready_at', { withTimezone: true }),
+    cancelledAt: timestamp('cancelled_at', { withTimezone: true }),
+    cancelReason: text('cancel_reason'),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+    version: integer('version').notNull().default(1),
+  },
+  (t) => [primaryKey({ columns: [t.tenantId, t.id] })],
+);
+
+export const reservationDrivers = cars.table(
+  'reservation_drivers',
+  {
+    tenantId: tenantId(),
+    id: id(),
+    reservationId: uuid('reservation_id').notNull(),
+    customerId: uuid('customer_id'),
+    role: text('role').$type<'primary' | 'additional'>().notNull().default('primary'),
+    fullName: text('full_name').notNull(),
+    age: smallint('age').notNull(),
+    resident: boolean('resident').notNull(),
+    licenceCountry: text('licence_country').notNull(),
+    verified: boolean('verified').notNull().default(false),
+    sort: smallint('sort').notNull().default(0),
+  },
+  (t) => [primaryKey({ columns: [t.tenantId, t.id] })],
+);
+
+export const holds = cars.table(
+  'holds',
+  {
+    tenantId: tenantId(),
+    id: id(),
+    reservationId: uuid('reservation_id').notNull(),
+    classId: uuid('class_id').notNull(),
+    vehicleId: uuid('vehicle_id'),
+    active: boolean('active').notNull().default(true),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [primaryKey({ columns: [t.tenantId, t.id] })],
+);

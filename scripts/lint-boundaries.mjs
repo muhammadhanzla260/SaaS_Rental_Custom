@@ -114,7 +114,8 @@ for (const d of ['packages/kernel/src', 'packages/verticals', 'packages/platform
   for (const f of walk(join(root, d))) {
     if (isTest(rel(f)) || rel(f) === 'packages/kernel/src/money.ts') continue;
     eachLine(f, (line, n) => {
-      if (/[/*]\s*100\b(?!\d)/.test(line) && !/10_?000|basis/i.test(line)) report(f, n, 'money-maths', 'ad-hoc /100 or *100: use @rental/kernel money (currency exponents differ: OMR has 3 decimals)');
+      const code = line.replace(/'(?:[^'\\]|\\.)*'|"(?:[^"\\]|\\.)*"/g, "''").replace(/`(?:[^`\\$]|\\.|\$(?!\{))*`/g, '``');
+      if (/[/*]\s*100\b(?!\d)/.test(code) && !/10_?000|basis/i.test(code)) report(f, n, 'money-maths', 'ad-hoc /100 or *100: use @rental/kernel money (currency exponents differ: OMR has 3 decimals)');
     });
   }
 }

@@ -6,6 +6,7 @@
  *  - DROP TABLE / DROP COLUMN / RENAME only with a "-- contract:" note saying the expand step shipped;
  *  - every CREATE TABLE enables tenant RLS in the same file, or is listed as a login table;
  *  - no plain CREATE INDEX on the big hot tables (orders, order_lines, messages, audit_log) without a note;
+ *  - plain ASCII only (a database created in another encoding refuses some characters);
  *  - the journal lists every file, in order.
  *
  *   npx tsx scripts/lint-migrations.ts
@@ -35,6 +36,8 @@ for (const f of files) {
   const n = Number(f.slice(0, 4));
   if (n < FIRST_CHECKED) continue;
   const text = readFileSync(resolve(dir, f), 'utf8');
+  const nonAscii = [...text].findIndex((c) => c.charCodeAt(0) > 127);
+  if (nonAscii !== -1) problems.push(`${f}: non-ASCII character "${text[nonAscii]}" (a database in another encoding refuses it; write -> not arrows)`);
   const stripComments = (s: string) => s.replace(/--(?!>).*$/gm, '');
   const chunks = text.split('--> statement-breakpoint').map((c) => stripComments(c).trim()).filter(Boolean);
 

@@ -3,6 +3,7 @@
  * withTenant, so row-level security limits it to one workspace.
  */
 import { and, asc, eq, gt, ilike, isNull, or, sql } from 'drizzle-orm';
+import type { z } from 'zod';
 import { audit, loadPublishedRules, loadSettingLayers, OrgError, schema, withTenant, type Actor, type Db, type Tx } from '@rental/db';
 import { quoteBooking, type BookingQuote } from '../domain/booking-quote';
 import { PRESETS } from '../domain/presets';
@@ -322,7 +323,14 @@ async function planFor(tx: Tx, classId: string, locationId: string, currency: st
  */
 export async function quoteFromStore(db: Db, tenantId: string, raw: TestBenchInput): Promise<BookingQuote & { className: string }> {
   const v = testBenchInput.parse(raw);
-  return withTenant(db, tenantId, async (tx) => {
+  return withTenant(db, tenantId, (tx) => priceInTx(tx, v));
+}
+
+export type PricedBooking = BookingQuote & { className: string; classCode: string; plan: RatePlan; currency: string; luxury: boolean };
+
+/** Price a booking inside the caller's transaction (used by quotes, holds and confirms). */
+export async function priceInTx(tx: Tx, v: z.output<typeof testBenchInput>): Promise<PricedBooking> {
+  {
     const ws = await workspaceCars(tx);
     if (!ws.country) invalid('Car rental settings are available for the UAE, Qatar, Oman and the US.');
     const [cls] = await tx.select().from(vehicleClasses).where(eq(vehicleClasses.id, v.classId)).limit(1);
@@ -359,8 +367,8 @@ export async function quoteFromStore(db: Db, tenantId: string, raw: TestBenchInp
       rules,
       stage: v.stage,
     });
-    return { ...q, className: cls.name };
-  });
+    return { ...q, className: cls.name, classCode: cls.code, plan, currency: ws.currency, luxury: cls.bookedAs === 'vehicle' || ['LUX', 'SPORT', 'EXOTIC'].includes(cls.code) };
+  }
 }
 
 // --- settings screen -------------------------------------------------------------------------------

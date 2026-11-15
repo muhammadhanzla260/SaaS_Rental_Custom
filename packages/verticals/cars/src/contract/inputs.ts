@@ -119,3 +119,15 @@ export const testBenchInput = z.object({
   stage: z.enum(['search', 'step', 'confirm', 'handover']).default('confirm'),
 });
 export type TestBenchInput = z.input<typeof testBenchInput>;
+
+export const holdInput = testBenchInput.extend({
+  customerId: z.string().uuid(),
+  returnLocationId: z.string().uuid().optional(),
+  driverNames: z.array(z.string().trim().min(1).max(120)).min(1).max(6),
+  flightNumber: z.string().trim().max(12).optional(),
+  /** Minutes the car is blocked after return for cleaning and checks. */
+  turnaroundMinutes: z.number().int().min(0).max(24 * 60).default(60),
+  /** How long an unconfirmed hold keeps the car. */
+  holdMinutes: z.number().int().min(5).max(7 * 24 * 60).default(30),
+});
+export type HoldInput = z.input<typeof holdInput>;

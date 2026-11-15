@@ -4,3 +4,6 @@
  */
 export { quoteBooking, type BookingQuote, type BookingQuoteInput } from '../domain/booking-quote';
 export * from './inputs';
+export * from './events';
+export * from '../domain/reservation';
+export * from '../domain/risk';
