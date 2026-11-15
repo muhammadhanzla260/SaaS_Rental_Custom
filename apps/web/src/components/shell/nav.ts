@@ -78,6 +78,7 @@ export const ORG_NAV: NavGroup[] = [
   {
     label: 'Car rental',
     items: [
+      { id: 'bookings', label: 'Bookings', icon: 'orders', href: '/reservations', permission: 'orders.view', vertical: 'cars', match: ['/reservations/'] },
       { id: 'fleet', label: 'Fleet', icon: 'car', href: '/fleet', permission: 'orders.view', vertical: 'cars', match: ['/fleet/vehicles'] },
       { id: 'rates', label: 'Rates & extras', icon: 'plans', href: '/fleet/rates', permission: 'orders.view', vertical: 'cars' },
     ],

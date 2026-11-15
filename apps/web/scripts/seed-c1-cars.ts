@@ -8,9 +8,9 @@
  */
 import { config } from 'dotenv';
 import { resolve } from 'node:path';
-import { locationSchema } from '@rental/core';
+import { customerSchema, locationSchema } from '@rental/core';
 import { applyPreset, createModel, createVehicle, listClasses, setVehicleStatus } from '@rental/cars/server';
-import { createDb, createLocation, listLocations, setupOrganization } from '@rental/db';
+import { createCustomer, createDb, createLocation, listLocations, setupOrganization } from '@rental/db';
 
 config({ path: resolve(import.meta.dirname, '../../../.env'), quiet: true });
 const owner = createDb(process.env.DATABASE_URL_OWNER!, { max: 1 });
@@ -60,6 +60,16 @@ for (const [m, plate, colour, extra] of cars) {
   const v = await createVehicle(app.db, t.id, actor, { modelId: models[m].id, homeLocationId: (n++ % 3 === 2 ? airport : marina)!.id, plate, plateEmirate: 'Dubai', colour, year: 2026, odometerKm: 1200 + n * 3150, ...extra });
   if (plate === 'D 14523') await setVehicleStatus(app.db, t.id, actor, v.id, 'maintenance');
 }
+
+// Customers for counter bookings: a returning resident, a first-time visitor and a young driver.
+for (const c of [
+  { firstName: 'Omar', lastName: 'Khalid', email: 'omar.khalid@example.test', phone: '+971501110001', address: { country: 'AE' } },
+  { firstName: 'Raj', lastName: 'Patel', email: 'raj.patel@example.test', phone: '+971501110002', address: { country: 'IN' } },
+  { firstName: 'Lina', lastName: 'Haddad', email: 'lina.haddad@example.test', phone: '+971501110003', address: { country: 'AE' } },
+]) await createCustomer(app.db, t.id, actor, customerSchema.parse(c));
+// A manager who can approve bookings (the owner cannot approve their own requests).
+const [mgr] = await owner.client<{ id: string }[]>`select id from users where email = 'priya@demo.tentpole.test'`;
+if (mgr) await owner.client`insert into memberships (tenant_id, user_id, role, status) values (${t.id}, ${mgr.id}, 'manager', 'active') on conflict do nothing`;
 
 console.log(`Marina Drive Rentals (demo) ready → /${SLUG} (sign in as jordan@demo.tentpole.test)`);
 console.log(`  presets: standard ${JSON.stringify(standard)}, luxury ${JSON.stringify(luxury)}; ${cars.length} cars`);

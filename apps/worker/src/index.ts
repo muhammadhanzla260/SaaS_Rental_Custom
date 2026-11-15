@@ -26,6 +26,7 @@ import {
 } from '@rental/db';
 import { dispatchDue } from '@rental/messaging';
 import { balanceCharger, reconcileStripe } from '@rental/payments';
+import { carsEnabled, expireStaleHolds } from '@rental/cars/server';
 
 config({ path: resolve(import.meta.dirname, '../../../.env'), quiet: true });
 
@@ -37,9 +38,15 @@ const app = createDb(process.env.DATABASE_URL!, { max: 5 });
 const hooks = { chargeBalance: balanceCharger(app.db) };
 
 /** Jobs that run per workspace (seconds between runs). */
-const WORKSPACE_JOBS: Record<string, number> = { reconcile_payments: 900 };
+const WORKSPACE_JOBS: Record<string, number> = { reconcile_payments: 900, cars_expire_holds: 60 };
 
 const workspaceJobHandlers: Record<string, (tenantId: string) => Promise<void>> = {
+  /** Car holds that were never confirmed give their car back (only workspaces running car rental). */
+  cars_expire_holds: async (tenantId) => {
+    if (!(await carsEnabled(app.db, tenantId)).enabled) return;
+    await expireStaleHolds(app.db, tenantId);
+  },
+
   /**
    * Card payments Stripe took that the app never recorded (a closed tab, a lost connection), refunds made
    * in the Stripe dashboard and new disputes. Workspaces without Stripe return at once.

@@ -221,3 +221,35 @@ export async function listReservations(db: Db, tenantId: string, opts: { from: D
     return rows as ReservationRow[];
   }, CARS);
 }
+
+/** One reservation with its drivers, approval state and gate checklist (documents arrive in C4, payment in C3). */
+export async function getReservation(db: Db, tenantId: string, id: string) {
+  return withTenant(db, tenantId, async (tx) => {
+    const [r] = await tx.select().from(reservations).where(eq(reservations.id, id)).limit(1);
+    if (!r) throw new OrgError('Reservation not found.', 'not_found');
+    const [h] = await tx
+      .select({ number: schema.orders.number, customerId: schema.orders.customerId, total: schema.orders.totalCents, currency: schema.orders.currency })
+      .from(schema.orders).where(eq(schema.orders.id, id)).limit(1);
+    const [cls] = await tx.select({ name: vehicleClasses.name, code: vehicleClasses.code }).from(vehicleClasses).where(eq(vehicleClasses.id, r.classId)).limit(1);
+    const drivers = await tx.select().from(reservationDrivers).where(eq(reservationDrivers.reservationId, id)).orderBy(asc(reservationDrivers.sort));
+    const approval = r.approvalId ? (await tx.select({ status: schema.approvals.status, number: schema.approvals.number }).from(schema.approvals).where(eq(schema.approvals.id, r.approvalId)).limit(1))[0] ?? null : null;
+    // Requirements as of hand-over, from the published rules (nothing is satisfied until documents exist).
+    const priced = await priceInTx(tx, {
+      classId: r.classId, locationId: r.pickupLocationId, pickupAt: r.pickupAt, returnAt: r.returnAt, pickupKind: r.pickupKind, channel: r.channel,
+      drivers: drivers.map((d) => ({ age: d.age, primary: d.role === 'primary', resident: d.resident, licenceCountry: d.licenceCountry })), extras: [], protection: null, discountBp: 0, stage: 'handover',
+    });
+    const { gateChecklist } = await import('../domain/reservation');
+    const checklist = gateChecklist({
+      held: holdsCapacity(r.status),
+      approvalNeeded: r.decision === 'approval' || !!r.approvalId,
+      approved: approval?.status === 'approved',
+      paymentRuleMet: false,
+      requirements: priced.outcome.requirements.map((q) => ({ what: q.what, key: q.key, label: `${q.label ?? q.key}${drivers.length > 1 && q.subject.kind === 'driver' ? ` (${drivers[q.subject.index]?.fullName ?? 'driver'})` : ''}`, by: q.by, satisfied: false })),
+      driversVerified: drivers.every((d) => d.verified),
+      signed: false,
+      depositSecured: false,
+      vehicleAssigned: !!r.vehicleId,
+    });
+    return { reservation: r, header: h!, className: cls?.name ?? '', classCode: cls?.code ?? '', drivers, approval, checklist };
+  }, CARS);
+}

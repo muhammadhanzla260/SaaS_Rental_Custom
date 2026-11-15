@@ -4,7 +4,7 @@ import { revalidatePath } from 'next/cache';
 import { z } from 'zod';
 import { carsSettings, COUNTRY_PACKS, SETTING_UNITS, type CountryCode } from '@rental/cars';
 import {
-  applyPreset, createModel, createVehicle, quoteFromStore, setVehicleStatus, upsertExtra, upsertProtection, upsertRatePlan,
+  applyPreset, cancelReservation, confirmReservation, createModel, createVehicle, holdReservation, quoteFromStore, setVehicleStatus, upsertExtra, upsertProtection, upsertRatePlan,
 } from '@rental/cars/server';
 import { format, money, parseMajor, percentLabel } from '@rental/kernel';
 import { publishSettingDrafts, saveSettingDraft } from '@rental/db';
@@ -243,5 +243,37 @@ export async function testBenchAction(slug: string, raw: unknown): Promise<Actio
         }),
       },
     };
+  });
+}
+
+// --- reservations ---------------------------------------------------------------------------------
+
+/** Gate A: hold a car for a customer (counter booking). Returns the reservation id and number. */
+export async function holdReservationAction(slug: string, raw: unknown): Promise<ActionResult<{ id: string; number: string; risk: string; decision: string }>> {
+  return guarded(async () => {
+    const ctx = await requirePermission(slug, 'orders.create');
+    const r = await holdReservation(db, ctx.tenant.id, ctx.actor, raw as never);
+    revalidatePath(`/${slug}/reservations`);
+    return { ok: true, data: { id: r.id, number: r.number, risk: r.risk.decision, decision: r.decision } };
+  });
+}
+
+/** Gate B: confirm, or send to the approvals inbox when a rule or the risk check needs a person. */
+export async function confirmReservationAction(slug: string, id: string): Promise<ActionResult<{ status: string; reasons?: string[] }>> {
+  return guarded(async () => {
+    const ctx = await requirePermission(slug, 'orders.create');
+    const r = await confirmReservation(db, ctx.tenant.id, ctx.actor, id);
+    revalidatePath(`/${slug}/reservations`);
+    revalidatePath(`/${slug}/approvals`);
+    return { ok: true, data: { status: r.status, reasons: 'reasons' in r ? r.reasons : undefined } };
+  });
+}
+
+export async function cancelReservationAction(slug: string, id: string, reason: string): Promise<ActionResult> {
+  return guarded(async () => {
+    const ctx = await requirePermission(slug, 'orders.create');
+    await cancelReservation(db, ctx.tenant.id, ctx.actor, id, reason.trim().slice(0, 300));
+    revalidatePath(`/${slug}/reservations`);
+    return { ok: true, message: 'Booking cancelled' };
   });
 }

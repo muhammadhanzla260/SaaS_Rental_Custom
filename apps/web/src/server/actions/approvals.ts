@@ -2,6 +2,7 @@
 
 import { revalidatePath } from 'next/cache';
 import { z } from 'zod';
+import { cancelReservation, completeApprovedConfirm } from '@rental/cars/server';
 import { decideApproval } from '@rental/db';
 import type { ActionResult } from '@/lib/result';
 import { requirePermission } from '../context';
@@ -20,7 +21,15 @@ export async function decideApprovalAction(slug: string, raw: unknown): Promise<
     const p = input.safeParse(raw);
     if (!p.success) return { ok: false, error: 'Unknown request.' };
     const ctx = await requirePermission(slug, 'approvals.decide');
-    await decideApproval(db, ctx.tenant.id, { userId: ctx.user.id, role: ctx.role, permissions: ctx.membership?.permissions ?? [] }, p.data.id, p.data.decision, p.data.note);
+    const done = await decideApproval(db, ctx.tenant.id, { userId: ctx.user.id, role: ctx.role, permissions: ctx.membership?.permissions ?? [] }, p.data.id, p.data.decision, p.data.note);
+    // Run (or close) the command the request was for, through the normal command path.
+    const command = done.command as { name?: string; payload?: { reservationId?: string } } | null;
+    if (command?.name === 'cars.ConfirmReservation.v1' && command.payload?.reservationId) {
+      const actor = { type: 'user' as const, userId: ctx.user.id };
+      if (p.data.decision === 'approved') await completeApprovedConfirm(db, ctx.tenant.id, actor, command.payload.reservationId);
+      else await cancelReservation(db, ctx.tenant.id, actor, command.payload.reservationId, p.data.note ?? 'Not approved', 'declined');
+      revalidatePath(`/${slug}/reservations`);
+    }
     revalidatePath(`/${slug}/approvals`);
     return { ok: true, message: p.data.decision === 'approved' ? 'Approved' : 'Rejected' };
   });

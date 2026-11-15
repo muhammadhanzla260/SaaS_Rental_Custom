@@ -231,6 +231,9 @@ importers:
 
   apps/worker:
     dependencies:
+      '@rental/cars':
+        specifier: workspace:*
+        version: link:../../packages/verticals/cars
       '@rental/core':
         specifier: workspace:*
         version: link:../../packages/core
