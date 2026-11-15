@@ -24,13 +24,20 @@ export async function decideApprovalAction(slug: string, raw: unknown): Promise<
     const done = await decideApproval(db, ctx.tenant.id, { userId: ctx.user.id, role: ctx.role, permissions: ctx.membership?.permissions ?? [] }, p.data.id, p.data.decision, p.data.note);
     // Run (or close) the command the request was for, through the normal command path.
     const command = done.command as { name?: string; payload?: { reservationId?: string } } | null;
+    let followUp: string | null = null;
     if (command?.name === 'cars.ConfirmReservation.v1' && command.payload?.reservationId) {
       const actor = { type: 'user' as const, userId: ctx.user.id };
-      if (p.data.decision === 'approved') await completeApprovedConfirm(db, ctx.tenant.id, actor, command.payload.reservationId);
-      else await cancelReservation(db, ctx.tenant.id, actor, command.payload.reservationId, p.data.note ?? 'Not approved', 'declined');
+      try {
+        if (p.data.decision === 'approved') await completeApprovedConfirm(db, ctx.tenant.id, actor, command.payload.reservationId);
+        else await cancelReservation(db, ctx.tenant.id, actor, command.payload.reservationId, p.data.note ?? 'Not approved', 'declined');
+      } catch (e) {
+        // The decision is saved either way; say plainly what did not happen so someone can act on it.
+        followUp = e instanceof Error ? e.message : 'unknown error';
+      }
       revalidatePath(`/${slug}/reservations`);
     }
     revalidatePath(`/${slug}/approvals`);
+    if (followUp) return { ok: true, message: `${p.data.decision === 'approved' ? 'Approved' : 'Rejected'}, but the booking could not be updated: ${followUp}` };
     return { ok: true, message: p.data.decision === 'approved' ? 'Approved' : 'Rejected' };
   });
 }

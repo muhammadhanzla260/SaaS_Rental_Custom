@@ -51,7 +51,7 @@ type Row = { tenant_id: string; id: string; name: string; key: string; payload: 
  * Relay a batch of pending events (worker, owner connection for the claim; app connection with RLS for
  * the handlers). Claims with SKIP LOCKED so several workers never take the same event.
  */
-export async function relayOutbox(owner: Db, app: Db, opts: { limit?: number; now?: Date } = {}): Promise<{ published: number; failed: number }> {
+export async function relayOutbox(owner: Db, app: Db, opts: { limit?: number; now?: Date; tenantId?: string } = {}): Promise<{ published: number; failed: number }> {
   const limit = opts.limit ?? 50;
   let published = 0;
   let failed = 0;
@@ -59,6 +59,7 @@ export async function relayOutbox(owner: Db, app: Db, opts: { limit?: number; no
     const rows = (await otx.execute(sql`
       select tenant_id, id, name, key, payload, actor, occurred_at, attempts from outbox_events
       where published_at is null and next_attempt_at <= ${opts.now ? sql`${opts.now.toISOString()}::timestamptz` : sql`now()`}
+        ${opts.tenantId ? sql`and tenant_id = ${opts.tenantId}::uuid` : sql``}
       order by seq limit ${limit} for no key update skip locked`)) as unknown as Row[];
     for (const r of rows) {
       const env: EventEnvelope = { id: r.id, name: r.name, tenantId: r.tenant_id, key: r.key, payload: r.payload, actor: r.actor, occurredAt: new Date(r.occurred_at).toISOString() };

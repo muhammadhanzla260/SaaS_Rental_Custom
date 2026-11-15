@@ -159,13 +159,13 @@ describe('outbox', () => {
     await withTenant(db, tenantId, (tx) => appendEvent(tx, tenantId, Ping, { key: 'test:relay', actor: { kind: 'system', id: null }, payload: { n: 42 } }));
     // Only this test's events: publish everything older first.
     await owner.db.execute(sql`update outbox_events set published_at = now() where tenant_id = ${tenantId} and key <> 'test:relay'`);
-    const first = await relayOutbox(owner.db, db);
+    const first = await relayOutbox(owner.db, db, { tenantId });
     expect(first.failed).toBeGreaterThanOrEqual(1);
     expect(seen).toEqual([42]);
     const [pending] = (await owner.db.execute(sql`select attempts, published_at, next_attempt_at > now() later from outbox_events where tenant_id = ${tenantId} and key = 'test:relay'`)) as unknown as [{ attempts: number; published_at: Date | null; later: boolean }];
     expect(pending).toMatchObject({ attempts: 1, published_at: null, later: true });
     // Retry later: the collector is NOT called again (already delivered), the flaky one succeeds.
-    await relayOutbox(owner.db, db, { now: new Date(Date.now() + 3600_000) });
+    await relayOutbox(owner.db, db, { now: new Date(Date.now() + 3600_000), tenantId });
     expect(seen).toEqual([42]);
     const [done] = (await owner.db.execute(sql`select published_at is not null p from outbox_events where tenant_id = ${tenantId} and key = 'test:relay'`)) as unknown as [{ p: boolean }];
     expect(done.p).toBe(true);

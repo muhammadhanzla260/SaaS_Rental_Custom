@@ -49,7 +49,7 @@ export function ApprovalsView({ slug, show, rows, canDecide, timezone }: { slug:
         toast(r.error, 'error');
         return;
       }
-      toast(`${row.number} ${decision}`);
+      toast(r.message && r.message.includes('could not') ? r.message : `${row.number} ${decision}`, r.message?.includes('could not') ? 'error' : 'ok');
       setRejecting(null);
       setNote('');
       router.refresh();

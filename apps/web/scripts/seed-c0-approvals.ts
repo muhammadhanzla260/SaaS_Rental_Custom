@@ -23,7 +23,7 @@ await withTenant(app.db, t.id, async (tx) => {
   await requestApproval(tx, t.id, { type: 'user', userId: mgr.id }, {
     kind: 'rule', subject: { type: 'cars.reservation', id: 'demo-r-1042' }, title: 'Driver aged 23 in a Lamborghini Huracán',
     reason: 'Rule “Under 25 in a luxury car needs manager approval” fired at Confirm.', requestedBy: by, requiredRole: 'manager',
-    command: { name: 'cars.ConfirmReservation.v1', payload: { reservationId: 'demo-r-1042' } },
+    command: { name: 'demo.Example.v1', payload: { note: 'Demo request: approving it changes nothing else' } },
     evidence: [{ label: 'Driver', value: 'Omar K., 23, UAE licence (verified)' }, { label: 'Car', value: 'Lamborghini Huracán · Luxury' }, { label: 'Deposit', value: 'AED 5,000.00' }],
   });
   await requestApproval(tx, t.id, { type: 'user', userId: mgr.id }, {
@@ -34,7 +34,7 @@ await withTenant(app.db, t.id, async (tx) => {
   await requestApproval(tx, t.id, { type: 'ai' }, {
     kind: 'agent_action', subject: { type: 'cars.reservation', id: 'demo-r-1077' }, title: 'Cancel confirmed rental R-1077 (customer asked in chat)',
     reason: 'Cancelling a confirmed rental needs a person under the reservation agent’s charter.', requestedBy: { kind: 'agent', id: 'reservation-agent', name: 'Reservation agent' },
-    requiredRole: 'manager', command: { name: 'cars.CancelReservation.v1', payload: { reservationId: 'demo-r-1077', reason: 'customer request' } },
+    requiredRole: 'manager', command: { name: 'demo.Example.v1', payload: { note: 'Demo request' } },
     diff: { status: { from: 'confirmed', to: 'cancelled' }, refund: 'per locked cancellation policy: AED 0.00 fee' },
   });
 });
