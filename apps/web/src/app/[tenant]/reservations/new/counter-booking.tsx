@@ -23,6 +23,7 @@ export function CounterBooking({ slug, timezone, country, classes, locations, ex
   const [hits, setHits] = useState<CustomerHit[]>([]);
   const [customer, setCustomer] = useState<CustomerHit | null>(initialCustomer);
   const [newCust, setNewCust] = useState<{ firstName: string; lastName: string; phone: string; email: string } | null>(null);
+  const [custErrors, setCustErrors] = useState<Record<string, string>>({});
   const [classId, setClassId] = useState(classes[0]?.id ?? '');
   const [locationId, setLocationId] = useState(locations[0]?.id ?? '');
   const [pickupDate, setPickupDate] = useState(plusDays(today(), 1));
@@ -86,7 +87,15 @@ export function CounterBooking({ slug, timezone, country, classes, locations, ex
     start(async () => {
       if (!newCust) return;
       const r = await quickCustomerAction(slug, { firstName: newCust.firstName, lastName: newCust.lastName, phone: newCust.phone || undefined, email: newCust.email || undefined, address: { country } });
-      if (!r.ok) return toast(r.error, 'error');
+      if (!r.ok) {
+        // Say exactly which field is wrong, under the field (the toast alone says nothing useful).
+        const fe = { ...(r.fieldErrors ?? {}) };
+        if (fe.phone) fe.phone = `Not a valid ${country === 'AE' ? 'UAE' : 'local'} number. For a number from another country, start with + and the country code (e.g. +92 309 1711019).`;
+        setCustErrors(fe);
+        const first = Object.values(fe)[0];
+        return toast(first ? (fe.phone ? 'Check the mobile number' : first) : r.error, 'error');
+      }
+      setCustErrors({});
       setNewCust(null);
       pick(r.data!);
     });
@@ -141,10 +150,12 @@ export function CounterBooking({ slug, timezone, country, classes, locations, ex
               </div>
             ) : newCust ? (
               <div className="grid gap-3 sm:grid-cols-2">
-                <Field label="First name" htmlFor="nc-first"><Input id="nc-first" value={newCust.firstName} onChange={(e) => setNewCust({ ...newCust, firstName: e.target.value })} /></Field>
-                <Field label="Last name" htmlFor="nc-last"><Input id="nc-last" value={newCust.lastName} onChange={(e) => setNewCust({ ...newCust, lastName: e.target.value })} /></Field>
-                <Field label="Mobile" htmlFor="nc-phone"><Input id="nc-phone" inputMode="tel" value={newCust.phone} onChange={(e) => setNewCust({ ...newCust, phone: e.target.value })} /></Field>
-                <Field label="Email" htmlFor="nc-email" optional><Input id="nc-email" type="email" value={newCust.email} onChange={(e) => setNewCust({ ...newCust, email: e.target.value })} /></Field>
+                <Field label="First name" htmlFor="nc-first" error={custErrors.firstName}><Input id="nc-first" invalid={!!custErrors.firstName} value={newCust.firstName} onChange={(e) => setNewCust({ ...newCust, firstName: e.target.value })} /></Field>
+                <Field label="Last name" htmlFor="nc-last" error={custErrors.lastName}><Input id="nc-last" invalid={!!custErrors.lastName} value={newCust.lastName} onChange={(e) => setNewCust({ ...newCust, lastName: e.target.value })} /></Field>
+                <Field label="Mobile" htmlFor="nc-phone" error={custErrors.phone} hint={custErrors.phone ? undefined : 'Foreign number? Start with + and the country code.'}>
+                  <Input id="nc-phone" inputMode="tel" autoComplete="tel" placeholder={country === 'AE' ? '+971 50 123 4567' : ''} invalid={!!custErrors.phone} value={newCust.phone} onChange={(e) => { setNewCust({ ...newCust, phone: e.target.value }); setCustErrors(({ phone: _p, ...rest }) => rest); }} />
+                </Field>
+                <Field label="Email" htmlFor="nc-email" optional error={custErrors.email}><Input id="nc-email" type="email" invalid={!!custErrors.email} value={newCust.email} onChange={(e) => { setNewCust({ ...newCust, email: e.target.value }); setCustErrors(({ email: _e, ...rest }) => rest); }} /></Field>
                 <div className="flex gap-2 sm:col-span-2">
                   <Button size="sm" pending={pending} disabled={!newCust.firstName.trim()} onClick={addCustomer}>Add customer</Button>
                   <Button size="sm" variant="ghost" onClick={() => setNewCust(null)}>Cancel</Button>
@@ -266,7 +277,11 @@ export function CounterBooking({ slug, timezone, country, classes, locations, ex
               </>
             )}
             {!held ? (
-              <Button pending={pending} disabled={!customer || !quote || quote.decision === 'deny'} onClick={hold}>Hold car</Button>
+              <>
+                <Button pending={pending} disabled={!customer || !quote || quote.decision === 'deny'} onClick={hold}>Hold car</Button>
+                {!customer && <p className="text-center text-[13px] text-fg-2">Pick or add the customer to hold the car.</p>}
+                {customer && quote?.decision === 'deny' && <p className="text-center text-[13px] text-danger-fg">This booking is not allowed (see above).</p>}
+              </>
             ) : !outcome ? (
               <div className="flex flex-col gap-2">
                 <Notice kind="info">{held.number} is held. Confirm to lock the price and terms.</Notice>
