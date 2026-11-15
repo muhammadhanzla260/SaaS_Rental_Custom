@@ -2,3 +2,4 @@
 export * from './infra/fleet';
 export * as carsSchema from './infra/schema';
 export * from './infra/reservations';
+export * from './infra/billing';

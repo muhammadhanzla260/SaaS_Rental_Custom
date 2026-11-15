@@ -17,7 +17,8 @@ import { repoRoot } from './env';
 
 const dir = resolve(repoRoot, 'packages/db/migrations');
 const FIRST_CHECKED = 44;
-const LOGIN_TABLES = new Set(['two_factors']);
+// Tables with RLS on and no tenant policy, reached only through definer functions.
+const LOGIN_TABLES = new Set(['two_factors', 'webhook_events']);
 const HOT = /\bON\s+"?(orders|order_lines|messages|audit_log)"?\b/i;
 
 const problems: string[] = [];

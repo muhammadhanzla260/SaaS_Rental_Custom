@@ -1,0 +1,176 @@
+/**
+ * Money for a car booking (C3): the tax invoice from the locked quote, rental payments, the security
+ * deposit by the workspace's deposit method, and the credit note when a booking is cancelled.
+ * The shared commerce context does the posting; this module decides what a car booking needs.
+ *
+ *   card_hold        authorise the deposit on the card, release (void) after return
+ *   charge_refund    charge the deposit, refund it after return
+ *   surcharge / none no deposit is taken
+ * A hold is used only when the gateway can keep it for the whole rental plus the release window;
+ * otherwise the deposit is charged and refunded instead.
+ */
+import { and, eq, inArray } from 'drizzle-orm';
+import { audit, issueDocument, OrgError, orderDocuments, reconcileOrder, schema, withTenant, type Actor, type Db, type Tx, type PricedLine } from '@rental/db';
+import { capturePayment, gatewayById, orderPayments, paymentSummary, refundPayment, takePayment, voidPayment } from '@rental/payments';
+import { priceInTx } from './fleet';
+import { inputsOf, type StoredQuote } from './reservations';
+import { reservationDrivers, reservations, vehicleClasses } from './schema';
+
+const CARS = { verticals: 'cars' as const };
+const DAY = 86_400_000;
+
+const REVENUE: Record<string, schema.LedgerAccount> = { rental: 'revenue:rental', late: 'revenue:rental', protection: 'revenue:rental', discount: 'revenue:rental', extra: 'revenue:fees', fee: 'revenue:fees' };
+
+async function loadBooking(tx: Tx, id: string) {
+  const [r] = await tx.select().from(reservations).where(eq(reservations.id, id)).limit(1);
+  if (!r) throw new OrgError('Booking not found.', 'not_found');
+  const [h] = await tx.select().from(schema.orders).where(eq(schema.orders.id, id)).limit(1);
+  const [cls] = await tx.select({ name: vehicleClasses.name }).from(vehicleClasses).where(eq(vehicleClasses.id, r.classId)).limit(1);
+  return { r, header: h!, className: cls?.name ?? 'Car', quote: r.quote as StoredQuote | null };
+}
+
+/** Current settings for this booking (deposit method, release days, VAT fallback for older bookings). */
+async function bookingSettings(tx: Tx, r: typeof reservations.$inferSelect) {
+  const drivers = await tx.select().from(reservationDrivers).where(eq(reservationDrivers.reservationId, r.id));
+  const priced = await priceInTx(tx, {
+    classId: r.classId, locationId: r.pickupLocationId, pickupAt: r.pickupAt, returnAt: r.returnAt, pickupKind: r.pickupKind, channel: r.channel,
+    drivers: drivers.map((d) => ({ age: d.age, primary: d.role === 'primary', resident: d.resident, licenceCountry: d.licenceCountry })), ...inputsOf(r), stage: 'confirm',
+  });
+  return {
+    strategy: String(priced.settings['cars.deposit_strategy'] ?? 'card_hold') as 'card_hold' | 'charge_refund' | 'surcharge' | 'none',
+    releaseDays: Number(priced.settings['cars.deposit_release_days'] ?? 0),
+    vatBp: Number(priced.settings['cars.vat_bp'] ?? 0),
+    inclusive: !!priced.settings['cars.prices_include_vat'],
+  };
+}
+
+async function buyer(tx: Tx, customerId: string) {
+  const [c] = await tx.select().from(schema.customers).where(eq(schema.customers.id, customerId)).limit(1);
+  const name = c ? [c.firstName, c.lastName].filter(Boolean).join(' ') || c.companyName || 'Customer' : 'Customer';
+  return { name, legalName: c?.kind === 'company' ? c.companyName : null, taxId: (c as { taxId?: string | null } | undefined)?.taxId ?? null, email: c?.email ?? null, phone: c?.phone ?? null, address: null };
+}
+
+const CONFIRMED = ['confirmed', 'ready', 'on_rent', 'closed'] as const;
+
+/** Issue the booking's tax invoice from its locked quote (once; a repeat returns the one already issued). */
+export async function issueBookingInvoice(db: Db, tenantId: string, actor: Actor, reservationId: string) {
+  return withTenant(db, tenantId, async (tx) => {
+    const { r, header, className, quote } = await loadBooking(tx, reservationId);
+    if (!(CONFIRMED as readonly string[]).includes(r.status)) throw new OrgError('A tax invoice is issued once the booking is confirmed.', 'invalid');
+    const docs = await orderDocuments(tx, reservationId);
+    const existing = docs.find((d) => d.kind === 'tax_invoice');
+    if (existing) return existing;
+    if (!quote?.lines?.length) throw new OrgError('This booking has no price to invoice.', 'invalid');
+    const terms = quote.taxRateBp === undefined ? await bookingSettings(tx, r) : { vatBp: quote.taxRateBp, inclusive: !!quote.taxInclusive };
+    const lines: PricedLine[] = quote.lines.map((l) => ({
+      code: l.code, label: l.kind === 'rental' ? `${className} · ${l.label}` : l.label, quantity: l.quantity, unit: l.unit?.amount ?? null, amount: l.amount.amount, taxable: l.taxable, revenue: REVENUE[l.kind] ?? 'revenue:rental',
+    }));
+    const doc = await issueDocument(tx, tenantId, actor, {
+      kind: 'tax_invoice', orderId: reservationId, currency: header.currency!, buyer: await buyer(tx, header.customerId), lines, taxRateBp: terms.vatBp, pricesIncludeTax: terms.inclusive,
+    });
+    if (doc.gross !== quote.total.amount || doc.tax !== quote.tax.amount) {
+      throw new OrgError(`Invoice total ${doc.gross} / tax ${doc.tax} does not match the booking (${quote.total.amount} / ${quote.tax.amount}).`, 'invalid');
+    }
+    return doc;
+  }, CARS);
+}
+
+/** Everything the booking page shows about money. */
+export async function bookingMoney(db: Db, tenantId: string, reservationId: string) {
+  const pays = await orderPayments(db, tenantId, reservationId, CARS);
+  return withTenant(db, tenantId, async (tx) => {
+    const { r, header, quote } = await loadBooking(tx, reservationId);
+    const docs = await orderDocuments(tx, reservationId);
+    const settings = await bookingSettings(tx, r);
+    const sum = paymentSummary(pays);
+    const total = header.totalCents;
+    const credited = docs.filter((d) => d.kind === 'credit_note').reduce((s, d) => s + d.gross, 0);
+    const deposit = quote?.deposit?.amount ?? 0;
+    const depositNeeded = settings.strategy === 'card_hold' || settings.strategy === 'charge_refund' ? deposit : 0;
+    const depositSecured = depositNeeded === 0 || sum.depositHeld + sum.depositCharged >= depositNeeded;
+    const rec = await reconcileOrder(tx, reservationId);
+    return {
+      currency: header.currency!, total, credited, paid: sum.paid, balance: Math.max(0, total - credited - sum.paid), refunded: sum.refunded,
+      deposit: { amount: depositNeeded, strategy: settings.strategy, held: sum.depositHeld, charged: sum.depositCharged, secured: depositSecured, releaseDays: settings.releaseDays },
+      payments: pays, documents: docs, reconciled: rec.ok, checks: rec.checks, status: r.status,
+    };
+  }, CARS);
+}
+
+export type PayInput = { reservationId: string; method: 'card' | 'cash' | 'bank_transfer'; amount: number; source?: string; idempotencyKey: string };
+
+/** Take a rental payment (all or part of what is left). */
+export async function payBooking(db: Db, tenantId: string, actor: Actor, input: PayInput) {
+  const m = await bookingMoney(db, tenantId, input.reservationId);
+  if (['expired', 'declined', 'cancelled', 'no_show'].includes(m.status)) throw new OrgError('This booking is closed; it cannot take a payment.', 'invalid');
+  if (input.amount > m.balance) throw new OrgError(`Only ${m.balance} is left to pay.`, 'invalid');
+  return takePayment(db, tenantId, actor, { orderId: input.reservationId, purpose: 'rental', method: input.method, kind: 'charge', amount: input.amount, source: input.source, idempotencyKey: input.idempotencyKey }, CARS);
+}
+
+/** Secure the security deposit by the workspace's deposit method. */
+export async function secureDeposit(db: Db, tenantId: string, actor: Actor, input: { reservationId: string; method: 'card' | 'cash'; source?: string; idempotencyKey: string }) {
+  const m = await bookingMoney(db, tenantId, input.reservationId);
+  if (m.deposit.amount === 0) throw new OrgError('This booking needs no deposit.', 'invalid');
+  if (m.deposit.secured) throw new OrgError('The deposit is already secured.', 'invalid');
+  const { r } = await withTenant(db, tenantId, (tx) => loadBooking(tx, input.reservationId), CARS);
+  const releaseAfter = new Date(r.returnAt.getTime() + m.deposit.releaseDays * DAY);
+  const gw = gatewayById('test');
+  const holdFits = (releaseAfter.getTime() - Date.now()) / DAY <= gw.capabilities.maxHoldDays;
+  const kind = input.method === 'card' && m.deposit.strategy === 'card_hold' && holdFits ? 'hold' : 'charge';
+  return takePayment(db, tenantId, actor, {
+    orderId: input.reservationId, purpose: 'deposit', method: input.method, kind, amount: m.deposit.amount - m.deposit.held - m.deposit.charged, source: input.source,
+    idempotencyKey: input.idempotencyKey, releaseAfter: releaseAfter.toISOString().slice(0, 10),
+  }, CARS);
+}
+
+/** Release a deposit in full: void a card hold, or refund a charged deposit. */
+export async function releaseDeposit(db: Db, tenantId: string, actor: Actor, paymentId: string, idempotencyKey: string) {
+  const pays = await withTenant(db, tenantId, (tx) => tx.select().from(schema.gatewayPayments).where(and(eq(schema.gatewayPayments.id, paymentId), eq(schema.gatewayPayments.purpose, 'deposit'))).limit(1), CARS);
+  const p = pays[0];
+  if (!p) throw new OrgError('Deposit not found.', 'not_found');
+  if (p.status === 'authorized') return voidPayment(db, tenantId, actor, p.id, CARS);
+  return (await refundPayment(db, tenantId, actor, { paymentId: p.id, amount: p.captured - p.refunded, reason: 'Deposit released', idempotencyKey }, CARS)).payment;
+}
+
+/** Keep part of a card-hold deposit (damage, fuel): capture that much; the rest of the hold is released by the gateway. */
+export async function keepFromDeposit(db: Db, tenantId: string, actor: Actor, paymentId: string, amount: number) {
+  return capturePayment(db, tenantId, actor, paymentId, amount, CARS);
+}
+
+export { refundPayment as refundBookingPayment };
+
+/** Credit the whole invoice (a cancelled booking). Refunds are a separate, deliberate step. */
+export async function creditBookingInvoice(db: Db, tenantId: string, actor: Actor, reservationId: string, reason: string) {
+  return withTenant(db, tenantId, async (tx) => {
+    const docs = await orderDocuments(tx, reservationId);
+    const inv = docs.find((d) => d.kind === 'tax_invoice');
+    if (!inv) return null;
+    const credited = docs.filter((d) => d.kind === 'credit_note' && d.correctsId === inv.id).reduce((s, d) => s + d.gross, 0);
+    if (credited >= inv.gross) return null;
+    const left = inv.gross - credited;
+    // Credit the invoice line by line when nothing was credited yet, otherwise one line for what is left.
+    const lines: PricedLine[] = credited === 0
+      ? inv.lines.map((l) => ({ code: l.code, label: l.label, quantity: l.quantity, unit: l.unit, amount: inv.pricesIncludeTax ? l.gross : l.net, taxable: l.taxable, revenue: REVENUE[l.code === 'DISCOUNT' ? 'discount' : 'rental'] }))
+      : [{ code: 'CREDIT', label: `Credit · ${reason}`, quantity: 1, unit: null, amount: inv.pricesIncludeTax ? left : Math.round((left * 10_000) / (10_000 + inv.taxRateBp)), taxable: inv.taxRateBp > 0 }];
+    const doc = await issueDocument(tx, tenantId, actor, { kind: 'credit_note', orderId: reservationId, currency: inv.currency, buyer: inv.buyer, lines, taxRateBp: inv.taxRateBp, pricesIncludeTax: inv.pricesIncludeTax, correctsId: inv.id });
+    await audit(tx, tenantId, actor, { type: 'cars.reservation', id: reservationId }, 'cars.reservation_credited', { creditNote: doc.number, reason });
+    return doc;
+  }, CARS);
+}
+
+/** Dispute evidence pack: the facts a card scheme asks for, from the record (C3 baseline; photos and signatures join in C4/C5). */
+export async function disputeEvidence(db: Db, tenantId: string, reservationId: string) {
+  const money = await bookingMoney(db, tenantId, reservationId);
+  return withTenant(db, tenantId, async (tx) => {
+    const { r, header, className } = await loadBooking(tx, reservationId);
+    const drivers = await tx.select().from(reservationDrivers).where(eq(reservationDrivers.reservationId, reservationId));
+    const trail = await tx.select().from(schema.auditLog).where(and(eq(schema.auditLog.entityId, reservationId), inArray(schema.auditLog.entityType, ['cars.reservation']))).limit(200);
+    return {
+      booking: { number: header.number, status: r.status, className, pickupAt: r.pickupAt, returnAt: r.returnAt, channel: r.channel, confirmedAt: r.confirmedAt, termsHash: r.snapshotHash },
+      drivers: drivers.map((d) => ({ name: d.fullName, age: d.age, licenceCountry: d.licenceCountry, verified: d.verified })),
+      payments: money.payments.map((p) => ({ amount: p.amount, captured: p.captured, refunded: p.refunded, currency: p.currency, status: p.status, card: p.cardLast4 ? `${p.cardBrand} •••• ${p.cardLast4} (${p.cardCountry ?? '?'})` : null, threeDs: p.threeDs, at: p.createdAt, receipt: p.receiptNumber })),
+      documents: money.documents.map((d) => ({ kind: d.kind, number: d.number, gross: d.gross, issuedAt: d.issuedAt, hash: d.contentHash })),
+      trail: trail.map((a) => ({ at: a.at, action: a.action })),
+    };
+  }, CARS);
+}

@@ -16,6 +16,24 @@ import { holds, reservationDrivers, reservations, vehicleClasses } from './schem
 const CARS = { verticals: 'cars' as const };
 const pgError = (e: unknown) => (e as { cause?: { code?: string; hint?: string; message?: string } })?.cause ?? (e as { code?: string; hint?: string; message?: string });
 
+/** What a reservation keeps of its price: the quote, the VAT terms it was priced under, and the choices to re-price it with. */
+export type StoredInputs = { extras: { code: string; quantity: number }[]; protection: string | null; discountBp: number };
+export type StoredQuote = {
+  lines: Awaited<ReturnType<typeof priceInTx>>['quote']['lines'];
+  total: { amount: number; currency: string }; tax: { amount: number; currency: string }; deposit: { amount: number; currency: string };
+  days: number; taxRateBp?: number; taxInclusive?: boolean; inputs?: StoredInputs;
+};
+function storedQuote(priced: Awaited<ReturnType<typeof priceInTx>>, inputs: StoredInputs): StoredQuote {
+  return {
+    lines: priced.quote.lines, total: priced.quote.total, tax: priced.quote.tax, deposit: priced.quote.deposit, days: priced.quote.length.days,
+    taxRateBp: Number(priced.settings['cars.vat_bp'] ?? 0), taxInclusive: !!priced.settings['cars.prices_include_vat'], inputs,
+  };
+}
+export function inputsOf(r: { quote: unknown }): StoredInputs {
+  const i = (r.quote as StoredQuote | null)?.inputs;
+  return { extras: (i?.extras ?? []).map((x) => ({ code: x.code, quantity: x.quantity ?? 1 })), protection: i?.protection ?? null, discountBp: i?.discountBp ?? 0 };
+}
+
 export class SoldOutError extends OrgError {
   constructor() {
     super('No car left in this class for these dates.', 'conflict');
@@ -75,7 +93,7 @@ export async function holdReservation(db: Db, tenantId: string, actor: Actor, ra
     await tx.insert(reservations).values({
       tenantId, id, status: 'held', classId: v.classId, bookedAs: 'class', pickupLocationId: v.locationId, returnLocationId: v.returnLocationId ?? v.locationId,
       pickupAt: v.pickupAt, returnAt: v.returnAt, pickupKind: v.pickupKind, channel: v.channel, flightNumber: v.flightNumber ?? null, holdExpiresAt,
-      quote: { lines: priced.quote.lines, total: priced.quote.total, tax: priced.quote.tax, deposit: priced.quote.deposit, days: priced.quote.length.days } as never,
+      quote: storedQuote(priced, { extras: v.extras, protection: v.protection ?? null, discountBp: v.discountBp }) as never,
       riskScore: risk.score, riskDecision: risk.decision, decision: priced.outcome.decision,
     });
     await tx.insert(reservationDrivers).values(
@@ -126,7 +144,7 @@ export async function confirmReservation(db: Db, tenantId: string, actor: Actor,
     const [header] = await tx.select({ number: schema.orders.number, customerId: schema.orders.customerId }).from(schema.orders).where(eq(schema.orders.id, id)).limit(1);
     const priced = await priceInTx(tx, {
       classId: r.classId, locationId: r.pickupLocationId, pickupAt: r.pickupAt, returnAt: r.returnAt, pickupKind: r.pickupKind, channel: r.channel,
-      drivers: drivers.map((d) => ({ age: d.age, primary: d.role === 'primary', resident: d.resident, licenceCountry: d.licenceCountry })), extras: [], protection: null, discountBp: 0, stage: 'confirm',
+      drivers: drivers.map((d) => ({ age: d.age, primary: d.role === 'primary', resident: d.resident, licenceCountry: d.licenceCountry })), ...inputsOf(r), stage: 'confirm',
     });
     if (priced.outcome.decision === 'deny') {
       await setStatus(tx, tenantId, id, r.status, 'declined', { decision: 'deny', cancelReason: priced.outcome.denies.map((d) => d.reason).join('; ') });
@@ -159,7 +177,7 @@ export async function confirmReservation(db: Db, tenantId: string, actor: Actor,
     const now = new Date();
     await setStatus(tx, tenantId, id, r.status, 'confirmed', {
       confirmedAt: now, holdExpiresAt: null, policySnapshot: priced.snapshot as never, snapshotHash: priced.snapshot.hash, riskScore: risk.score, riskDecision: risk.decision, decision: 'allow',
-      quote: { lines: priced.quote.lines, total: priced.quote.total, tax: priced.quote.tax, deposit: priced.quote.deposit, days: priced.quote.length.days } as never,
+      quote: storedQuote(priced, inputsOf(r)) as never,
     });
     await tx.update(schema.orders).set({ totalCents: priced.quote.total.amount, taxCents: priced.quote.tax.amount } as never).where(eq(schema.orders.id, id));
     await appendEvent(tx, tenantId, ReservationConfirmed, { key: `cars.reservation:${id}`, actor: actorFor(actor), payload: { reservationId: id, number: header!.number, classId: r.classId, total: priced.quote.total.amount, currency: priced.currency, snapshotHash: priced.snapshot.hash } });
@@ -236,7 +254,7 @@ export async function getReservation(db: Db, tenantId: string, id: string) {
     // Requirements as of hand-over, from the published rules (nothing is satisfied until documents exist).
     const priced = await priceInTx(tx, {
       classId: r.classId, locationId: r.pickupLocationId, pickupAt: r.pickupAt, returnAt: r.returnAt, pickupKind: r.pickupKind, channel: r.channel,
-      drivers: drivers.map((d) => ({ age: d.age, primary: d.role === 'primary', resident: d.resident, licenceCountry: d.licenceCountry })), extras: [], protection: null, discountBp: 0, stage: 'handover',
+      drivers: drivers.map((d) => ({ age: d.age, primary: d.role === 'primary', resident: d.resident, licenceCountry: d.licenceCountry })), ...inputsOf(r), stage: 'handover',
     });
     const { gateChecklist } = await import('../domain/reservation');
     const checklist = gateChecklist({

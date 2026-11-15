@@ -24,3 +24,6 @@ export * from './services/approvals';
 export * from './services/settings-store';
 export * from './services/identity';
 export * from './services/health';
+export * from './services/ledger';
+export * from './services/issued-documents';
+export * from './services/webhooks';

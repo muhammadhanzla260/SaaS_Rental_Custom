@@ -17,6 +17,7 @@
     "zod": "4.6.7",
     "@rental/core": "workspace:*",
     "@rental/db": "workspace:*",
+    "@rental/payments": "workspace:*",
     "drizzle-orm": "0.45.4"
   },
   "devDependencies": {
