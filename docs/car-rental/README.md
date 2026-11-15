@@ -7,7 +7,7 @@ This folder holds the per-phase notes. Work stays local (branch per phase, `cars
 
 | Phase | Weeks | Status |
 | --- | --- | --- |
-| C0 Foundations, security | 1–5 | in progress |
+| C0 Foundations, security | 1–5 | done (local; step-up UI moves to C3) |
 | C1 Fleet, rates, config | 6–9 | not started |
 | C2 Booking core, risk | 10–14 | not started |
 | C3 Payments, webhooks | 13–16 | not started |
@@ -40,7 +40,7 @@ This folder holds the per-phase notes. Work stays local (branch per phase, `cars
 | 16 | Secret key format v2 (key id, key ring, rotation script, optional column binding) | done | `packages/db/src/crypto.ts`, `scripts/rotate-secrets.ts` |
 | 17 | i18n + RTL base: ICU-style messages with fallback, Arabic plurals, en/ar shell catalog (Arabic marked verify), workspace locale sets `dir`; the whole web app moved to logical CSS (213 lines) | done (base; screens translated per phase) | `packages/core/src/i18n.ts` |
 | 18 | Observability: request id per request, scrubbed JSON logs, error reference shown to people, server error capture (instrumentation) with optional alert webhook (de-duplicated), `/api/health`. Hosted tracker plugs into `server/log.ts` | done | `server/log.ts`, `instrumentation.ts`, `core/observability.ts` |
-| 19 | CI: linter, browser tests, migration linter | todo | `.github/workflows/ci.yml` |
+| 19 | CI: architecture linter (`scripts/lint-boundaries.mjs`), migration linter (`lint-migrations.ts`), browser job on the production build (security + 2FA passes). TypeScript strict is the general linter; ESLint is not added | done (not yet run on GitHub: nothing is pushed) | `.github/workflows/ci.yml` |
 
 Exit criteria (plan): events fully green; a request loop at an unknown path is cut off at the edge and causes no
 database calls; existing workspaces work unchanged.
@@ -55,3 +55,10 @@ database calls; existing workspaces work unchanged.
 
 Worker smoke test locally: `cd apps/worker && MESSAGING_DELIVERY=outbox npx tsx src/index.ts --once` (the outbox
 setting keeps it from emailing anyone).
+
+## Found while testing the production build (C0)
+
+- Production pages prefetch every sidebar route: ~40 requests per page view. The general edge limit
+  went from 300 to 1,200 a minute per address (a loop is still cut within seconds).
+- Zod 4 probes `new Function("")`, which the strict CSP reports on every page; zod runs jitless.
+- `upgrade-insecure-requests` is sent only over https, so a local production run works on http.

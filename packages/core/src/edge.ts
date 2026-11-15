@@ -125,8 +125,11 @@ export class RateLimiter {
 
 /** Default limits per client address. Tuned so a person never meets them and a loop is cut in seconds. */
 export const EDGE_LIMITS = {
-  /** Every request that reaches the proxy. */
-  all: { limit: 300, windowMs: 60_000 },
+  /**
+   * Every request that reaches the proxy. A production page view makes ~40 requests (route prefetches
+   * included), so a person clicking quickly needs several hundred a minute; a loop still hits this in seconds.
+   */
+  all: { limit: 1200, windowMs: 60_000 },
   /** Writes: server actions, form posts, API posts. */
   write: { limit: 60, windowMs: 60_000 },
   /** Sign-in, sign-up, reset and one-time links. */
@@ -148,14 +151,14 @@ export function clientAddress(headers: { get(name: string): string | null }): st
 
 // --- content security policy ------------------------------------------------------------------
 
-export type CspOptions = { nonce: string; dev?: boolean; reportUri?: string };
+export type CspOptions = { nonce: string; dev?: boolean; reportUri?: string; /** Request arrived over https (adds upgrade-insecure-requests). Defaults to !dev. */ https?: boolean };
 
 /**
  * Strict CSP: scripts only with this request's nonce ('strict-dynamic' lets Stripe.js and Mapbox load
  * what they need). Styles allow inline because React style attributes and the tenant theme are inline;
  * that does not allow script. Frames: Stripe only. Nobody may frame us.
  */
-export function buildCsp({ nonce, dev = false, reportUri }: CspOptions): string {
+export function buildCsp({ nonce, dev = false, reportUri, https = !dev }: CspOptions): string {
   const d: Record<string, string[]> = {
     'default-src': ["'self'"],
     'script-src': ["'self'", `'nonce-${nonce}'`, "'strict-dynamic'", ...(dev ? ["'unsafe-eval'"] : [])],
@@ -173,7 +176,7 @@ export function buildCsp({ nonce, dev = false, reportUri }: CspOptions): string 
     'manifest-src': ["'self'"],
   };
   const parts = Object.entries(d).map(([k, v]) => `${k} ${v.join(' ')}`);
-  if (!dev) parts.push('upgrade-insecure-requests');
+  if (https) parts.push('upgrade-insecure-requests');
   if (reportUri) parts.push(`report-uri ${reportUri}`);
   return parts.join('; ');
 }

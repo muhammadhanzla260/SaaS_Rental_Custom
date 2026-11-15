@@ -14,7 +14,8 @@
     "migrate": "tsx scripts/migrate.ts",
     "local:start": "tsx scripts/local-postgres.ts",
     "platform:admin": "tsx scripts/platform-admin.ts",
-    "check:policies": "tsx scripts/check-policies.ts"
+    "check:policies": "tsx scripts/check-policies.ts",
+    "lint:migrations": "tsx scripts/lint-migrations.ts"
   },
   "dependencies": {
     "@rental/core": "workspace:*",

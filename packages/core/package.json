@@ -8,7 +8,8 @@
     "./pricing": "./src/pricing.ts",
     "./travel": "./src/travel.ts",
     "./edge": "./src/edge.ts",
-    "./observability": "./src/observability.ts"
+    "./observability": "./src/observability.ts",
+    "./zod-config": "./src/zod-config.ts"
   },
   "scripts": {
     "typecheck": "tsc --noEmit",
@@ -27,5 +28,5 @@
     "typescript": "5.9.3",
     "vitest": "5.0.3"
   },
-  "sideEffects": false
+  "sideEffects": ["./src/zod-config.ts", "./src/index.ts"]
 }

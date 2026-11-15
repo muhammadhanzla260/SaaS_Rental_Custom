@@ -81,6 +81,7 @@ describe('buildCsp', () => {
     expect(prod).toContain("frame-ancestors 'none'");
     expect(prod).toContain("object-src 'none'");
     expect(prod).toContain('upgrade-insecure-requests');
+    expect(buildCsp({ nonce, https: false })).not.toContain('upgrade-insecure-requests');
     const dev = buildCsp({ nonce, dev: true });
     expect(dev).toContain("'unsafe-eval'");
     expect(dev).toContain('ws:');

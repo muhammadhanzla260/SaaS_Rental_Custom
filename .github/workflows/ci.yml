@@ -35,6 +35,10 @@ jobs:
           node-version: 24
           cache: pnpm
       - run: pnpm install --frozen-lockfile
+      - name: Architecture rules (kernel pure, verticals isolated, no vertical branching, no ad-hoc money maths)
+        run: node scripts/lint-boundaries.mjs
+      - name: Migration rules (breakpoints, safe NOT NULL, expand/contract, RLS on new tables)
+        run: pnpm --filter @rental/db lint:migrations
       - name: Migrate
         run: pnpm db:migrate
       - name: Every table declares row-level security
@@ -45,3 +49,58 @@ jobs:
         run: pnpm test
       - name: Build
         run: pnpm --filter @rental/web build
+
+  # Real browser on the production build: CSP, proxy 404/redirects, approvals, two-step verification.
+  browser:
+    runs-on: ubuntu-latest
+    needs: check
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: rental
+        ports: ['5432:5432']
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s --health-timeout 5s --health-retries 10
+    env:
+      DATABASE_URL_OWNER: postgres://postgres:postgres@localhost:5432/rental
+      DATABASE_URL: postgres://rental_app:ci_app_password@localhost:5432/rental
+      APP_DB_PASSWORD: ci_app_password
+      APP_ENCRYPTION_KEY: AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA
+      BETTER_AUTH_SECRET: ci-only-secret-not-used-anywhere-else-0123456789
+      BETTER_AUTH_URL: http://localhost:3000
+      MESSAGING_DELIVERY: outbox
+      MFA_ENFORCE: warn
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm db:migrate
+      - name: Demo data
+        run: |
+          pnpm seed:demo
+          pnpm --filter @rental/db exec tsx ../../apps/web/scripts/seed-c0-approvals.ts
+      - run: pnpm --filter @rental/web build
+      - name: Start the app
+        run: |
+          pnpm --filter @rental/web start > web.log 2>&1 &
+          npx --yes wait-on@8.0.3 http://localhost:3000/sign-in --timeout 120000
+      - uses: browser-actions/setup-chrome@v1
+        id: chrome
+      - name: Browser checks
+        env:
+          CHROME_PATH: ${{ steps.chrome.outputs.chrome-path }}
+        run: |
+          mkdir -p apps/web/scripts/shots
+          cd apps/web
+          node scripts/e2e-c0-security.mjs
+          node scripts/e2e-c0-mfa.mjs
+      - if: failure()
+        run: tail -200 web.log

@@ -13,7 +13,7 @@ const CHROME = process.env.CHROME_PATH ?? 'C:/Program Files/Google/Chrome/Applic
 const PASSWORD = 'Tentpole-2026!';
 const SLUG = 'freedom-fun-demo';
 
-const browser = await puppeteer.launch({ executablePath: CHROME, headless: true, args: ['--no-first-run'], protocolTimeout: 60000 });
+const browser = await puppeteer.launch({ executablePath: CHROME, headless: true, args: ['--no-first-run', ...(process.platform === 'linux' ? ['--no-sandbox'] : [])], protocolTimeout: 60000 });
 const page = await browser.newPage();
 await page.setViewport({ width: 1440, height: 1000 });
 // Each run looks like its own client, so the proxy's limits from an earlier run don't apply.

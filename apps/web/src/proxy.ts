@@ -75,7 +75,9 @@ export function proxy(request: NextRequest) {
   }
 
   const nonce = makeNonce();
-  const csp = buildCsp({ nonce, dev });
+  // Behind Vercel the original scheme is in x-forwarded-proto; a plain-http local production run must not upgrade.
+  const https = (request.headers.get('x-forwarded-proto') ?? request.nextUrl.protocol.replace(':', '')) === 'https';
+  const csp = buildCsp({ nonce, dev, https });
   const requestHeaders = new Headers(request.headers);
   // One id per request, in logs and error reports, and returned so support can find a request.
   const requestId = crypto.randomUUID();

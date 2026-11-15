@@ -2,6 +2,7 @@ import type { Metadata, Viewport } from 'next';
 import { Bricolage_Grotesque, Geist, Geist_Mono } from 'next/font/google';
 import { ToastProvider } from '@/components/kit';
 import { MapboxTokenProvider } from '@/components/mapbox-token';
+import { ZodSetup } from '@/components/zod-setup';
 import { InlineScript } from '@/components/inline-script';
 import { themeScript } from '@/lib/theme-script';
 import './globals.css';
@@ -40,6 +41,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
         <InlineScript html={themeScript('light')} />
       </head>
       <body className="min-h-dvh bg-canvas antialiased">
+        <ZodSetup />
         <a href="#main" className="sr-only z-[200] rounded-lg bg-accent px-4 py-2 font-semibold text-on-accent focus:not-sr-only focus:fixed focus:start-4 focus:top-4">
           Skip to content
         </a>

@@ -33,7 +33,7 @@ const check = (ok, label) => {
   if (!ok) failures++;
 };
 
-const browser = await puppeteer.launch({ executablePath: CHROME, headless: true, args: ['--no-first-run'], protocolTimeout: 60000 });
+const browser = await puppeteer.launch({ executablePath: CHROME, headless: true, args: ['--no-first-run', ...(process.platform === 'linux' ? ['--no-sandbox'] : [])], protocolTimeout: 60000 });
 const page = await browser.newPage();
 await page.setViewport({ width: 1280, height: 900 });
 await page.setExtraHTTPHeaders({ 'x-forwarded-for': `198.19.${Math.floor(Math.random() * 250)}.${Math.floor(Math.random() * 250)}` });
@@ -98,11 +98,17 @@ await typeInto('#si-code', '123456');
 await page.keyboard.press('Enter');
 await page.waitForFunction(() => document.body.innerText.includes('That code is not right'), { timeout: 15000 }).catch(() => {});
 check(await page.evaluate(() => document.body.innerText.includes('That code is not right')), 'a wrong code is refused at sign-in');
-// A fresh code (the setup code may be the same window; wait for the next one if so).
-await new Promise((r) => setTimeout(r, 31000 - (Date.now() % 30000)));
-await typeInto('#si-code', totp(secret));
-await page.keyboard.press('Enter');
-await page.waitForFunction(() => !location.pathname.startsWith('/sign-in'), { timeout: 30000 }).catch(() => {});
+// A fresh code (the setup code may be the same window; wait for the next one if so). Authenticator
+// codes roll every 30 s, so a code typed at a window edge can expire in flight: one retry with the next
+// window, exactly what a person would do, and the on-screen message is printed if it still fails.
+for (let attempt = 1; attempt <= 2; attempt++) {
+  await new Promise((r) => setTimeout(r, 31000 - (Date.now() % 30000)));
+  await typeInto('#si-code', totp(secret));
+  await page.keyboard.press('Enter');
+  await page.waitForFunction(() => !location.pathname.startsWith('/sign-in'), { timeout: 15000 }).catch(() => {});
+  if (!new URL(page.url()).pathname.startsWith('/sign-in')) break;
+  console.log(`  (attempt ${attempt} refused: ${await page.evaluate(() => document.querySelector('[role=alert], .text-danger-fg')?.textContent ?? 'no message')})`);
+}
 check(!new URL(page.url()).pathname.startsWith('/sign-in'), `the right code signs in (→ ${new URL(page.url()).pathname})`);
 await go(`/${SLUG}`);
 check(!(await page.evaluate(() => document.body.innerText.includes('turn on two-step verification'))), 'banner gone once 2FA is on');
