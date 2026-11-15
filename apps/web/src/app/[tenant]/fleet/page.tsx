@@ -1,5 +1,5 @@
 import { notFound } from 'next/navigation';
-import { listClasses, listModels, listVehicles } from '@rental/cars/server';
+import { expiringDocuments, listClasses, listModels, listVehicles } from '@rental/cars/server';
 import { listLocations } from '@rental/db';
 import { db } from '@/server/db';
 import { pageContext } from '@/server/guards';
@@ -17,7 +17,8 @@ export default async function FleetPage({ params, searchParams }: { params: Prom
   const status = (STATUSES as readonly string[]).includes(sp.status ?? '') ? sp.status : undefined;
   const [plate, id] = (sp.after ?? '').split('|');
   const after = plate && id && /^[0-9a-f-]{36}$/i.test(id) ? { plate, id } : null;
-  const [classes, models, locations, page] = await Promise.all([
+  const [expiring, classes, models, locations, page] = await Promise.all([
+    expiringDocuments(db, ctx.tenant.id, 30),
     listClasses(db, ctx.tenant.id),
     listModels(db, ctx.tenant.id),
     listLocations(db, ctx.tenant.id),
@@ -34,6 +35,13 @@ export default async function FleetPage({ params, searchParams }: { params: Prom
       vehicles={page.rows.map((v) => ({ ...v, location: locName.get(v.locationId) ?? '' }))}
       next={page.next ? `${page.next.plate}|${page.next.id}` : null}
       filters={{ q: sp.q ?? '', status: status ?? '', classId: sp.class ?? '', paged: !!after }}
+      currency={ctx.tenant.currency}
+      emirate={ctx.tenant.country === 'AE' ? 'Dubai' : ''}
+      expiring={expiring.map((x) => ({
+        id: x.id,
+        label: `${[x.plate_code, x.plate].filter(Boolean).join(' ')} · ${x.make} ${x.model}`,
+        what: [x.registration_expiry && `registration ${x.registration_expiry}`, x.insurance_expiry && `insurance ${x.insurance_expiry}`].filter(Boolean).join(', '),
+      }))}
     />
   );
 }

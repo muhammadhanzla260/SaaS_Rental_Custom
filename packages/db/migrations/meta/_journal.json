@@ -337,6 +337,13 @@
       "when": 1794758475826,
       "tag": "0048_live_notify",
       "breakpoints": true
+    },
+    {
+      "idx": 49,
+      "version": "7",
+      "when": 1794761276649,
+      "tag": "0049_vehicle_details",
+      "breakpoints": true
     }
   ]
 }

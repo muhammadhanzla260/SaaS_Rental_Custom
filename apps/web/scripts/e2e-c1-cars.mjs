@@ -54,6 +54,7 @@ check(!navEvents.includes('Fleet'), 'events workspace: no Fleet item');
 await go(`/${SLUG}`);
 const navCars = await page.$$eval('nav a', (as) => as.map((a) => a.textContent?.trim()));
 check(navCars.includes('Fleet') && navCars.includes('Rates & extras') && navCars.includes('Car rental'), 'car workspace: Fleet, Rates & extras and Settings › Car rental in the sidebar');
+check(!['Products', 'Inventory', 'Orders', 'New order', 'Coaches & crew', 'Action needed'].some((x) => navCars.includes(x)), 'car workspace: no event screens (products, inventory, event orders, crew)');
 
 // Fleet
 await go(`/${SLUG}/fleet`);
@@ -68,18 +69,34 @@ const rows = await page.$$eval('main tbody tr', (trs) => trs.map((tr) => tr.text
 check(rows.length === 1 && rows[0].includes('S 3'), `fleet search "porsche" → ${rows.length} car`);
 await go(`/${SLUG}/fleet`);
 await clickButton('Add car');
-await setValue('#v-plate', 'D 99001');
-await page.select('#v-own', 'investor');
-await page.waitForSelector('#v-share', { visible: true });
+await setValue('#v-make', 'Toyota');
+await setValue('#v-model', 'Camry');
+await setValue('#v-plateCode', 'K');
+await setValue('#v-plate', '99001');
+await setValue('#v-vin', 'JTDBR32E720123456');
+await setValue('#v-registrationExpiry', '01/02/2027');
+await page.select('#v-ownership', 'investor');
+await page.waitForSelector('#v-investorSharePct', { visible: true });
 await page.evaluate(() => document.querySelector('dialog button[type=submit], [role=dialog] button[type=submit]')?.click());
 await page.waitForFunction(() => document.body.innerText.includes('revenue share'), { timeout: 10000 }).catch(() => {});
 check((await text()).includes('revenue share'), 'add car: investor car without a revenue share is refused with a clear message');
-await setValue('#v-share', '60');
+await setValue('#v-investorSharePct', '60');
 // The submit button stays disabled while the first attempt is still finishing.
 await page.waitForFunction(() => { const b = document.querySelector('dialog button[type=submit]'); return b && !b.disabled; }, { timeout: 10000 });
 await page.evaluate(() => document.querySelector('dialog button[type=submit]')?.click());
-await page.waitForFunction(() => [...document.querySelectorAll('main tbody tr')].some((r) => r.textContent?.includes('D 99001')), { timeout: 15000 }).catch(() => {});
-check(await page.$$eval('main tbody tr', (trs) => trs.some((r) => r.textContent?.includes('D 99001') && r.textContent?.includes('Investor'))), 'add car: D 99001 appears as an investor car');
+await page.waitForFunction(() => [...document.querySelectorAll('main tbody tr')].some((r) => r.textContent?.includes('99001')), { timeout: 15000 }).catch(() => {});
+check(await page.$$eval('main tbody tr', (trs) => trs.some((r) => r.textContent?.includes('99001') && r.textContent?.includes('Investor') && r.textContent?.includes('Toyota Camry'))), 'add car: Toyota Camry K 99001 appears as an investor car (model created from make + model)');
+await page.evaluate(() => [...document.querySelectorAll('main tbody a')].find((a) => a.textContent?.includes('99001'))?.click());
+await page.waitForFunction(() => location.pathname.includes('/fleet/vehicles/'), { timeout: 15000 }).catch(() => {});
+await page.waitForSelector('#ve-vin', { timeout: 15000 }).catch(() => {});
+const vin = await page.$eval('#ve-vin', (e) => e.value).catch(() => '');
+check(vin === 'JTDBR32E720123456', 'car page: chassis number saved and editable');
+await setValue('#ve-insuranceCompany', 'Oman Insurance');
+await page.evaluate(() => [...document.querySelectorAll('main button')].find((b) => b.textContent?.trim() === 'Save car')?.click());
+await page.waitForFunction(() => document.body.innerText.includes('Car saved'), { timeout: 15000 }).catch(() => {});
+check((await text()).includes('Car saved'), 'car page: edits save');
+await page.screenshot({ path: 'scripts/shots/c1-car-page.png', fullPage: true }).catch(() => {});
+await go(`/${SLUG}/fleet`);
 await page.screenshot({ path: 'scripts/shots/c1-fleet.png', fullPage: true }).catch(() => {});
 
 // Rates

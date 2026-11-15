@@ -1,3 +1,4 @@
+import { redirect } from 'next/navigation';
 import Link from 'next/link';
 import { ArrowRight, CalendarDays, Plus } from 'lucide-react';
 import { formatEventTime, parseLocationSettings } from '@rental/core';
@@ -13,6 +14,8 @@ export const metadata = { title: 'Home' };
 export default async function Home({ params }: { params: Promise<{ tenant: string }> }) {
   const { tenant: slug } = await params;
   const ctx = await getTenantContext(slug);
+  // A cars-only workspace has no event dashboard: its home is Bookings (a car dashboard comes later).
+  if (!ctx.tenant.verticals.includes('events')) redirect(`/${slug}/reservations`);
   const { tenant, prefs, user } = ctx;
   const [locs, team, products, integrations, stats, upcoming] = await Promise.all([
     listLocations(db, tenant.id),

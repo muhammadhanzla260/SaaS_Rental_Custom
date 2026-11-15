@@ -30,32 +30,62 @@ export const modelInput = z.object({
 });
 export type ModelInput = z.input<typeof modelInput>;
 
+const optDate = z.string().date().nullable().optional().or(z.literal('').transform(() => null));
+
+export const BODY_TYPES = ['sedan', 'hatchback', 'suv', 'crossover', 'coupe', 'convertible', 'pickup', 'van', 'minivan', 'wagon', 'bus', 'truck', 'other'] as const;
+
 export const vehicleInput = z
   .object({
-    modelId: z.string().uuid(),
+    /** Either an existing model, or make + model + class (the model is created if new). */
+    modelId: z.string().uuid().optional(),
+    make: optText(60),
+    model: optText(80),
+    classId: z.string().uuid().optional(),
     homeLocationId: z.string().uuid(),
-    plate: z.string().trim().toUpperCase().min(1).max(20),
+    // Registration
+    plate: z.string().trim().toUpperCase().min(1, 'Enter the plate number').max(20),
+    plateCode: optText(6),
     plateEmirate: optText(30),
+    plateCategory: z.enum(['private', 'rental', 'commercial', 'other']).default('rental'),
+    registrationNumber: optText(40),
+    registrationExpiry: optDate,
+    // Identity
     vin: z
       .string()
       .trim()
       .toUpperCase()
       .optional()
       .transform((v) => v || null)
-      .refine((v) => v === null || /^[A-HJ-NPR-Z0-9]{17}$/.test(v), 'A VIN has 17 letters and digits (no I, O or Q)'),
-    colour: optText(30),
+      .refine((v) => v === null || /^[A-HJ-NPR-Z0-9]{17}$/.test(v), 'A chassis number (VIN) has 17 letters and digits (no I, O or Q)'),
+    engineNumber: optText(40),
+    // The car
     year: z.number().int().min(1990).max(2100).nullable().optional(),
+    bodyType: z.enum(BODY_TYPES).nullable().optional(),
+    colour: optText(30),
+    seats: z.number().int().min(1).max(60).nullable().optional(),
+    doors: z.number().int().min(0).max(6).nullable().optional(),
+    transmission: z.enum(['automatic', 'manual']).nullable().optional(),
+    fuel: z.enum(['petrol', 'diesel', 'hybrid', 'electric']).nullable().optional(),
     odometerKm: z.number().int().min(0).max(2_000_000).default(0),
+    // Insurance
+    insuranceCompany: optText(80),
+    insurancePolicy: optText(60),
+    insuranceExpiry: optDate,
+    // Ownership and cost
     ownership: z.enum(['owned', 'leased', 'investor', 'hired_in']).default('owned'),
     ownerName: optText(120),
     investorShareBp: z.number().int().min(0).max(10_000).nullable().optional(),
     monthlyCost: optMinor,
     purchaseCost: optMinor,
-    purchasedOn: z.string().date().nullable().optional(),
-    inFleetFrom: z.string().date().nullable().optional(),
-    inFleetTo: z.string().date().nullable().optional(),
+    purchasedOn: optDate,
+    inFleetFrom: optDate,
+    inFleetTo: optDate,
+    // Tracking
+    salikTag: optText(30),
+    gpsDeviceId: optText(60),
     notes: optText(1000),
   })
+  .refine((v) => !!v.modelId || (!!v.make && !!v.model && !!v.classId), { message: 'Enter the make, model and class', path: ['make'] })
   .refine((v) => v.ownership !== 'investor' || v.investorShareBp != null, { message: 'Investor cars need the owner’s revenue share', path: ['investorShareBp'] })
   .refine((v) => !v.inFleetFrom || !v.inFleetTo || v.inFleetTo >= v.inFleetFrom, { message: 'Leaves the fleet before it joins', path: ['inFleetTo'] });
 export type VehicleInput = z.input<typeof vehicleInput>;

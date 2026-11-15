@@ -89,14 +89,83 @@ export async function createModel(db: Db, tenantId: string, actor: Actor, raw: M
   });
 }
 
+type ModelSpec = { modelId?: string; make?: string | null; model?: string | null; classId?: string; seats?: number | null; doors?: number | null; transmission?: 'automatic' | 'manual' | null; fuel?: 'petrol' | 'diesel' | 'hybrid' | 'electric' | null };
+
+/** Find the model by make + model (case-insensitive) or create it under the class. */
+async function modelFor(tx: Tx, tenantId: string, v: ModelSpec): Promise<{ id: string; classId: string }> {
+  if (v.modelId) {
+    const [m] = await tx.select({ id: vehicleModels.id, classId: vehicleModels.classId }).from(vehicleModels).where(eq(vehicleModels.id, v.modelId)).limit(1);
+    if (!m) invalid('Pick a model.');
+    return m;
+  }
+  const [cls] = await tx.select({ id: vehicleClasses.id }).from(vehicleClasses).where(eq(vehicleClasses.id, v.classId!)).limit(1);
+  if (!cls) invalid('Pick a class.');
+  const [found] = await tx
+    .select({ id: vehicleModels.id, classId: vehicleModels.classId })
+    .from(vehicleModels)
+    .where(sql`lower(${vehicleModels.make}) = lower(${v.make}) and lower(${vehicleModels.model}) = lower(${v.model})`)
+    .limit(1);
+  if (found) return found;
+  const [created] = await tx
+    .insert(vehicleModels)
+    .values({ tenantId, classId: cls.id, make: v.make!, model: v.model!, seats: v.seats ?? 5, doors: v.doors ?? 4, transmission: v.transmission ?? 'automatic', fuel: v.fuel ?? 'petrol' })
+    .returning({ id: vehicleModels.id, classId: vehicleModels.classId });
+  return created!;
+}
+
 export async function createVehicle(db: Db, tenantId: string, actor: Actor, raw: VehicleInput) {
   const v = vehicleInput.parse(raw);
   return withTenant(db, tenantId, async (tx) => {
-    const [model] = await tx.select({ classId: vehicleModels.classId }).from(vehicleModels).where(eq(vehicleModels.id, v.modelId)).limit(1);
-    if (!model) invalid('Pick a model.');
-    const [row] = await friendly(tx.insert(vehicles).values({ tenantId, ...v, classId: model.classId }).returning(), `A car with plate ${v.plate}`);
-    await audit(tx, tenantId, actor, { type: 'cars.vehicle', id: row!.id }, 'cars.vehicle_added', { plate: v.plate, modelId: v.modelId, ownership: v.ownership });
+    const model = await modelFor(tx, tenantId, v);
+    const { modelId: _m, make: _mk, model: _md, classId: _c, ...rest } = v;
+    // A class picked on the form wins (the same model can sit in different classes per car).
+    const [row] = await friendly(tx.insert(vehicles).values({ tenantId, ...rest, modelId: model.id, classId: v.classId ?? model.classId }).returning(), `A car with plate ${v.plateCode ? `${v.plateCode} ` : ''}${v.plate}`);
+    await audit(tx, tenantId, actor, { type: 'cars.vehicle', id: row!.id }, 'cars.vehicle_added', { plate: v.plate, make: v.make, model: v.model, ownership: v.ownership });
     return row!;
+  });
+}
+
+/** Edit a car (every field on the form; the model is found or created from make + model). */
+export async function updateVehicle(db: Db, tenantId: string, actor: Actor, vehicleId: string, raw: VehicleInput) {
+  const v = vehicleInput.parse(raw);
+  return withTenant(db, tenantId, async (tx) => {
+    const [before] = await tx.select().from(vehicles).where(eq(vehicles.id, vehicleId)).limit(1);
+    if (!before) throw new OrgError('Car not found.', 'not_found');
+    const model = await modelFor(tx, tenantId, v);
+    const { modelId: _m, make: _mk, model: _md, classId: _c, ...rest } = v;
+    const [row] = await friendly(tx.update(vehicles).set({ ...rest, modelId: model.id, classId: v.classId ?? model.classId }).where(eq(vehicles.id, vehicleId)).returning(), `A car with plate ${v.plate}`);
+    const changed = Object.fromEntries(Object.entries(rest).filter(([k, val]) => JSON.stringify((before as Record<string, unknown>)[k] ?? null) !== JSON.stringify(val ?? null)));
+    await audit(tx, tenantId, actor, { type: 'cars.vehicle', id: vehicleId }, 'cars.vehicle_updated', changed);
+    return row!;
+  });
+}
+
+/** One car with its make, model and class, for the car page. */
+export async function getVehicle(db: Db, tenantId: string, vehicleId: string) {
+  return withTenant(db, tenantId, async (tx) => {
+    const [row] = await tx
+      .select({ v: vehicles, make: vehicleModels.make, model: vehicleModels.model, className: vehicleClasses.name })
+      .from(vehicles)
+      .innerJoin(vehicleModels, and(eq(vehicleModels.tenantId, vehicles.tenantId), eq(vehicleModels.id, vehicles.modelId)))
+      .innerJoin(vehicleClasses, and(eq(vehicleClasses.tenantId, vehicles.tenantId), eq(vehicleClasses.id, vehicles.classId)))
+      .where(eq(vehicles.id, vehicleId))
+      .limit(1);
+    if (!row) throw new OrgError('Car not found.', 'not_found');
+    return { ...row.v, make: row.make, model: row.model, className: row.className };
+  });
+}
+
+/** Cars whose registration or insurance runs out within `days` (or already has). */
+export async function expiringDocuments(db: Db, tenantId: string, days = 30) {
+  return withTenant(db, tenantId, async (tx) => {
+    const rows = (await tx.execute(sql`
+      select v.id, v.plate, v.plate_code, m.make, m.model, v.registration_expiry::text as registration_expiry, v.insurance_expiry::text as insurance_expiry
+      from cars.vehicles v join cars.vehicle_models m on m.tenant_id = v.tenant_id and m.id = v.model_id
+      where v.status <> 'retired' and (v.registration_expiry <= current_date + ${days}::int or v.insurance_expiry <= current_date + ${days}::int)
+      order by least(coalesce(v.registration_expiry, 'infinity'::date), coalesce(v.insurance_expiry, 'infinity'::date))`)) as unknown as {
+      id: string; plate: string; plate_code: string | null; make: string; model: string; registration_expiry: string | null; insurance_expiry: string | null;
+    }[];
+    return rows;
   });
 }
 
@@ -235,7 +304,11 @@ export async function applyPreset(db: Db, tenantId: string, actor: Actor & { rol
   return withTenant(db, tenantId, async (tx) => {
     const ws = await workspaceCars(tx);
     if (ws.currency !== preset.currency) invalid(`This preset prices in ${preset.currency}; the workspace uses ${ws.currency}. Pick a preset for its country.`);
-    await tx.execute(sql`update tenants set verticals = (select array_agg(distinct v) from unnest(verticals || array['cars']) v) where id = ${tenantId}`);
+    // A business with no event products or orders becomes a car rental business only (no event screens);
+    // one that already rents event equipment keeps both.
+    const [ev] = (await tx.execute(sql`select (exists (select 1 from products where tenant_id = ${tenantId}) or exists (select 1 from orders where tenant_id = ${tenantId} and vertical = 'events')) as has_events`)) as unknown as [{ has_events: boolean }];
+    if (!ws.enabled && !ev.has_events) await tx.execute(sql`update tenants set verticals = array['cars'] where id = ${tenantId}`);
+    else await tx.execute(sql`update tenants set verticals = (select array_agg(distinct v) from unnest(verticals || array['cars']) v) where id = ${tenantId}`);
     const now = new Date();
     const added = { classes: 0, ratePlans: 0, extras: 0, protection: 0, settings: 0, rules: 0 };
 

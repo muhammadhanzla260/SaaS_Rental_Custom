@@ -4,7 +4,7 @@ import { revalidatePath } from 'next/cache';
 import { z } from 'zod';
 import { carsSettings, COUNTRY_PACKS, SETTING_UNITS, type CountryCode } from '@rental/cars';
 import {
-  applyPreset, cancelReservation, previewSettingImpact, confirmReservation, createModel, createVehicle, holdReservation, quoteFromStore, setVehicleStatus, upsertExtra, upsertProtection, upsertRatePlan,
+  applyPreset, cancelReservation, previewSettingImpact, updateVehicle, confirmReservation, createModel, createVehicle, holdReservation, quoteFromStore, setVehicleStatus, upsertExtra, upsertProtection, upsertRatePlan,
 } from '@rental/cars/server';
 import { format, money, parseMajor, percentLabel } from '@rental/kernel';
 import { publishSettingDrafts, saveSettingDraft } from '@rental/db';
@@ -58,32 +58,44 @@ export async function createModelAction(slug: string, raw: { classId: string; ma
   });
 }
 
-export async function createVehicleAction(
-  slug: string,
-  raw: { modelId: string; homeLocationId: string; plate: string; plateEmirate?: string; vin?: string; colour?: string; year?: string; odometerKm?: string; ownership: 'owned' | 'leased' | 'investor' | 'hired_in'; ownerName?: string; investorSharePct?: string; monthlyCost?: string; purchaseCost?: string },
-): Promise<ActionResult> {
+type VehicleForm = Record<string, string | undefined>;
+
+/** The car form's text values → the typed command input (money in the currency's decimals). */
+function vehicleFromForm(f: VehicleForm, currency: string) {
+  const int = (k: string) => (f[k]?.trim() ? Number(f[k]) : null);
+  const share = f.investorSharePct?.trim() ? Math.round(Number(f.investorSharePct) * 100) : null;
+  if (share !== null && !Number.isFinite(share)) throw new FieldError('Revenue share is a percentage');
+  for (const k of ['year', 'seats', 'doors', 'odometerKm']) if (f[k]?.trim() && !Number.isInteger(Number(f[k]))) throw new FieldError(`${k === 'odometerKm' ? 'Odometer' : k[0]!.toUpperCase() + k.slice(1)} must be a whole number`);
+  return {
+    make: f.make, model: f.model, classId: f.classId || undefined, homeLocationId: f.homeLocationId!,
+    plate: f.plate ?? '', plateCode: f.plateCode, plateEmirate: f.plateEmirate, plateCategory: (f.plateCategory || 'rental') as 'rental',
+    registrationNumber: f.registrationNumber, registrationExpiry: f.registrationExpiry || null,
+    vin: f.vin, engineNumber: f.engineNumber,
+    year: int('year'), bodyType: (f.bodyType || null) as never, colour: f.colour, seats: int('seats'), doors: int('doors'),
+    transmission: (f.transmission || null) as never, fuel: (f.fuel || null) as never, odometerKm: int('odometerKm') ?? 0,
+    insuranceCompany: f.insuranceCompany, insurancePolicy: f.insurancePolicy, insuranceExpiry: f.insuranceExpiry || null,
+    ownership: (f.ownership || 'owned') as 'owned', ownerName: f.ownerName, investorShareBp: share,
+    monthlyCost: minor(f.monthlyCost, currency), purchaseCost: minor(f.purchaseCost, currency), purchasedOn: f.purchasedOn || null,
+    salikTag: f.salikTag, gpsDeviceId: f.gpsDeviceId, notes: f.notes,
+  };
+}
+
+export async function createVehicleAction(slug: string, f: VehicleForm): Promise<ActionResult<{ id: string }>> {
   return guarded(async () => {
     const ctx = await requirePermission(slug, 'catalog.manage');
-    const cur = ctx.tenant.currency;
-    const share = raw.investorSharePct?.trim() ? Math.round(Number(raw.investorSharePct) * 100) : null;
-    if (share !== null && !Number.isFinite(share)) throw new FieldError('Revenue share is a percentage');
-    await createVehicle(db, ctx.tenant.id, ctx.actor, {
-      modelId: raw.modelId,
-      homeLocationId: raw.homeLocationId,
-      plate: raw.plate,
-      plateEmirate: raw.plateEmirate,
-      vin: raw.vin,
-      colour: raw.colour,
-      year: raw.year?.trim() ? Number(raw.year) : null,
-      odometerKm: raw.odometerKm?.trim() ? Number(raw.odometerKm) : 0,
-      ownership: raw.ownership,
-      ownerName: raw.ownerName,
-      investorShareBp: share,
-      monthlyCost: minor(raw.monthlyCost, cur),
-      purchaseCost: minor(raw.purchaseCost, cur),
-    });
+    const row = await createVehicle(db, ctx.tenant.id, ctx.actor, vehicleFromForm(f, ctx.tenant.currency));
     revalidatePath(`/${slug}/fleet`);
-    return { ok: true, message: `${raw.plate.toUpperCase()} added to the fleet` };
+    return { ok: true, data: { id: row.id }, message: `${[f.plateCode, f.plate].filter(Boolean).join(' ').toUpperCase()} added to the fleet` };
+  });
+}
+
+export async function updateVehicleAction(slug: string, vehicleId: string, f: VehicleForm): Promise<ActionResult> {
+  return guarded(async () => {
+    const ctx = await requirePermission(slug, 'catalog.manage');
+    await updateVehicle(db, ctx.tenant.id, ctx.actor, vehicleId, vehicleFromForm(f, ctx.tenant.currency));
+    revalidatePath(`/${slug}/fleet`);
+    revalidatePath(`/${slug}/fleet/vehicles/${vehicleId}`);
+    return { ok: true, message: 'Car saved' };
   });
 }
 

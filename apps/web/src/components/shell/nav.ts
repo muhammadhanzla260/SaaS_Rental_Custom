@@ -53,26 +53,26 @@ export const ORG_NAV: NavGroup[] = [
     label: 'Workspace',
     items: [
       { id: 'home', label: 'Home', icon: 'home', href: '' },
-      { id: 'ops', label: 'Action needed', icon: 'ops', href: '/actions', permission: 'orders.view' },
+      { id: 'ops', label: 'Action needed', icon: 'ops', href: '/actions', permission: 'orders.view', vertical: 'events' },
       { id: 'approvals', label: 'Approvals', icon: 'approvals', href: '/approvals', permission: 'approvals.decide' },
-      { id: 'calendar', label: 'Calendar', icon: 'calendar', href: '/calendar', permission: 'orders.view' },
-      { id: 'orders', label: 'Orders', icon: 'orders', href: '/orders', permission: 'orders.view' },
-      { id: 'pos', label: 'New order', icon: 'pos', href: '/orders/new', permission: 'orders.create' },
+      { id: 'calendar', label: 'Calendar', icon: 'calendar', href: '/calendar', permission: 'orders.view', vertical: 'events' },
+      { id: 'orders', label: 'Orders', icon: 'orders', href: '/orders', permission: 'orders.view', vertical: 'events' },
+      { id: 'pos', label: 'New order', icon: 'pos', href: '/orders/new', permission: 'orders.create', vertical: 'events' },
       { id: 'customers', label: 'Customers', icon: 'customers', href: '/customers', permission: 'orders.view' },
     ],
   },
   {
     label: 'Catalog',
     items: [
-      { id: 'products', label: 'Products', icon: 'products', href: '/products', permission: 'orders.view', match: ['/products/'] },
-      { id: 'inventory', label: 'Inventory', icon: 'inventory', href: '/inventory', permission: 'orders.view' },
+      { id: 'products', label: 'Products', icon: 'products', href: '/products', permission: 'orders.view', match: ['/products/'], vertical: 'events' },
+      { id: 'inventory', label: 'Inventory', icon: 'inventory', href: '/inventory', permission: 'orders.view', vertical: 'events' },
     ],
   },
   {
     label: 'Money',
     items: [
-      { id: 'invoices', label: 'Invoices & payments', icon: 'invoices', href: '/invoices', permission: 'orders.view' },
-      { id: 'reports', label: 'Reports', icon: 'reports', href: '/reports', permission: 'reports.view' },
+      { id: 'invoices', label: 'Invoices & payments', icon: 'invoices', href: '/invoices', permission: 'orders.view', vertical: 'events' },
+      { id: 'reports', label: 'Reports', icon: 'reports', href: '/reports', permission: 'reports.view', vertical: 'events' },
     ],
   },
   {
@@ -87,8 +87,8 @@ export const ORG_NAV: NavGroup[] = [
   {
     label: 'Growth',
     items: [
-      { id: 'leads', label: 'Leads', icon: 'leads', phase: 4 },
-      { id: 'crew', label: 'Coaches & crew', icon: 'crew', href: '/crew', permission: 'coach.manage' },
+      { id: 'leads', label: 'Leads', icon: 'leads', phase: 4, vertical: 'events' },
+      { id: 'crew', label: 'Coaches & crew', icon: 'crew', href: '/crew', permission: 'coach.manage', vertical: 'events' },
     ],
   },
   {
