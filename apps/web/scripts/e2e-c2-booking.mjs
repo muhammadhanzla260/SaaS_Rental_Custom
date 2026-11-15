@@ -129,6 +129,24 @@ await page.waitForSelector('[data-testid=impact]', { timeout: 30000 }).catch(() 
 const impact = await page.$eval('[data-testid=impact]', (e) => e.textContent).catch(() => '');
 check(/Would change .* ([1-9]\d*) of \d+ bookings/.test(impact ?? ''), `impact preview: ${impact?.trim()}`);
 
+// 6. Car businesses see car words everywhere: customers count bookings; event settings are gone.
+await go(`/${SLUG}/customers`);
+let ct = await text();
+check(/bookings/i.test(ct) && /last booking/i.test(ct) && !/last event/i.test(ct), 'customers: columns say Bookings and Last booking');
+await page.evaluate(() => [...document.querySelectorAll('main button, main a')].find((b) => b.textContent?.includes('Omar Khalid'))?.click());
+await page.waitForFunction(() => [...document.querySelectorAll('a')].some((a) => a.textContent?.includes('New booking for Omar')), { timeout: 15000 }).catch(() => {});
+const nb = await page.evaluate(() => [...document.querySelectorAll('a')].find((a) => a.textContent?.includes('New booking for Omar'))?.getAttribute('href'));
+check(!!nb && nb.includes('/reservations/new?customer='), 'customer profile: “New booking for Omar” opens the car counter');
+if (nb) {
+  await go(nb);
+  check((await text()).includes('Omar Khalid') && !(await page.$('#cust-q')), 'counter booking opens with Omar already picked');
+}
+await go(`/${SLUG}/settings/workspace`);
+ct = await text();
+check(!ct.includes('Rental rules') && !ct.includes('Warehouses') && ct.includes('Business profile'), 'workspace settings: no event Rental rules or Warehouses tabs');
+const navNow = await page.$$eval('nav a', (as) => as.map((a) => a.textContent?.trim()));
+check(!navNow.includes('Email & SMS'), 'car workspace: event Email & SMS automations hidden (car messages arrive in C4)');
+
 check(errors.length === 0, `page errors: ${errors.length}${errors.length ? ` — ${errors.join(' | ')}` : ''}`);
 await browser.close();
 console.log(failures ? `\n${failures} check(s) failed` : '\nAll checks passed');

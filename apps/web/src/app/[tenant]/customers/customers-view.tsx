@@ -21,8 +21,9 @@ const AVATAR = [['#E6ECFF', '#233FB8'], ['#0B0D12', '#D4FF3A'], ['#F1EAFE', '#5B
 const avatarOf = (id: string) => AVATAR[parseInt(id.slice(0, 2), 16) % AVATAR.length]!;
 
 export function CustomersView({
-  slug, rows, counts, filter, q, profile, currency, country, perms,
+  slug, rows, counts, filter, q, profile, currency, country, perms, cars = false,
 }: {
+  cars?: boolean;
   slug: string; rows: Row[]; counts: { all: number; people: number; organizations: number; repeat: number }; filter: string; q: string;
   profile: CustomerProfile | null; currency: string; country: string; perms: Perms;
 }) {
@@ -70,6 +71,7 @@ export function CustomersView({
   };
   const profileNode = profile && (
     <CustomerProfilePanel
+      cars={cars}
       slug={slug}
       c={profile}
       currency={currency}
@@ -122,13 +124,13 @@ export function CustomersView({
               {rows.length === 0 ? (
                 <EmptyState
                   title={q || filter !== 'all' ? 'No customers match' : 'No customers yet'}
-                  sub={q || filter !== 'all' ? 'Try a different search.' : 'Add them here, import a CSV, or create them while taking an order.'}
+                  sub={q || filter !== 'all' ? 'Try a different search.' : cars ? 'Add them here, import a CSV, or create them while taking a booking.' : 'Add them here, import a CSV, or create them while taking an order.'}
                   action={!q && filter === 'all' && perms.canEdit ? <Button onClick={() => setForm('new')} icon={<Plus className="size-4" />}>Add customer</Button> : undefined}
                 />
               ) : (
                 <>
                   <div className={cx('hidden gap-4 border-b border-subtle bg-sunken/60 px-5 py-3 text-xs font-bold uppercase tracking-[0.06em] text-fg-2 md:grid', cols)}>
-                    <span>Customer</span>{!side && <span>Contact</span>}<span>Orders</span><span>Lifetime</span>{!side && <span>Last event</span>}
+                    <span>Customer</span>{!side && <span>Contact</span>}<span>{cars ? 'Bookings' : 'Orders'}</span><span>Lifetime</span>{!side && <span>{cars ? 'Last booking' : 'Last event'}</span>}
                   </div>
                   <ul className="divide-y divide-subtle">
                     {rows.map((r, i) => {

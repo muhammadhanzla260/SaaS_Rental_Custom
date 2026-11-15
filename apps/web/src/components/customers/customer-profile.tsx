@@ -41,8 +41,8 @@ type Perms = { canEdit: boolean; canCredit: boolean; canOrder: boolean };
 
 /** The dark-headed profile: KPIs, contact, saved addresses, orders, credits, messages. */
 export function CustomerProfilePanel({
-  slug, c, currency, perms, onEdit, onClose, compact,
-}: { slug: string; c: CustomerProfile; currency: string; perms: Perms; onEdit: () => void; onClose?: () => void; compact?: boolean }) {
+  cars = false, slug, c, currency, perms, onEdit, onClose, compact,
+}: { cars?: boolean; slug: string; c: CustomerProfile; currency: string; perms: Perms; onEdit: () => void; onClose?: () => void; compact?: boolean }) {
   const router = useRouter();
   const toast = useToast();
   const money = (cents: number) => formatMoney(cents, currency);
@@ -100,8 +100,8 @@ export function CustomerProfilePanel({
           ))}
         </div>
         {perms.canOrder && (
-          <LinkButton href={`/${slug}/orders/new?customer=${c.id}`} variant="volt" size="lg" className="mt-4 w-full">
-            New order for {c.firstName || name.split(' ')[0]}
+          <LinkButton href={cars ? `/${slug}/reservations/new?customer=${c.id}` : `/${slug}/orders/new?customer=${c.id}`} variant="volt" size="lg" className="mt-4 w-full">
+            {cars ? 'New booking' : 'New order'} for {c.firstName || name.split(' ')[0]}
           </LinkButton>
         )}
       </div>

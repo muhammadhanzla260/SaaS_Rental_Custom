@@ -40,7 +40,7 @@ export type WorkspaceInitial = {
   warehouses: { id: string; name: string; code: string; city: string; isPrimary: boolean; isActive: boolean; pinned: boolean; freeMiles: number; timezone: string }[];
 };
 
-type Props = { slug: string; tab: Tab; initial: WorkspaceInitial; orgName: string; currency: string; logoUrl: string | null; readOnly: boolean; lastChanged: string | null };
+type Props = { slug: string; tab: Tab; initial: WorkspaceInitial; orgName: string; currency: string; logoUrl: string | null; readOnly: boolean; lastChanged: string | null; carsOnly?: boolean };
 
 export function WorkspaceSettings(props: Props) {
   const { slug, tab, lastChanged } = props;
@@ -52,6 +52,8 @@ export function WorkspaceSettings(props: Props) {
     { value: 'rules', label: 'Rental rules' },
     { value: 'agreement', label: 'Agreement' },
   ] as const;
+  // Car rental businesses set their rules in Settings › Car rental; warehouses and event rental rules don't apply.
+  const shown = props.carsOnly ? tabs.filter((t) => t.value !== 'rules' && t.value !== 'warehouses') : tabs;
   return (
     <>
       <Topbar
@@ -60,7 +62,7 @@ export function WorkspaceSettings(props: Props) {
       />
       <PageBody wide>
         <PageTitle title="Workspace & brand" sub="Everything set during onboarding, editable any time. Changes apply to the app, customer pages, emails and PDFs." />
-        <Tabs label="Workspace settings" value={tab} tabs={tabs.map((t) => ({ ...t, href: `/${slug}/settings/workspace${t.value === 'brand' ? '' : `?tab=${t.value}`}` }))} className="mb-6" />
+        <Tabs label="Workspace settings" value={tab} tabs={shown.map((t) => ({ ...t, href: `/${slug}/settings/workspace${t.value === 'brand' ? '' : `?tab=${t.value}`}` }))} className="mb-6" />
         <div key={tab} className="anim-rise">
           {tab === 'brand' && <BrandTab {...props} />}
           {tab === 'profile' && <ProfileTab {...props} />}

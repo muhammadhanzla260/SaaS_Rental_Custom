@@ -1,6 +1,6 @@
 import { and, asc, desc, eq, ilike, inArray, isNull, ne, or, sql, type SQL } from 'drizzle-orm';
 import { CREDIT_KINDS, customerSchema, type CreditInput, type CustomerAddressInput, type CustomerInput } from '@rental/core';
-import { withTenant, type Db, type Tx } from '../client';
+import { withTenant, type Db, type Tx, type VerticalScope } from '../client';
 import { creditApplications, credits, customerAddresses, customers, orders } from '../schema';
 import { audit, diff, type Actor } from './audit';
 import { localToday } from './clock';
@@ -60,7 +60,7 @@ function searchWhere(search: string): SQL | undefined {
 }
 
 /** Search by name, company, email or phone digits; filter chips with counts. */
-export function listCustomers(db: Db, tenantId: string, opts: { search?: string; filter?: CustomerFilter; limit?: number } = {}) {
+export function listCustomers(db: Db, tenantId: string, opts: { search?: string; filter?: CustomerFilter; limit?: number; verticals?: VerticalScope } = {}) {
   return withTenant(db, tenantId, async (tx) => {
     const base = and(eq(customers.tenantId, tenantId), searchWhere(opts.search ?? ''));
     const filterWhere: Record<CustomerFilter, SQL | undefined> = {
@@ -96,7 +96,7 @@ export function listCustomers(db: Db, tenantId: string, opts: { search?: string;
       })),
       counts: counts ?? { all: 0, people: 0, organizations: 0, repeat: 0 },
     };
-  });
+  }, { verticals: opts.verticals });
 }
 export type CustomerListRow = Awaited<ReturnType<typeof listCustomers>>['rows'][number];
 
@@ -130,7 +130,7 @@ export async function usableCreditsTx(tx: Tx, tenantId: string, customerId: stri
   return (await openCredits(tx, tenantId, [customerId], exceptOrderId)).filter((c) => c.balanceCents > 0 && !c.expired);
 }
 
-export function getCustomer(db: Db, tenantId: string, id: string) {
+export function getCustomer(db: Db, tenantId: string, id: string, opts: { verticals?: VerticalScope } = {}) {
   return withTenant(db, tenantId, async (tx) => {
     const [row] = await tx
       .select({ customer: customers, ...stat })
@@ -171,7 +171,7 @@ export function getCustomer(db: Db, tenantId: string, id: string) {
       credits: creditRows,
       referredBy: referrer[0] ?? null,
     };
-  });
+  }, { verticals: opts.verticals });
 }
 export type CustomerProfile = NonNullable<Awaited<ReturnType<typeof getCustomer>>>;
 

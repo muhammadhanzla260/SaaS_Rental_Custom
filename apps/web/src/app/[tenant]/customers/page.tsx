@@ -14,11 +14,14 @@ export default async function CustomersPage({
   const { tenant: slug } = await params;
   const sp = await searchParams;
   const ctx = await pageContext(slug, 'orders.view');
+  // Car rental businesses see car bookings; a business running both sees both.
+  const carsOnly = !ctx.tenant.verticals.includes('events');
+  const scope = carsOnly ? ('cars' as const) : ctx.tenant.verticals.includes('cars') ? ('all' as const) : undefined;
   const filter = (FILTERS as string[]).includes(sp.f ?? '') ? (sp.f as CustomerFilter) : 'all';
   const q = (sp.q ?? '').slice(0, 80);
   const [list, profile] = await Promise.all([
-    listCustomers(db, ctx.tenant.id, { search: q, filter, limit: 200 }),
-    sp.id && UUID.test(sp.id) ? getCustomer(db, ctx.tenant.id, sp.id) : Promise.resolve(null),
+    listCustomers(db, ctx.tenant.id, { search: q, filter, limit: 200, verticals: scope }),
+    sp.id && UUID.test(sp.id) ? getCustomer(db, ctx.tenant.id, sp.id, { verticals: scope }) : Promise.resolve(null),
   ]);
   return (
     <CustomersView
@@ -33,6 +36,7 @@ export default async function CustomersPage({
       profile={profile}
       currency={ctx.tenant.currency}
       country={ctx.tenant.country}
+      cars={carsOnly}
       perms={{ canEdit: ctx.can('customers.manage'), canCredit: ctx.can('payments.refund'), canOrder: ctx.can('orders.create') }}
     />
   );

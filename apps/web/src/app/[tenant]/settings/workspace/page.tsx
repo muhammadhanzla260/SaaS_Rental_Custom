@@ -60,12 +60,13 @@ export default async function WorkspacePage({ params, searchParams }: { params: 
     <WorkspaceSettings
       slug={slug}
       // Old links (?tab=connect) land on Payments: mail and texts moved to Email & SMS.
-      tab={tab === 'connect' ? 'payments' : (TABS as readonly string[]).includes(tab ?? '') ? (tab as (typeof TABS)[number]) : 'brand'}
+      tab={tab === 'connect' ? 'payments' : (TABS as readonly string[]).includes(tab ?? '') && !(!tenant.verticals.includes('events') && (tab === 'rules' || tab === 'warehouses')) ? (tab as (typeof TABS)[number]) : 'brand'}
       initial={initial}
       orgName={tenant.name}
       currency={tenant.currency}
       logoUrl={fileUrl(tenant.id, tenant.logoFileId)}
       readOnly={ctx.readOnly}
+      carsOnly={!tenant.verticals.includes('events')}
       lastChanged={last ? `Last changed by ${last.actorName} · ${timeAgo(last.at)}` : null}
     />
   );

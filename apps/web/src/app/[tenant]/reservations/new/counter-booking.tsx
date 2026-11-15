@@ -15,13 +15,13 @@ type Driver = { name: string; age: string; resident: boolean; licenceCountry: st
 const today = () => new Date().toISOString().slice(0, 10);
 const plusDays = (d: string, n: number) => new Date(new Date(`${d}T12:00:00Z`).getTime() + n * 86_400_000).toISOString().slice(0, 10);
 
-export function CounterBooking({ slug, timezone, country, classes, locations, extras, protection }: { slug: string; timezone: string; country: string; classes: (Opt & { available: number })[]; locations: Opt[]; extras: { code: string; label: string }[]; protection: { code: string; label: string }[] }) {
+export function CounterBooking({ slug, timezone, country, classes, locations, extras, protection, initialCustomer = null }: { slug: string; timezone: string; country: string; initialCustomer?: CustomerHit | null; classes: (Opt & { available: number })[]; locations: Opt[]; extras: { code: string; label: string }[]; protection: { code: string; label: string }[] }) {
   const router = useRouter();
   const toast = useToast();
   const [pending, start] = useTransition();
   const [q, setQ] = useState('');
   const [hits, setHits] = useState<CustomerHit[]>([]);
-  const [customer, setCustomer] = useState<CustomerHit | null>(null);
+  const [customer, setCustomer] = useState<CustomerHit | null>(initialCustomer);
   const [newCust, setNewCust] = useState<{ firstName: string; lastName: string; phone: string; email: string } | null>(null);
   const [classId, setClassId] = useState(classes[0]?.id ?? '');
   const [locationId, setLocationId] = useState(locations[0]?.id ?? '');
@@ -29,7 +29,7 @@ export function CounterBooking({ slug, timezone, country, classes, locations, ex
   const [pickupTime, setPickupTime] = useState('10:00');
   const [returnDate, setReturnDate] = useState(plusDays(today(), 4));
   const [returnTime, setReturnTime] = useState('10:00');
-  const [drivers, setDrivers] = useState<Driver[]>([{ name: '', age: '30', resident: true, licenceCountry: country }]);
+  const [drivers, setDrivers] = useState<Driver[]>([{ name: initialCustomer?.name ?? '', age: '30', resident: true, licenceCountry: country }]);
   const [chosen, setChosen] = useState<Record<string, number>>({});
   const [prot, setProt] = useState('');
   const [quote, setQuote] = useState<BenchResult | null>(null);
