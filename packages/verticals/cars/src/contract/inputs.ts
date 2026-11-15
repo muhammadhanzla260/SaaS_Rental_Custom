@@ -1,0 +1,121 @@
+/**
+ * Validated inputs for the cars vertical's commands. Amounts are minor units of the workspace currency
+ * (screens convert with @rental/kernel parseMajor, so OMR's 3 decimals are exact).
+ */
+import { z } from 'zod';
+
+const minor = z.number().int().min(0).max(1e13);
+const optMinor = minor.nullable().optional();
+const text = (max: number) => z.string().trim().min(1).max(max);
+const optText = (max: number) => z.string().trim().max(max).optional().transform((v) => v || null);
+
+export const classInput = z.object({
+  code: z.string().trim().toUpperCase().regex(/^[A-Z0-9][A-Z0-9_-]{0,15}$/, 'Use up to 16 capital letters, digits, - or _'),
+  name: text(80),
+  example: optText(120),
+  bookedAs: z.enum(['class', 'model', 'vehicle']).default('class'),
+  sort: z.number().int().min(0).max(999).default(0),
+});
+export type ClassInput = z.input<typeof classInput>;
+
+export const modelInput = z.object({
+  classId: z.string().uuid(),
+  make: text(60),
+  model: text(80),
+  seats: z.number().int().min(1).max(60).default(5),
+  doors: z.number().int().min(0).max(6).default(4),
+  bags: z.number().int().min(0).max(20).default(2),
+  transmission: z.enum(['automatic', 'manual']).default('automatic'),
+  fuel: z.enum(['petrol', 'diesel', 'hybrid', 'electric']).default('petrol'),
+});
+export type ModelInput = z.input<typeof modelInput>;
+
+export const vehicleInput = z
+  .object({
+    modelId: z.string().uuid(),
+    homeLocationId: z.string().uuid(),
+    plate: z.string().trim().toUpperCase().min(1).max(20),
+    plateEmirate: optText(30),
+    vin: z
+      .string()
+      .trim()
+      .toUpperCase()
+      .optional()
+      .transform((v) => v || null)
+      .refine((v) => v === null || /^[A-HJ-NPR-Z0-9]{17}$/.test(v), 'A VIN has 17 letters and digits (no I, O or Q)'),
+    colour: optText(30),
+    year: z.number().int().min(1990).max(2100).nullable().optional(),
+    odometerKm: z.number().int().min(0).max(2_000_000).default(0),
+    ownership: z.enum(['owned', 'leased', 'investor', 'hired_in']).default('owned'),
+    ownerName: optText(120),
+    investorShareBp: z.number().int().min(0).max(10_000).nullable().optional(),
+    monthlyCost: optMinor,
+    purchaseCost: optMinor,
+    purchasedOn: z.string().date().nullable().optional(),
+    inFleetFrom: z.string().date().nullable().optional(),
+    inFleetTo: z.string().date().nullable().optional(),
+    notes: optText(1000),
+  })
+  .refine((v) => v.ownership !== 'investor' || v.investorShareBp != null, { message: 'Investor cars need the owner’s revenue share', path: ['investorShareBp'] })
+  .refine((v) => !v.inFleetFrom || !v.inFleetTo || v.inFleetTo >= v.inFleetFrom, { message: 'Leaves the fleet before it joins', path: ['inFleetTo'] });
+export type VehicleInput = z.input<typeof vehicleInput>;
+
+export const ratePlanInput = z.object({
+  code: z.string().trim().toUpperCase().regex(/^[A-Z0-9][A-Z0-9_-]{0,23}$/),
+  name: text(80),
+  classId: z.string().uuid(),
+  locationId: z.string().uuid().nullable().optional(),
+  daily: minor,
+  weekly: optMinor,
+  monthly: optMinor,
+  hourly: optMinor,
+  kmPerDay: z.number().int().min(0).max(5000).nullable().optional(),
+  kmPerMonth: z.number().int().min(0).max(100_000).nullable().optional(),
+  excessPerKm: minor.default(0),
+  minDays: z.number().int().min(1).max(365).default(1),
+});
+export type RatePlanInput = z.input<typeof ratePlanInput>;
+
+export const extraInput = z.object({
+  code: z.string().trim().toUpperCase().regex(/^[A-Z0-9][A-Z0-9_-]{0,23}$/),
+  label: text(80),
+  price: minor,
+  per: z.enum(['day', 'rental']).default('day'),
+  capPerUnit: optMinor,
+  taxable: z.boolean().default(true),
+  stock: z.number().int().min(0).max(10_000).nullable().optional(),
+});
+export type ExtraInput = z.input<typeof extraInput>;
+
+export const protectionInput = z.object({
+  code: z.string().trim().toUpperCase().regex(/^[A-Z0-9][A-Z0-9_-]{0,23}$/),
+  label: text(80),
+  perDay: minor,
+  excess: optMinor,
+});
+export type ProtectionInput = z.input<typeof protectionInput>;
+
+export const testBenchInput = z.object({
+  classId: z.string().uuid(),
+  locationId: z.string().uuid(),
+  pickupAt: z.coerce.date(),
+  returnAt: z.coerce.date(),
+  pickupKind: z.enum(['branch', 'delivery', 'airport']).default('branch'),
+  channel: z.string().max(40).default('counter'),
+  drivers: z
+    .array(
+      z.object({
+        age: z.number().int().min(16).max(110),
+        primary: z.boolean(),
+        resident: z.boolean(),
+        licenceCountry: z.string().trim().toUpperCase().length(2),
+      }),
+    )
+    .min(1)
+    .max(6),
+  extras: z.array(z.object({ code: z.string(), quantity: z.number().int().min(1).max(10) })).max(20).default([]),
+  protection: z.string().nullable().optional(),
+  discountBp: z.number().int().min(0).max(10_000).default(0),
+  stage: z.enum(['search', 'step', 'confirm', 'handover']).default('confirm'),
+});
+export type TestBenchInput = z.input<typeof testBenchInput>;

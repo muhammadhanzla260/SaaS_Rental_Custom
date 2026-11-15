@@ -399,9 +399,18 @@ importers:
 
   packages/verticals/cars:
     dependencies:
+      '@rental/core':
+        specifier: workspace:*
+        version: link:../../core
+      '@rental/db':
+        specifier: workspace:*
+        version: link:../../db
       '@rental/kernel':
         specifier: workspace:*
         version: link:../../kernel
+      drizzle-orm:
+        specifier: 0.45.4
+        version: 0.45.4(@types/pg@8.23.1)(kysely@0.29.7)(pg@8.23.1)(postgres@3.4.9)
       zod:
         specifier: 4.6.7
         version: 4.6.7
@@ -409,6 +418,9 @@ importers:
       '@types/node':
         specifier: 24.19.2
         version: 24.19.2
+      dotenv:
+        specifier: 18.0.6
+        version: 18.0.6
       typescript:
         specifier: 5.9.3
         version: 5.9.3

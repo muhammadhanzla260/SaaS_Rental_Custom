@@ -5,7 +5,8 @@
   "type": "module",
   "exports": {
     ".": "./src/index.ts",
-    "./contract": "./src/contract/index.ts"
+    "./contract": "./src/contract/index.ts",
+    "./server": "./src/server.ts"
   },
   "scripts": {
     "typecheck": "tsc --noEmit",
@@ -13,12 +14,16 @@
   },
   "dependencies": {
     "@rental/kernel": "workspace:*",
-    "zod": "4.6.7"
+    "zod": "4.6.7",
+    "@rental/core": "workspace:*",
+    "@rental/db": "workspace:*",
+    "drizzle-orm": "0.45.4"
   },
   "devDependencies": {
     "@types/node": "24.19.2",
     "typescript": "5.9.3",
-    "vitest": "5.0.3"
+    "vitest": "5.0.3",
+    "dotenv": "18.0.6"
   },
   "sideEffects": false
 }

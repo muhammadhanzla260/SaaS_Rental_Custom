@@ -3,3 +3,4 @@
  * and ./ui. Filled as each capability lands (reservations in C2).
  */
 export { quoteBooking, type BookingQuote, type BookingQuoteInput } from '../domain/booking-quote';
+export * from './inputs';

@@ -77,6 +77,17 @@ for (const f of walk(join(root, 'packages/kernel/src'))) {
   });
 }
 
+// 1b. Vertical domain code is pure too (pricing, eligibility, settlement run in the browser).
+for (const v of ['events', 'cars']) {
+  for (const f of walk(join(root, `packages/verticals/${v}/src/domain`))) {
+    if (isTest(rel(f))) continue;
+    eachLine(f, (line, n) => {
+      const m = /from\s+['"]([^'"]+)['"]/.exec(line);
+      if (m && (/^(node:|postgres|drizzle-orm|next|react|@rental\/db)/.test(m[1]) || m[1].includes('/infra'))) report(f, n, 'domain-pure', `domain code imports ${m[1]} (domain may not do I/O)`);
+    });
+  }
+}
+
 // 2. Verticals never import each other
 for (const [a, b] of [['events', 'cars'], ['cars', 'events']]) {
   for (const f of walk(join(root, `packages/verticals/${a}`))) {

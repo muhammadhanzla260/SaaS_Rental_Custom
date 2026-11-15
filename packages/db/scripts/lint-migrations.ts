@@ -52,7 +52,7 @@ for (const f of files) {
   if (/\b(DROP\s+TABLE|DROP\s+COLUMN|RENAME\s+(COLUMN|TO))\b/i.test(body.replace(/DROP\s+(TRIGGER|POLICY|CONSTRAINT|INDEX|FUNCTION)\s+IF\s+EXISTS/gi, '')) && !/--\s*contract:/i.test(text)) {
     problems.push(`${f}: drops or renames without a "-- contract:" note (expand/contract: ship the expand step first)`);
   }
-  for (const m of body.matchAll(/CREATE TABLE\s+(?:IF NOT EXISTS\s+)?"?(\w+)"?/gi)) {
+  for (const m of body.matchAll(/CREATE TABLE\s+(?:IF NOT EXISTS\s+)?"?([\w.]+)"?/gi)) {
     const t = m[1]!;
     if (!LOGIN_TABLES.has(t) && !new RegExp(`app_enable_tenant_rls\\('${t}'`).test(body)) problems.push(`${f}: table ${t} does not enable tenant RLS (SELECT app_enable_tenant_rls('${t}'::regclass))`);
   }
