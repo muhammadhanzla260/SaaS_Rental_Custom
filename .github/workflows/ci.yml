@@ -105,5 +105,6 @@ jobs:
           node scripts/e2e-c0-mfa.mjs
           node scripts/e2e-c1-cars.mjs
           node scripts/e2e-c2-booking.mjs
+          node scripts/e2e-c2-live.mjs
       - if: failure()
         run: tail -200 web.log
