@@ -1,6 +1,7 @@
 packages:
   - apps/*
   - packages/*
+  - packages/verticals/*
 # Packages allowed to run install scripts (pnpm blocks all others).
 allowBuilds:
   '@embedded-postgres/windows-x64': true

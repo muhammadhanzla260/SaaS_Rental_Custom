@@ -5,7 +5,8 @@
  * Conflicts resolve deterministically:
  *  - deny beats approval beats allow;
  *  - requirements combine (the earliest gate wins when two rules ask for the same thing);
- *  - fees add up, de-duplicated by code (the highest-priority rule's fee for a code wins);
+ *  - fees add up, de-duplicated by code per subject (the highest-priority rule's fee for a code wins;
+ *    a driver-scoped fee is charged once per driver);
  *  - "set" conflicts: highest priority wins, ties broken by rule id; the losers are reported;
  *  - restrictions intersect.
  *
@@ -273,7 +274,8 @@ export function evaluateRules(rules: readonly Rule[], facts: Facts, options: { s
         return;
       }
       case 'add_fee': {
-        const k = `${e.code.toLowerCase()}:${e.per === 'driver' ? subjectKey(tag.subject) : 'b'}`;
+        // Driver-scoped fees are per driver (two young drivers both pay); booking fees once per code.
+        const k = `${e.code.toLowerCase()}:${tag.subject.kind === 'driver' ? subjectKey(tag.subject) : 'b'}`;
         if (feeSeen.has(k)) return;
         feeSeen.add(k);
         const quantity = e.per === 'day' ? days : 1;

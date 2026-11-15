@@ -262,3 +262,8 @@ export function taxOf(amount: Money, rateBp: number, opts: { inclusive?: boolean
   if (!opts.inclusive) return percentBp(amount, rateBp, mode);
   return multiplyRatio(amount, rateBp, 10_000 + rateBp, mode);
 }
+
+/** "10%" or "2.5%" from basis points (display only). */
+export function percentLabel(basisPoints: number): string {
+  return `${Number((basisPoints / 100).toFixed(2))}%`;
+}

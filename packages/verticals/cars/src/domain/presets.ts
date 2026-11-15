@@ -1,0 +1,188 @@
+/**
+ * Presets (plan section 7): fill settings, rules, classes and rate plans in one go. Everything a preset
+ * writes is an ordinary editable value. Numbers are the researched defaults from the plan (vendor pages
+ * are marketing, so these are starting points, not facts).
+ */
+import type { Rule } from '@rental/kernel';
+import type { CountryCode } from './settings';
+import type { Extra, Protection, RatePlan } from './pricing';
+
+export type PresetClass = {
+  code: string;
+  name: string;
+  /** "Toyota RAV4 or similar" */
+  example: string;
+  bookedAs: 'class' | 'model' | 'vehicle';
+  ratePlan: Omit<RatePlan, 'currency'>;
+  /** Class-level settings (deposit, minimum age…). */
+  settings: Record<string, unknown>;
+};
+
+export type Preset = {
+  code: string;
+  name: string;
+  country: CountryCode;
+  currency: string;
+  description: string;
+  /** Workspace-level settings. */
+  settings: Record<string, unknown>;
+  classes: PresetClass[];
+  extras: Extra[];
+  protection: Protection[];
+  rules: Rule[];
+};
+
+const ACCEPTED_LICENCES_UAE = ['US', 'GB', 'CA', 'AU', 'NZ', 'DE', 'FR', 'IT', 'ES', 'NL', 'BE', 'CH', 'AT', 'IE', 'SE', 'NO', 'DK', 'FI', 'JP', 'KR', 'SG', 'SA', 'QA', 'OM', 'KW', 'BH', 'AE'];
+
+const visitorLicenceRule: Rule = {
+  id: 'visitor-licence',
+  code: 'VISITOR_IDP',
+  name: 'Visitor whose licence country is not on the accepted list needs an IDP, passport and visa by hand-over',
+  scope: 'each_driver',
+  when: { all: [{ fact: 'driver.resident', op: 'eq', value: false }, { fact: 'driver.licenceCountry', op: 'nin', value: ACCEPTED_LICENCES_UAE }] },
+  effects: [
+    { type: 'require', what: 'document', key: 'idp', by: 'handover', label: 'International driving permit' },
+    { type: 'require', what: 'document', key: 'passport', by: 'handover', label: 'Passport' },
+    { type: 'require', what: 'document', key: 'visa', by: 'handover', label: 'Visa or entry stamp' },
+  ],
+};
+
+const residentDocsRule: Rule = {
+  id: 'resident-docs',
+  code: 'RESIDENT_DOCS',
+  name: 'Residents show their Emirates ID and UAE licence by hand-over',
+  scope: 'each_driver',
+  when: { fact: 'driver.resident', op: 'eq', value: true },
+  effects: [
+    { type: 'require', what: 'document', key: 'emirates_id', by: 'handover', label: 'Emirates ID' },
+    { type: 'require', what: 'document', key: 'uae_licence', by: 'handover', label: 'UAE driving licence' },
+  ],
+};
+
+const under25LuxuryRule: Rule = {
+  id: 'under25-luxury',
+  code: 'UNDER25_LUX',
+  name: 'Under 25 in a luxury car needs manager approval',
+  scope: 'each_driver',
+  stages: ['confirm', 'handover'],
+  when: { all: [{ fact: 'driver.age', op: 'lt', value: 25 }, { fact: 'vehicle.class', op: 'in', value: ['LUX', 'SPORT', 'EXOTIC'] }] },
+  effects: [{ type: 'require_approval', reason: 'Driver under 25 in a luxury car', role: 'manager' }],
+};
+
+const tooYoungRule: Rule = {
+  id: 'below-min-age',
+  code: 'BELOW_MIN_AGE',
+  name: 'Drivers below the class minimum age cannot book it',
+  scope: 'each_driver',
+  when: { fact: 'driver.age', op: 'lt', ref: 'vehicle.minDriverAge' },
+  effects: [{ type: 'deny', reason: 'A driver is below the minimum age for this car' }],
+};
+
+const youngDriverFee = (perDay: number): Rule => ({
+  id: 'young-driver-fee',
+  code: 'YOUNG_DRIVER',
+  name: 'Young driver fee',
+  scope: 'each_driver',
+  when: { fact: 'driver.age', op: 'lt', ref: 'settings.youngDriverAge' },
+  effects: [{ type: 'add_fee', code: 'YOUNG_DRIVER', label: 'Young driver', amount: perDay, per: 'day' }],
+});
+
+const additionalDriverFee = (perDay: number): Rule => ({
+  id: 'additional-driver-fee',
+  code: 'ADDITIONAL_DRIVER',
+  name: 'Additional driver fee',
+  scope: 'each_driver',
+  when: { fact: 'driver.primary', op: 'eq', value: false },
+  effects: [{ type: 'add_fee', code: 'ADDITIONAL_DRIVER', label: 'Additional driver', amount: perDay, per: 'day' }],
+});
+
+const airportFee = (amount: number): Rule => ({
+  id: 'airport-delivery',
+  code: 'AIRPORT',
+  name: 'Airport hand-over fee',
+  when: { fact: 'booking.pickupKind', op: 'eq', value: 'airport' },
+  effects: [{ type: 'add_fee', code: 'AIRPORT', label: 'Airport hand-over', amount, per: 'booking' }],
+});
+
+const uaeExtras: Extra[] = [
+  { code: 'CHILD_SEAT', label: 'Child seat', price: 2500, per: 'day', capPerUnit: 25000 },
+  { code: 'GPS', label: 'Navigation', price: 2000, per: 'day', capPerUnit: 20000 },
+  { code: 'WIFI', label: 'Mobile Wi-Fi', price: 3500, per: 'day', capPerUnit: 35000 },
+  { code: 'OMAN_COVER', label: 'Oman insurance and NOC', price: 30000, per: 'rental' },
+];
+
+export const PRESETS: Record<string, Preset> = {
+  dubai_standard: {
+    code: 'dubai_standard', name: 'Dubai standard', country: 'AE', currency: 'AED',
+    description: 'Economy to SUV, daily and weekly, 250 km a day, VAT-inclusive prices, Salik at cost + AED 1.',
+    settings: {
+      'cars.km_per_day': 250, 'cars.km_per_month': 4500, 'cars.excess_per_km': 75, 'cars.deposit_amount': 100000, 'cars.deposit_release_days': 21,
+      'cars.toll_admin_fee': 100, 'cars.fine_admin_fee': 5000, 'cars.young_driver_age': 25, 'cars.young_driver_fee_per_day': 3000,
+      'cars.additional_driver_fee_per_day': 2500, 'cars.vat_bp': 500, 'cars.prices_include_vat': true, 'cars.grace_minutes': 29, 'cars.late_hours_max': 2,
+    },
+    classes: [
+      { code: 'ECON', name: 'Economy', example: 'Nissan Sunny or similar', bookedAs: 'class', ratePlan: { code: 'ECON-STD', daily: 9900, weekly: 59900, monthly: 179900, kmPerDay: 250, kmPerMonth: 4500, excessPerKm: 75 }, settings: { 'cars.deposit_amount': 100000, 'cars.min_driver_age': 21 } },
+      { code: 'SUV', name: 'Mid-size SUV', example: 'Toyota RAV4 or similar', bookedAs: 'class', ratePlan: { code: 'SUV-STD', daily: 19900, weekly: 119900, monthly: 349900, kmPerDay: 250, kmPerMonth: 4500, excessPerKm: 100 }, settings: { 'cars.deposit_amount': 150000, 'cars.min_driver_age': 21 } },
+      { code: 'PREM', name: 'Premium', example: 'Mercedes-Benz E-Class or similar', bookedAs: 'model', ratePlan: { code: 'PREM-STD', daily: 49900, weekly: 299900, monthly: 899900, kmPerDay: 250, kmPerMonth: 4500, excessPerKm: 300 }, settings: { 'cars.deposit_amount': 300000, 'cars.min_driver_age': 23 } },
+    ],
+    extras: uaeExtras,
+    protection: [
+      { code: 'CDW', label: 'Collision damage waiver', perDay: 3500 },
+      { code: 'SCDW', label: 'Full protection (no excess)', perDay: 6500 },
+    ],
+    rules: [tooYoungRule, residentDocsRule, visitorLicenceRule, youngDriverFee(3000), additionalDriverFee(2500), airportFee(5000)],
+  },
+  dubai_luxury: {
+    code: 'dubai_luxury', name: 'Dubai luxury', country: 'AE', currency: 'AED',
+    description: 'Luxury and exotic cars booked as a specific vehicle, AED 5,000 deposits, 250 km a day, under-25 approval.',
+    settings: {
+      'cars.km_per_day': 250, 'cars.excess_per_km': 2000, 'cars.deposit_amount': 500000, 'cars.deposit_release_days': 30, 'cars.toll_admin_fee': 100,
+      'cars.fine_admin_fee': 5000, 'cars.young_driver_age': 25, 'cars.vat_bp': 500, 'cars.prices_include_vat': true, 'cars.booked_as': 'vehicle',
+      'cars.grace_minutes': 29, 'cars.late_hours_max': 2,
+    },
+    classes: [
+      { code: 'LUX', name: 'Luxury', example: 'Range Rover Sport', bookedAs: 'vehicle', ratePlan: { code: 'LUX-STD', daily: 149900, weekly: 899900, kmPerDay: 250, excessPerKm: 1000 }, settings: { 'cars.deposit_amount': 500000, 'cars.min_driver_age': 23 } },
+      { code: 'SPORT', name: 'Sports', example: 'Porsche 911 Carrera', bookedAs: 'vehicle', ratePlan: { code: 'SPORT-STD', daily: 249900, kmPerDay: 250, excessPerKm: 1500 }, settings: { 'cars.deposit_amount': 500000, 'cars.min_driver_age': 25 } },
+      { code: 'EXOTIC', name: 'Exotic', example: 'Lamborghini Huracán', bookedAs: 'vehicle', ratePlan: { code: 'EXOTIC-STD', daily: 449900, kmPerDay: 250, excessPerKm: 2000 }, settings: { 'cars.deposit_amount': 1000000, 'cars.min_driver_age': 25 } },
+    ],
+    extras: uaeExtras,
+    protection: [{ code: 'SCDW', label: 'Full protection (no excess)', perDay: 25000 }],
+    rules: [tooYoungRule, residentDocsRule, visitorLicenceRule, under25LuxuryRule, additionalDriverFee(5000), airportFee(15000)],
+  },
+  monthly_uae: {
+    code: 'monthly_uae', name: 'Monthly UAE', country: 'AE', currency: 'AED',
+    description: 'Monthly rentals: 4,500 km a month, every step done before confirm, recurring billing.',
+    settings: {
+      'cars.km_per_day': 150, 'cars.km_per_month': 4500, 'cars.excess_per_km': 50, 'cars.deposit_amount': 150000, 'cars.deposit_release_days': 21,
+      'cars.vat_bp': 500, 'cars.prices_include_vat': true, 'cars.toll_admin_fee': 100, 'cars.fine_admin_fee': 5000,
+    },
+    classes: [
+      { code: 'ECON', name: 'Economy', example: 'Nissan Sunny or similar', bookedAs: 'class', ratePlan: { code: 'ECON-MONTH', daily: 9900, weekly: 49900, monthly: 149900, kmPerDay: 150, kmPerMonth: 4500, excessPerKm: 50, minDays: 28 }, settings: {} },
+      { code: 'SUV', name: 'Mid-size SUV', example: 'Toyota RAV4 or similar', bookedAs: 'class', ratePlan: { code: 'SUV-MONTH', daily: 17900, weekly: 89900, monthly: 279900, kmPerDay: 150, kmPerMonth: 4500, excessPerKm: 75, minDays: 28 }, settings: {} },
+    ],
+    extras: uaeExtras,
+    protection: [{ code: 'CDW', label: 'Collision damage waiver', perDay: 2500 }],
+    rules: [tooYoungRule, residentDocsRule, visitorLicenceRule],
+  },
+  doha: {
+    code: 'doha', name: 'Doha', country: 'QA', currency: 'QAR',
+    description: 'Unlimited km, QAR 1,500 card hold, visitor licence rules, no VAT today (verify).',
+    settings: { 'cars.km_per_day': null, 'cars.deposit_amount': 150000, 'cars.deposit_strategy': 'card_hold', 'cars.vat_bp': 0, 'cars.min_driver_age': 21 },
+    classes: [{ code: 'ECON', name: 'Economy', example: 'Toyota Yaris or similar', bookedAs: 'class', ratePlan: { code: 'ECON-DOH', daily: 12000, weekly: 70000, monthly: 220000 }, settings: {} }],
+    extras: [{ code: 'CHILD_SEAT', label: 'Child seat', price: 2500, per: 'day', capPerUnit: 25000 }],
+    protection: [{ code: 'CDW', label: 'Collision damage waiver', perDay: 4000 }],
+    rules: [tooYoungRule],
+  },
+  muscat: {
+    code: 'muscat', name: 'Muscat', country: 'OM', currency: 'OMR',
+    description: '200 km a day, OMR 0.070 per extra km, OMR 100 deposit, ages 21–75, OMR 5 a day under 25.',
+    settings: { 'cars.km_per_day': 200, 'cars.excess_per_km': 70, 'cars.deposit_amount': 100000, 'cars.vat_bp': 500, 'cars.prices_include_vat': false, 'cars.young_driver_fee_per_day': 5000, 'cars.max_driver_age': 75 },
+    classes: [
+      { code: 'ECON', name: 'Economy', example: 'Hyundai Accent or similar', bookedAs: 'class', ratePlan: { code: 'ECON-MCT', daily: 12500, weekly: 75000, monthly: 250000, kmPerDay: 200, excessPerKm: 70 }, settings: {} },
+      { code: '4X4', name: '4x4', example: 'Toyota Land Cruiser or similar', bookedAs: 'class', ratePlan: { code: '4X4-MCT', daily: 45000, weekly: 270000, kmPerDay: 200, excessPerKm: 150 }, settings: { 'cars.min_driver_age': 25 } },
+    ],
+    extras: [{ code: 'CHILD_SEAT', label: 'Child seat', price: 2000, per: 'day', capPerUnit: 20000 }],
+    protection: [{ code: 'CDW', label: 'Collision damage waiver', perDay: 3000 }],
+    rules: [tooYoungRule, youngDriverFee(5000)],
+  },
+};
