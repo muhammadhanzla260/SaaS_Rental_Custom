@@ -9,7 +9,7 @@ This folder holds the per-phase notes. Work stays local (branch per phase, `cars
 | --- | --- | --- |
 | C0 Foundations, security | 1–5 | done (local; step-up UI moves to C3) |
 | C1 Fleet, rates, config | 6–9 | done (local) — impact preview and test mode move to C2/C3 |
-| C2 Booking core, risk | 10–14 | not started |
+| C2 Booking core, risk | 10–14 | done (local) |
 | C3 Payments, webhooks | 13–16 | not started |
 | C4 Drivers, KYC, WhatsApp | 17–20 | not started |
 | C5 Offline field app | 21–24 | not started |
@@ -84,3 +84,21 @@ R1, R2, R5 and R6 from published data in the browser (`e2e-c1-cars.mjs`).
 
 Local QA data: `cd packages/db && npx tsx ../../apps/web/scripts/seed-c1-cars.ts` → `/marina-drive-demo`
 (same login as the events demo: jordan@demo.tentpole.test).
+
+## C2 checklist
+
+| # | Item | Status | Where |
+| --- | --- | --- | --- |
+| 1 | Shared-header spike: car booking on `orders` + `cars.reservations`; event code untouched (restrictive vertical policy) | done | `0047`, `withTenant(..., { verticals })` |
+| 2 | Availability by class (pooled, advisory lock), specific car (exclusion constraint); model-level booking stored, model capacity in C5 with car assignment | done / partial | `cars.place_hold` |
+| 3 | Reservation with parties, gates and readiness checklist | done | `domain/reservation.ts`, booking page |
+| 4 | Risk check at hold and confirm; review needs a person; agents can't confirm a review | done | `domain/risk.ts` |
+| 5 | Counter builder | done | `/[tenant]/reservations/new` |
+| 6 | Fleet calendar | done | `/[tenant]/fleet/calendar` |
+| 7 | Live updates (outbox → notify → SSE) | done (Postgres channel locally; Redis in C4/C9) | `/api/live` |
+| 8 | One search box for bookings | done | Bookings › search |
+| 9 | Impact preview (moved from C1) | done | Settings › Car rental › Preview impact |
+
+Exit criteria, all met: 50 parallel holds for the last car → exactly 1 (DB test); a high-risk booking can't
+be confirmed without approval (DB + browser); counter booking for a returning customer 7–13 s (target 90 s);
+a change shows on another screen in ~1.0 s (target 2 s).

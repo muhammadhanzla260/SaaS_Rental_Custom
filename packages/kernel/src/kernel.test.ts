@@ -248,6 +248,13 @@ describe('rules', () => {
     expect(o.unknownFacts).toEqual(['driver.resident']);
   });
 
+  it('a fee can take its amount from a fact (a setting), and a zero amount is no fee', () => {
+    const r: Rule = { id: 'f', code: 'YOUNG', name: 'young', scope: 'each_driver', when: { fact: 'driver.age', op: 'lt', value: 25 }, effects: [{ type: 'add_fee', code: 'YOUNG', label: 'Young', amountFact: 'settings.fee', per: 'day' }] };
+    const facts = (fee: number) => ({ booking: { days: 2 }, settings: { fee }, drivers: [{ age: 22 }] });
+    expect(evaluateRules([r], facts(4000)).fees[0]!.total).toBe(8000);
+    expect(evaluateRules([r], facts(0)).fees).toHaveLength(0);
+  });
+
   it('filters by stage and validates stored rules', () => {
     const r: Rule = { id: 's', code: 'S', name: 's', stages: ['handover'], when: { always: true }, effects: [{ type: 'warn', message: 'only at hand-over' }] };
     expect(evaluateRules([r], {}, { stage: 'search' }).warnings).toHaveLength(0);

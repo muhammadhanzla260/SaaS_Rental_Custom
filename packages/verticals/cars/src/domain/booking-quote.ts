@@ -75,7 +75,12 @@ export function quoteBooking(input: BookingQuoteInput): BookingQuote {
   const facts = {
     booking: { days: length.days, extraDays: length.extraDays, pickupKind: input.pickupKind ?? 'branch', channel: input.channel ?? 'counter', drivers: input.drivers.length },
     vehicle: { class: input.vehicle.classCode, model: input.vehicle.modelCode, id: input.vehicle.vehicleId, minDriverAge: settings['cars.min_driver_age'] },
-    settings: { youngDriverAge: settings['cars.young_driver_age'], maxDriverAge: settings['cars.max_driver_age'] },
+    settings: {
+      youngDriverAge: settings['cars.young_driver_age'],
+      maxDriverAge: settings['cars.max_driver_age'],
+      youngDriverFeePerDay: settings['cars.young_driver_fee_per_day'],
+      additionalDriverFeePerDay: settings['cars.additional_driver_fee_per_day'],
+    },
     drivers: input.drivers.map((d, i) => ({ ...d, id: d.id ?? `driver-${i + 1}` })),
   };
   const outcome = evaluateRules(input.rules, facts, { stage: input.stage });

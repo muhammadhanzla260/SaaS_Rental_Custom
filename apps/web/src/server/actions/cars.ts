@@ -4,7 +4,7 @@ import { revalidatePath } from 'next/cache';
 import { z } from 'zod';
 import { carsSettings, COUNTRY_PACKS, SETTING_UNITS, type CountryCode } from '@rental/cars';
 import {
-  applyPreset, cancelReservation, confirmReservation, createModel, createVehicle, holdReservation, quoteFromStore, setVehicleStatus, upsertExtra, upsertProtection, upsertRatePlan,
+  applyPreset, cancelReservation, previewSettingImpact, confirmReservation, createModel, createVehicle, holdReservation, quoteFromStore, setVehicleStatus, upsertExtra, upsertProtection, upsertRatePlan,
 } from '@rental/cars/server';
 import { format, money, parseMajor, percentLabel } from '@rental/kernel';
 import { publishSettingDrafts, saveSettingDraft } from '@rental/db';
@@ -275,5 +275,21 @@ export async function cancelReservationAction(slug: string, id: string, reason: 
     await cancelReservation(db, ctx.tenant.id, ctx.actor, id, reason.trim().slice(0, 300));
     revalidatePath(`/${slug}/reservations`);
     return { ok: true, message: 'Booking cancelled' };
+  });
+}
+
+/** Impact preview: how many of the last 30 days' bookings a proposed business-wide value would change. */
+export async function previewImpactAction(slug: string, raw: { key: string; value: string }): Promise<ActionResult<{ checked: number; affected: number }>> {
+  return guarded(async () => {
+    const ctx = await requirePermission(slug, 'rules.manage');
+    const def = carsSettings.get(raw.key);
+    if (!def) return { ok: false, error: 'Unknown setting.' };
+    const unit = SETTING_UNITS[def.key] ?? 'number';
+    const text = raw.value.trim();
+    const value = unit === 'boolean' ? text === 'true' : unit === 'choice' ? text : unit === 'money' ? (text === '' ? 0 : parseMajor(text, ctx.tenant.currency).amount) : unit === 'percent_bp' ? Math.round(Number(text || '0') * 100) : text === '' ? (def.default === null ? null : 0) : Number(text);
+    const parsed = def.schema.safeParse(value);
+    if (!parsed.success) return { ok: false, error: parsed.error.issues[0]?.message ?? 'Invalid value' };
+    const r = await previewSettingImpact(db, ctx.tenant.id, def.key, parsed.data);
+    return { ok: true, data: { checked: r.checked, affected: r.affected } };
   });
 }

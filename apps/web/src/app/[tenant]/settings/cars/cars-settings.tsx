@@ -4,7 +4,7 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useState, useTransition } from 'react';
 import { Button, Card, CardHeader, Input, Notice, PageTitle, Pill, Select, useToast } from '@/components/kit';
-import { applyPresetAction, saveCarsSettingAction } from '@/server/actions/cars';
+import { applyPresetAction, previewImpactAction, saveCarsSettingAction } from '@/server/actions/cars';
 
 export type SettingRow = {
   key: string;
@@ -38,6 +38,7 @@ export function CarsSettings({
   const [pending, start] = useTransition();
   const [editing, setEditing] = useState<string | null>(null);
   const [draft, setDraft] = useState('');
+  const [impact, setImpact] = useState<string | null>(null);
 
   const apply = (code: string) =>
     start(async () => {
@@ -45,6 +46,13 @@ export function CarsSettings({
       if (!r.ok) return toast(r.error, 'error');
       toast(`Preset applied: ${r.data?.summary}`);
       router.refresh();
+    });
+
+  const preview = (key: string) =>
+    start(async () => {
+      const r = await previewImpactAction(slug, { key, value: draft });
+      if (!r.ok) return toast(r.error, 'error');
+      setImpact(r.data!.checked === 0 ? 'No bookings in the last 30 days to compare.' : `Would change the price, deposit or decision of ${r.data!.affected} of ${r.data!.checked} bookings from the last 30 days.`);
     });
 
   const save = (key: string) =>
@@ -107,7 +115,7 @@ export function CarsSettings({
                   {r.law && <p className="text-[12px] font-medium text-warning-fg">{r.law}</p>}
                 </div>
                 {editing === r.key ? (
-                  <div className="flex items-center gap-2">
+                  <div className="flex flex-wrap items-center gap-2">
                     {r.kind === 'boolean' ? (
                       <Select aria-label={r.label} value={draft} onChange={(e) => setDraft(e.target.value)}>
                         <option value="true">Yes</option>
@@ -124,8 +132,10 @@ export function CarsSettings({
                     )}
                     {r.kind === 'money' && <span className="text-[13px] text-fg-2">{currency}</span>}
                     {r.kind === 'percent_bp' && <span className="text-[13px] text-fg-2">%</span>}
+                    <Button size="sm" variant="secondary" disabled={pending} onClick={() => preview(r.key)}>Preview impact</Button>
                     <Button size="sm" pending={pending} onClick={() => save(r.key)}>Save</Button>
-                    <Button size="sm" variant="ghost" onClick={() => setEditing(null)}>Cancel</Button>
+                    <Button size="sm" variant="ghost" onClick={() => { setEditing(null); setImpact(null); }}>Cancel</Button>
+                    {impact && <p className="basis-full text-[13px] text-fg-2" data-testid="impact">{impact}</p>}
                   </div>
                 ) : (
                   <div className="flex items-center gap-3 sm:justify-end">
@@ -134,7 +144,7 @@ export function CarsSettings({
                       <p className="text-[12px] text-fg-3">from {r.source}</p>
                     </div>
                     {r.editable && (
-                      <Button size="sm" variant="secondary" onClick={() => { setEditing(r.key); setDraft(r.raw); }} aria-label={`Change ${r.label}`}>
+                      <Button size="sm" variant="secondary" onClick={() => { setEditing(r.key); setDraft(r.raw); setImpact(null); }} aria-label={`Change ${r.label}`}>
                         Change
                       </Button>
                     )}

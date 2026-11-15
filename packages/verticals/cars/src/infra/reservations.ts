@@ -253,3 +253,80 @@ export async function getReservation(db: Db, tenantId: string, id: string) {
     return { reservation: r, header: h!, className: cls?.name ?? '', classCode: cls?.code ?? '', drivers, approval, checklist };
   }, CARS);
 }
+
+/** Class × day grid for the fleet calendar: cars available in the class and cars held each day. */
+export async function classCalendar(db: Db, tenantId: string, opts: { from: Date; days: number; timezone: string }) {
+  const days = Math.min(Math.max(opts.days, 1), 62);
+  return withTenant(db, tenantId, async (tx) => {
+    const rows = (await tx.execute(sql`
+      with d as (
+        select generate_series(0, ${days - 1}) as i
+      ), day as (
+        select i, ((${opts.from.toISOString()}::timestamptz at time zone ${opts.timezone})::date + i) as local_day from d
+      ), bounds as (
+        select i, local_day,
+               (local_day::timestamp at time zone ${opts.timezone}) as starts,
+               ((local_day + 1)::timestamp at time zone ${opts.timezone}) as ends
+        from day
+      )
+      select c.id as class_id, b.i,
+        (select count(*)::int from cars.vehicles v where v.tenant_id = c.tenant_id and v.class_id = c.id and v.status = 'available') as capacity,
+        (select count(*)::int from cars.holds h where h.tenant_id = c.tenant_id and h.class_id = c.id and h.active and h.during && tstzrange(b.starts, b.ends, '[)')) as held
+      from cars.vehicle_classes c cross join bounds b
+      where c.active
+      order by c.sort, c.code, b.i`)) as unknown as { class_id: string; i: number; capacity: number; held: number }[];
+    const byClass = new Map<string, { capacity: number; held: number[] }>();
+    for (const r of rows) {
+      const e = byClass.get(r.class_id) ?? { capacity: r.capacity, held: [] };
+      e.held[r.i] = r.held;
+      byClass.set(r.class_id, e);
+    }
+    return byClass;
+  }, CARS);
+}
+
+/** One search box for bookings: number, customer name, phone or email. */
+export async function searchReservations(db: Db, tenantId: string, q: string, limit = 20) {
+  const term = q.trim();
+  if (term.length < 2) return [];
+  const like = `%${term.replace(/[%_\\]/g, (c) => `\\${c}`)}%`;
+  return withTenant(db, tenantId, async (tx) => {
+    const rows = await tx
+      .select({ id: reservations.id, number: schema.orders.number, status: reservations.status, pickupAt: reservations.pickupAt, customer: sql<string>`coalesce(nullif(trim(coalesce(${schema.customers.firstName}, '') || ' ' || coalesce(${schema.customers.lastName}, '')), ''), ${schema.customers.companyName}, '—')` })
+      .from(reservations)
+      .innerJoin(schema.orders, and(eq(schema.orders.tenantId, reservations.tenantId), eq(schema.orders.id, reservations.id)))
+      .innerJoin(schema.customers, and(eq(schema.customers.tenantId, schema.orders.tenantId), eq(schema.customers.id, schema.orders.customerId)))
+      .where(sql`(${schema.orders.number} ilike ${like} or ${schema.customers.firstName} ilike ${like} or ${schema.customers.lastName} ilike ${like} or (${schema.customers.firstName} || ' ' || ${schema.customers.lastName}) ilike ${like} or ${schema.customers.phone} ilike ${like} or ${schema.customers.email}::text ilike ${like})`)
+      .orderBy(desc(reservations.pickupAt))
+      .limit(Math.min(limit, 50));
+    return rows;
+  }, CARS);
+}
+
+/**
+ * Impact preview (plan section 7): re-price the last 30 days of bookings with a proposed business-wide
+ * value and count those whose total or decision would change. Read-only.
+ */
+export async function previewSettingImpact(db: Db, tenantId: string, key: string, value: unknown, opts: { days?: number; max?: number } = {}) {
+  return withTenant(db, tenantId, async (tx) => {
+    const since = new Date(Date.now() - (opts.days ?? 30) * 86_400_000);
+    const recent = await tx.select().from(reservations).where(gte(reservations.createdAt, since)).orderBy(desc(reservations.createdAt)).limit(opts.max ?? 300);
+    let affected = 0;
+    const examples: { id: string; before: number; after: number; beforeDecision: string; afterDecision: string }[] = [];
+    for (const r of recent) {
+      const drivers = await tx.select().from(reservationDrivers).where(eq(reservationDrivers.reservationId, r.id)).orderBy(asc(reservationDrivers.sort));
+      if (!drivers.length) continue;
+      const input = {
+        classId: r.classId, locationId: r.pickupLocationId, pickupAt: r.pickupAt, returnAt: r.returnAt, pickupKind: r.pickupKind, channel: r.channel,
+        drivers: drivers.map((d) => ({ age: d.age, primary: d.role === 'primary', resident: d.resident, licenceCountry: d.licenceCountry })), extras: [], protection: null, discountBp: 0, stage: 'confirm' as const,
+      };
+      const [now, then] = await Promise.all([priceInTx(tx, input).catch(() => null), priceInTx(tx, input, { [key]: value }).catch(() => null)]);
+      if (!now || !then) continue;
+      if (now.quote.total.amount !== then.quote.total.amount || now.outcome.decision !== then.outcome.decision || now.quote.deposit.amount !== then.quote.deposit.amount) {
+        affected++;
+        if (examples.length < 5) examples.push({ id: r.id, before: now.quote.total.amount, after: then.quote.total.amount, beforeDecision: now.outcome.decision, afterDecision: then.outcome.decision });
+      }
+    }
+    return { checked: recent.length, affected, examples };
+  }, CARS);
+}

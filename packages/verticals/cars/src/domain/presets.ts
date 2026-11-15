@@ -78,22 +78,24 @@ const tooYoungRule: Rule = {
   effects: [{ type: 'deny', reason: 'A driver is below the minimum age for this car' }],
 };
 
-const youngDriverFee = (perDay: number): Rule => ({
+/** The amount comes from the "Young driver fee per day" setting, so changing the setting changes the fee. */
+const youngDriverFee = (_defaultPerDay: number): Rule => ({
   id: 'young-driver-fee',
   code: 'YOUNG_DRIVER',
   name: 'Young driver fee',
   scope: 'each_driver',
   when: { fact: 'driver.age', op: 'lt', ref: 'settings.youngDriverAge' },
-  effects: [{ type: 'add_fee', code: 'YOUNG_DRIVER', label: 'Young driver', amount: perDay, per: 'day' }],
+  effects: [{ type: 'add_fee', code: 'YOUNG_DRIVER', label: 'Young driver', amountFact: 'settings.youngDriverFeePerDay', per: 'day' }],
 });
 
-const additionalDriverFee = (perDay: number): Rule => ({
+/** The amount comes from the "Additional driver per day" setting. */
+const additionalDriverFee = (_defaultPerDay: number): Rule => ({
   id: 'additional-driver-fee',
   code: 'ADDITIONAL_DRIVER',
   name: 'Additional driver fee',
   scope: 'each_driver',
   when: { fact: 'driver.primary', op: 'eq', value: false },
-  effects: [{ type: 'add_fee', code: 'ADDITIONAL_DRIVER', label: 'Additional driver', amount: perDay, per: 'day' }],
+  effects: [{ type: 'add_fee', code: 'ADDITIONAL_DRIVER', label: 'Additional driver', amountFact: 'settings.additionalDriverFeePerDay', per: 'day' }],
 });
 
 const airportFee = (amount: number): Rule => ({

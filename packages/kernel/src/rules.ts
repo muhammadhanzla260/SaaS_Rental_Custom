@@ -60,7 +60,9 @@ export const effectSchema = z.discriminatedUnion('type', [
     code: z.string().min(1).max(60),
     label: z.string().min(1).max(120),
     /** Minor units of the booking currency. */
-    amount: z.number().int(),
+    amount: z.number().int().default(0),
+    /** Read the amount from a fact instead (e.g. "settings.youngDriverFeePerDay"), so a setting change applies. */
+    amountFact: FACT_PATH.optional(),
     per: z.enum(['booking', 'day', 'driver']).default('booking'),
     taxable: z.boolean().default(true),
   }),
@@ -250,11 +252,11 @@ export function evaluateRules(rules: readonly Rule[], facts: Facts, options: { s
       if (!evaluateCondition(rule.when, run.facts, unknown)) continue;
       if (!out.fired.includes(rule.id)) out.fired.push(rule.id);
       const tag = { ruleId: rule.id, ruleCode: rule.code, subject: run.subject };
-      for (const e of rule.effects as ParsedEffect[]) applyEffect(e, tag);
+      for (const e of rule.effects as ParsedEffect[]) applyEffect(e, tag, run.facts);
     }
   }
 
-  function applyEffect(e: ParsedEffect, tag: { ruleId: string; ruleCode: string; subject: Subject }) {
+  function applyEffect(e: ParsedEffect, tag: { ruleId: string; ruleCode: string; subject: Subject }, runFacts: unknown) {
     switch (e.type) {
       case 'deny':
         out.denies.push({ ...tag, reason: e.reason });
@@ -279,7 +281,10 @@ export function evaluateRules(rules: readonly Rule[], facts: Facts, options: { s
         if (feeSeen.has(k)) return;
         feeSeen.add(k);
         const quantity = e.per === 'day' ? days : 1;
-        out.fees.push({ ...tag, code: e.code, label: e.label, unit: e.amount, quantity, total: e.amount * quantity, taxable: e.taxable });
+        const fromFact = e.amountFact ? Number(getFact(runFacts, e.amountFact)) : NaN;
+        const unit = e.amountFact ? (Number.isSafeInteger(fromFact) && fromFact >= 0 ? fromFact : 0) : e.amount;
+        if (unit === 0 && e.amountFact) return; // a fee set to zero is no fee
+        out.fees.push({ ...tag, code: e.code, label: e.label, unit, quantity, total: unit * quantity, taxable: e.taxable });
         return;
       }
       case 'set': {

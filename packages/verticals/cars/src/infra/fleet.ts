@@ -329,7 +329,7 @@ export async function quoteFromStore(db: Db, tenantId: string, raw: TestBenchInp
 export type PricedBooking = BookingQuote & { className: string; classCode: string; plan: RatePlan; currency: string; luxury: boolean };
 
 /** Price a booking inside the caller's transaction (used by quotes, holds and confirms). */
-export async function priceInTx(tx: Tx, v: z.output<typeof testBenchInput>): Promise<PricedBooking> {
+export async function priceInTx(tx: Tx, v: z.output<typeof testBenchInput>, overrides: Record<string, unknown> = {}): Promise<PricedBooking> {
   {
     const ws = await workspaceCars(tx);
     if (!ws.country) invalid('Car rental settings are available for the UAE, Qatar, Oman and the US.');
@@ -340,6 +340,8 @@ export async function priceInTx(tx: Tx, v: z.output<typeof testBenchInput>): Pro
     const keys = carsSettings.list().map((d) => d.key);
     const layers = await loadSettingLayers(tx, keys, { branch: v.locationId, vehicle_class: cls.id });
     for (const list of Object.values(layers)) for (const l of list) if (l.level === 'vehicle_class') l.refLabel = cls.name;
+    // "What if" values (impact preview): replace the business-wide layer for these keys.
+    for (const [k, value] of Object.entries(overrides)) layers[k] = [...(layers[k] ?? []).filter((l) => l.level !== 'workspace'), { level: 'workspace', value, setBy: 'preview' }];
     const rules = await loadPublishedRules(tx);
     const extraRows = v.extras.length ? await tx.select().from(extras).where(eq(extras.active, true)) : [];
     const chosen: Extra[] = v.extras.flatMap((x) => {

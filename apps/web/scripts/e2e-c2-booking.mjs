@@ -112,6 +112,23 @@ await go(`/${SLUG}/reservations?show=confirmed`);
 t = await text();
 check(t.includes(number ?? '???'), `${number} is confirmed after approval`);
 
+// 5. Fleet calendar, booking search and impact preview (as the owner again).
+await signIn('jordan@demo.tentpole.test');
+await go(`/${SLUG}/fleet/calendar`);
+const cal = await page.$eval('[data-testid=fleet-calendar]', (e) => e.innerText).catch(() => '');
+check(/Economy[\s\S]*?[1-9]\/\d/.test(cal) && /Luxury/.test(cal), 'fleet calendar: classes by day with held cars counted');
+await page.screenshot({ path: 'scripts/shots/c2-calendar.png', fullPage: true }).catch(() => {});
+await go(`/${SLUG}/reservations?q=Omar`);
+const found = await page.$eval('[data-testid=search-results]', (e) => e.innerText).catch(() => '');
+check(/R-MAR-\d+/.test(found) && found.includes('Omar Khalid'), 'search: “Omar” finds his booking');
+await go(`/${SLUG}/settings/cars`);
+await page.evaluate(() => document.querySelector('button[aria-label="Change Young driver fee per day"]')?.click());
+await setValue('input[aria-label="Young driver fee per day"]', '40');
+await click('Preview impact');
+await page.waitForSelector('[data-testid=impact]', { timeout: 30000 }).catch(() => {});
+const impact = await page.$eval('[data-testid=impact]', (e) => e.textContent).catch(() => '');
+check(/Would change .* ([1-9]\d*) of \d+ bookings/.test(impact ?? ''), `impact preview: ${impact?.trim()}`);
+
 check(errors.length === 0, `page errors: ${errors.length}${errors.length ? ` — ${errors.join(' | ')}` : ''}`);
 await browser.close();
 console.log(failures ? `\n${failures} check(s) failed` : '\nAll checks passed');
