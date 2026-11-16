@@ -9,6 +9,7 @@ import {
 import {
   createInvitations, launchWorkspace, markOnboarding, saveBrandStep, saveConnectStep, saveLogo, saveProfileStep, saveWarehouseStep,
 } from '@rental/db';
+import { startCarRental } from '@rental/cars/server';
 import { invalid, type ActionResult } from '@/lib/result';
 import { requirePermission } from '../context';
 import { db } from '../db';
@@ -126,5 +127,20 @@ export async function launchAction(slug: string, plan: unknown): Promise<ActionR
     revalidatePath(`/${slug}`, 'layout');
     done(slug);
     return { ok: true };
+  });
+}
+
+/**
+ * "What do you rent?" (business step). Cars: switch on car rental and apply the country's starting
+ * preset (classes, rates, extras, rules), so the workspace opens as a car rental business.
+ */
+export async function chooseRentalTypeAction(slug: string, rents: 'events' | 'cars'): Promise<ActionResult<{ preset: string | null }>> {
+  return run(async () => {
+    const ctx = await requirePermission(slug, 'settings.manage');
+    if (rents !== 'cars') return { ok: true, data: { preset: null } };
+    const r = await startCarRental(db, ctx.tenant.id, { ...ctx.actor, role: ctx.role });
+    revalidatePath(`/${slug}`, 'layout');
+    done(slug);
+    return { ok: true, data: { preset: r.preset } };
   });
 }

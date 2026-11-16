@@ -27,7 +27,7 @@ export function saveSettingDraft(db: Db, tenantId: string, actor: Actor & { role
     await tx.delete(settingValues).where(and(eq(settingValues.key, input.key), eq(settingValues.level, input.level), eq(settingValues.refId, refId), eq(settingValues.status, 'draft')));
     const [row] = await tx
       .insert(settingValues)
-      .values({ tenantId, key: input.key, level: input.level, refId, value: check.value as never, reason: input.reason?.trim() || null, effectiveFrom: input.effectiveFrom ?? new Date(), setByUserId: actor.userId ?? null })
+      .values({ tenantId, key: input.key, level: input.level, refId, value: (check.value === null ? sql`'null'::jsonb` : check.value) as never, reason: input.reason?.trim() || null, effectiveFrom: input.effectiveFrom ?? new Date(), setByUserId: actor.userId ?? null })
       .returning();
     await audit(tx, tenantId, actor, { type: 'setting', id: row!.id }, 'setting.draft_saved', { key: input.key, level: input.level, refId, value: check.value });
     return row!;

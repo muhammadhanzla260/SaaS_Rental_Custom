@@ -130,6 +130,9 @@ export const CURRENCIES = [
   { code: 'GBP', name: 'British pound' },
   { code: 'AED', name: 'UAE dirham' },
   { code: 'CAD', name: 'Canadian dollar' },
+  // Car rental in Qatar and Oman (OMR has three decimals; car money uses @rental/kernel, which knows that).
+  { code: 'QAR', name: 'Qatari riyal' },
+  { code: 'OMR', name: 'Omani rial' },
 ] as const;
 
 export const regionalSchema = z.object({

@@ -22,7 +22,7 @@ import { localTime, TimezoneSelect, zoneLabel } from '@/components/fields/timezo
 import { useForm } from '@/lib/form';
 import { zodFieldErrors } from '@/lib/result';
 import {
-  launchAction, saveBrandStepAction, saveConnectStepAction, saveProfileStepAction, saveTeamStepAction, saveWarehouseStepAction, skipStepAction,
+  chooseRentalTypeAction, launchAction, saveBrandStepAction, saveConnectStepAction, saveProfileStepAction, saveTeamStepAction, saveWarehouseStepAction, skipStepAction,
 } from '@/server/actions/onboarding';
 
 type Plan = 'starter' | 'growth' | 'scale';
@@ -48,6 +48,8 @@ export type WizardInitial = {
   plan: Plan;
   progress: OnboardingProgress;
   launched: boolean;
+  /** What the business rents: decides the branch step and the starting setup. */
+  rents: 'events' | 'cars';
 };
 
 type Draft = WizardInitial & { zipsText: string; team: { email: string; role: Role }[] };
@@ -126,6 +128,11 @@ export function OnboardingWizard({ slug, initial, startStep, logoUrl, ownerEmail
         if (!p.success) return fail(zodFieldErrors(p.error));
         const r = await saveProfileStepAction(slug, payloads.profile());
         if (!r.ok) return fail(r.fieldErrors ?? {}, r.error);
+        if (v.rents === 'cars') {
+          const c = await chooseRentalTypeAction(slug, 'cars');
+          if (!c.ok) return fail({}, c.error);
+          if (c.data?.preset) toast(`Car rental set up with the ${c.data.preset} preset. Fine-tune it later in Settings › Car rental.`, 'info');
+        }
       } else if (step === 1) {
         const p = brandStepSchema.safeParse(payloads.brand());
         if (!p.success) return fail(zodFieldErrors(p.error));
@@ -320,6 +327,19 @@ function StepProfile({ form }: { form: Form }) {
   return (
     <>
       <StepHead title="Business profile" sub="How customers see you on quotes, invoices and emails." />
+      <div className="mb-6" data-testid="rents-choice">
+        <p className="mb-2 text-sm font-semibold text-fg" aria-hidden="true">What do you rent?</p>
+        <RadioCards
+          label="What do you rent?"
+          value={v.rents}
+          onChange={(x) => form.set('rents', x)}
+          options={[
+            { value: 'events', label: 'Event equipment', sub: 'Bounce houses, tents, tables, party rentals' },
+            { value: 'cars', label: 'Cars', sub: 'Self-drive car rental: fleet, bookings, deposits' },
+          ]}
+        />
+        {v.rents === 'cars' && <p className="mt-2 text-[13px] text-fg-2">We set up car classes, rates, extras and rental rules for your country (UAE, Qatar or Oman). Pick its currency below.</p>}
+      </div>
       <div className="grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-3">
         <Text s={s} name="name" label="Display name" auto="organization" />
         <Text s={s} name="legalName" label="Legal name" hint="Printed on invoices and the rental agreement." optional />
@@ -422,25 +442,29 @@ function StepWarehouse({ form, onCodeEdited, onNameEdited }: { form: Form; onCod
   const addr = scope(form, 'warehouse.location.address');
   const cur = CUR_SYMBOL[v.currency] ?? '$';
   const t = v.warehouse.travel;
+  const cars = v.rents === 'cars';
   return (
     <>
-      <StepHead title="Warehouse & service area" sub="Where your equipment ships from. Travel fees are measured by driving distance from here." />
+      {cars
+        ? <StepHead title="Main branch" sub="Where customers pick up and return cars. Add more branches later in Settings › Locations." />
+        : <StepHead title="Warehouse & service area" sub="Where your equipment ships from. Travel fees are measured by driving distance from here." />}
       <section className="flex flex-col gap-5 rounded-[var(--radius-card)] border border-subtle bg-surface p-5 sm:p-6">
         <div className="grid grid-cols-1 gap-5 sm:grid-cols-[minmax(0,1fr)_140px]">
-          <Field label="Warehouse name" htmlFor="warehouse-location-name" error={loc.err('name')} hint="Follows the city until you change it.">
+          <Field label={cars ? 'Branch name' : 'Warehouse name'} htmlFor="warehouse-location-name" error={loc.err('name')} hint="Follows the city until you change it.">
             <Input id="warehouse-location-name" placeholder="Austin" value={v.warehouse.location.name} invalid={!!loc.err('name')} onChange={(e) => { onNameEdited(); loc.set('name', e.target.value); }} />
           </Field>
-          <Field label="Code" htmlFor="wh-code" hint="Used in document numbers, like Q-AUS-01042." error={loc.err('code')}>
+          <Field label="Code" htmlFor="wh-code" hint={cars ? 'Used in booking numbers, like R-MAR-00042.' : 'Used in document numbers, like Q-AUS-01042.'} error={loc.err('code')}>
             <Input id="wh-code" mono maxLength={8} value={v.warehouse.location.code} onChange={(e) => { onCodeEdited(); loc.set('code', e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, '')); }} invalid={!!loc.err('code')} />
           </Field>
         </div>
         <AddressBlock s={addr} requireStreet compact />
         <div className="grid grid-cols-1 gap-5 sm:grid-cols-2">
-          <Text s={loc} name="phone" label="Warehouse phone" type="tel" hint="Shown to crew and on pick-up instructions." optional />
-          <NumberField id="wh-tax" label="Sales tax" suffix="%" step={0.01} value={v.warehouse.taxPercent} onChange={(n) => form.set('warehouse.taxPercent', n)} hint="Default rate for orders from here. Change per order with permission." />
+          <Text s={loc} name="phone" label={cars ? 'Branch phone' : 'Warehouse phone'} type="tel" hint={cars ? 'Shown on booking emails and pick-up instructions.' : 'Shown to crew and on pick-up instructions.'} optional />
+          {!cars && <NumberField id="wh-tax" label="Sales tax" suffix="%" step={0.01} value={v.warehouse.taxPercent} onChange={(n) => form.set('warehouse.taxPercent', n)} hint="Default rate for orders from here. Change per order with permission." />}
         </div>
-        <p className="text-[13px] text-fg-2">More warehouses? Add them any time in Settings → Locations. Each one has its own clock, tax and numbering.</p>
+        <p className="text-[13px] text-fg-2">{cars ? 'VAT, deposits and rental rules come from Settings › Car rental (set from your country).' : 'More warehouses? Add them any time in Settings → Locations. Each one has its own clock, tax and numbering.'}</p>
       </section>
+      {!cars && (
 
       <section className="mt-5 flex flex-col gap-5 rounded-[var(--radius-card)] border border-subtle bg-surface p-5 sm:p-6">
         <div>
@@ -458,6 +482,7 @@ function StepWarehouse({ form, onCodeEdited, onNameEdited }: { form: Form; onCod
           <Textarea id="wh-zips" rows={2} className="mono" value={v.zipsText} onChange={(e) => form.set('zipsText', e.target.value)} placeholder="78701, 78702, 78703" />
         </Field>
       </section>
+      )}
     </>
   );
 }
@@ -547,10 +572,14 @@ function StepLaunch({ form, logo, go, connected }: { form: Form; logo: boolean; 
   const summary: { title: string; body: string; step: number }[] = [
     { title: 'Business', body: `${v.profile.name} · ${zoneLabel(v.timezone)} · ${v.currency}`, step: 0 },
     { title: 'Brand', body: `${logo ? 'Logo uploaded' : 'Initials as logo'} · ${swatch} theme · ${v.brand.sidebar} sidebar · ${v.branding.radius === 'round' ? 'rounded' : v.branding.radius} corners`, step: 1 },
-    { title: 'Warehouse', body: `Ships from ${v.warehouse.location.address.city || v.warehouse.location.name || '—'} · free within ${v.warehouse.travel.freeTravelDistance} miles`, step: 2 },
+    v.rents === 'cars'
+      ? { title: 'Main branch', body: `${v.warehouse.location.name || '—'}${v.warehouse.location.address.city ? `, ${v.warehouse.location.address.city}` : ''}`, step: 2 }
+      : { title: 'Warehouse', body: `Ships from ${v.warehouse.location.address.city || v.warehouse.location.name || '—'} · free within ${v.warehouse.travel.freeTravelDistance} miles`, step: 2 },
     { title: 'Messaging & payments', body: connected ? `${v.connect.mail.mode === 'smtp' ? 'Own SMTP' : 'Platform sender'} · ${PAYMENT_PROVIDERS.find((p) => p.key === v.connect.payments.provider)?.label}` : 'Not set up yet · finish later in Settings', step: 3 },
     { title: 'Team', body: `${v.invites.length} invite${v.invites.length === 1 ? '' : 's'} sent`, step: 4 },
-    { title: 'Rental rules', body: 'Set later in Settings → Rental rules, before you take bookings', step: -1 },
+    v.rents === 'cars'
+      ? { title: 'Car rental', body: 'Classes, rates, extras and rules set for your country · add your cars in Fleet, fine-tune in Settings › Car rental', step: -1 }
+      : { title: 'Rental rules', body: 'Set later in Settings → Rental rules, before you take bookings', step: -1 },
   ];
   return (
     <>

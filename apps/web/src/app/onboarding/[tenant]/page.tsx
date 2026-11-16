@@ -67,6 +67,7 @@ export default async function OnboardingPage({ params, searchParams }: { params:
     plan: tenant.plan as 'starter' | 'growth' | 'scale',
     progress: prefs.onboarding,
     launched: !!tenant.onboardedAt,
+    rents: tenant.verticals.includes('cars') && !tenant.verticals.includes('events') ? 'cars' : 'events',
   };
 
   const requested = Number(searchParams ? (await searchParams).step : NaN);

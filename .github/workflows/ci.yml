@@ -89,6 +89,7 @@ jobs:
           pnpm seed:demo
           pnpm --filter @rental/db exec tsx ../../apps/web/scripts/seed-c0-approvals.ts
           pnpm --filter @rental/db exec tsx ../../apps/web/scripts/seed-c1-cars.ts
+          pnpm --filter @rental/db exec tsx ../../apps/web/scripts/seed-c3-onboarding.ts
       - run: pnpm --filter @rental/web build
       - name: Start the app
         run: |
@@ -109,5 +110,6 @@ jobs:
           node scripts/e2e-c2-live.mjs
           node scripts/e2e-c3-money.mjs
           node scripts/e2e-c3-changes.mjs
+          node scripts/e2e-c3-onboarding.mjs
       - if: failure()
         run: tail -200 web.log

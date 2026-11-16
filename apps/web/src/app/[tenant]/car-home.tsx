@@ -33,6 +33,12 @@ export async function CarHome({ slug, ctx }: { slug: string; ctx: Ctx }) {
         actions={ctx.can('orders.create') ? <LinkButton href={`/${slug}/reservations/new`} icon={<Plus className="size-4" />}><span className="max-sm:hidden">New booking</span><span className="sm:hidden">New</span></LinkButton> : undefined}
       />
       <PageBody wide>
+        {!tenant.onboardedAt && ctx.canManageSettings && (
+          <Link href={`/onboarding/${slug}`} className="anim-rise mb-5 flex items-center justify-between gap-3 rounded-[var(--radius-card)] border border-accent/30 bg-accent-soft/40 px-5 py-4 text-sm">
+            <span><strong className="text-fg">Finish setting up {tenant.name}.</strong> <span className="text-fg-2">Pick up where you left off.</span></span>
+            <ArrowRight className="size-4 text-accent-text" />
+          </Link>
+        )}
         <h1 className="anim-rise mb-6 font-display text-[28px] font-extrabold tracking-tight sm:text-[36px]">Good {greeting(tenant.timezone)}, {user.name.split(' ')[0]}</h1>
 
         <section className="mb-6 grid grid-cols-2 gap-3 lg:grid-cols-4" data-testid="car-kpis">

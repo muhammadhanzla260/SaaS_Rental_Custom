@@ -150,5 +150,9 @@ workspace has no mail account). Use `MESSAGING_DELIVERY=outbox` to write emails 
 | 4 | Invoices & receipts list (filter by type, search, older pages, print) | done | `/[tenant]/documents` |
 | 5 | Balance owed follows the invoices once invoiced (re-invoicing, credit notes) | done | `owedOf()` |
 
-Browser: `e2e-c3-changes.mjs`.
+| 6 | Setup wizard asks "What do you rent?": Cars applies the country preset (UAE, Qatar, Oman) and makes the workspace cars-only; branch step without travel fees; QAR and OMR selectable | done | `startCarRental()`, `/onboarding/[tenant]` |
+
+Fixed on the way: presets and settings with an "Unlimited" value (Doha's mileage) could not be saved (JSON null).
+
+Browser: `e2e-c3-changes.mjs`, `e2e-c3-onboarding.mjs` (seed `seed-c3-onboarding.ts`).
 

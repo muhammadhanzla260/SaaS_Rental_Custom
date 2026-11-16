@@ -292,6 +292,32 @@ export async function listDeliveryZones(db: Db, tenantId: string) {
 // --- presets -----------------------------------------------------------------------------------------
 
 /**
+ * Onboarding: "We rent cars". Applies the starting preset for the workspace's country (classes, rate
+ * plans, extras, settings and rules) the first time; a workspace that already has car classes, or whose
+ * country has no preset yet, just gets car rental switched on. Safe to call again.
+ */
+export async function startCarRental(db: Db, tenantId: string, actor: Actor & { role: string }) {
+  const { has, country, currency } = await withTenant(db, tenantId, async (tx) => {
+    const ws = await workspaceCars(tx);
+    const [c] = (await tx.execute(sql`select exists (select 1 from cars.vehicle_classes) as has`)) as unknown as [{ has: boolean }];
+    return { has: c.has, country: ws.country, currency: ws.currency };
+  });
+  const preset = Object.values(PRESETS).find((p) => p.country === country && p.currency === currency) ?? null;
+  if (!has && preset) {
+    await applyPreset(db, tenantId, actor, preset.code);
+    return { preset: preset.name };
+  }
+  if (actor.role !== 'owner' && actor.role !== 'admin') throw new OrgError('Only owners and admins can switch on car rental.', 'forbidden');
+  await withTenant(db, tenantId, async (tx) => {
+    const [ev] = (await tx.execute(sql`select (exists (select 1 from products where tenant_id = ${tenantId}) or exists (select 1 from orders where tenant_id = ${tenantId} and vertical = 'events')) as has_events`)) as unknown as [{ has_events: boolean }];
+    if (!ev.has_events) await tx.execute(sql`update tenants set verticals = array['cars'] where id = ${tenantId}`);
+    else await tx.execute(sql`update tenants set verticals = (select array_agg(distinct v) from unnest(verticals || array['cars']) v) where id = ${tenantId}`);
+    await audit(tx, tenantId, actor, { type: 'tenant', id: tenantId }, 'cars.enabled', { preset: null });
+  });
+  return { preset: null };
+}
+
+/**
  * Apply a preset in one transaction: switch the cars vertical on, add its classes (with a sample model),
  * rate plans, extras, protection, publish its settings at workspace and class level, and publish its
  * rules. Existing classes and codes are kept (a preset never overwrites what the business changed). Only
@@ -319,7 +345,7 @@ export async function applyPreset(db: Db, tenantId: string, actor: Actor & { rol
       const live = and(eq(schema.settingValues.key, key), eq(schema.settingValues.level, level), eq(schema.settingValues.refId, refId), eq(schema.settingValues.status, 'published'), isNull(schema.settingValues.supersededAt));
       const [existing] = await tx.select({ id: schema.settingValues.id }).from(schema.settingValues).where(live).limit(1);
       if (existing) return; // keep what the business set
-      await tx.insert(schema.settingValues).values({ tenantId, key, level, refId, value: check.value as never, status: 'published', effectiveFrom: now, setByUserId: actor.userId ?? null, publishedByUserId: actor.userId ?? null, publishedAt: now, reason: `Preset: ${preset.name}` });
+      await tx.insert(schema.settingValues).values({ tenantId, key, level, refId, value: (check.value === null ? sql`'null'::jsonb` : check.value) as never, status: 'published', effectiveFrom: now, setByUserId: actor.userId ?? null, publishedByUserId: actor.userId ?? null, publishedAt: now, reason: `Preset: ${preset.name}` });
       added.settings++;
     };
 
