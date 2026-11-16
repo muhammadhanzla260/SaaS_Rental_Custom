@@ -74,6 +74,7 @@ jobs:
       BETTER_AUTH_URL: http://localhost:3000
       MESSAGING_DELIVERY: outbox
       MFA_ENFORCE: warn
+      WEBHOOK_SECRET_TEST: whsec_ci_only
     steps:
       - uses: actions/checkout@v4
       - uses: pnpm/action-setup@v4
@@ -106,5 +107,6 @@ jobs:
           node scripts/e2e-c1-cars.mjs
           node scripts/e2e-c2-booking.mjs
           node scripts/e2e-c2-live.mjs
+          node scripts/e2e-c3-money.mjs
       - if: failure()
         run: tail -200 web.log

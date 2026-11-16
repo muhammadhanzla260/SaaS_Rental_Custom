@@ -23,7 +23,7 @@ export function ReservationActions({ slug, id, canConfirm, canCancel, holdExpire
               start(async () => {
                 const r = await confirmReservationAction(slug, id);
                 if (!r.ok) return toast(r.error, 'error');
-                toast(r.data!.status === 'confirmed' ? 'Confirmed' : 'Sent for approval');
+                toast(r.data!.status === 'confirmed' ? `Confirmed${r.data!.invoice ? ` · tax invoice ${r.data!.invoice}` : ''}` : 'Sent for approval');
                 router.refresh();
               })
             }
@@ -37,7 +37,7 @@ export function ReservationActions({ slug, id, canConfirm, canCancel, holdExpire
         open={cancelling}
         onClose={() => setCancelling(false)}
         title="Cancel this booking"
-        sub="The car is released at once. The cancellation policy locked at confirm decides any fee (payments arrive in C3)."
+        sub="The car is released at once. An invoiced booking gets a credit note; refund any payment from the Payments panel afterwards."
         footer={
           <>
             <Button variant="secondary" onClick={() => setCancelling(false)}>Keep it</Button>

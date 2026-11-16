@@ -116,8 +116,8 @@ export function CounterBooking({ slug, timezone, country, classes, locations, ex
       if (!r.ok) return toast(r.error, 'error');
       setOutcome(r.data!);
       const secs = Math.round((Date.now() - startedAt.current) / 1000);
+      // The action revalidates the bookings pages on the server (no extra refresh to race a navigation).
       toast(r.data!.status === 'confirmed' ? `Confirmed in ${secs} s` : 'Sent for approval');
-      router.refresh();
     });
 
   const release = () =>

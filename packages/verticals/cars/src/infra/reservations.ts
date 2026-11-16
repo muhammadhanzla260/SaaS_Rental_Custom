@@ -11,28 +11,13 @@ import { ReservationCancelled, ReservationConfirmed, ReservationHeld, Reservatio
 import { assertMove, headerStage, holdsCapacity, type ReservationStatus } from '../domain/reservation';
 import { assessRisk } from '../domain/risk';
 import { priceInTx, workspaceCars } from './fleet';
+import { creditInvoiceTx, issueInvoiceTx } from './billing';
+import { inputsOf, storedQuote } from './stored-quote';
+export { inputsOf, type StoredInputs, type StoredQuote } from './stored-quote';
 import { holds, reservationDrivers, reservations, vehicleClasses } from './schema';
 
 const CARS = { verticals: 'cars' as const };
 const pgError = (e: unknown) => (e as { cause?: { code?: string; hint?: string; message?: string } })?.cause ?? (e as { code?: string; hint?: string; message?: string });
-
-/** What a reservation keeps of its price: the quote, the VAT terms it was priced under, and the choices to re-price it with. */
-export type StoredInputs = { extras: { code: string; quantity: number }[]; protection: string | null; discountBp: number };
-export type StoredQuote = {
-  lines: Awaited<ReturnType<typeof priceInTx>>['quote']['lines'];
-  total: { amount: number; currency: string }; tax: { amount: number; currency: string }; deposit: { amount: number; currency: string };
-  days: number; taxRateBp?: number; taxInclusive?: boolean; inputs?: StoredInputs;
-};
-function storedQuote(priced: Awaited<ReturnType<typeof priceInTx>>, inputs: StoredInputs): StoredQuote {
-  return {
-    lines: priced.quote.lines, total: priced.quote.total, tax: priced.quote.tax, deposit: priced.quote.deposit, days: priced.quote.length.days,
-    taxRateBp: Number(priced.settings['cars.vat_bp'] ?? 0), taxInclusive: !!priced.settings['cars.prices_include_vat'], inputs,
-  };
-}
-export function inputsOf(r: { quote: unknown }): StoredInputs {
-  const i = (r.quote as StoredQuote | null)?.inputs;
-  return { extras: (i?.extras ?? []).map((x) => ({ code: x.code, quantity: x.quantity ?? 1 })), protection: i?.protection ?? null, discountBp: i?.discountBp ?? 0 };
-}
 
 export class SoldOutError extends OrgError {
   constructor() {
@@ -180,9 +165,11 @@ export async function confirmReservation(db: Db, tenantId: string, actor: Actor,
       quote: storedQuote(priced, inputsOf(r)) as never,
     });
     await tx.update(schema.orders).set({ totalCents: priced.quote.total.amount, taxCents: priced.quote.tax.amount } as never).where(eq(schema.orders.id, id));
+    // The tax invoice is issued with the confirmation, from the locked quote.
+    const invoice = await issueInvoiceTx(tx, tenantId, actor, id);
     await appendEvent(tx, tenantId, ReservationConfirmed, { key: `cars.reservation:${id}`, actor: actorFor(actor), payload: { reservationId: id, number: header!.number, classId: r.classId, total: priced.quote.total.amount, currency: priced.currency, snapshotHash: priced.snapshot.hash } });
     await audit(tx, tenantId, actor, { type: 'cars.reservation', id }, 'cars.reservation_confirmed', { snapshotHash: priced.snapshot.hash, viaApproval: !!opts.viaApproval });
-    return { status: 'confirmed' as const, snapshotHash: priced.snapshot.hash };
+    return { status: 'confirmed' as const, snapshotHash: priced.snapshot.hash, invoiceNumber: invoice.number };
   }, CARS);
 }
 
@@ -195,10 +182,12 @@ export async function cancelReservation(db: Db, tenantId: string, actor: Actor, 
   return withTenant(db, tenantId, async (tx) => {
     const r = await load(tx, id);
     await setStatus(tx, tenantId, id, r.status, to, { cancelledAt: new Date(), cancelReason: reason.slice(0, 500) || null });
+    // An invoiced booking that is cancelled gets a credit note for what is left on the invoice.
+    const credit = await creditInvoiceTx(tx, tenantId, actor, id, reason.trim() || 'Booking cancelled');
     const [h] = await tx.select({ number: schema.orders.number }).from(schema.orders).where(eq(schema.orders.id, id)).limit(1);
     await appendEvent(tx, tenantId, ReservationCancelled, { key: `cars.reservation:${id}`, actor: actorFor(actor), payload: { reservationId: id, number: h!.number, classId: r.classId, from: r.status, reason: reason || null } });
     await audit(tx, tenantId, actor, { type: 'cars.reservation', id }, `cars.reservation_${to}`, { from: r.status, reason });
-    return { status: to };
+    return { status: to, creditNote: credit?.number ?? null };
   }, CARS);
 }
 
@@ -257,15 +246,22 @@ export async function getReservation(db: Db, tenantId: string, id: string) {
       drivers: drivers.map((d) => ({ age: d.age, primary: d.role === 'primary', resident: d.resident, licenceCountry: d.licenceCountry })), ...inputsOf(r), stage: 'handover',
     });
     const { gateChecklist } = await import('../domain/reservation');
+    // Money (C3): paid in full, and the deposit secured by the workspace's deposit method.
+    const pays = await tx.select().from(schema.gatewayPayments).where(eq(schema.gatewayPayments.orderId, id));
+    const live = (p: (typeof pays)[number]) => p.captured - p.refunded;
+    const paid = pays.filter((p) => p.purpose !== 'deposit').reduce((s, p) => s + live(p), 0);
+    const depositHeld = pays.filter((p) => p.purpose === 'deposit').reduce((s, p) => s + (p.status === 'authorized' ? p.amount : live(p)), 0);
+    const strategy = String(priced.settings['cars.deposit_strategy'] ?? 'card_hold');
+    const depositDue = strategy === 'card_hold' || strategy === 'charge_refund' ? ((r.quote as { deposit?: { amount: number } } | null)?.deposit?.amount ?? 0) : 0;
     const checklist = gateChecklist({
       held: holdsCapacity(r.status),
       approvalNeeded: r.decision === 'approval' || !!r.approvalId,
       approved: approval?.status === 'approved',
-      paymentRuleMet: false,
+      paymentRuleMet: (h?.total ?? 0) > 0 && paid >= (h?.total ?? 0),
       requirements: priced.outcome.requirements.map((q) => ({ what: q.what, key: q.key, label: `${q.label ?? q.key}${drivers.length > 1 && q.subject.kind === 'driver' ? ` (${drivers[q.subject.index]?.fullName ?? 'driver'})` : ''}`, by: q.by, satisfied: false })),
       driversVerified: drivers.every((d) => d.verified),
       signed: false,
-      depositSecured: false,
+      depositSecured: depositHeld >= depositDue,
       vehicleAssigned: !!r.vehicleId,
     });
     return { reservation: r, header: h!, className: cls?.name ?? '', classCode: cls?.code ?? '', drivers, approval, checklist };

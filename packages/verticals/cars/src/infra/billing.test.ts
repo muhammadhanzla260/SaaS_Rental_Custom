@@ -39,6 +39,7 @@ async function confirmedBooking(day: number) {
   } as never);
   const c = await confirmReservation(db, tenantId, actor, h.id);
   expect(c.status).toBe('confirmed');
+  expect(c.status === 'confirmed' && c.invoiceNumber).toMatch(/^INV-\d{6}$/); // issued with the confirmation
   return h;
 }
 
@@ -118,8 +119,9 @@ describe('AED booking money lifecycle (exit: reconciles to the minor unit)', () 
     expect(released.status).toBe('refunded');
 
     // Cancel: credit the invoice in full. The customer is now owed what they paid.
-    await cancelReservation(db, tenantId, actor, b.id, 'Customer changed plans');
-    const cn = await creditBookingInvoice(db, tenantId, actor, b.id, 'Booking cancelled');
+    const cx = await cancelReservation(db, tenantId, actor, b.id, 'Customer changed plans');
+    expect(cx.creditNote).toMatch(/^CN-\d{6}$/);
+    const cn = (await bookingMoney(db, tenantId, b.id)).documents.find((d) => d.kind === 'credit_note');
     expect(cn!.kind).toBe('credit_note');
     expect(cn!.gross).toBe(inv.gross);
     expect(cn!.tax).toBe(inv.tax);

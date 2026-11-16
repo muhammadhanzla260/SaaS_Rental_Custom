@@ -13,7 +13,7 @@ import { and, eq, inArray } from 'drizzle-orm';
 import { audit, issueDocument, OrgError, orderDocuments, reconcileOrder, schema, withTenant, type Actor, type Db, type Tx, type PricedLine } from '@rental/db';
 import { capturePayment, gatewayById, orderPayments, paymentSummary, refundPayment, takePayment, voidPayment } from '@rental/payments';
 import { priceInTx } from './fleet';
-import { inputsOf, type StoredQuote } from './reservations';
+import { inputsOf, type StoredQuote } from './stored-quote';
 import { reservationDrivers, reservations, vehicleClasses } from './schema';
 
 const CARS = { verticals: 'cars' as const };
@@ -53,8 +53,8 @@ async function buyer(tx: Tx, customerId: string) {
 const CONFIRMED = ['confirmed', 'ready', 'on_rent', 'closed'] as const;
 
 /** Issue the booking's tax invoice from its locked quote (once; a repeat returns the one already issued). */
-export async function issueBookingInvoice(db: Db, tenantId: string, actor: Actor, reservationId: string) {
-  return withTenant(db, tenantId, async (tx) => {
+export async function issueInvoiceTx(tx: Tx, tenantId: string, actor: Actor, reservationId: string) {
+  {
     const { r, header, className, quote } = await loadBooking(tx, reservationId);
     if (!(CONFIRMED as readonly string[]).includes(r.status)) throw new OrgError('A tax invoice is issued once the booking is confirmed.', 'invalid');
     const docs = await orderDocuments(tx, reservationId);
@@ -72,7 +72,11 @@ export async function issueBookingInvoice(db: Db, tenantId: string, actor: Actor
       throw new OrgError(`Invoice total ${doc.gross} / tax ${doc.tax} does not match the booking (${quote.total.amount} / ${quote.tax.amount}).`, 'invalid');
     }
     return doc;
-  }, CARS);
+  }
+}
+
+export function issueBookingInvoice(db: Db, tenantId: string, actor: Actor, reservationId: string) {
+  return withTenant(db, tenantId, (tx) => issueInvoiceTx(tx, tenantId, actor, reservationId), CARS);
 }
 
 /** Everything the booking page shows about money. */
@@ -140,8 +144,8 @@ export async function keepFromDeposit(db: Db, tenantId: string, actor: Actor, pa
 export { refundPayment as refundBookingPayment };
 
 /** Credit the whole invoice (a cancelled booking). Refunds are a separate, deliberate step. */
-export async function creditBookingInvoice(db: Db, tenantId: string, actor: Actor, reservationId: string, reason: string) {
-  return withTenant(db, tenantId, async (tx) => {
+export async function creditInvoiceTx(tx: Tx, tenantId: string, actor: Actor, reservationId: string, reason: string) {
+  {
     const docs = await orderDocuments(tx, reservationId);
     const inv = docs.find((d) => d.kind === 'tax_invoice');
     if (!inv) return null;
@@ -155,7 +159,11 @@ export async function creditBookingInvoice(db: Db, tenantId: string, actor: Acto
     const doc = await issueDocument(tx, tenantId, actor, { kind: 'credit_note', orderId: reservationId, currency: inv.currency, buyer: inv.buyer, lines, taxRateBp: inv.taxRateBp, pricesIncludeTax: inv.pricesIncludeTax, correctsId: inv.id });
     await audit(tx, tenantId, actor, { type: 'cars.reservation', id: reservationId }, 'cars.reservation_credited', { creditNote: doc.number, reason });
     return doc;
-  }, CARS);
+  }
+}
+
+export function creditBookingInvoice(db: Db, tenantId: string, actor: Actor, reservationId: string, reason: string) {
+  return withTenant(db, tenantId, (tx) => creditInvoiceTx(tx, tenantId, actor, reservationId, reason), CARS);
 }
 
 /** Dispute evidence pack: the facts a card scheme asks for, from the record (C3 baseline; photos and signatures join in C4/C5). */

@@ -10,7 +10,7 @@ This folder holds the per-phase notes. Work stays local (branch per phase, `cars
 | C0 Foundations, security | 1–5 | done (local; step-up UI moves to C3) |
 | C1 Fleet, rates, config | 6–9 | done (local) — impact preview and test mode move to C2/C3 |
 | C2 Booking core, risk | 10–14 | done (local) |
-| C3 Payments, webhooks | 13–16 | not started |
+| C3 Payments, webhooks | 13–16 | done (local; test gateway — live gateway waits on decision D1) |
 | C4 Drivers, KYC, WhatsApp | 17–20 | not started |
 | C5 Offline field app | 21–24 | not started |
 | C6 Monthly, tolls, fines | 25–28 | not started |
@@ -76,7 +76,7 @@ setting keeps it from emailing anyone).
 | 7 | Settings UI with provenance and legal bounds | done | `/[tenant]/settings/cars` |
 | 8 | Rule test bench | done | `/[tenant]/settings/cars/test-bench` |
 | 9 | Impact preview ("would have affected 37 bookings") | moved to C2 | needs car bookings to measure against |
-| 10 | Test mode (test bookings, test gateway, no real messages) | moved to C3 | needs bookings and the gateway port |
+| 10 | Test mode (test bookings, test gateway, no real messages) | done in C3 (test gateway, test cards, test 3-D Secure) | `packages/payments/src/test-gateway.ts` |
 | 11 | Paging and search base | done | keyset paging + search on the fleet list |
 
 Exit: 41 golden quotes (AED + OMR 3-decimal) and reference cases R1–R8 pass; the test bench reproduces
@@ -102,3 +102,27 @@ Local QA data: `cd packages/db && npx tsx ../../apps/web/scripts/seed-c1-cars.ts
 Exit criteria, all met: 50 parallel holds for the last car → exactly 1 (DB test); a high-risk booking can't
 be confirmed without approval (DB + browser); counter booking for a returning customer 7–13 s (target 90 s);
 a change shows on another screen in ~1.0 s (target 2 s).
+
+## C3 checklist
+
+| # | Item | Status | Where |
+| --- | --- | --- | --- |
+| 1 | Gateway port with capabilities; test gateway (test cards, 3-D Secure, declines) | done | `packages/payments/src/port.ts`, `test-gateway.ts` |
+| 2 | Take payment: card (idempotent, forward-only results), cash, bank transfer; receipt for every amount received | done | `order-payments.ts` |
+| 3 | Deposit by method: card hold, or charge and refund when a hold would outlast the card's limit; release, keep part | done | `cars/src/infra/billing.ts` |
+| 4 | Ledger (double-entry lite): append-only, balance checked at commit, order reconciliation | done | `0050`, `services/ledger.ts` |
+| 5 | Webhooks: signed, stored once per event, replays change nothing; dashboard refunds recorded | done | `/api/webhooks/[provider]` |
+| 6 | Tax invoices, credit notes and receipts: numbered, hashed, immutable, bilingual (English/Arabic) print | done | `0050`/`0051`, `services/issued-documents.ts`, `/print/[tenant]/documents/[id]` |
+| 7 | Invoice issued with the confirmation; credit note on cancel | done | `confirmReservation`, `cancelReservation` |
+| 8 | Step-up (password, 10 minutes) for refunds, deposit release/keep and credit notes | done | `server/actions/booking-money.ts` |
+| 9 | Booking page payment panel; checklist shows paid in full and deposit secured | done | `/[tenant]/reservations/[id]` |
+| 10 | Dispute evidence pack (record-based; photos and signatures join in C4/C5) | done (data; download screen later) | `disputeEvidence()` |
+| 11 | Live card gateway (Stripe / GCC gateway) | waiting on decision D1 | — |
+
+Exit: an AED booking's lifecycle (invoice, card + cash, deposit charged and refunded, part refund, cancel
+with credit note) reconciles to the minor unit; a replayed webhook changes nothing; issued invoices
+cannot be changed even by the owner role (`billing.test.ts`, 8 tests; `e2e-c3-money.mjs` in the browser).
+
+Fixed on the way: confirming a booking dropped extras, protection and discount (the stored quote now
+keeps the choices and the VAT terms).
+

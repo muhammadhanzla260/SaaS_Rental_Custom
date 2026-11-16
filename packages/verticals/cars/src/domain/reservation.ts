@@ -95,7 +95,7 @@ export function gateChecklist(input: {
 }): GateItem[] {
   const items: GateItem[] = [
     { key: 'capacity', label: 'Car held for the dates', done: input.held, gate: 'hold' },
-    { key: 'payment', label: 'Payment rule met', done: input.paymentRuleMet, gate: 'confirm' },
+    { key: 'payment', label: 'Paid in full', done: input.paymentRuleMet, gate: 'confirm' },
   ];
   if (input.approvalNeeded) items.push({ key: 'approval', label: 'Manager approval', done: input.approved, gate: 'confirm' });
   for (const r of input.requirements) items.push({ key: `${r.what}:${r.key}`, label: r.label ?? r.key, done: r.satisfied, gate: r.by });

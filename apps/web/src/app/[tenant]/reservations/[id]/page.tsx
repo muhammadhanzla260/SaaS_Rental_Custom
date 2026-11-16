@@ -1,11 +1,12 @@
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import { label as statusLabel, nextStatuses } from '@rental/cars';
-import { getReservation } from '@rental/cars/server';
+import { bookingMoney, getReservation } from '@rental/cars/server';
 import { format, money } from '@rental/kernel';
 import { Card, CardHeader, PageTitle, Pill } from '@/components/kit';
 import { db } from '@/server/db';
 import { pageContext } from '@/server/guards';
+import { BookingMoney, type MoneyView } from './booking-money';
 import { ReservationActions } from './reservation-actions';
 
 export const metadata = { title: 'Booking' };
@@ -18,6 +19,17 @@ export default async function ReservationPage({ params }: { params: Promise<{ te
   if (!ctx.tenant.verticals.includes('cars') || !/^[0-9a-f-]{36}$/i.test(id)) notFound();
   const data = await getReservation(db, ctx.tenant.id, id).catch(() => null);
   if (!data) notFound();
+  const m = await bookingMoney(db, ctx.tenant.id, id);
+  const moneyView: MoneyView = {
+    currency: m.currency, total: m.total, credited: m.credited, paid: m.paid, balance: m.balance, refunded: m.refunded, deposit: m.deposit, reconciled: m.reconciled,
+    open: !['expired', 'declined', 'cancelled', 'no_show', 'closed'].includes(m.status),
+    payments: m.payments.map((p) => ({
+      id: p.id, purpose: p.purpose, method: p.method, kind: p.kind, status: p.status, amount: p.amount, captured: p.captured, refunded: p.refunded,
+      card: p.cardLast4 ? `${p.cardBrand === 'mastercard' ? 'Mastercard' : 'Visa'} •••• ${p.cardLast4}` : null, receiptNumber: p.receiptNumber, failureReason: p.failureReason,
+      createdAt: p.createdAt.toISOString(), holdExpiresAt: p.holdExpiresAt?.toISOString() ?? null, releaseAfter: p.releaseAfter ?? null,
+    })),
+    documents: m.documents.map((d) => ({ id: d.id, kind: d.kind, number: d.number, gross: d.gross, issuedAt: d.issuedAt.toISOString() })),
+  };
   const { reservation: r, header, drivers, checklist, approval } = data;
   const when = (d: Date) => d.toLocaleString(ctx.tenant.locale, { timeZone: ctx.tenant.timezone, weekday: 'short', day: 'numeric', month: 'short', year: 'numeric', hour: 'numeric', minute: '2-digit' });
   const quote = (r.quote ?? null) as null | { lines: { label: string; amount: { amount: number; currency: string } }[]; total: { amount: number; currency: string }; deposit: { amount: number; currency: string } };
@@ -67,6 +79,7 @@ export default async function ReservationPage({ params }: { params: Promise<{ te
           {r.riskScore != null && <p className="text-[13px] text-fg-2">Risk check: {r.riskScore} of 100 · {r.riskDecision?.replace('_', ' ')}</p>}
         </Card>
       </div>
+      <BookingMoney slug={slug} reservationId={r.id} view={moneyView} locale={ctx.tenant.locale} canTake={ctx.can('payments.record') && !ctx.readOnly} canRefund={ctx.can('payments.refund') && !ctx.readOnly} />
       <Card className="flex flex-col gap-3 p-5" data-testid="checklist">
         <CardHeader title="Checklist" sub="Customers can finish documents and signing later from a link; only a ready booking can be handed over." />
         {(['hold', 'confirm', 'handover'] as const).map((g) => (

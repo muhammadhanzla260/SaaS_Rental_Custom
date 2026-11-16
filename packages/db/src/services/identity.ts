@@ -2,9 +2,9 @@
  * Identity hardening (plan section 13): two-step verification status and step-up confirmation.
  * Login tables are global (not tenant data), read through the app role like better-auth does.
  */
-import { eq, sql } from 'drizzle-orm';
+import { and, eq, sql } from 'drizzle-orm';
 import type { Db } from '../client';
-import { sessions, users } from '../schema';
+import { accounts, sessions, users } from '../schema';
 
 export async function twoFactorEnabledFor(db: Db, by: { userId: string } | { email: string }): Promise<boolean> {
   const where = 'userId' in by ? eq(users.id, by.userId) : sql`${users.email} = ${by.email.trim().toLowerCase()}`;
@@ -21,4 +21,10 @@ export async function markStepUp(db: Db, sessionToken: string): Promise<void> {
 export async function stepUpAgeSeconds(db: Db, sessionToken: string): Promise<number | null> {
   const [r] = await db.select({ at: sessions.stepUpAt }).from(sessions).where(eq(sessions.token, sessionToken)).limit(1);
   return r?.at ? Math.floor((Date.now() - r.at.getTime()) / 1000) : null;
+}
+
+/** The stored password hash for step-up checks (null when the person signs in by email link only). */
+export async function credentialPasswordHash(db: Db, userId: string): Promise<string | null> {
+  const [r] = await db.select({ hash: accounts.password }).from(accounts).where(and(eq(accounts.userId, userId), eq(accounts.providerId, 'credential'))).limit(1);
+  return r?.hash ?? null;
 }

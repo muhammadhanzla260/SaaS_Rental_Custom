@@ -271,22 +271,24 @@ export async function holdReservationAction(slug: string, raw: unknown): Promise
 }
 
 /** Gate B: confirm, or send to the approvals inbox when a rule or the risk check needs a person. */
-export async function confirmReservationAction(slug: string, id: string): Promise<ActionResult<{ status: string; reasons?: string[] }>> {
+export async function confirmReservationAction(slug: string, id: string): Promise<ActionResult<{ status: string; reasons?: string[]; invoice?: string }>> {
   return guarded(async () => {
     const ctx = await requirePermission(slug, 'orders.create');
     const r = await confirmReservation(db, ctx.tenant.id, ctx.actor, id);
-    revalidatePath(`/${slug}/reservations`);
+    revalidatePath(`/${slug}/reservations`, 'layout');
     revalidatePath(`/${slug}/approvals`);
-    return { ok: true, data: { status: r.status, reasons: 'reasons' in r ? r.reasons : undefined } };
+    revalidatePath(`/${slug}/reservations/${id}`);
+    return { ok: true, data: { status: r.status, reasons: 'reasons' in r ? r.reasons : undefined, invoice: 'invoiceNumber' in r ? r.invoiceNumber : undefined } };
   });
 }
 
 export async function cancelReservationAction(slug: string, id: string, reason: string): Promise<ActionResult> {
   return guarded(async () => {
     const ctx = await requirePermission(slug, 'orders.create');
-    await cancelReservation(db, ctx.tenant.id, ctx.actor, id, reason.trim().slice(0, 300));
+    const r = await cancelReservation(db, ctx.tenant.id, ctx.actor, id, reason.trim().slice(0, 300));
     revalidatePath(`/${slug}/reservations`);
-    return { ok: true, message: 'Booking cancelled' };
+    revalidatePath(`/${slug}/reservations/${id}`);
+    return { ok: true, message: r.creditNote ? `Booking cancelled · credit note ${r.creditNote}` : 'Booking cancelled' };
   });
 }
 
