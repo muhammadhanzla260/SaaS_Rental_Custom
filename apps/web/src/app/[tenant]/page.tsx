@@ -1,4 +1,3 @@
-import { redirect } from 'next/navigation';
 import Link from 'next/link';
 import { ArrowRight, CalendarDays, Plus } from 'lucide-react';
 import { formatEventTime, parseLocationSettings } from '@rental/core';
@@ -7,6 +6,7 @@ import { Card, Kpi, LinkButton, Progress, Ring } from '@/components/kit';
 import { PageBody, Topbar } from '@/components/shell/app-shell';
 import { getTenantContext } from '@/server/context';
 import { db } from '@/server/db';
+import { CarHome } from './car-home';
 import { LiveClock, SetupItem } from './home-client';
 
 export const metadata = { title: 'Home' };
@@ -14,8 +14,8 @@ export const metadata = { title: 'Home' };
 export default async function Home({ params }: { params: Promise<{ tenant: string }> }) {
   const { tenant: slug } = await params;
   const ctx = await getTenantContext(slug);
-  // A cars-only workspace has no event dashboard: its home is Bookings (a car dashboard comes later).
-  if (!ctx.tenant.verticals.includes('events')) redirect(`/${slug}/reservations`);
+  // A cars-only workspace gets the car rental Home.
+  if (!ctx.tenant.verticals.includes('events')) return <CarHome slug={slug} ctx={ctx} />;
   const { tenant, prefs, user } = ctx;
   const [locs, team, products, integrations, stats, upcoming] = await Promise.all([
     listLocations(db, tenant.id),

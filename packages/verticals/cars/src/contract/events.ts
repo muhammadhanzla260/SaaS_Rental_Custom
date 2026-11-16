@@ -20,3 +20,11 @@ export const ReservationCancelled = defineEvent('cars.ReservationCancelled.v1', 
   schema: z.object({ ...base, from: z.string(), reason: z.string().nullable() }),
   description: 'A car reservation was cancelled, declined, expired or marked no-show.',
 });
+export const ReservationModified = defineEvent('cars.ReservationModified.v1', {
+  schema: z.object({
+    ...base,
+    pickupAt: z.string(), returnAt: z.string(), total: z.number().int(), previousTotal: z.number().int(), currency: z.string().length(3),
+    changes: z.array(z.string()), invoiceNumber: z.string().nullable(), creditNoteNumber: z.string().nullable(),
+  }),
+  description: 'A car reservation was changed (dates, car class, branch, extras, protection or discount) and re-priced.',
+});

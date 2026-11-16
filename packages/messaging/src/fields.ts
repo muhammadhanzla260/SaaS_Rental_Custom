@@ -212,6 +212,8 @@ export function summaryFor(type: MessageType, v: FieldValues): EmailSummary {
       return rows([['Event', `${v['event.date']} · ${v['event.time']}`], ['Where', v['event.address']], ['Items', v['event.items']]]);
     case 'car_confirmed':
       return rows([['Booking', v['booking.number']], ['Car', v['booking.car']], ['Pick-up', `${v['booking.pickup']} · ${v['booking.branch']}`], ['Return', v['booking.return']], ['Total', v['order.total']], ['Tax invoice', v['invoice.number']]]);
+    case 'car_modified':
+      return rows([['Booking', v['booking.number']], ['Car', v['booking.car']], ['Pick-up', `${v['booking.pickup']} · ${v['booking.branch']}`], ['Return', v['booking.return']], ['New total', v['order.total']], ['Left to pay', v['order.balance']], ['Tax invoice', v['invoice.number']]]);
     case 'car_receipt':
       return rows([['Receipt', v['payment.number']], ['Paid', v['payment.amount']], ['Booking', v['booking.number']], ['Left to pay', v['order.balance']]]);
     case 'car_cancelled':

@@ -82,6 +82,7 @@ export const ORG_NAV: NavGroup[] = [
       { id: 'fleet-calendar', label: 'Fleet calendar', icon: 'calendar', href: '/fleet/calendar', permission: 'orders.view', vertical: 'cars' },
       { id: 'fleet', label: 'Fleet', icon: 'car', href: '/fleet', permission: 'orders.view', vertical: 'cars', match: ['/fleet/vehicles'] },
       { id: 'rates', label: 'Rates & extras', icon: 'plans', href: '/fleet/rates', permission: 'orders.view', vertical: 'cars' },
+      { id: 'car-documents', label: 'Invoices & receipts', icon: 'invoices', href: '/documents', permission: 'orders.view', vertical: 'cars' },
     ],
   },
   {

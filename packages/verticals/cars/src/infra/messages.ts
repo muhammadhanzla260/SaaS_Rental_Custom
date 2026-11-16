@@ -8,7 +8,8 @@
 import { and, eq } from 'drizzle-orm';
 import { format, money, type EventEnvelope } from '@rental/kernel';
 import { enqueueOrderMessage, PaymentReceived, schema, subscribe, type Tx } from '@rental/db';
-import { ReservationCancelled, ReservationConfirmed } from '../contract/events';
+import { ReservationCancelled, ReservationConfirmed, ReservationModified } from '../contract/events';
+import { owedOf } from './billing';
 import type { StoredQuote } from './stored-quote';
 import { reservations, vehicleClasses } from './schema';
 
@@ -31,7 +32,6 @@ async function bookingFields(tx: Tx, tenantId: string, reservationId: string) {
   const fm = (n: number) => format(money(n, currency), locale);
   const when = (d: Date) => d.toLocaleString(locale, { timeZone: tz, weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
   const paid = pays.filter((p) => p.purpose !== 'deposit' && (PAID_STATUSES as readonly string[]).includes(p.status)).reduce((s, p) => s + p.captured - p.refunded, 0);
-  const credited = docs.filter((d) => d.kind === 'credit_note').reduce((s, d) => s + d.gross, 0);
   const quote = r.quote as StoredQuote | null;
   return {
     r, docs, paid, currency, fm,
@@ -45,7 +45,7 @@ async function bookingFields(tx: Tx, tenantId: string, reservationId: string) {
       'booking.deposit': fm(quote?.deposit?.amount ?? 0),
       'order.total': fm(h!.totalCents),
       'order.paid': fm(paid),
-      'order.balance': fm(Math.max(0, h!.totalCents - credited - paid)),
+      'order.balance': fm(Math.max(0, owedOf(h!.totalCents, docs) - paid)),
     } as Record<string, string>,
   };
 }
@@ -71,6 +71,21 @@ async function onCancelled(tx: Tx, e: EventEnvelope) {
     : cn ? `Credit note ${cn.number} cancels the invoice. Nothing was charged.` : 'Nothing was charged.';
   await enqueueOrderMessage(tx, e.tenantId, p.reservationId, 'car_cancelled', `${p.reservationId}:car_cancelled`, {
     automatic: false, honourSwitch: true, meta: { reason: p.reason ?? 'at your request', outcome, fields: { ...b.fields, 'invoice.number': cn?.number ?? '' } },
+  });
+}
+
+async function onModified(tx: Tx, e: EventEnvelope) {
+  const p = ReservationModified.schema.parse(e.payload);
+  const b = await bookingFields(tx, e.tenantId, p.reservationId);
+  if (!b || b.r.status === 'held') return; // the customer has not been told about a hold yet
+  const diff = p.total - p.previousTotal;
+  const money = diff > 0 ? `The new total is ${b.fields['order.total']} (${b.fm(diff)} more). Left to pay: ${b.fields['order.balance']}.`
+    : diff < 0 ? `The new total is ${b.fields['order.total']} (${b.fm(-diff)} less).${b.paid > p.total ? ' We will refund the difference to the way you paid.' : ''}`
+    : `The total is unchanged at ${b.fields['order.total']}.`;
+  const docs = p.invoiceNumber ? ` New tax invoice ${p.invoiceNumber}${p.creditNoteNumber ? ` (credit note ${p.creditNoteNumber} cancels the previous one)` : ''}.` : '';
+  // One email per change: the key carries the booking version the change produced.
+  await enqueueOrderMessage(tx, e.tenantId, p.reservationId, 'car_modified', `${p.reservationId}:car_modified:v${b.r.version}`, {
+    automatic: false, honourSwitch: true, meta: { reason: p.changes.join(', '), outcome: `${money}${docs}`, fields: { ...b.fields, 'invoice.number': p.invoiceNumber ?? '' } },
   });
 }
 
@@ -100,9 +115,10 @@ export function registerCarMessages() {
   subscribe({
     name: 'cars.booking_emails',
     verticals: 'cars',
-    events: [ReservationConfirmed.name, ReservationCancelled.name, PaymentReceived.name],
+    events: [ReservationConfirmed.name, ReservationModified.name, ReservationCancelled.name, PaymentReceived.name],
     handle: async (e, { tx }) => {
       if (e.name === ReservationConfirmed.name) return onConfirmed(tx, e);
+      if (e.name === ReservationModified.name) return onModified(tx, e);
       if (e.name === ReservationCancelled.name) return onCancelled(tx, e);
       if (e.name === PaymentReceived.name) return onPayment(tx, e);
     },

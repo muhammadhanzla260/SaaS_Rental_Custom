@@ -139,3 +139,16 @@ keeps the choices and the VAT terms).
 
 Local QA note: with `MESSAGING_DELIVERY=live` in `.env` the worker really sends (platform SMTP when a
 workspace has no mail account). Use `MESSAGING_DELIVERY=outbox` to write emails to `.data/outbox` instead.
+
+## Car booking flow completions (after C3)
+
+| # | Item | Status | Where |
+| --- | --- | --- | --- |
+| 1 | Change a booking (dates, class, branches, extras, protection): live price preview, capacity re-taken (sold out refuses, nothing changes), terms re-locked, credit note + new tax invoice, "booking changed" email | done | `infra/modify.ts`, booking page › Change booking |
+| 2 | Changes a rule says need a manager are refused with the reason (approval flow for changes later) | partial | |
+| 3 | Car Home: pick-ups and returns today with balances, holds and approvals waiting, money to collect this week, deposits to release, expiring car papers, fleet in use | done | `infra/dashboard.ts`, `/[tenant]` |
+| 4 | Invoices & receipts list (filter by type, search, older pages, print) | done | `/[tenant]/documents` |
+| 5 | Balance owed follows the invoices once invoiced (re-invoicing, credit notes) | done | `owedOf()` |
+
+Browser: `e2e-c3-changes.mjs`.
+

@@ -4,3 +4,5 @@ export * as carsSchema from './infra/schema';
 export * from './infra/reservations';
 export * from './infra/billing';
 export * from './infra/messages';
+export * from './infra/modify';
+export * from './infra/dashboard';

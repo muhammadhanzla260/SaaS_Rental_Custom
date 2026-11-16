@@ -4,7 +4,7 @@ import { revalidatePath } from 'next/cache';
 import { z } from 'zod';
 import { carsSettings, COUNTRY_PACKS, SETTING_UNITS, type CountryCode } from '@rental/cars';
 import {
-  applyPreset, cancelReservation, previewSettingImpact, updateVehicle, confirmReservation, createModel, createVehicle, holdReservation, quoteFromStore, setVehicleStatus, upsertExtra, upsertProtection, upsertRatePlan,
+  applyPreset, cancelReservation, modifyReservation, previewSettingImpact, updateVehicle, confirmReservation, createModel, createVehicle, holdReservation, quoteFromStore, setVehicleStatus, upsertExtra, upsertProtection, upsertRatePlan,
 } from '@rental/cars/server';
 import { format, money, parseMajor, percentLabel } from '@rental/kernel';
 import { publishSettingDrafts, saveSettingDraft } from '@rental/db';
@@ -305,5 +305,27 @@ export async function previewImpactAction(slug: string, raw: { key: string; valu
     if (!parsed.success) return { ok: false, error: parsed.error.issues[0]?.message ?? 'Invalid value' };
     const r = await previewSettingImpact(db, ctx.tenant.id, def.key, parsed.data);
     return { ok: true, data: { checked: r.checked, affected: r.affected } };
+  });
+}
+
+export type ChangePreview = { changes: string[]; previousTotal: string; total: string; difference: string; more: boolean; less: boolean; lines: { label: string; amount: string }[]; deposit: string; warnings: string[] };
+
+/** Change a booking, or preview the change (`dryRun`): new price, and whether a car is free for it. */
+export async function changeReservationAction(slug: string, id: string, raw: unknown, dryRun: boolean): Promise<ActionResult<{ preview: ChangePreview; invoice?: string | null }>> {
+  return guarded(async () => {
+    const ctx = await requirePermission(slug, 'orders.create');
+    if (!/^[0-9a-f-]{36}$/i.test(id)) return { ok: false, error: 'Booking not found.' };
+    const r = await modifyReservation(db, ctx.tenant.id, ctx.actor, id, { ...(raw as object), dryRun } as never);
+    const fm = (n: number) => format(money(n, r.preview.currency), ctx.tenant.locale);
+    const diff = r.preview.total - r.preview.previousTotal;
+    const preview: ChangePreview = {
+      changes: r.preview.changes, previousTotal: fm(r.preview.previousTotal), total: fm(r.preview.total), difference: fm(Math.abs(diff)), more: diff > 0, less: diff < 0,
+      lines: r.preview.lines.map((l) => ({ label: l.label, amount: fm(l.amount) })), deposit: fm(r.preview.deposit), warnings: r.preview.warnings,
+    };
+    if (!dryRun) {
+      revalidatePath(`/${slug}/reservations`, 'layout');
+      return { ok: true, data: { preview, invoice: r.saved ? (r.invoiceNumber ?? null) : null }, message: 'Booking changed' };
+    }
+    return { ok: true, data: { preview, invoice: null } };
   });
 }

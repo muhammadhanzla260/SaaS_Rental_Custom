@@ -1,12 +1,15 @@
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import { label as statusLabel, nextStatuses } from '@rental/cars';
-import { bookingMoney, getReservation } from '@rental/cars/server';
+import { bookingMoney, getReservation, inputsOf, listClasses, listExtras, listProtection } from '@rental/cars/server';
+import { utcToWallTime } from '@rental/core';
+import { listLocations } from '@rental/db';
 import { format, money } from '@rental/kernel';
 import { Card, CardHeader, PageTitle, Pill } from '@/components/kit';
 import { db } from '@/server/db';
 import { pageContext } from '@/server/guards';
 import { BookingMoney, type MoneyView } from './booking-money';
+import { ChangeBooking } from './change-booking';
 import { ReservationActions } from './reservation-actions';
 
 export const metadata = { title: 'Booking' };
@@ -20,8 +23,29 @@ export default async function ReservationPage({ params }: { params: Promise<{ te
   const data = await getReservation(db, ctx.tenant.id, id).catch(() => null);
   if (!data) notFound();
   const m = await bookingMoney(db, ctx.tenant.id, id);
+  // Change booking: what can be picked, and the booking as it is now (in the workspace's time zone).
+  const changeable = ['held', 'confirmed', 'ready'].includes(data.reservation.status) && ctx.can('orders.create') && !ctx.readOnly;
+  const change = changeable
+    ? await (async () => {
+        const [classes, locations, extras, protection] = await Promise.all([listClasses(db, ctx.tenant.id), listLocations(db, ctx.tenant.id), listExtras(db, ctx.tenant.id), listProtection(db, ctx.tenant.id)]);
+        const res = data.reservation;
+        const p = utcToWallTime(res.pickupAt, ctx.tenant.timezone);
+        const rt = utcToWallTime(res.returnAt, ctx.tenant.timezone);
+        const inputs = inputsOf(res);
+        return {
+          classes: classes.filter((c) => c.active || c.id === res.classId).map((c) => ({ id: c.id, label: `${c.name}${c.example ? ` · ${c.example}` : ''}` })),
+          locations: locations.filter((l) => l.isActive || l.id === res.pickupLocationId).map((l) => ({ id: l.id, label: l.name })),
+          extras: extras.filter((e) => e.active).map((e) => ({ code: e.code, label: e.label })),
+          protection: protection.filter((x) => x.active).map((x) => ({ code: x.code, label: x.label })),
+          current: {
+            pickupDate: p.date, pickupTime: p.time, returnDate: rt.date, returnTime: rt.time, classId: res.classId, pickupLocationId: res.pickupLocationId, returnLocationId: res.returnLocationId,
+            extras: Object.fromEntries(inputs.extras.map((x) => [x.code, x.quantity])), protection: inputs.protection ?? '',
+          },
+        };
+      })()
+    : null;
   const moneyView: MoneyView = {
-    currency: m.currency, total: m.total, credited: m.credited, paid: m.paid, balance: m.balance, refunded: m.refunded, deposit: m.deposit, reconciled: m.reconciled,
+    currency: m.currency, total: m.total, credited: m.credited, owed: m.owed, paid: m.paid, balance: m.balance, refunded: m.refunded, deposit: m.deposit, reconciled: m.reconciled,
     open: !['expired', 'declined', 'cancelled', 'no_show', 'closed'].includes(m.status),
     payments: m.payments.map((p) => ({
       id: p.id, purpose: p.purpose, method: p.method, kind: p.kind, status: p.status, amount: p.amount, captured: p.captured, refunded: p.refunded,
@@ -44,7 +68,10 @@ export default async function ReservationPage({ params }: { params: Promise<{ te
         actions={<Pill tone={r.status === 'pending_approval' ? 'warning' : ['confirmed', 'ready'].includes(r.status) ? 'success' : r.status === 'held' ? 'info' : 'neutral'}>{statusLabel(r.status)}</Pill>}
       />
       {canAct && (
-        <ReservationActions slug={slug} id={r.id} canConfirm={r.status === 'held'} canCancel={nextStatuses(r.status).includes('cancelled')} holdExpiresAt={r.holdExpiresAt?.toISOString() ?? null} />
+        <div className="flex flex-wrap items-start gap-2">
+          <ReservationActions slug={slug} id={r.id} canConfirm={r.status === 'held'} canCancel={nextStatuses(r.status).includes('cancelled')} holdExpiresAt={r.holdExpiresAt?.toISOString() ?? null} />
+          {change && <ChangeBooking slug={slug} id={r.id} timezone={ctx.tenant.timezone} confirmed={r.status !== 'held'} {...change} />}
+        </div>
       )}
       {approval && (
         <Card className="p-4 text-sm">

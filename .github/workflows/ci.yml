@@ -108,5 +108,6 @@ jobs:
           node scripts/e2e-c2-booking.mjs
           node scripts/e2e-c2-live.mjs
           node scripts/e2e-c3-money.mjs
+          node scripts/e2e-c3-changes.mjs
       - if: failure()
         run: tail -200 web.log

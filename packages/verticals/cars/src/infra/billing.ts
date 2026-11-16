@@ -9,7 +9,7 @@
  * A hold is used only when the gateway can keep it for the whole rental plus the release window;
  * otherwise the deposit is charged and refunded instead.
  */
-import { and, eq, inArray } from 'drizzle-orm';
+import { and, eq, inArray, sql } from 'drizzle-orm';
 import { audit, issueDocument, OrgError, orderDocuments, reconcileOrder, schema, withTenant, type Actor, type Db, type Tx, type PricedLine } from '@rental/db';
 import { capturePayment, gatewayById, orderPayments, paymentSummary, refundPayment, takePayment, voidPayment } from '@rental/payments';
 import { priceInTx } from './fleet';
@@ -50,6 +50,22 @@ async function buyer(tx: Tx, customerId: string) {
   return { name, legalName: c?.kind === 'company' ? c.companyName : null, taxId: (c as { taxId?: string | null } | undefined)?.taxId ?? null, email: c?.email ?? null, phone: c?.phone ?? null, address: null };
 }
 
+/** The invoice still standing (issued and not fully credited); a changed booking gets a new one. */
+export function openInvoice<D extends { id: string; kind: string; gross: number; correctsId: string | null }>(docs: D[]): D | null {
+  for (const inv of docs.filter((d) => d.kind === 'tax_invoice').reverse()) {
+    const credited = docs.filter((d) => d.kind === 'credit_note' && d.correctsId === inv.id).reduce((s, d) => s + d.gross, 0);
+    if (credited < inv.gross) return inv;
+  }
+  return null;
+}
+
+/** What the customer owes before payments: the invoices less credit notes once invoiced, else the quoted total. */
+export function owedOf(total: number, docs: { kind: string; gross: number }[]): number {
+  const invoiced = docs.filter((d) => d.kind === 'tax_invoice');
+  if (!invoiced.length) return total;
+  return invoiced.reduce((s, d) => s + d.gross, 0) - docs.filter((d) => d.kind === 'credit_note').reduce((s, d) => s + d.gross, 0);
+}
+
 const CONFIRMED = ['confirmed', 'ready', 'on_rent', 'closed'] as const;
 
 /** Issue the booking's tax invoice from its locked quote (once; a repeat returns the one already issued). */
@@ -58,7 +74,7 @@ export async function issueInvoiceTx(tx: Tx, tenantId: string, actor: Actor, res
     const { r, header, className, quote } = await loadBooking(tx, reservationId);
     if (!(CONFIRMED as readonly string[]).includes(r.status)) throw new OrgError('A tax invoice is issued once the booking is confirmed.', 'invalid');
     const docs = await orderDocuments(tx, reservationId);
-    const existing = docs.find((d) => d.kind === 'tax_invoice');
+    const existing = openInvoice(docs);
     if (existing) return existing;
     if (!quote?.lines?.length) throw new OrgError('This booking has no price to invoice.', 'invalid');
     const terms = quote.taxRateBp === undefined ? await bookingSettings(tx, r) : { vatBp: quote.taxRateBp, inclusive: !!quote.taxInclusive };
@@ -94,7 +110,7 @@ export async function bookingMoney(db: Db, tenantId: string, reservationId: stri
     const depositSecured = depositNeeded === 0 || sum.depositHeld + sum.depositCharged >= depositNeeded;
     const rec = await reconcileOrder(tx, reservationId);
     return {
-      currency: header.currency!, total, credited, paid: sum.paid, balance: Math.max(0, total - credited - sum.paid), refunded: sum.refunded,
+      currency: header.currency!, total, credited, owed: owedOf(total, docs), paid: sum.paid, balance: Math.max(0, owedOf(total, docs) - sum.paid), refunded: sum.refunded,
       deposit: { amount: depositNeeded, strategy: settings.strategy, held: sum.depositHeld, charged: sum.depositCharged, secured: depositSecured, releaseDays: settings.releaseDays },
       payments: pays, documents: docs, reconciled: rec.ok, checks: rec.checks, status: r.status,
     };
@@ -147,7 +163,7 @@ export { refundPayment as refundBookingPayment };
 export async function creditInvoiceTx(tx: Tx, tenantId: string, actor: Actor, reservationId: string, reason: string) {
   {
     const docs = await orderDocuments(tx, reservationId);
-    const inv = docs.find((d) => d.kind === 'tax_invoice');
+    const inv = openInvoice(docs);
     if (!inv) return null;
     const credited = docs.filter((d) => d.kind === 'credit_note' && d.correctsId === inv.id).reduce((s, d) => s + d.gross, 0);
     if (credited >= inv.gross) return null;
@@ -180,5 +196,26 @@ export async function disputeEvidence(db: Db, tenantId: string, reservationId: s
       documents: money.documents.map((d) => ({ kind: d.kind, number: d.number, gross: d.gross, issuedAt: d.issuedAt, hash: d.contentHash })),
       trail: trail.map((a) => ({ at: a.at, action: a.action })),
     };
+  }, CARS);
+}
+
+export type BookingDocumentRow = { id: string; kind: 'tax_invoice' | 'credit_note' | 'receipt'; number: string; issuedAt: Date; gross: number; tax: number; currency: string; buyer: string; bookingId: string; bookingNumber: string };
+
+/** Tax invoices, credit notes and receipts across car bookings, newest first (keyset by issue time). */
+export async function listBookingDocuments(db: Db, tenantId: string, opts: { kind?: 'tax_invoice' | 'credit_note' | 'receipt'; q?: string; before?: Date; limit?: number } = {}) {
+  const limit = Math.min(Math.max(opts.limit ?? 50, 1), 200);
+  const q = opts.q?.trim().slice(0, 60);
+  return withTenant(db, tenantId, async (tx) => {
+    const rows = (await tx.execute(sql`
+      select d.id, d.kind, d.number, d.issued_at, d.gross, d.tax, d.currency, d.buyer->>'name' as buyer, o.id as booking_id, o.number as booking_number
+      from issued_documents d join orders o on o.tenant_id = d.tenant_id and o.id = d.order_id and o.vertical = 'cars'
+      where true
+        ${opts.kind ? sql`and d.kind = ${opts.kind}` : sql``}
+        ${opts.before ? sql`and d.issued_at < ${opts.before.toISOString()}::timestamptz` : sql``}
+        ${q ? sql`and (d.number ilike ${`%${q}%`} or o.number ilike ${`%${q}%`} or d.buyer->>'name' ilike ${`%${q}%`})` : sql``}
+      order by d.issued_at desc limit ${limit}`)) as unknown as { id: string; kind: BookingDocumentRow['kind']; number: string; issued_at: Date; gross: string; tax: string; currency: string; buyer: string; booking_id: string; booking_number: string }[];
+    return rows.map((r): BookingDocumentRow => ({
+      id: r.id, kind: r.kind, number: r.number, issuedAt: new Date(r.issued_at), gross: Number(r.gross), tax: Number(r.tax), currency: r.currency, buyer: r.buyer, bookingId: r.booking_id, bookingNumber: r.booking_number,
+    }));
   }, CARS);
 }

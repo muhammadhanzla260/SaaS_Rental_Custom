@@ -16,7 +16,7 @@ export type MoneyPayment = {
 };
 export type MoneyDocument = { id: string; kind: 'tax_invoice' | 'credit_note' | 'receipt'; number: string; gross: number; issuedAt: string };
 export type MoneyView = {
-  currency: string; total: number; credited: number; paid: number; balance: number; refunded: number;
+  currency: string; total: number; credited: number; owed: number; paid: number; balance: number; refunded: number;
   deposit: { amount: number; strategy: string; held: number; charged: number; secured: boolean; releaseDays: number };
   payments: MoneyPayment[]; documents: MoneyDocument[]; reconciled: boolean; open: boolean;
 };
@@ -121,7 +121,7 @@ export function BookingMoney({ slug, reservationId, view, locale, canTake, canRe
       <dl className="grid grid-cols-2 gap-3 text-sm sm:grid-cols-4">
         <div><dt className="text-fg-3">Total</dt><dd className="mono font-semibold">{fm(view.total)}</dd></div>
         <div><dt className="text-fg-3">Paid</dt><dd className="mono font-semibold" data-testid="paid">{fm(view.paid)}</dd></div>
-        <div><dt className="text-fg-3">{view.credited ? 'Left to pay (after credit)' : 'Left to pay'}</dt><dd className={`mono font-semibold ${view.balance ? 'text-warning-fg' : 'text-success-fg'}`} data-testid="balance">{fm(view.balance)}</dd></div>
+        <div><dt className="text-fg-3">Left to pay</dt><dd className={`mono font-semibold ${view.balance ? 'text-warning-fg' : 'text-success-fg'}`} data-testid="balance">{fm(view.balance)}</dd></div>
         <div>
           <dt className="text-fg-3">Deposit</dt>
           <dd className="mono font-semibold" data-testid="deposit">
@@ -130,7 +130,7 @@ export function BookingMoney({ slug, reservationId, view, locale, canTake, canRe
         </div>
       </dl>
       {view.deposit.amount > 0 && <p className="text-[13px] text-fg-2">The deposit is {STRATEGY[view.deposit.strategy] ?? view.deposit.strategy}, released {view.deposit.releaseDays} days after return (fines and tolls arrive late).</p>}
-      {view.credited > 0 && view.paid > view.total - view.credited && <Notice kind="warning">The invoice was credited. The customer has paid {fm(view.paid - Math.max(0, view.total - view.credited))} more than they owe; refund it below.</Notice>}
+      {view.paid > view.owed && <Notice kind="warning">The customer has paid {fm(view.paid - Math.max(0, view.owed))} more than they owe{view.credited > 0 ? ' after the credit note' : ''}; refund it below.</Notice>}
       {!view.reconciled && <Notice kind="danger">The ledger does not match the payments on this booking. Ask an admin to check it before taking more money.</Notice>}
 
       {view.payments.length > 0 && (
