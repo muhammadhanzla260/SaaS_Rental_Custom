@@ -1,0 +1,110 @@
+/**
+ * Car booking emails (pulled forward from C4): booking confirmed, payment receipt, booking cancelled.
+ * Domain events from the outbox become queued messages on the shared queue (one per key, so an event
+ * handled twice never sends twice), sent through the workspace's own mail settings by the dispatcher.
+ * The booking summary is formatted here, in the booking's currency and branch time zone, and stored
+ * on the message, so the email says exactly what was true when it was queued.
+ */
+import { and, eq } from 'drizzle-orm';
+import { format, money, type EventEnvelope } from '@rental/kernel';
+import { enqueueOrderMessage, PaymentReceived, schema, subscribe, type Tx } from '@rental/db';
+import { ReservationCancelled, ReservationConfirmed } from '../contract/events';
+import type { StoredQuote } from './stored-quote';
+import { reservations, vehicleClasses } from './schema';
+
+const PAID_STATUSES = ['succeeded', 'partially_refunded', 'refunded'] as const;
+/** Only bookings the customer was told about get a cancellation email (not a hold released at the counter). */
+const TOLD = new Set(['confirmed', 'ready', 'pending_approval']);
+
+async function bookingFields(tx: Tx, tenantId: string, reservationId: string) {
+  const [r] = await tx.select().from(reservations).where(eq(reservations.id, reservationId)).limit(1);
+  if (!r) return null;
+  const [h] = await tx.select().from(schema.orders).where(eq(schema.orders.id, reservationId)).limit(1);
+  const [t] = await tx.select({ locale: schema.tenants.locale, timezone: schema.tenants.timezone }).from(schema.tenants).where(eq(schema.tenants.id, tenantId)).limit(1);
+  const [loc] = await tx.select({ name: schema.locations.name, timezone: schema.locations.timezone }).from(schema.locations).where(eq(schema.locations.id, r.pickupLocationId)).limit(1);
+  const [cls] = await tx.select({ name: vehicleClasses.name, example: vehicleClasses.example }).from(vehicleClasses).where(eq(vehicleClasses.id, r.classId)).limit(1);
+  const pays = await tx.select().from(schema.gatewayPayments).where(eq(schema.gatewayPayments.orderId, reservationId));
+  const docs = await tx.select().from(schema.issuedDocuments).where(eq(schema.issuedDocuments.orderId, reservationId));
+  const currency = h!.currency ?? 'AED';
+  const locale = t?.locale ?? 'en-US';
+  const tz = loc?.timezone ?? t?.timezone ?? 'UTC';
+  const fm = (n: number) => format(money(n, currency), locale);
+  const when = (d: Date) => d.toLocaleString(locale, { timeZone: tz, weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
+  const paid = pays.filter((p) => p.purpose !== 'deposit' && (PAID_STATUSES as readonly string[]).includes(p.status)).reduce((s, p) => s + p.captured - p.refunded, 0);
+  const credited = docs.filter((d) => d.kind === 'credit_note').reduce((s, d) => s + d.gross, 0);
+  const quote = r.quote as StoredQuote | null;
+  return {
+    r, docs, paid, currency, fm,
+    fields: {
+      'booking.number': h!.number,
+      'order.number': h!.number,
+      'booking.car': cls ? `${cls.name}${cls.example ? ` · ${cls.example}${/or similar/i.test(cls.example) ? '' : ' or similar'}` : ''}` : 'Car',
+      'booking.pickup': when(r.pickupAt),
+      'booking.return': when(r.returnAt),
+      'booking.branch': loc?.name ?? '',
+      'booking.deposit': fm(quote?.deposit?.amount ?? 0),
+      'order.total': fm(h!.totalCents),
+      'order.paid': fm(paid),
+      'order.balance': fm(Math.max(0, h!.totalCents - credited - paid)),
+    } as Record<string, string>,
+  };
+}
+
+async function onConfirmed(tx: Tx, e: EventEnvelope) {
+  const p = ReservationConfirmed.schema.parse(e.payload);
+  const b = await bookingFields(tx, e.tenantId, p.reservationId);
+  if (!b) return;
+  const invoice = b.docs.find((d) => d.kind === 'tax_invoice');
+  await enqueueOrderMessage(tx, e.tenantId, p.reservationId, 'car_confirmed', `${p.reservationId}:car_confirmed`, {
+    automatic: false, honourSwitch: true, meta: { fields: { ...b.fields, 'invoice.number': invoice?.number ?? '' } },
+  });
+}
+
+async function onCancelled(tx: Tx, e: EventEnvelope) {
+  const p = ReservationCancelled.schema.parse(e.payload);
+  if (!TOLD.has(p.from)) return;
+  const b = await bookingFields(tx, e.tenantId, p.reservationId);
+  if (!b) return;
+  const cn = b.docs.filter((d) => d.kind === 'credit_note').at(-1);
+  const outcome = b.paid > 0
+    ? `${cn ? `Credit note ${cn.number} cancels the invoice. ` : ''}You have paid ${b.fm(b.paid)}; any refund goes back to the way you paid.`
+    : cn ? `Credit note ${cn.number} cancels the invoice. Nothing was charged.` : 'Nothing was charged.';
+  await enqueueOrderMessage(tx, e.tenantId, p.reservationId, 'car_cancelled', `${p.reservationId}:car_cancelled`, {
+    automatic: false, honourSwitch: true, meta: { reason: p.reason ?? 'at your request', outcome, fields: { ...b.fields, 'invoice.number': cn?.number ?? '' } },
+  });
+}
+
+async function onPayment(tx: Tx, e: EventEnvelope) {
+  const p = PaymentReceived.schema.parse(e.payload);
+  // Payments on other verticals' orders are not ours.
+  const [r] = await tx.select({ id: reservations.id }).from(reservations).where(and(eq(reservations.id, p.orderId))).limit(1);
+  if (!r) return;
+  const b = await bookingFields(tx, e.tenantId, p.orderId);
+  if (!b) return;
+  const how = p.card ? `card ending ${p.card.split(' ').at(-1)}` : p.method === 'cash' ? 'cash' : p.method === 'bank_transfer' ? 'bank transfer' : p.method;
+  await enqueueOrderMessage(tx, e.tenantId, p.orderId, 'car_receipt', `${p.paymentId}:car_receipt`, {
+    automatic: false, honourSwitch: true,
+    meta: {
+      gatewayPaymentId: p.paymentId,
+      fields: { ...b.fields, 'payment.amount': b.fm(p.amount), 'payment.number': p.receiptNumber ?? '', 'payment.detail': `${p.purpose === 'deposit' ? 'security deposit, ' : ''}${how}` },
+    },
+  });
+}
+
+let registered = false;
+
+/** Register the booking-email subscriber (worker start-up, tests). Safe to call more than once. */
+export function registerCarMessages() {
+  if (registered) return;
+  registered = true;
+  subscribe({
+    name: 'cars.booking_emails',
+    verticals: 'cars',
+    events: [ReservationConfirmed.name, ReservationCancelled.name, PaymentReceived.name],
+    handle: async (e, { tx }) => {
+      if (e.name === ReservationConfirmed.name) return onConfirmed(tx, e);
+      if (e.name === ReservationCancelled.name) return onCancelled(tx, e);
+      if (e.name === PaymentReceived.name) return onPayment(tx, e);
+    },
+  });
+}

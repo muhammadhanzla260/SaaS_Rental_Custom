@@ -26,9 +26,12 @@ import {
 } from '@rental/db';
 import { dispatchDue } from '@rental/messaging';
 import { balanceCharger, reconcileStripe } from '@rental/payments';
-import { carsEnabled, expireStaleHolds } from '@rental/cars/server';
+import { carsEnabled, expireStaleHolds, registerCarMessages } from '@rental/cars/server';
 
 config({ path: resolve(import.meta.dirname, '../../../.env'), quiet: true });
+
+// Outbox subscribers: car booking emails (confirmed, receipt, cancelled).
+registerCarMessages();
 
 const connectionString = process.env.DATABASE_URL_OWNER;
 if (!connectionString) throw new Error('DATABASE_URL_OWNER is not set. Copy .env.example to .env.');

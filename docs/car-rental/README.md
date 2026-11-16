@@ -126,3 +126,16 @@ cannot be changed even by the owner role (`billing.test.ts`, 8 tests; `e2e-c3-mo
 Fixed on the way: confirming a booking dropped extras, protection and discount (the stored quote now
 keeps the choices and the VAT terms).
 
+
+## Booking emails (pulled forward from C4)
+
+| # | Item | Status | Where |
+| --- | --- | --- | --- |
+| 1 | Booking confirmed (car, pick-up, return, branch, deposit, tax invoice number) | done | `cars/src/infra/messages.ts` |
+| 2 | Payment receipt for every payment and deposit (any route: card, 3-D Secure, webhook, cash) | done | `commerce.PaymentReceived.v1` |
+| 3 | Booking cancelled (reason, credit note, what happens to the money); none for a hold never confirmed | done | |
+| 4 | Sent through the workspace's mail settings via the shared queue (one per key; retries; log) | done | worker `relay_outbox` + `dispatch_due` |
+| 5 | Settings screen for car emails (switches, template editing), SMS, WhatsApp | C4 | |
+
+Local QA note: with `MESSAGING_DELIVERY=live` in `.env` the worker really sends (platform SMTP when a
+workspace has no mail account). Use `MESSAGING_DELIVERY=outbox` to write emails to `.data/outbox` instead.

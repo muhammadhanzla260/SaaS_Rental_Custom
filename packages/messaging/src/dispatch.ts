@@ -7,6 +7,9 @@ import {
 import { brandOf, fieldValues, summaryFor, type Extra } from './fields';
 import { sendMail, sendSms } from './transport';
 
+/** Messages that are about the cancellation itself, so a cancelled order does not stop them. */
+const CANCEL_TYPES = new Set(['cancellation', 'car_cancelled', 'car_receipt']);
+
 /** Optional work done before a message (Phase 2b: charge the saved card for charge_balance). */
 export type Hooks = {
   /** `retry`: not now (another charge is running, the bank is still processing); try again later. */
@@ -55,7 +58,7 @@ async function deliver(db: Db, tenantId: string, id: string, hooks: Hooks): Prom
   const m = ctx.message;
   const meta = (m.meta ?? {}) as Record<string, unknown>;
   const retries = ctx.messaging.retries;
-  if (ctx.order?.status === 'cancelled' && m.type !== 'cancellation') return { skipped: 'Order cancelled' };
+  if (ctx.order?.status === 'cancelled' && !CANCEL_TYPES.has(m.type)) return { skipped: 'Order cancelled' };
 
   let extra: Extra = { payment: await paymentOf(db, tenantId, meta.paymentId) };
   if (meta.invoiceNumber) extra.invoice = { number: String(meta.invoiceNumber), amountCents: Number(meta.invoiceAmountCents ?? 0) };

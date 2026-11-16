@@ -41,11 +41,18 @@ export const MESSAGE_TYPES = {
   payment_alert: { label: 'Card payment needs attention', group: 'internal', channels: ['email'], when: 'A dispute, a refund made in Stripe, or a payment that arrived after the order was cancelled.' },
   daily_digest: { label: 'Tomorrow’s events', group: 'internal', channels: ['email'], when: 'Every evening: the events for tomorrow.' },
   weekly_report: { label: 'Weekly reports', group: 'internal', channels: ['email'], when: 'Mondays at 8:00 AM: the reports someone set to Email weekly.' },
+  // Car rental (C3): instant customer emails for car bookings.
+  car_confirmed: { label: 'Car booking confirmed', group: 'instant', channels: ['email'], when: 'When a car booking is confirmed: car, pick-up, return, price and tax invoice number.' },
+  car_receipt: { label: 'Car payment receipt', group: 'instant', channels: ['email'], when: 'After every payment or deposit on a car booking, with the receipt number.' },
+  car_cancelled: { label: 'Car booking cancelled', group: 'instant', channels: ['email'], when: 'When a car booking is cancelled, with the credit note number.' },
 } as const satisfies Record<string, { label: string; group: MessageGroup; channels: readonly Channel[]; when: string }>;
 export type MessageType = keyof typeof MESSAGE_TYPES;
 export const MESSAGE_TYPE_KEYS = Object.keys(MESSAGE_TYPES) as MessageType[];
 export const SCHEDULED_TYPES = MESSAGE_TYPE_KEYS.filter((k) => MESSAGE_TYPES[k].group === 'scheduled');
-export const INSTANT_TYPES = MESSAGE_TYPE_KEYS.filter((k) => MESSAGE_TYPES[k].group === 'instant');
+/** Car rental customer emails (listed in car workspaces only). */
+export const CAR_MESSAGE_TYPES = ['car_confirmed', 'car_receipt', 'car_cancelled'] as const satisfies readonly MessageType[];
+const CAR_SET = new Set<string>(CAR_MESSAGE_TYPES);
+export const INSTANT_TYPES = MESSAGE_TYPE_KEYS.filter((k) => MESSAGE_TYPES[k].group === 'instant' && !CAR_SET.has(k));
 
 // --- automation settings (tenants.settings.messaging) ----------------------------------------
 
@@ -192,6 +199,12 @@ export const TEMPLATE_FIELDS = [
   { key: 'quote_pdf_link', label: 'Quote (PDF) link', sample: 'https://…/q/…/print?doc=quote' },
   { key: 'coach.name', label: 'Coach name', sample: 'Alex Rivera' },
   { key: 'coach.eta_minutes', label: 'Coach ETA in minutes', sample: '5' },
+  { key: 'booking.number', label: 'Car booking number', sample: 'R-MAR-00042' },
+  { key: 'booking.car', label: 'Car (class and example)', sample: 'Economy · Nissan Sunny or similar' },
+  { key: 'booking.pickup', label: 'Pick-up date and time', sample: 'Sat 14 Feb, 10:00' },
+  { key: 'booking.return', label: 'Return date and time', sample: 'Tue 17 Feb, 10:00' },
+  { key: 'booking.branch', label: 'Pick-up branch', sample: 'Dubai Marina' },
+  { key: 'booking.deposit', label: 'Security deposit', sample: 'AED 1,000.00' },
   { key: 'coach.eta_sentence', label: '" Estimated arrival: … minutes." (empty without an ETA)', sample: ' Estimated arrival: 18 minutes.' },
 ] as const;
 export type TemplateFieldKey = (typeof TEMPLATE_FIELDS)[number]['key'];
@@ -286,6 +299,12 @@ export const DEFAULT_TEMPLATES: Record<MessageType, Partial<Record<Channel, Defa
   payment_alert: { email: { subject: 'Card payment: {order.number} · {customer.name}', button: null, buttonText: '', body: '{reason}' } },
   daily_digest: { email: { subject: 'Tomorrow’s events', button: null, buttonText: '', body: '{reason}' } },
   weekly_report: { email: { subject: 'Your Monday reports', button: null, buttonText: '', body: '{reason}' } },
+  car_confirmed: { email: { subject: 'Booking {booking.number} confirmed: {booking.car} from {booking.pickup}', button: null, buttonText: '',
+    body: 'Hi {customer.first_name},\n\nYour car is booked. Pick it up at {booking.branch} on {booking.pickup} and return it by {booking.return}.\n\nPlease bring your driving licence and ID (passport or Emirates ID) for every driver. A security deposit of {booking.deposit} is taken at pick-up.\n\nYour tax invoice is {invoice.number}. Questions? Just reply to this email.' } },
+  car_receipt: { email: { subject: 'Receipt {payment.number}: {payment.amount} for booking {booking.number}', button: null, buttonText: '',
+    body: 'Hi {customer.first_name},\n\nThank you. We received {payment.amount} ({payment.detail}) for booking {booking.number}.\n\nLeft to pay: {order.balance}.' } },
+  car_cancelled: { email: { subject: 'Booking {booking.number} is cancelled', button: null, buttonText: '',
+    body: 'Hi {customer.first_name},\n\nYour booking {booking.number} ({booking.car}, {booking.pickup}) has been cancelled: {reason}.\n\n{cancel.outcome}\n\nIf this is a surprise, reply to this email and we will sort it out.' } },
 };
 
 export function defaultTemplate(type: MessageType, channel: Channel): TemplateInput & { button: Default['button'] } {

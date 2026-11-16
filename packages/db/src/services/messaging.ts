@@ -486,7 +486,8 @@ export function messageContext(db: Db, tenantId: string, messageId: string) {
       location: r?.location ?? null, lines: [...lines], payments: paid, signed: !!sig, preparedBy: seller?.name ?? null, token,
       payUrl: token ? quoteUrl(token) : null,
     };
-  });
+    // Messages can belong to any vertical's order (car booking emails read the shared order header).
+  }, { verticals: 'all' });
 }
 export type MessageContext = NonNullable<Awaited<ReturnType<typeof messageContext>>>;
 

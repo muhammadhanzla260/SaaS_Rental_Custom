@@ -11,7 +11,7 @@
  */
 import { and, eq, sql } from 'drizzle-orm';
 import {
-  audit, issueDocument, OrgError, postLedger, recordWebhook, markWebhook, paymentTenant, schema, withTenant,
+  appendEvent, audit, issueDocument, OrgError, PaymentReceived, postLedger, recordWebhook, markWebhook, paymentTenant, schema, withTenant,
   type Actor, type Db, type Tx, type VerticalScope,
 } from '@rental/db';
 import { GatewayError, type GatewayResult, type WebhookEvent } from './port';
@@ -61,6 +61,12 @@ async function received(tx: Tx, tenantId: string, actor: Actor, p: Payment, amou
     lines: [{ code: p.purpose, label: `${PURPOSE_LABEL[p.purpose]} · ${o.number}${p.cardLast4 ? ` · ${p.cardBrand ?? 'card'} •••• ${p.cardLast4}` : p.method === 'cash' ? ' · cash' : p.method === 'bank_transfer' ? ' · bank transfer' : ''}`, quantity: 1, unit: null, amount, taxable: false }],
   });
   if (!p.receiptNumber) await tx.update(schema.gatewayPayments).set({ receiptNumber: doc.number }).where(eq(schema.gatewayPayments.id, p.id));
+  // Tell the rest of the system (booking emails, live screens); same transaction, so it is sent exactly when the money is recorded.
+  await appendEvent(tx, tenantId, PaymentReceived, {
+    key: `payment:${p.id}`,
+    actor: { kind: actor.type === 'ai' ? 'agent' : actor.type === 'customer' ? 'customer' : actor.type === 'user' ? 'user' : 'system', id: actor.userId ?? null },
+    payload: { paymentId: p.id, orderId: p.orderId, amount, currency: p.currency, purpose: p.purpose, method: p.method, card: p.cardLast4 ? `${p.cardBrand ?? 'card'} ${p.cardLast4}` : null, receiptNumber: doc.number },
+  });
   return doc;
 }
 

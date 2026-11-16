@@ -87,6 +87,10 @@ export function fieldValues(ctx: MessageContext, extra: Extra = {}): FieldValues
       ...emailBlocks(data, brand.logoUrl ?? null),
     });
   }
+  // Values the sender fixed when it queued the message (car bookings: formatted in the booking's currency).
+  if (meta.fields && typeof meta.fields === 'object') {
+    for (const [k, val] of Object.entries(meta.fields as Record<string, unknown>)) if (typeof val === 'string') v[k] = val;
+  }
   return v;
 }
 
@@ -206,6 +210,12 @@ export function summaryFor(type: MessageType, v: FieldValues): EmailSummary {
     case 'pre_event':
     case 'day_before':
       return rows([['Event', `${v['event.date']} · ${v['event.time']}`], ['Where', v['event.address']], ['Items', v['event.items']]]);
+    case 'car_confirmed':
+      return rows([['Booking', v['booking.number']], ['Car', v['booking.car']], ['Pick-up', `${v['booking.pickup']} · ${v['booking.branch']}`], ['Return', v['booking.return']], ['Total', v['order.total']], ['Tax invoice', v['invoice.number']]]);
+    case 'car_receipt':
+      return rows([['Receipt', v['payment.number']], ['Paid', v['payment.amount']], ['Booking', v['booking.number']], ['Left to pay', v['order.balance']]]);
+    case 'car_cancelled':
+      return rows([['Booking', v['booking.number']], ['Car', v['booking.car']], ['Credit note', v['invoice.number']]]);
     default:
       return [];
   }

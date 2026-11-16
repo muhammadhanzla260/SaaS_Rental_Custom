@@ -1,0 +1,121 @@
+/**
+ * Booking emails against the real database: confirm, pay and cancel each queue one email to the
+ * customer with the booking's details; relaying the same events again queues nothing new; a hold
+ * released at the counter (never confirmed) sends no cancellation.
+ */
+import { randomUUID } from 'node:crypto';
+import { resolve } from 'node:path';
+import { config } from 'dotenv';
+import { sql } from 'drizzle-orm';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { customerSchema } from '@rental/core';
+import { createCustomer, createDb, listLocations, messageContext, relayOutbox, schema, setupOrganization, withTenant } from '@rental/db';
+import { payBooking } from './billing';
+import { applyPreset, createModel, createVehicle, listClasses } from './fleet';
+import { registerCarMessages } from './messages';
+import { cancelReservation, confirmReservation, holdReservation } from './reservations';
+
+config({ path: resolve(import.meta.dirname, '../../../../../.env'), quiet: true });
+const app = createDb(process.env.DATABASE_URL!, { max: 5 });
+const owner = createDb(process.env.DATABASE_URL_OWNER!, { max: 2 });
+const db = app.db;
+const run = randomUUID().slice(0, 8);
+const actor = { type: 'user' as const, userId: `msg-owner-${run}`, role: 'owner' };
+const email = `layla-${run}@example.test`;
+let tenantId = '';
+let locationId = '';
+let econ = '';
+let customerId = '';
+
+const dubai = (day: number, hh: number) => new Date(Date.UTC(2027, 2, day, hh - 4));
+const hold = (day: number) =>
+  holdReservation(db, tenantId, actor, {
+    classId: econ, locationId, customerId, pickupAt: dubai(day, 10), returnAt: dubai(day + 3, 10),
+    drivers: [{ age: 35, primary: true, resident: true, licenceCountry: 'AE' }], driverNames: ['Layla Haddad'],
+  } as never);
+const relay = () => relayOutbox(owner.db, db, { tenantId });
+const queued = () =>
+  withTenant(db, tenantId, (tx) => tx.select().from(schema.messages).orderBy(schema.messages.createdAt));
+
+beforeAll(async () => {
+  registerCarMessages();
+  await owner.db.insert(schema.users).values({ id: actor.userId, name: 'Msg Owner', email: `msg-${run}@example.test` });
+  const t = await setupOrganization(db, { userId: actor.userId }, {
+    slug: `msg-${run}`, name: 'Msg Cars', country: 'AE',
+    location: { name: 'Marina', code: 'MAR', address: { line1: 'Marina Walk', city: 'Dubai', country: 'AE', lat: 25.08, lng: 55.14 } },
+  });
+  tenantId = t.id;
+  locationId = (await listLocations(db, tenantId))[0]!.id;
+  await applyPreset(db, tenantId, actor, 'dubai_standard');
+  econ = (await listClasses(db, tenantId)).find((c) => c.code === 'ECON')!.id;
+  const m = await createModel(db, tenantId, actor, { classId: econ, make: 'Nissan', model: 'Sunny' });
+  for (let i = 1; i <= 3; i++) await createVehicle(db, tenantId, actor, { modelId: m.id, homeLocationId: locationId, plate: `M ${i}` });
+  customerId = (await createCustomer(db, tenantId, actor, customerSchema.parse({ firstName: 'Layla', lastName: 'Haddad', email, phone: '+971501234500', address: { country: 'AE' } }))).id;
+  await relay(); // anything from setup
+});
+
+afterAll(async () => {
+  if (tenantId) {
+    await owner.db.execute(sql`delete from audit_log where tenant_id = ${tenantId}::uuid`);
+    await owner.db.execute(sql`delete from tenants where id = ${tenantId}::uuid`);
+  }
+  await owner.db.execute(sql`delete from users where id = ${actor.userId}`);
+  await app.client.end();
+  await owner.client.end();
+});
+
+describe('car booking emails', () => {
+  it('confirm, pay and cancel queue one email each, with the booking details', async () => {
+    const h = await hold(5);
+    await confirmReservation(db, tenantId, actor, h.id);
+    await payBooking(db, tenantId, actor, { reservationId: h.id, method: 'cash', amount: 10_000, idempotencyKey: randomUUID() });
+    await cancelReservation(db, tenantId, actor, h.id, 'Flight cancelled');
+    const r1 = await relay();
+    expect(r1.failed).toBe(0);
+
+    const msgs = (await queued()).filter((m) => m.orderId === h.id);
+    expect(msgs.map((m) => m.type).sort()).toEqual(['car_cancelled', 'car_confirmed', 'car_receipt']);
+    for (const m of msgs) {
+      expect(m.status).toBe('queued');
+      expect(m.toAddress).toBe(email);
+      expect(m.channel).toBe('email');
+    }
+    const conf = msgs.find((m) => m.type === 'car_confirmed')!;
+    const f = (conf.meta as { fields: Record<string, string> }).fields;
+    expect(f['booking.number']).toBe(h.number);
+    expect(f['booking.car']).toMatch(/^Economy/);
+    expect(f['booking.branch']).toBe('Marina');
+    expect(f['invoice.number']).toMatch(/^INV-\d{6}$/);
+    expect(f['order.total']).toMatch(/AED/);
+
+    const rec = msgs.find((m) => m.type === 'car_receipt')!;
+    const rf = (rec.meta as { fields: Record<string, string> }).fields;
+    expect(rf['payment.number']).toMatch(/^RCT-\d{6}$/);
+    expect(rf['payment.amount']).toMatch(/AED\s?100\.00/);
+    expect(rf['payment.detail']).toBe('cash');
+
+    const cx = msgs.find((m) => m.type === 'car_cancelled')!;
+    const cm = cx.meta as { reason: string; outcome: string; fields: Record<string, string> };
+    expect(cm.reason).toBe('Flight cancelled');
+    expect(cm.fields['invoice.number']).toMatch(/^CN-\d{6}$/);
+    expect(cm.outcome).toMatch(/You have paid AED\s?100\.00/);
+
+    // The shared message context can read the car order (it used to see event orders only).
+    const ctx = await messageContext(db, tenantId, conf.id);
+    expect(ctx?.order?.number).toBe(h.number);
+    expect(ctx?.customer?.email).toBe(email);
+
+    // Relaying again (or the same events handled twice) sends nothing new.
+    await owner.db.execute(sql`update outbox_events set published_at = null where tenant_id = ${tenantId}::uuid`);
+    await owner.db.execute(sql`delete from outbox_deliveries where tenant_id = ${tenantId}::uuid`);
+    await relay();
+    expect((await queued()).filter((m) => m.orderId === h.id)).toHaveLength(3);
+  });
+
+  it('a hold released before confirmation sends no cancellation', async () => {
+    const h = await hold(12);
+    await cancelReservation(db, tenantId, actor, h.id, 'Released at the counter');
+    await relay();
+    expect((await queued()).filter((m) => m.orderId === h.id)).toHaveLength(0);
+  });
+});

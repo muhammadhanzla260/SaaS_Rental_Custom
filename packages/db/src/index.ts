@@ -27,3 +27,4 @@ export * from './services/health';
 export * from './services/ledger';
 export * from './services/issued-documents';
 export * from './services/webhooks';
+export * from './services/commerce-events';

@@ -7,7 +7,7 @@
 import { and, eq, sql } from 'drizzle-orm';
 import { makeEvent, type EventContract, type EventEnvelope } from '@rental/kernel';
 import type { z } from 'zod';
-import { withTenant, type Db, type Tx } from '../client';
+import { withTenant, type Db, type Tx, type VerticalScope } from '../client';
 import { outboxDeliveries, outboxEvents } from '../schema';
 
 export type EventActor = EventEnvelope['actor'];
@@ -31,6 +31,8 @@ export type Subscriber = {
   /** Contract names it wants ("cars.ReservationConfirmed.v1"), or '*' for all. */
   events: readonly string[] | '*';
   handle: (event: EventEnvelope, ctx: { tx: Tx }) => Promise<void>;
+  /** Which verticals' orders the handler may see (default: events only, like every other caller). */
+  verticals?: VerticalScope;
 };
 
 const subscribers = new Map<string, Subscriber>();
@@ -71,7 +73,7 @@ export async function relayOutbox(owner: Db, app: Db, opts: { limit?: number; no
             const claimed = await tx.insert(outboxDeliveries).values({ tenantId: r.tenant_id, eventId: r.id, subscriber: s.name }).onConflictDoNothing().returning();
             if (!claimed.length) return; // already handled
             await s.handle(env, { tx });
-          });
+          }, { verticals: s.verticals });
         } catch (e) {
           errors.push(`${s.name}: ${(e as Error).message}`.slice(0, 500));
         }
