@@ -13,6 +13,7 @@ import { assessRisk } from '../domain/risk';
 import { priceInTx, workspaceCars } from './fleet';
 import { creditInvoiceTx, issueInvoiceTx } from './billing';
 import { inputsOf, storedQuote } from './stored-quote';
+import { kycInTx, refreshBookingDrivers } from './kyc';
 export { inputsOf, type StoredInputs, type StoredQuote } from './stored-quote';
 import { holds, reservationDrivers, reservations, vehicleClasses } from './schema';
 
@@ -92,6 +93,8 @@ export async function holdReservation(db: Db, tenantId: string, actor: Actor, ra
       if (pgError(e)?.hint === 'sold_out') throw new SoldOutError();
       throw e;
     }
+    // Documents the customer already has on file may meet this booking's requirements.
+    await refreshBookingDrivers(tx, id);
     await appendEvent(tx, tenantId, ReservationHeld, {
       key: `cars.reservation:${id}`, actor: actorFor(actor),
       payload: { reservationId: id, number, classId: v.classId, pickupAt: v.pickupAt.toISOString(), returnAt: v.returnAt.toISOString(), total: priced.quote.total.amount, currency: priced.currency, holdExpiresAt: holdExpiresAt.toISOString() },
@@ -246,6 +249,7 @@ export async function getReservation(db: Db, tenantId: string, id: string) {
       drivers: drivers.map((d) => ({ age: d.age, primary: d.role === 'primary', resident: d.resident, licenceCountry: d.licenceCountry })), ...inputsOf(r), stage: 'handover',
     });
     const { gateChecklist } = await import('../domain/reservation');
+    const kyc = await kycInTx(tx, id);
     // Money (C3): paid in full, and the deposit secured by the workspace's deposit method.
     const pays = await tx.select().from(schema.gatewayPayments).where(eq(schema.gatewayPayments.orderId, id));
     const live = (p: (typeof pays)[number]) => p.captured - p.refunded;
@@ -258,13 +262,18 @@ export async function getReservation(db: Db, tenantId: string, id: string) {
       approvalNeeded: r.decision === 'approval' || !!r.approvalId,
       approved: approval?.status === 'approved',
       paymentRuleMet: (h?.total ?? 0) > 0 && paid >= (h?.total ?? 0),
-      requirements: priced.outcome.requirements.map((q) => ({ what: q.what, key: q.key, label: `${q.label ?? q.key}${drivers.length > 1 && q.subject.kind === 'driver' ? ` (${drivers[q.subject.index]?.fullName ?? 'driver'})` : ''}`, by: q.by, satisfied: false })),
-      driversVerified: drivers.every((d) => d.verified),
+      requirements: priced.outcome.requirements.map((q) => ({
+        what: q.what, key: q.key, label: `${q.label ?? q.key}${drivers.length > 1 && q.subject.kind === 'driver' ? ` (${drivers[q.subject.index]?.fullName ?? 'driver'})` : ''}`, by: q.by,
+        // Documents (C4): met by the driver's verified, still-valid document of that kind.
+        satisfied: q.what === 'document' && q.subject.kind === 'driver' ? kyc[q.subject.index]?.requirements.some((x) => x.key === q.key && x.state === 'verified') ?? false : false,
+      })),
+      driversVerified: kyc.every((d) => d.requirements.every((x) => x.state === 'verified')),
       signed: false,
       depositSecured: depositHeld >= depositDue,
       vehicleAssigned: !!r.vehicleId,
     });
-    return { reservation: r, header: h!, className: cls?.name ?? '', classCode: cls?.code ?? '', drivers, approval, checklist };
+    const verified = new Map(kyc.map((k) => [k.driverId, k.requirements.every((x) => x.state === 'verified')]));
+    return { reservation: r, header: h!, className: cls?.name ?? '', classCode: cls?.code ?? '', drivers: drivers.map((d) => ({ ...d, verified: verified.get(d.id) ?? d.verified })), approval, checklist, kyc };
   }, CARS);
 }
 

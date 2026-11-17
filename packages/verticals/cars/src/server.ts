@@ -6,3 +6,4 @@ export * from './infra/billing';
 export * from './infra/messages';
 export * from './infra/modify';
 export * from './infra/dashboard';
+export * from './infra/kyc';

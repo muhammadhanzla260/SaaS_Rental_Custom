@@ -48,6 +48,8 @@ export const PERMISSIONS = {
   'coach.manage': 'Coaches & crew: live map, checklists, reopen phases, maintenance tickets',
   'approvals.decide': 'Approve or reject requests in the approvals inbox',
   'rules.manage': 'Edit and publish settings and booking rules',
+  'kyc.view': 'See driver ID documents and licences (every view is logged)',
+  'kyc.verify': 'Verify or reject driver ID documents',
 } as const;
 export type Permission = keyof typeof PERMISSIONS;
 
@@ -69,6 +71,8 @@ const MATRIX: Record<Permission, readonly Role[]> = {
   'coach.manage': ['owner', 'admin', 'manager'],
   'approvals.decide': ['owner', 'admin', 'manager'],
   'rules.manage': ['owner', 'admin'],
+  'kyc.view': ['owner', 'admin', 'manager', 'sales'],
+  'kyc.verify': ['owner', 'admin', 'manager', 'sales'],
 };
 
 /** Rows of the read-only permission matrix shown on the Team screen. */

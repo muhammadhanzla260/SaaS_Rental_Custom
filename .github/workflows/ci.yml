@@ -111,5 +111,6 @@ jobs:
           node scripts/e2e-c3-money.mjs
           node scripts/e2e-c3-changes.mjs
           node scripts/e2e-c3-onboarding.mjs
+          node scripts/e2e-c4-kyc.mjs
       - if: failure()
         run: tail -200 web.log

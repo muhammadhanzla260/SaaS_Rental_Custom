@@ -12,6 +12,7 @@ import { z } from 'zod';
 import { creditInvoiceTx, issueInvoiceTx, openInvoice } from './billing';
 import { priceInTx } from './fleet';
 import { SoldOutError } from './reservations';
+import { refreshBookingDrivers } from './kyc';
 import { inputsOf, storedQuote, type StoredInputs } from './stored-quote';
 import { holds, reservationDrivers, reservations, vehicleClasses } from './schema';
 
@@ -117,6 +118,8 @@ async function modifyTx(tx: Tx, tenantId: string, actor: Actor, id: string, v: z
     creditNoteNumber = cn?.number ?? null;
     invoiceNumber = (await issueInvoiceTx(tx, tenantId, actor, id)).number;
   }
+  // New dates or class can change which documents are needed and whether they are valid long enough.
+  await refreshBookingDrivers(tx, id);
   await appendEvent(tx, tenantId, ReservationModified, {
     key: `cars.reservation:${id}`,
     actor: { kind: actor.type === 'ai' ? 'agent' : actor.type === 'user' ? 'user' : 'system', id: actor.userId ?? null },

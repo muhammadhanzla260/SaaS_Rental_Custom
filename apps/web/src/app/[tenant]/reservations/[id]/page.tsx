@@ -10,6 +10,7 @@ import { db } from '@/server/db';
 import { pageContext } from '@/server/guards';
 import { BookingMoney, type MoneyView } from './booking-money';
 import { ChangeBooking } from './change-booking';
+import { DriversKyc, type KycDriver } from './drivers-kyc';
 import { ReservationActions } from './reservation-actions';
 
 export const metadata = { title: 'Booking' };
@@ -79,17 +80,20 @@ export default async function ReservationPage({ params }: { params: Promise<{ te
         </Card>
       )}
       <div className="grid gap-5 lg:grid-cols-2">
-        <Card className="flex flex-col gap-2 p-5">
-          <CardHeader title="Drivers" />
-          <ul className="flex flex-col gap-1 text-sm">
-            {drivers.map((d) => (
-              <li key={d.id} className="flex justify-between gap-3">
-                <span>{d.fullName} <span className="text-fg-3">· {d.role === 'primary' ? 'main' : 'additional'}</span></span>
-                <span className="text-fg-2">{d.age} · {d.resident ? 'resident' : 'visitor'} · {d.licenceCountry} · {d.verified ? 'verified' : 'not verified yet'}</span>
-              </li>
-            ))}
-          </ul>
-        </Card>
+        <DriversKyc
+          slug={slug}
+          reservationId={r.id}
+          canView={ctx.can('kyc.view') && !ctx.readOnly}
+          canVerify={ctx.can('kyc.verify') && !ctx.readOnly}
+          drivers={data.kyc.map((k): KycDriver => {
+            const d = drivers.find((x) => x.id === k.driverId)!;
+            return {
+              driverId: k.driverId, name: k.name, role: k.role, customerId: k.customerId, age: k.age, resident: d.resident, licenceCountry: d.licenceCountry, verified: d.verified,
+              requirements: k.requirements.map((q) => ({ key: q.key, label: q.label, state: q.state, docId: q.docId })), warnings: k.warnings,
+              documents: k.documents.map((x) => ({ id: x.id, kind: x.kind, label: x.label, last4: x.last4, issuingCountry: x.issuingCountry, expiresOn: x.expiresOn, dateOfBirth: x.dateOfBirth, status: x.status, rejectionReason: x.rejectionReason, hasFront: x.hasFront, hasBack: x.hasBack, source: x.source })),
+            };
+          })}
+        />
         <Card className="flex flex-col gap-2 p-5">
           <CardHeader title="Price" sub={r.snapshotHash ? `Terms locked at confirm · fingerprint ${r.snapshotHash.slice(0, 12)}` : 'Not confirmed yet: the price is re-checked at confirm.'} />
           {quote && (

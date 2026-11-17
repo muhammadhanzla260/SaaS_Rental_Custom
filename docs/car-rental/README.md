@@ -11,7 +11,7 @@ This folder holds the per-phase notes. Work stays local (branch per phase, `cars
 | C1 Fleet, rates, config | 6–9 | done (local) — impact preview and test mode move to C2/C3 |
 | C2 Booking core, risk | 10–14 | done (local) |
 | C3 Payments, webhooks | 13–16 | done (local; test gateway — live gateway waits on decision D1) |
-| C4 Drivers, KYC, WhatsApp | 17–20 | not started |
+| C4 Drivers, KYC, WhatsApp | 17–20 | in progress |
 | C5 Offline field app | 21–24 | not started |
 | C6 Monthly, tolls, fines | 25–28 | not started |
 | C7 Billing, pen test | 29–31 | not started |
@@ -155,4 +155,20 @@ workspace has no mail account). Use `MESSAGING_DELIVERY=outbox` to write emails 
 Fixed on the way: presets and settings with an "Unlimited" value (Doha's mileage) could not be saved (JSON null).
 
 Browser: `e2e-c3-changes.mjs`, `e2e-c3-onboarding.mjs` (seed `seed-c3-onboarding.ts`).
+
+## C4 checklist
+
+| # | Item | Status | Where |
+| --- | --- | --- | --- |
+| 1 | Driver documents: Emirates ID, passport, UAE / home licence, IDP, visa (+ Qatar, Oman IDs and licences); number encrypted (last 4 shown), photos private | done | `0052`, `infra/kyc.ts` |
+| 2 | Verify / reject against the original (reason required); "checked the original" at the counter verifies at once | done | booking page › Drivers & documents |
+| 3 | Requirements from the rules met only by verified documents valid through the return date; drivers verified; checklist ticks | done | `domain/kyc.ts`, `getReservation` |
+| 4 | Documents reused on the customer's next booking; additional drivers keep theirs on the booking | done | |
+| 5 | Photos only through `/api/kyc/...` (kyc.view permission, no-store), every view and number reveal audited; generic file route refuses KYC files | done | |
+| 6 | Warnings: age on the document differs from the booking; name does not match | done | |
+| 7 | Customer link to upload documents and sign | next | |
+| 8 | Car rental agreement (bilingual) + e-signature | next | |
+| 9 | Car email settings, SMS / WhatsApp channel | next | |
+
+Browser: `e2e-c4-kyc.mjs`.
 

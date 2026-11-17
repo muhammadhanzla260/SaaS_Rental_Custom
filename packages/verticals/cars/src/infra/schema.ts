@@ -234,3 +234,34 @@ export const holds = cars.table(
   },
   (t) => [primaryKey({ columns: [t.tenantId, t.id] })],
 );
+
+/** C4: driver documents (KYC). Constraints, RLS and the encrypted-number rule live in migration 0052. */
+export const driverDocuments = cars.table(
+  'driver_documents',
+  {
+    tenantId: tenantId(),
+    id: id(),
+    customerId: uuid('customer_id'),
+    reservationDriverId: uuid('reservation_driver_id'),
+    kind: text('kind').$type<import('../domain/kyc').DocKind>().notNull(),
+    numberEnc: text('number_enc'),
+    numberLast4: text('number_last4'),
+    issuingCountry: text('issuing_country'),
+    fullName: text('full_name'),
+    dateOfBirth: date('date_of_birth'),
+    issuedOn: date('issued_on'),
+    expiresOn: date('expires_on'),
+    frontFileId: uuid('front_file_id'),
+    backFileId: uuid('back_file_id'),
+    status: text('status').$type<'pending' | 'verified' | 'rejected'>().notNull().default('pending'),
+    source: text('source').$type<'counter' | 'link' | 'agent'>().notNull().default('counter'),
+    verifiedByUserId: text('verified_by_user_id'),
+    verifiedAt: timestamp('verified_at', { withTimezone: true }),
+    rejectionReason: text('rejection_reason'),
+    supersededAt: timestamp('superseded_at', { withTimezone: true }),
+    createdByUserId: text('created_by_user_id'),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [primaryKey({ columns: [t.tenantId, t.id] })],
+);
