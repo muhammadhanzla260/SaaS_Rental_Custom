@@ -39,7 +39,7 @@ const L = {
 function Both({ k, className = '' }: { k: { en: string; ar: string }; className?: string }) {
   return (
     <span className={className}>
-      {k.en} <span lang="ar" dir="rtl" className="text-fg-3">· {k.ar}</span>
+      {k.en} <span className="text-fg-3"> · </span><span lang="ar" dir="rtl" className="text-fg-3">{k.ar}</span>
     </span>
   );
 }

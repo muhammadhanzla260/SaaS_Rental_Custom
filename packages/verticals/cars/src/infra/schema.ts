@@ -265,3 +265,26 @@ export const driverDocuments = cars.table(
   },
   (t) => [primaryKey({ columns: [t.tenantId, t.id] })],
 );
+
+/** C4: signed rental agreements (immutable; migration 0053). */
+export const agreements = cars.table(
+  'agreements',
+  {
+    tenantId: tenantId(),
+    id: id(),
+    reservationId: uuid('reservation_id').notNull(),
+    version: integer('version').notNull(),
+    bodyText: text('body_text').notNull(),
+    bodyHash: text('body_hash').notNull(),
+    termsHash: text('terms_hash'),
+    signerName: text('signer_name').notNull(),
+    reservationDriverId: uuid('reservation_driver_id'),
+    signatureFileId: uuid('signature_file_id').notNull(),
+    method: text('method').$type<'counter' | 'link'>().notNull(),
+    signedAt: timestamp('signed_at', { withTimezone: true }).notNull().defaultNow(),
+    ip: text('ip'),
+    userAgent: text('user_agent'),
+    signedByUserId: text('signed_by_user_id'),
+  },
+  (t) => [primaryKey({ columns: [t.tenantId, t.id] })],
+);

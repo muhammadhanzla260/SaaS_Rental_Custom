@@ -70,6 +70,8 @@ await click('Hold car');
 await waitButton('main', 'Confirm');
 await click('Confirm');
 await page.waitForSelector('[data-testid=counter-outcome]', { timeout: 20000 });
+// Let the confirmation's own requests settle (navigating mid-request aborts them, which Next reports as a page error).
+await new Promise((r) => setTimeout(r, 500));
 await page.evaluate(() => [...document.querySelectorAll('main button')].find((b) => b.textContent?.trim() === 'Open booking')?.click());
 await page.waitForSelector('[data-testid=booking-money]', { timeout: 20000 });
 const bookingUrl = page.url();

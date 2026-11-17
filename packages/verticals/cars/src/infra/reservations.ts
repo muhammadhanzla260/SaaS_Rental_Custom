@@ -14,6 +14,7 @@ import { priceInTx, workspaceCars } from './fleet';
 import { creditInvoiceTx, issueInvoiceTx } from './billing';
 import { inputsOf, storedQuote } from './stored-quote';
 import { kycInTx, refreshBookingDrivers } from './kyc';
+import { agreementInTx } from './agreement';
 export { inputsOf, type StoredInputs, type StoredQuote } from './stored-quote';
 import { holds, reservationDrivers, reservations, vehicleClasses } from './schema';
 
@@ -93,8 +94,10 @@ export async function holdReservation(db: Db, tenantId: string, actor: Actor, ra
       if (pgError(e)?.hint === 'sold_out') throw new SoldOutError();
       throw e;
     }
-    // Documents the customer already has on file may meet this booking's requirements.
-    await refreshBookingDrivers(tx, id);
+    // Documents the customer already has on file may meet this booking's requirements (cheap check first:
+    // most holds are for customers with nothing on file, and the refresh prices the booking again).
+    const [onFile] = (await tx.execute(sql`select exists (select 1 from cars.driver_documents where customer_id = ${v.customerId}::uuid and superseded_at is null) as has`)) as unknown as [{ has: boolean }];
+    if (onFile?.has) await refreshBookingDrivers(tx, id);
     await appendEvent(tx, tenantId, ReservationHeld, {
       key: `cars.reservation:${id}`, actor: actorFor(actor),
       payload: { reservationId: id, number, classId: v.classId, pickupAt: v.pickupAt.toISOString(), returnAt: v.returnAt.toISOString(), total: priced.quote.total.amount, currency: priced.currency, holdExpiresAt: holdExpiresAt.toISOString() },
@@ -250,6 +253,7 @@ export async function getReservation(db: Db, tenantId: string, id: string) {
     });
     const { gateChecklist } = await import('../domain/reservation');
     const kyc = await kycInTx(tx, id);
+    const agreement = await agreementInTx(tx, tenantId, id);
     // Money (C3): paid in full, and the deposit secured by the workspace's deposit method.
     const pays = await tx.select().from(schema.gatewayPayments).where(eq(schema.gatewayPayments.orderId, id));
     const live = (p: (typeof pays)[number]) => p.captured - p.refunded;
@@ -268,12 +272,12 @@ export async function getReservation(db: Db, tenantId: string, id: string) {
         satisfied: q.what === 'document' && q.subject.kind === 'driver' ? kyc[q.subject.index]?.requirements.some((x) => x.key === q.key && x.state === 'verified') ?? false : false,
       })),
       driversVerified: kyc.every((d) => d.requirements.every((x) => x.state === 'verified')),
-      signed: false,
+      signed: !!agreement.signed,
       depositSecured: depositHeld >= depositDue,
       vehicleAssigned: !!r.vehicleId,
     });
     const verified = new Map(kyc.map((k) => [k.driverId, k.requirements.every((x) => x.state === 'verified')]));
-    return { reservation: r, header: h!, className: cls?.name ?? '', classCode: cls?.code ?? '', drivers: drivers.map((d) => ({ ...d, verified: verified.get(d.id) ?? d.verified })), approval, checklist, kyc };
+    return { reservation: r, header: h!, className: cls?.name ?? '', classCode: cls?.code ?? '', drivers: drivers.map((d) => ({ ...d, verified: verified.get(d.id) ?? d.verified })), approval, checklist, kyc, agreement };
   }, CARS);
 }
 

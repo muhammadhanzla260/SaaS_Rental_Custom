@@ -11,6 +11,7 @@ import { pageContext } from '@/server/guards';
 import { BookingMoney, type MoneyView } from './booking-money';
 import { ChangeBooking } from './change-booking';
 import { DriversKyc, type KycDriver } from './drivers-kyc';
+import { AgreementCard } from './agreement-card';
 import { ReservationActions } from './reservation-actions';
 
 export const metadata = { title: 'Booking' };
@@ -111,6 +112,19 @@ export default async function ReservationPage({ params }: { params: Promise<{ te
         </Card>
       </div>
       <BookingMoney slug={slug} reservationId={r.id} view={moneyView} locale={ctx.tenant.locale} canTake={ctx.can('payments.record') && !ctx.readOnly} canRefund={ctx.can('payments.refund') && !ctx.readOnly} />
+      <AgreementCard
+        slug={slug}
+        reservationId={r.id}
+        canAct={ctx.can('orders.create') && !ctx.readOnly}
+        locale={ctx.tenant.locale}
+        view={{
+          signable: data.agreement.signable,
+          signed: data.agreement.signed ? { signerName: data.agreement.signed.signerName, signedAt: data.agreement.signed.signedAt.toISOString(), method: data.agreement.signed.method, version: data.agreement.signed.version } : null,
+          previous: data.agreement.previous ? { version: data.agreement.previous.version, signedAt: data.agreement.previous.signedAt.toISOString() } : null,
+          title: data.agreement.rendered.title, titleAr: data.agreement.rendered.titleAr, hash: data.agreement.rendered.hash, sections: data.agreement.rendered.sections,
+          drivers: data.agreement.drivers.map((d) => d.name),
+        }}
+      />
       <Card className="flex flex-col gap-3 p-5" data-testid="checklist">
         <CardHeader title="Checklist" sub="Customers can finish documents and signing later from a link; only a ready booking can be handed over." />
         {(['hold', 'confirm', 'handover'] as const).map((g) => (

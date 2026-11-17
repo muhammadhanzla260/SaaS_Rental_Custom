@@ -1,4 +1,5 @@
-import { notFound } from 'next/navigation';
+import { notFound, redirect } from 'next/navigation';
+import { orderVertical } from '@rental/cars/server';
 import { agreementSections, checkAccent, formatMoney, formatPhone, policyText, resolveAgreement, utcToWallTime } from '@rental/core';
 import { quoteContext, resolveOrderToken } from '@rental/db';
 import { amountDue, cardGateway } from '@rental/payments';
@@ -17,6 +18,8 @@ export default async function QuotePage({ params, searchParams }: { params: Prom
   const sp = await searchParams;
   const ref = await resolveOrderToken(db, token);
   if (!ref) notFound();
+  // Car bookings have their own page (documents and the rental agreement).
+  if ((await orderVertical(db, ref.tenantId, ref.orderId)) === 'cars') redirect(`/q/${token}/booking`);
   const q = await quoteContext(db, ref.tenantId, ref.orderId);
   if (!q) notFound();
   const o = q.order;

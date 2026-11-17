@@ -365,6 +365,13 @@
       "when": 1794930696337,
       "tag": "0052_cars_driver_documents",
       "breakpoints": true
+    },
+    {
+      "idx": 53,
+      "version": "7",
+      "when": 1794931430813,
+      "tag": "0053_cars_agreements",
+      "breakpoints": true
     }
   ]
 }

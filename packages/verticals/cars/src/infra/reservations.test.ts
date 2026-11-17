@@ -107,7 +107,8 @@ describe('Gate A · Hold (capacity)', () => {
     const orphans = await withTenant(db, tenantId, (tx) => tx.execute(sql`select count(*)::int n from orders o where o.vertical = 'cars' and o.event_starts_at = ${dubai(20, 10).toISOString()}::timestamptz`), { verticals: 'cars' });
     expect((orphans as unknown as [{ n: number }])[0].n).toBe(1);
     await cancelReservation(db, tenantId, ownerActor, (ok[0] as PromiseFulfilledResult<{ id: string }>).value.id, 'race cleanup');
-  });
+    // Correctness, not speed: with every test file running at once on one local Postgres this can pass 5 s.
+  }, 20_000);
 
   it('turnaround blocks the car after return; non-overlapping dates book fine; cancelling frees the car', async () => {
     const a = await hold({ pickupAt: dubai(1, 10), returnAt: dubai(3, 10) });

@@ -5,3 +5,4 @@ export * from './domain/booking-quote';
 export * from './domain/reservation';
 export * from './domain/risk';
 export * from './domain/kyc';
+export * from './domain/agreement';

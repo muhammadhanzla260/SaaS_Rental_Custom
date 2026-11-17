@@ -166,9 +166,13 @@ Browser: `e2e-c3-changes.mjs`, `e2e-c3-onboarding.mjs` (seed `seed-c3-onboarding
 | 4 | Documents reused on the customer's next booking; additional drivers keep theirs on the booking | done | |
 | 5 | Photos only through `/api/kyc/...` (kyc.view permission, no-store), every view and number reveal audited; generic file route refuses KYC files | done | |
 | 6 | Warnings: age on the document differs from the booking; name does not match | done | |
-| 7 | Customer link to upload documents and sign | next | |
-| 8 | Car rental agreement (bilingual) + e-signature | next | |
+| 7 | Customer booking page from the email link: booking, documents still needed (photo upload; staff verify), agreement to sign | done | `/q/[token]/booking`, `infra/portal.ts` |
+| 8 | Car rental agreement from the locked terms (English, Arabic headings); signed at the counter or from the link; immutable, bound to the exact text; a changed booking is signed again | done | `0053`, `domain/agreement.ts`, `infra/agreement.ts` |
 | 9 | Car email settings, SMS / WhatsApp channel | next | |
 
-Browser: `e2e-c4-kyc.mjs`.
+Fixed on the way: the signature pad inside a dialog drew nothing (canvas sized before the dialog opened);
+the local database was WIN1252 and could not store Arabic (copied into a UTF-8 database; the old one is
+kept as `rental_win1252`).
+
+Browser: `e2e-c4-kyc.mjs`, `e2e-c4-agreement.mjs`.
 
