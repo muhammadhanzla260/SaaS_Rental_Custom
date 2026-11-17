@@ -176,3 +176,9 @@ kept as `rental_win1252`).
 
 Browser: `e2e-c4-kyc.mjs`, `e2e-c4-agreement.mjs`.
 
+## Known issues (local)
+
+- `e2e-c2-live.mjs` occasionally misses its window late in a long run of all suites (passes alone at
+  600–800 ms). Ruled out: idle LISTEN connection, re-created workspace, stale workspace id, the client
+  listener; notifications do reach the database channel. Next step: server-side logging on `/api/live`.
+
