@@ -253,6 +253,8 @@ export async function getReservation(db: Db, tenantId: string, id: string) {
     });
     const { gateChecklist } = await import('../domain/reservation');
     const kyc = await kycInTx(tx, id);
+    const [pendingChange] = await tx.select({ number: schema.approvals.number, title: schema.approvals.title, reason: schema.approvals.reason }).from(schema.approvals)
+      .where(and(eq(schema.approvals.subjectType, 'cars.reservation.change'), eq(schema.approvals.subjectId, id), eq(schema.approvals.status, 'pending'))).limit(1);
     const agreement = await agreementInTx(tx, tenantId, id);
     // Money (C3): paid in full, and the deposit secured by the workspace's deposit method.
     const pays = await tx.select().from(schema.gatewayPayments).where(eq(schema.gatewayPayments.orderId, id));
@@ -277,7 +279,7 @@ export async function getReservation(db: Db, tenantId: string, id: string) {
       vehicleAssigned: !!r.vehicleId,
     });
     const verified = new Map(kyc.map((k) => [k.driverId, k.requirements.every((x) => x.state === 'verified')]));
-    return { reservation: r, header: h!, className: cls?.name ?? '', classCode: cls?.code ?? '', drivers: drivers.map((d) => ({ ...d, verified: verified.get(d.id) ?? d.verified })), approval, checklist, kyc, agreement };
+    return { reservation: r, header: h!, className: cls?.name ?? '', classCode: cls?.code ?? '', drivers: drivers.map((d) => ({ ...d, verified: verified.get(d.id) ?? d.verified })), approval, checklist, kyc, agreement, pendingChange: pendingChange ?? null };
   }, CARS);
 }
 

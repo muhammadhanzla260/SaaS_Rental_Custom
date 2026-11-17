@@ -308,23 +308,26 @@ export async function previewImpactAction(slug: string, raw: { key: string; valu
   });
 }
 
-export type ChangePreview = { changes: string[]; previousTotal: string; total: string; difference: string; more: boolean; less: boolean; lines: { label: string; amount: string }[]; deposit: string; warnings: string[] };
+export type ChangePreview = { needsApproval: string[] | null; changes: string[]; previousTotal: string; total: string; difference: string; more: boolean; less: boolean; lines: { label: string; amount: string }[]; deposit: string; warnings: string[] };
 
 /** Change a booking, or preview the change (`dryRun`): new price, and whether a car is free for it. */
-export async function changeReservationAction(slug: string, id: string, raw: unknown, dryRun: boolean): Promise<ActionResult<{ preview: ChangePreview; invoice?: string | null }>> {
-  return guarded(async () => {
+export async function changeReservationAction(slug: string, id: string, raw: unknown, dryRun: boolean): Promise<ActionResult<{ preview: ChangePreview; invoice?: string | null; approval?: string | null }>> {
+  return guarded(async (): Promise<ActionResult<{ preview: ChangePreview; invoice?: string | null; approval?: string | null }>> => {
     const ctx = await requirePermission(slug, 'orders.create');
     if (!/^[0-9a-f-]{36}$/i.test(id)) return { ok: false, error: 'Booking not found.' };
-    const r = await modifyReservation(db, ctx.tenant.id, ctx.actor, id, { ...(raw as object), dryRun } as never);
+    // viaApproval is set only by the approvals inbox, never from a form.
+    const r = await modifyReservation(db, ctx.tenant.id, ctx.actor, id, { ...(raw as object), dryRun, viaApproval: false } as never);
     const fm = (n: number) => format(money(n, r.preview.currency), ctx.tenant.locale);
     const diff = r.preview.total - r.preview.previousTotal;
     const preview: ChangePreview = {
-      changes: r.preview.changes, previousTotal: fm(r.preview.previousTotal), total: fm(r.preview.total), difference: fm(Math.abs(diff)), more: diff > 0, less: diff < 0,
+      needsApproval: r.preview.needsApproval, changes: r.preview.changes, previousTotal: fm(r.preview.previousTotal), total: fm(r.preview.total), difference: fm(Math.abs(diff)), more: diff > 0, less: diff < 0,
       lines: r.preview.lines.map((l) => ({ label: l.label, amount: fm(l.amount) })), deposit: fm(r.preview.deposit), warnings: r.preview.warnings,
     };
     if (!dryRun) {
       revalidatePath(`/${slug}/reservations`, 'layout');
-      return { ok: true, data: { preview, invoice: r.saved ? (r.invoiceNumber ?? null) : null }, message: 'Booking changed' };
+      revalidatePath(`/${slug}/approvals`);
+      if (!r.saved) return { ok: true, data: { preview, invoice: null, approval: 'approvalNumber' in r ? r.approvalNumber : null }, message: 'Sent for approval' };
+      return { ok: true, data: { preview, invoice: r.invoiceNumber ?? null, approval: null }, message: 'Booking changed' };
     }
     return { ok: true, data: { preview, invoice: null } };
   });

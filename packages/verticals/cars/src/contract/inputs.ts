@@ -135,7 +135,7 @@ export const testBenchInput = z.object({
   drivers: z
     .array(
       z.object({
-        age: z.number().int().min(16).max(110),
+        age: z.number({ error: 'Enter the driver age.' }).int('Enter the driver age in whole years.').min(16, 'Drivers must be at least 16.').max(110, 'Check the driver age.'),
         primary: z.boolean(),
         resident: z.boolean(),
         licenceCountry: z.string().trim().toUpperCase().length(2),

@@ -75,6 +75,11 @@ export default async function ReservationPage({ params }: { params: Promise<{ te
           {change && <ChangeBooking slug={slug} id={r.id} timezone={ctx.tenant.timezone} confirmed={r.status !== 'held'} {...change} />}
         </div>
       )}
+      {data.pendingChange && (
+        <Card className="p-4 text-sm" data-testid="pending-change">
+          A change is waiting for approval: <strong>{data.pendingChange.title}</strong> ({data.pendingChange.reason}). <Link href={`/${slug}/approvals`} className="font-semibold text-accent-text hover:underline">Open approvals</Link>
+        </Card>
+      )}
       {approval && (
         <Card className="p-4 text-sm">
           Approval <span className="mono">{approval.number}</span>: <strong>{approval.status}</strong>. <Link href={`/${slug}/approvals${approval.status === 'pending' ? '' : `?show=${approval.status}`}`} className="font-semibold text-accent-text hover:underline">Open approvals</Link>

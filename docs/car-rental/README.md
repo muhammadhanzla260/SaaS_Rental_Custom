@@ -11,7 +11,7 @@ This folder holds the per-phase notes. Work stays local (branch per phase, `cars
 | C1 Fleet, rates, config | 6–9 | done (local) — impact preview and test mode move to C2/C3 |
 | C2 Booking core, risk | 10–14 | done (local) |
 | C3 Payments, webhooks | 13–16 | done (local; test gateway — live gateway waits on decision D1) |
-| C4 Drivers, KYC, WhatsApp | 17–20 | in progress |
+| C4 Drivers, KYC, WhatsApp | 17–20 | done (local) — WhatsApp waits on the provider decision |
 | C5 Offline field app | 21–24 | not started |
 | C6 Monthly, tolls, fines | 25–28 | not started |
 | C7 Billing, pen test | 29–31 | not started |
@@ -171,13 +171,13 @@ Browser: `e2e-c3-changes.mjs`, `e2e-c3-onboarding.mjs` (seed `seed-c3-onboarding
 | 9 | Car email settings: Settings › Email & SMS shows Car emails (on/off, edit email / text) instead of event automations; editor offers car fields and a car preview | done | `/settings/messaging?tab=cars` |
 | 10 | SMS for confirmed / changed / cancelled bookings (with the booking link) when a provider is connected; receipts email only | done | `infra/messages.ts` |
 | 11 | WhatsApp | waiting on decision: provider (Meta Cloud API, Twilio, 360dialog) and approved templates | |
-| 12 | Manager approval for booking changes that need one (today they are refused with the reason) | next | |
+| 12 | Manager approval for booking changes a rule sends to a manager: request with reasons and totals, booking unchanged until approved, applied (re-checked) on approval | done | `modifyReservation`, `completeApprovedChange`, approvals inbox |
 
 Fixed on the way: the signature pad inside a dialog drew nothing (canvas sized before the dialog opened);
 the local database was WIN1252 and could not store Arabic (copied into a UTF-8 database; the old one is
 kept as `rental_win1252`).
 
-Browser: `e2e-c4-kyc.mjs`, `e2e-c4-agreement.mjs`.
+Browser: `e2e-c4-kyc.mjs`, `e2e-c4-agreement.mjs`, `e2e-c4-messages.mjs`, `e2e-c4-change-approval.mjs`.
 
 ## Known issues (local)
 

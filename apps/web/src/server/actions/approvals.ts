@@ -2,7 +2,7 @@
 
 import { revalidatePath } from 'next/cache';
 import { z } from 'zod';
-import { cancelReservation, completeApprovedConfirm } from '@rental/cars/server';
+import { cancelReservation, completeApprovedChange, completeApprovedConfirm } from '@rental/cars/server';
 import { decideApproval } from '@rental/db';
 import type { ActionResult } from '@/lib/result';
 import { requirePermission } from '../context';
@@ -35,6 +35,16 @@ export async function decideApprovalAction(slug: string, raw: unknown): Promise<
         followUp = e instanceof Error ? e.message : 'unknown error';
       }
       revalidatePath(`/${slug}/reservations`);
+    }
+    // A change to a confirmed booking: applied when approved (re-checked now); nothing to undo when rejected.
+    const change = done.command as { name?: string; payload?: { reservationId?: string; change?: Record<string, unknown> } } | null;
+    if (change?.name === 'cars.ModifyReservation.v1' && change.payload?.reservationId && p.data.decision === 'approved') {
+      try {
+        await completeApprovedChange(db, ctx.tenant.id, { type: 'user', userId: ctx.user.id }, { reservationId: change.payload.reservationId, change: change.payload.change ?? {} });
+      } catch (e) {
+        followUp = e instanceof Error ? e.message : 'unknown error';
+      }
+      revalidatePath(`/${slug}/reservations`, 'layout');
     }
     revalidatePath(`/${slug}/approvals`);
     if (followUp) return { ok: true, message: `${p.data.decision === 'approved' ? 'Approved' : 'Rejected'}, but the booking could not be updated: ${followUp}` };

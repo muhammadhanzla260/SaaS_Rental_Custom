@@ -2,11 +2,12 @@
  * Change a booking (dates, car class, branches, extras, protection, discount). All in one transaction:
  * re-price under the current rules, give back the car and take it again for the new times (a sold-out
  * class refuses the change and the booking stays as it was), re-lock the terms of a confirmed booking,
- * and, when an invoiced price changed, credit the old invoice and issue a new one. Changes that a rule
- * says need a manager are refused with the reason (staff can cancel and rebook, or ask a manager).
+ * and, when an invoiced price changed, credit the old invoice and issue a new one. A change that a rule
+ * says needs a manager goes to the approvals inbox; once approved it is applied (and re-checked) then.
  */
 import { and, asc, eq, sql } from 'drizzle-orm';
-import { appendEvent, audit, OrgError, schema, withTenant, type Actor, type Db, type Tx } from '@rental/db';
+import { toMajorString } from '@rental/kernel';
+import { appendEvent, audit, OrgError, requestApproval, schema, withTenant, type Actor, type Db, type Tx } from '@rental/db';
 import { ReservationModified } from '../contract/events';
 import { z } from 'zod';
 import { creditInvoiceTx, issueInvoiceTx, openInvoice } from './billing';
@@ -32,6 +33,8 @@ export const modifyInput = z.object({
   turnaroundMinutes: z.number().int().min(0).max(24 * 60).default(60),
   /** Preview only: price the change without saving it. */
   dryRun: z.boolean().default(false),
+  /** Set only when a manager approved this change in the inbox (never from a form). */
+  viaApproval: z.boolean().default(false),
 });
 export type ModifyInput = z.input<typeof modifyInput>;
 
@@ -72,14 +75,37 @@ async function modifyTx(tx: Tx, tenantId: string, actor: Actor, id: string, v: z
     drivers: drivers.map((d) => ({ age: d.age, primary: d.role === 'primary', resident: d.resident, licenceCountry: d.licenceCountry })), ...after, stage: confirmed ? 'confirm' : 'search',
   });
   if (priced.outcome.decision === 'deny') throw new OrgError(priced.outcome.denies.map((d) => d.reason).join('; '), 'invalid');
-  if (confirmed && priced.outcome.approvals.length) {
-    throw new OrgError(`This change needs a manager's approval: ${priced.outcome.approvals.map((a) => a.reason).join('; ')}. Cancel and rebook, or ask a manager.`, 'forbidden');
-  }
+  // A confirmed booking whose change a rule sends to a manager: ask, unless this is the approved change.
+  const needsApproval = confirmed && priced.outcome.approvals.length && !v.viaApproval ? priced.outcome.approvals.map((a) => a.reason) : null;
   const [h] = await tx.select({ number: schema.orders.number, total: schema.orders.totalCents, currency: schema.orders.currency }).from(schema.orders).where(eq(schema.orders.id, id)).limit(1);
   const preview = {
     changes, previousTotal: h!.total, total: priced.quote.total.amount, currency: priced.currency, className: priced.className,
     lines: priced.quote.lines.map((l) => ({ label: l.label, amount: l.amount.amount })), deposit: priced.quote.deposit.amount, warnings: priced.outcome.warnings.map((w) => w.message),
+    needsApproval,
   };
+
+  if (needsApproval && !v.dryRun) {
+    const money = (n: number) => `${priced.currency} ${toMajorString({ amount: n, currency: priced.currency })}`;
+    const change = { pickupAt: next.pickupAt.toISOString(), returnAt: next.returnAt.toISOString(), classId: next.classId, pickupLocationId: next.pickupLocationId, returnLocationId: next.returnLocationId, ...after };
+    const { approval, created } = await requestApproval(tx, tenantId, actor, {
+      kind: 'rule',
+      subject: { type: 'cars.reservation.change', id },
+      title: `Change ${h!.number} · ${changes.join(', ')}`,
+      reason: needsApproval.join(' · '),
+      locationId: next.pickupLocationId,
+      command: { name: 'cars.ModifyReservation.v1', payload: { reservationId: id, change } },
+      evidence: [
+        { label: 'Change', value: changes.join(', ') },
+        { label: 'Car class', value: priced.className },
+        { label: 'Total', value: `${money(h!.total)} → ${money(priced.quote.total.amount)}` },
+      ],
+      requestedBy: { kind: actor.type === 'ai' ? 'agent' : 'user', id: actor.userId ?? null },
+      requiredRole: 'manager',
+    });
+    if (!created) throw new OrgError(`A change to this booking is already waiting for approval (${approval.number}). Decide that one first.`, 'conflict');
+    await audit(tx, tenantId, actor, { type: 'cars.reservation', id }, 'cars.reservation_change_requested', { approval: approval.number, changes, reasons: needsApproval });
+    return { preview, saved: false as const, approvalId: approval.id, approvalNumber: approval.number };
+  }
 
   // Capacity: give back this booking's car and take one again for the new times and class.
   const timesOrClass = changes.some((c) => c === 'pick-up time' || c === 'return time' || c === 'car class');
@@ -134,6 +160,11 @@ async function modifyTx(tx: Tx, tenantId: string, actor: Actor, id: string, v: z
     invoiceNumber, creditNoteNumber,
   });
   return { preview, saved: true as const, invoiceNumber, creditNoteNumber };
+}
+
+/** After a manager approves a change in the inbox: apply it now (prices and capacity are checked again). */
+export async function completeApprovedChange(db: Db, tenantId: string, actor: Actor, payload: { reservationId: string; change: Record<string, unknown> }) {
+  return modifyReservation(db, tenantId, actor, payload.reservationId, { ...(payload.change as ModifyInput), dryRun: false, viaApproval: true });
 }
 
 /** Change a booking (or, with dryRun, price the change and check the car is free without saving). */

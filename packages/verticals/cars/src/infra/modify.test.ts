@@ -9,11 +9,11 @@ import { config } from 'dotenv';
 import { eq, sql } from 'drizzle-orm';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { customerSchema } from '@rental/core';
-import { createCustomer, createDb, listLocations, reconcileOrder, relayOutbox, schema, setupOrganization, withTenant } from '@rental/db';
+import { createCustomer, createDb, decideApproval, listLocations, reconcileOrder, relayOutbox, schema, setupOrganization, withTenant } from '@rental/db';
 import { bookingMoney, payBooking } from './billing';
 import { applyPreset, createModel, createVehicle, listClasses, listExtras } from './fleet';
 import { registerCarMessages } from './messages';
-import { modifyReservation } from './modify';
+import { completeApprovedChange, modifyReservation } from './modify';
 import { carsDashboard } from './dashboard';
 import { confirmReservation, holdReservation, SoldOutError } from './reservations';
 import { holds, reservations } from './schema';
@@ -68,7 +68,7 @@ afterAll(async () => {
     await owner.db.execute(sql`delete from audit_log where tenant_id = ${tenantId}::uuid`);
     await owner.db.execute(sql`delete from tenants where id = ${tenantId}::uuid`);
   }
-  await owner.db.execute(sql`delete from users where id = ${actor.userId}`);
+  await owner.db.execute(sql`delete from users where id in (${actor.userId}, ${`mod-mgr-${run}`})`);
   await app.client.end();
   await owner.client.end();
 });
@@ -174,4 +174,39 @@ describe('change a booking', () => {
     expect(later.returns.find((x) => x.id === h.id)?.number).toBe(h.number);
     void waiting;
   });
+
+  it('a change a rule sends to a manager: requested, booking unchanged, applied once approved', async () => {
+    const managerId = `mod-mgr-${run}`;
+    await owner.db.insert(schema.users).values({ id: managerId, name: 'Mod Manager', email: `mod-mgr-${run}@example.test` });
+    await owner.db.execute(sql`insert into memberships (tenant_id, user_id, role, status) values (${tenantId}, ${managerId}, 'manager', 'active')`);
+    const h = await holdReservation(db, tenantId, actor, {
+      classId: econ, locationId, customerId, pickupAt: dubai(22, 10), returnAt: dubai(24, 10),
+      drivers: [{ age: 23, primary: true, resident: true, licenceCountry: 'AE' }], driverNames: ['Sara Nasser'],
+    } as never);
+    const c = await confirmReservation(db, tenantId, actor, h.id);
+    expect(c.status).toBe('confirmed');
+
+    // Under 25 into the luxury class: the preview says why it needs a manager.
+    const p = await modifyReservation(db, tenantId, actor, h.id, { classId: lux, dryRun: true });
+    expect(p.preview.needsApproval?.join(' ')).toMatch(/25|luxury/i);
+    const r = await modifyReservation(db, tenantId, actor, h.id, { classId: lux });
+    expect(r.saved).toBe(false);
+    expect('approvalId' in r && r.approvalId).toBeTruthy();
+    expect((await row(h.id)).classId).toBe(econ);
+    await expect(modifyReservation(db, tenantId, actor, h.id, { classId: lux })).rejects.toThrow(/already waiting for approval/);
+    // A form can never skip the approval.
+    const forged = await modifyReservation(db, tenantId, actor, h.id, { classId: lux, dryRun: true, viaApproval: false });
+    expect(forged.preview.needsApproval).not.toBeNull();
+
+    // The manager approves; the inbox runs the stored change.
+    const ap = await withTenant(db, tenantId, async (tx) => (await tx.select().from(schema.approvals).where(eq(schema.approvals.id, (r as { approvalId: string }).approvalId)))[0]!);
+    const done = await decideApproval(db, tenantId, { userId: managerId, role: 'manager', permissions: [] }, ap.id, 'approved', 'ok');
+    const cmd = done.command as { name: string; payload: { reservationId: string; change: Record<string, unknown> } };
+    expect(cmd.name).toBe('cars.ModifyReservation.v1');
+    const applied = await completeApprovedChange(db, tenantId, { type: 'user', userId: managerId }, cmd.payload);
+    expect(applied.saved).toBe(true);
+    expect((await row(h.id)).classId).toBe(lux);
+    expect((await bookingMoney(db, tenantId, h.id)).reconciled).toBe(true);
+  });
 });
+

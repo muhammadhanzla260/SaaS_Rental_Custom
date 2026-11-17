@@ -76,12 +76,12 @@ export function ChangeBooking({ slug, id, timezone, current, classes, locations,
                     return toast(r.error, 'error');
                   }
                   setOpen(false);
-                  toast(r.data?.invoice ? `Booking changed · new tax invoice ${r.data.invoice}` : 'Booking changed');
+                  toast(r.data?.approval ? `Sent for approval (${r.data.approval}). The booking changes once a manager approves.` : r.data?.invoice ? `Booking changed · new tax invoice ${r.data.invoice}` : 'Booking changed');
                   router.refresh();
                 })
               }
             >
-              Save change
+              {preview?.needsApproval ? 'Send for approval' : 'Save change'}
             </Button>
           </>
         }
@@ -134,6 +134,9 @@ export function ChangeBooking({ slug, id, timezone, current, classes, locations,
                 </p>
               )}
               {preview.warnings.map((w, i) => <p key={i} className="mt-1 text-[13px] text-warning-fg">{w}</p>)}
+              {preview.needsApproval && (
+                <Notice kind="warning" className="mt-2">Needs a manager’s approval: {preview.needsApproval.join('; ')}. The booking stays as it is until then.</Notice>
+              )}
             </div>
           )}
         </div>
