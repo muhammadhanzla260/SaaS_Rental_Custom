@@ -168,7 +168,10 @@ Browser: `e2e-c3-changes.mjs`, `e2e-c3-onboarding.mjs` (seed `seed-c3-onboarding
 | 6 | Warnings: age on the document differs from the booking; name does not match | done | |
 | 7 | Customer booking page from the email link: booking, documents still needed (photo upload; staff verify), agreement to sign | done | `/q/[token]/booking`, `infra/portal.ts` |
 | 8 | Car rental agreement from the locked terms (English, Arabic headings); signed at the counter or from the link; immutable, bound to the exact text; a changed booking is signed again | done | `0053`, `domain/agreement.ts`, `infra/agreement.ts` |
-| 9 | Car email settings, SMS / WhatsApp channel | next | |
+| 9 | Car email settings: Settings › Email & SMS shows Car emails (on/off, edit email / text) instead of event automations; editor offers car fields and a car preview | done | `/settings/messaging?tab=cars` |
+| 10 | SMS for confirmed / changed / cancelled bookings (with the booking link) when a provider is connected; receipts email only | done | `infra/messages.ts` |
+| 11 | WhatsApp | waiting on decision: provider (Meta Cloud API, Twilio, 360dialog) and approved templates | |
+| 12 | Manager approval for booking changes that need one (today they are refused with the reason) | next | |
 
 Fixed on the way: the signature pad inside a dialog drew nothing (canvas sized before the dialog opened);
 the local database was WIN1252 and could not store Arabic (copied into a UTF-8 database; the old one is

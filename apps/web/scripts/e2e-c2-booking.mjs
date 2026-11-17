@@ -145,7 +145,10 @@ await go(`/${SLUG}/settings/workspace`);
 ct = await text();
 check(!ct.includes('Rental rules') && !ct.includes('Warehouses') && ct.includes('Business profile'), 'workspace settings: no event Rental rules or Warehouses tabs');
 const navNow = await page.$$eval('nav a', (as) => as.map((a) => a.textContent?.trim()));
-check(!navNow.includes('Email & SMS'), 'car workspace: event Email & SMS automations hidden (car messages arrive in C4)');
+check(navNow.includes('Email & SMS'), 'car workspace: Email & SMS in settings (car emails)');
+await go(`/${SLUG}/settings/messaging?tab=auto`);
+ct = await text();
+check(/Car emails/.test(ct) && /Car booking confirmed/.test(ct) && !/Automations & schedules/.test(ct), 'car workspace: Email & SMS shows Car emails, not event automations');
 
 check(errors.length === 0, `page errors: ${errors.length}${errors.length ? ` — ${errors.join(' | ')}` : ''}`);
 await browser.close();

@@ -9,7 +9,8 @@ import { config } from 'dotenv';
 import { sql } from 'drizzle-orm';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { customerSchema } from '@rental/core';
-import { createCustomer, createDb, listLocations, messageContext, relayOutbox, schema, setupOrganization, withTenant } from '@rental/db';
+import { createCustomer, createDb, listLocations, messageContext, relayOutbox, schema, setupOrganization, updatePreferences, withTenant } from '@rental/db';
+import { messagingSettingsSchema, resolveMessaging } from '@rental/core';
 import { payBooking } from './billing';
 import { applyPreset, createModel, createVehicle, listClasses } from './fleet';
 import { registerCarMessages } from './messages';
@@ -118,4 +119,39 @@ describe('car booking emails', () => {
     await relay();
     expect((await queued()).filter((m) => m.orderId === h.id)).toHaveLength(0);
   });
+
+  it('a car email switched off in Email & SMS is logged as skipped; the others still go', async () => {
+    const off = resolveMessaging(messagingSettingsSchema.parse({ instant: { car_receipt: false } }));
+    expect(off.instant.car_receipt).toBe(false); // kept by resolveMessaging (it used to drop car switches)
+    await updatePreferences(db, tenantId, actor, 'messaging', messagingSettingsSchema.parse({ instant: { car_receipt: false } }));
+    const h = await hold(20);
+    await confirmReservation(db, tenantId, actor, h.id);
+    await payBooking(db, tenantId, actor, { reservationId: h.id, method: 'cash', amount: 5_000, idempotencyKey: randomUUID() });
+    await relay();
+    const msgs = (await queued()).filter((m) => m.orderId === h.id);
+    expect(msgs.find((m) => m.type === 'car_confirmed')?.status).toBe('queued');
+    const r = msgs.find((m) => m.type === 'car_receipt');
+    expect(r?.status).toBe('skipped');
+    expect(r?.lastError).toMatch(/switched off/);
+    await updatePreferences(db, tenantId, actor, 'messaging', messagingSettingsSchema.parse({}));
+  });
+
+  it('with texts set up, confirmation also goes by SMS (once); without, no text is queued', async () => {
+    const before = await hold(24);
+    await confirmReservation(db, tenantId, actor, before.id);
+    await relay();
+    expect((await queued()).filter((m) => m.orderId === before.id && m.channel === 'sms')).toHaveLength(0);
+
+    await owner.db.execute(sql`insert into sms_accounts (tenant_id, provider, sending_number, account_id) values (${tenantId}::uuid, 'twilio', '+15550100001', 'ACtest')`);
+    const h = await hold(27);
+    await confirmReservation(db, tenantId, actor, h.id);
+    await relay();
+    await relay();
+    const texts = (await queued()).filter((m) => m.orderId === h.id && m.channel === 'sms');
+    expect(texts.map((m) => m.type)).toEqual(['car_confirmed']);
+    expect(texts[0]!.toAddress).toBe('+971501234500');
+    expect(texts[0]!.status).toBe('queued');
+    await owner.db.execute(sql`delete from sms_accounts where tenant_id = ${tenantId}::uuid`);
+  });
 });
+

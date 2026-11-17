@@ -42,10 +42,10 @@ export const MESSAGE_TYPES = {
   daily_digest: { label: 'Tomorrow’s events', group: 'internal', channels: ['email'], when: 'Every evening: the events for tomorrow.' },
   weekly_report: { label: 'Weekly reports', group: 'internal', channels: ['email'], when: 'Mondays at 8:00 AM: the reports someone set to Email weekly.' },
   // Car rental (C3): instant customer emails for car bookings.
-  car_confirmed: { label: 'Car booking confirmed', group: 'instant', channels: ['email'], when: 'When a car booking is confirmed: car, pick-up, return, price and tax invoice number.' },
+  car_confirmed: { label: 'Car booking confirmed', group: 'instant', channels: ['email', 'sms'], when: 'When a car booking is confirmed: car, pick-up, return, price and tax invoice number.' },
   car_receipt: { label: 'Car payment receipt', group: 'instant', channels: ['email'], when: 'After every payment or deposit on a car booking, with the receipt number.' },
-  car_modified: { label: 'Car booking changed', group: 'instant', channels: ['email'], when: 'When a car booking is changed: the new dates, car and price, and any new invoice.' },
-  car_cancelled: { label: 'Car booking cancelled', group: 'instant', channels: ['email'], when: 'When a car booking is cancelled, with the credit note number.' },
+  car_modified: { label: 'Car booking changed', group: 'instant', channels: ['email', 'sms'], when: 'When a car booking is changed: the new dates, car and price, and any new invoice.' },
+  car_cancelled: { label: 'Car booking cancelled', group: 'instant', channels: ['email', 'sms'], when: 'When a car booking is cancelled, with the credit note number.' },
 } as const satisfies Record<string, { label: string; group: MessageGroup; channels: readonly Channel[]; when: string }>;
 export type MessageType = keyof typeof MESSAGE_TYPES;
 export const MESSAGE_TYPE_KEYS = Object.keys(MESSAGE_TYPES) as MessageType[];
@@ -114,7 +114,8 @@ const CC_OFF_BY_DEFAULT = new Set<string>(['pre_event', 'day_before', 'review_re
 
 /** Settings with every type filled in (defaults for anything not saved yet). */
 export function resolveMessaging(m: MessagingSettings) {
-  const instant = Object.fromEntries(INSTANT_TYPES.map((k) => [k, m.instant[k] ?? true])) as Record<string, boolean>;
+  // Car emails keep their own switches too (listed only in car workspaces).
+  const instant = Object.fromEntries([...INSTANT_TYPES, ...CAR_MESSAGE_TYPES].map((k) => [k, m.instant[k] ?? true])) as Record<string, boolean>;
   const schedules = Object.fromEntries(
     SCHEDULED_TYPES.map((k) => [k, m.schedules[k] ?? DEFAULT_SCHEDULES[k as ScheduledType]]),
   ) as Record<string, ScheduleRule>;
@@ -209,6 +210,22 @@ export const TEMPLATE_FIELDS = [
   { key: 'coach.eta_sentence', label: '" Estimated arrival: … minutes." (empty without an ETA)', sample: ' Estimated arrival: 18 minutes.' },
 ] as const;
 export type TemplateFieldKey = (typeof TEMPLATE_FIELDS)[number]['key'];
+/** The fields a car rental email can use (the editor's insert palette in car workspaces). */
+export const CAR_TEMPLATE_FIELD_KEYS: readonly string[] = [
+  'customer.first_name', 'customer.name', 'booking.number', 'booking.car', 'booking.pickup', 'booking.return', 'booking.branch', 'booking.deposit',
+  'order.total', 'order.paid', 'order.balance', 'payment.amount', 'payment.number', 'payment.detail', 'invoice.number',
+  'reason', 'cancel.outcome', 'pay_link', 'org.name', 'org.phone', 'org.email', 'location.name',
+];
+/** Sample values for car email previews (a Dubai booking in AED). */
+export const CAR_SAMPLE_FIELDS: FieldValues = {
+  'customer.first_name': 'Omar', 'customer.name': 'Omar Khalid', 'booking.number': 'R-MAR-00042', 'order.number': 'R-MAR-00042',
+  'booking.car': 'Economy · Nissan Sunny or similar', 'booking.pickup': 'Sat 14 Feb, 10:00', 'booking.return': 'Tue 17 Feb, 10:00', 'booking.branch': 'Dubai Marina',
+  'booking.deposit': 'AED 1,000.00', 'order.total': 'AED 297.00', 'order.paid': 'AED 150.00', 'order.balance': 'AED 147.00',
+  'payment.amount': 'AED 150.00', 'payment.number': 'RCT-000017', 'payment.detail': 'card ending 4242', 'invoice.number': 'INV-000031',
+  'reason': 'customer changed plans', 'cancel.outcome': 'Credit note CN-000004 cancels the invoice. You have paid AED 150.00; any refund goes back to the way you paid.',
+  'location.name': 'Dubai Marina',
+};
+
 export type FieldValues = Partial<Record<string, string>>;
 export const SAMPLE_FIELDS: FieldValues = Object.fromEntries(TEMPLATE_FIELDS.map((f) => [f.key, f.sample]));
 const KNOWN = new Set<string>([...TEMPLATE_FIELDS.map((f) => f.key), ...BLOCK_KEYS]);
@@ -300,13 +317,19 @@ export const DEFAULT_TEMPLATES: Record<MessageType, Partial<Record<Channel, Defa
   payment_alert: { email: { subject: 'Card payment: {order.number} · {customer.name}', button: null, buttonText: '', body: '{reason}' } },
   daily_digest: { email: { subject: 'Tomorrow’s events', button: null, buttonText: '', body: '{reason}' } },
   weekly_report: { email: { subject: 'Your Monday reports', button: null, buttonText: '', body: '{reason}' } },
-  car_confirmed: { email: { subject: 'Booking {booking.number} confirmed: {booking.car} from {booking.pickup}', button: 'pay_link', buttonText: 'Send documents & sign',
+  car_confirmed: {
+    sms: sms('{org.name}: booking {booking.number} confirmed. {booking.car}, pick-up {booking.pickup} at {booking.branch}. Send documents and sign: {pay_link}'),
+    email: { subject: 'Booking {booking.number} confirmed: {booking.car} from {booking.pickup}', button: 'pay_link', buttonText: 'Send documents & sign',
     body: 'Hi {customer.first_name},\n\nYour car is booked. Pick it up at {booking.branch} on {booking.pickup} and return it by {booking.return}.\n\nPlease bring your driving licence and ID (passport or Emirates ID) for every driver. A security deposit of {booking.deposit} is taken at pick-up. Send photos of your documents and sign the rental agreement now, and pick-up takes minutes.\n\nYour tax invoice is {invoice.number}. Questions? Just reply to this email.' } },
   car_receipt: { email: { subject: 'Receipt {payment.number}: {payment.amount} for booking {booking.number}', button: null, buttonText: '',
     body: 'Hi {customer.first_name},\n\nThank you. We received {payment.amount} ({payment.detail}) for booking {booking.number}.\n\nLeft to pay: {order.balance}.' } },
-  car_modified: { email: { subject: 'Booking {booking.number} changed: {booking.car} from {booking.pickup}', button: 'pay_link', buttonText: 'Review & sign again',
+  car_modified: {
+    sms: sms('{org.name}: booking {booking.number} changed. Pick-up {booking.pickup} at {booking.branch}, return {booking.return}. Review and sign: {pay_link}'),
+    email: { subject: 'Booking {booking.number} changed: {booking.car} from {booking.pickup}', button: 'pay_link', buttonText: 'Review & sign again',
     body: 'Hi {customer.first_name},\n\nYour booking {booking.number} has been changed ({reason}). Pick-up is now at {booking.branch} on {booking.pickup}, return by {booking.return}.\n\n{cancel.outcome}\n\nQuestions? Just reply to this email.' } },
-  car_cancelled: { email: { subject: 'Booking {booking.number} is cancelled', button: null, buttonText: '',
+  car_cancelled: {
+    sms: sms('{org.name}: booking {booking.number} is cancelled ({reason}). Questions? Call {org.phone}.'),
+    email: { subject: 'Booking {booking.number} is cancelled', button: null, buttonText: '',
     body: 'Hi {customer.first_name},\n\nYour booking {booking.number} ({booking.car}, {booking.pickup}) has been cancelled: {reason}.\n\n{cancel.outcome}\n\nIf this is a surprise, reply to this email and we will sort it out.' } },
 };
 

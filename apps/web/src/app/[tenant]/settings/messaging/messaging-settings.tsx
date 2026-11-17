@@ -5,7 +5,7 @@ import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import { Check, Eye, Pencil, RotateCw, Search, Send, X } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState, useTransition } from 'react';
 import {
-  CC_TYPES, describeRule, INSTANT_TYPES, MESSAGE_TYPES, SCHEDULED_TYPES, type MessageType, type ResolvedMessaging, type ScheduleRule,
+  CAR_MESSAGE_TYPES, CC_TYPES, describeRule, INSTANT_TYPES, MESSAGE_TYPES, SCHEDULED_TYPES, type MessageType, type ResolvedMessaging, type ScheduleRule,
 } from '@rental/core';
 import { scope } from '@/components/fields/scope';
 import {
@@ -20,7 +20,7 @@ import {
   getMessageAction, resendMessageAction, saveMailServerAction, saveMessagingAction, testEmailAction, type MessageView, type TestResult,
 } from '@/server/actions/messaging';
 
-type Tab = 'server' | 'auto' | 'log';
+type Tab = 'server' | 'auto' | 'cars' | 'log';
 export type LogRow = {
   id: string; status: string; channel: string; type: MessageType; toAddress: string | null; subject: string | null; orderNumber: string | null;
   orderId: string | null; when: string; key: string; lastError: string | null; attempts: number;
@@ -33,8 +33,10 @@ const STATUS_TONE: Record<string, 'success' | 'info' | 'warning' | 'danger' | 'n
 const STATUS_LABEL: Record<string, string> = { queued: 'Queued', sending: 'Sending', sent: 'Sent', delivered: 'Delivered', failed: 'Failed', bounced: 'Bounced', skipped: 'Skipped', cancelled: 'Cancelled' };
 
 export function MessagingSettings({
-  slug, tab, orgName, timezone, readOnly, outbox, settings, server, locations, customTemplates, log,
+  slug, tab, orgName, timezone, readOnly, outbox, settings, server, locations, customTemplates, log, cars = false,
 }: {
+  /** A car rental workspace: car booking emails instead of event automations. */
+  cars?: boolean;
   slug: string; tab: Tab; orgName: string; timezone: string; readOnly: boolean; outbox: boolean; settings: ResolvedMessaging; server: ServerDraft;
   locations: LocationMailRow[];
   customTemplates: string[]; log: { rows: LogRow[]; counts: { all: number; upcoming: number; sent: number; failed: number; skipped: number }; status: string; q: string };
@@ -42,7 +44,12 @@ export function MessagingSettings({
   const verified = !!server.mail.verifiedAt && server.mail.mode === 'smtp';
   const scheduledOn = SCHEDULED_TYPES.filter((t) => settings.schedules[t]?.enabled).length;
   const instantOn = INSTANT_TYPES.filter((t) => settings.instant[t]).length;
-  const steps = [
+  const carsOn = CAR_MESSAGE_TYPES.filter((t) => settings.instant[t]).length;
+  const steps = cars ? [
+    { title: 'Connect mail server', sub: verified ? 'Verified' : server.mail.mode === 'smtp' ? 'Send a test email' : 'Using the shared mail service for now', done: verified },
+    { title: 'Choose car emails', sub: `${carsOn} of ${CAR_MESSAGE_TYPES.length} on`, done: carsOn > 0 },
+    { title: 'Review templates', sub: customTemplates.some((c) => c.startsWith('car_')) ? 'Edited · branded with your logo' : 'Branded with your logo', done: true },
+  ] : [
     { title: 'Connect mail server', sub: verified ? 'Verified' : server.mail.mode === 'smtp' ? 'Send a test email' : 'Using the shared mail service for now', done: verified },
     { title: 'Choose what to send', sub: `${scheduledOn} scheduled · ${instantOn} instant`, done: true },
     { title: 'Review templates', sub: customTemplates.length ? `${customTemplates.length} edited · branded with your logo` : 'Branded with your logo', done: true },
@@ -51,8 +58,8 @@ export function MessagingSettings({
   return (
     <>
       <Topbar
-        crumbs={[{ label: 'Settings', href: `/${slug}/settings` }, { label: 'Email, SMS & automations' }]}
-        actions={
+        crumbs={[{ label: 'Settings', href: `/${slug}/settings` }, { label: cars ? 'Email & SMS' : 'Email, SMS & automations' }]}
+        actions={cars ? undefined : 
           <span className={cx('flex items-center gap-2 text-[13px] font-semibold', settings.live ? 'text-success-fg' : 'text-warning-fg')}>
             <span className={cx('size-2 rounded-full', settings.live ? 'anim-glow bg-success' : 'bg-warning-mark')} aria-hidden />
             {settings.live ? 'Automations are live' : 'Not live yet'}
@@ -60,11 +67,13 @@ export function MessagingSettings({
         }
       />
       <PageBody wide>
-        <PageTitle title="Email, SMS & automations" sub="Set this up once. Quotes, invoices, receipts and reminders then go out on their own, from your own mail server, on the schedule you choose." />
+        {cars
+          ? <PageTitle title="Email & SMS" sub="Booking confirmations, receipts, changes and cancellations go to customers from your own mail server, as soon as they happen." />
+          : <PageTitle title="Email, SMS & automations" sub="Set this up once. Quotes, invoices, receipts and reminders then go out on their own, from your own mail server, on the schedule you choose." />}
         {outbox && (
           <Notice className="mb-5">Development mode: emails and texts are written to <code className="mono">.data/outbox</code> instead of being delivered. Set <code className="mono">MESSAGING_DELIVERY=live</code> to send for real.</Notice>
         )}
-        <ol className="mb-6 grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">
+        <ol className={cx('mb-6 grid grid-cols-1 gap-3 sm:grid-cols-2', cars ? 'xl:grid-cols-3' : 'xl:grid-cols-4')}>
           {steps.map((s, i) => (
             <li key={s.title} className={cx('anim-rise flex items-center gap-3 rounded-[var(--radius-card)] border p-4', s.done ? 'border-success/30 bg-success-bg/60' : 'border-subtle bg-surface')} style={{ ['--d' as string]: `${i * 60}ms` }}>
               <span className={cx('grid size-8 shrink-0 place-items-center rounded-full', s.done ? 'bg-success text-white' : 'border-2 border-dashed border-control text-fg-3')}>
@@ -83,11 +92,14 @@ export function MessagingSettings({
           className="mb-6"
           tabs={[
             { value: 'server', label: 'Mail server & SMS', href: `/${slug}/settings/messaging` },
-            { value: 'auto', label: 'Automations & schedules', href: `/${slug}/settings/messaging?tab=auto` },
+            cars
+              ? { value: 'cars', label: 'Car emails', href: `/${slug}/settings/messaging?tab=cars` }
+              : { value: 'auto', label: 'Automations & schedules', href: `/${slug}/settings/messaging?tab=auto` },
             { value: 'log', label: 'Message log', href: `/${slug}/settings/messaging?tab=log`, badge: log.counts.failed ? <span className="rounded-full bg-danger px-1.5 text-[11px] font-bold text-white">{log.counts.failed}</span> : undefined },
           ]}
         />
         {tab === 'server' && <ServerTab slug={slug} orgName={orgName} initial={server} locations={locations} readOnly={readOnly} />}
+        {tab === 'cars' && <CarEmailsTab slug={slug} initial={settings} customTemplates={customTemplates} readOnly={readOnly} />}
         {tab === 'auto' && <AutomationsTab slug={slug} initial={settings} customTemplates={customTemplates} readOnly={readOnly} timezone={timezone} />}
         {tab === 'log' && <LogTab slug={slug} log={log} readOnly={readOnly} timezone={timezone} />}
       </PageBody>
@@ -251,6 +263,42 @@ function Timeline({ rules }: { rules: [MessageType, ScheduleRule][] }) {
         </div>
       ))}
     </div>
+  );
+}
+
+/** Car booking emails: each one on or off, with its template. They go out as soon as the booking event happens. */
+function CarEmailsTab({ slug, initial, customTemplates, readOnly }: { slug: string; initial: ResolvedMessaging; customTemplates: string[]; readOnly: boolean }) {
+  const toast = useToast();
+  const router = useRouter();
+  const form = useForm<ResolvedMessaging>(initial);
+  const v = form.values;
+  const save = () => form.submit(() => saveMessagingAction(slug, v), () => { toast('Saved.'); router.refresh(); });
+  return (
+    <fieldset disabled={readOnly} className="flex min-w-0 flex-col gap-6" data-testid="car-emails">
+      <Card className="p-5 sm:p-6">
+        <h2 className="text-lg font-semibold text-fg">Sent right away</h2>
+        <p className="mb-4 text-[13px] text-fg-2">To the customer as soon as it happens on a booking, from your mail server. Confirmations, changes and cancellations also go by text once SMS is connected under Mail server &amp; SMS. Off means it is logged as skipped.</p>
+        <ul className="divide-y divide-subtle">
+          {CAR_MESSAGE_TYPES.map((t) => (
+            <li key={t} className="flex flex-wrap items-center gap-3 py-3" data-testid={`car-email-${t}`}>
+              <Toggle checked={!!v.instant[t]} onChange={(x) => form.set(`instant.${t}`, x)} label={MESSAGE_TYPES[t].label} />
+              <span className="min-w-0 flex-1">
+                <span className="flex items-center gap-2 text-sm font-semibold text-fg">{MESSAGE_TYPES[t].label}{customTemplates.some((c) => c.startsWith(`${t}:`)) && <Pill tone="info" dot={false}>Edited</Pill>}</span>
+                <span className="block text-[13px] text-fg-2">{MESSAGE_TYPES[t].when}</span>
+              </span>
+              <span className="flex items-center gap-3">
+                {(MESSAGE_TYPES[t].channels as readonly string[]).map((c) => (
+                  <Link key={c} href={`/${slug}/settings/messaging/templates?type=${t}&channel=${c}`} className="flex items-center gap-1 text-[13px] font-semibold text-accent-text hover:underline">
+                    <Pencil className="size-3.5" /> {c === 'sms' ? 'Edit text' : 'Edit email'}
+                  </Link>
+                ))}
+              </span>
+            </li>
+          ))}
+        </ul>
+      </Card>
+      <SaveBar dirty={form.dirty} pending={form.pending} onSave={save} onDiscard={() => form.reset(initial)} readOnly={readOnly} />
+    </fieldset>
   );
 }
 

@@ -50,14 +50,24 @@ async function bookingFields(tx: Tx, tenantId: string, reservationId: string) {
   };
 }
 
+/** Texts go out only when the workspace has connected an SMS provider (otherwise every booking logs a failure). */
+async function smsOn(tx: Tx) {
+  const [a] = await tx.select({ provider: schema.smsAccounts.provider, number: schema.smsAccounts.sendingNumber }).from(schema.smsAccounts).limit(1);
+  return !!a && a.provider !== 'none' && !!a.number;
+}
+
+/** The email, and the text when texts are set up: same facts, same switch, one each per event. */
+async function both(tx: Tx, tenantId: string, orderId: string, type: 'car_confirmed' | 'car_modified' | 'car_cancelled', key: string, meta: Record<string, unknown>) {
+  await enqueueOrderMessage(tx, tenantId, orderId, type, key, { automatic: false, honourSwitch: true, meta });
+  if (await smsOn(tx)) await enqueueOrderMessage(tx, tenantId, orderId, type, `${key}:sms`, { automatic: false, honourSwitch: true, meta, channel: 'sms' });
+}
+
 async function onConfirmed(tx: Tx, e: EventEnvelope) {
   const p = ReservationConfirmed.schema.parse(e.payload);
   const b = await bookingFields(tx, e.tenantId, p.reservationId);
   if (!b) return;
   const invoice = b.docs.find((d) => d.kind === 'tax_invoice');
-  await enqueueOrderMessage(tx, e.tenantId, p.reservationId, 'car_confirmed', `${p.reservationId}:car_confirmed`, {
-    automatic: false, honourSwitch: true, meta: { fields: { ...b.fields, 'invoice.number': invoice?.number ?? '' } },
-  });
+  await both(tx, e.tenantId, p.reservationId, 'car_confirmed', `${p.reservationId}:car_confirmed`, { fields: { ...b.fields, 'invoice.number': invoice?.number ?? '' } });
 }
 
 async function onCancelled(tx: Tx, e: EventEnvelope) {
@@ -69,9 +79,7 @@ async function onCancelled(tx: Tx, e: EventEnvelope) {
   const outcome = b.paid > 0
     ? `${cn ? `Credit note ${cn.number} cancels the invoice. ` : ''}You have paid ${b.fm(b.paid)}; any refund goes back to the way you paid.`
     : cn ? `Credit note ${cn.number} cancels the invoice. Nothing was charged.` : 'Nothing was charged.';
-  await enqueueOrderMessage(tx, e.tenantId, p.reservationId, 'car_cancelled', `${p.reservationId}:car_cancelled`, {
-    automatic: false, honourSwitch: true, meta: { reason: p.reason ?? 'at your request', outcome, fields: { ...b.fields, 'invoice.number': cn?.number ?? '' } },
-  });
+  await both(tx, e.tenantId, p.reservationId, 'car_cancelled', `${p.reservationId}:car_cancelled`, { reason: p.reason ?? 'at your request', outcome, fields: { ...b.fields, 'invoice.number': cn?.number ?? '' } });
 }
 
 async function onModified(tx: Tx, e: EventEnvelope) {
@@ -84,9 +92,7 @@ async function onModified(tx: Tx, e: EventEnvelope) {
     : `The total is unchanged at ${b.fields['order.total']}.`;
   const docs = p.invoiceNumber ? ` New tax invoice ${p.invoiceNumber}${p.creditNoteNumber ? ` (credit note ${p.creditNoteNumber} cancels the previous one)` : ''}.` : '';
   // One email per change: the key carries the booking version the change produced.
-  await enqueueOrderMessage(tx, e.tenantId, p.reservationId, 'car_modified', `${p.reservationId}:car_modified:v${b.r.version}`, {
-    automatic: false, honourSwitch: true, meta: { reason: p.changes.join(', '), outcome: `${money}${docs}`, fields: { ...b.fields, 'invoice.number': p.invoiceNumber ?? '' } },
-  });
+  await both(tx, e.tenantId, p.reservationId, 'car_modified', `${p.reservationId}:car_modified:v${b.r.version}`, { reason: p.changes.join(', '), outcome: `${money}${docs}`, fields: { ...b.fields, 'invoice.number': p.invoiceNumber ?? '' } });
 }
 
 async function onPayment(tx: Tx, e: EventEnvelope) {

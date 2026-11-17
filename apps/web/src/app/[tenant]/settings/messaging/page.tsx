@@ -7,7 +7,7 @@ import { MessagingSettings, type LogRow } from './messaging-settings';
 
 export const metadata = { title: 'Email, SMS & automations' };
 
-const TABS = ['server', 'auto', 'log'] as const;
+const TABS = ['server', 'auto', 'cars', 'log'] as const;
 const LOG_FILTERS = ['all', 'upcoming', 'sent', 'failed', 'skipped'] as const;
 
 export default async function MessagingPage({
@@ -16,7 +16,11 @@ export default async function MessagingPage({
   const { tenant: slug } = await params;
   const sp = await searchParams;
   const ctx = await pageContext(slug, 'settings.manage');
-  const tab = (TABS as readonly string[]).includes(sp.tab ?? '') ? (sp.tab as (typeof TABS)[number]) : 'server';
+  const cars = !ctx.tenant.verticals.includes('events');
+  let tab = (TABS as readonly string[]).includes(sp.tab ?? '') ? (sp.tab as (typeof TABS)[number]) : 'server';
+  // Car workspaces have car emails, not event automations (and the other way round).
+  if (cars && tab === 'auto') tab = 'cars';
+  if (!cars && tab === 'cars') tab = 'auto';
   const status = (LOG_FILTERS as readonly string[]).includes(sp.status ?? '') ? (sp.status as (typeof LOG_FILTERS)[number]) : 'all';
   const [integrations, locations, custom, log] = await Promise.all([
     getIntegrations(db, ctx.tenant.id),
@@ -39,6 +43,7 @@ export default async function MessagingPage({
     <MessagingSettings
       slug={slug}
       tab={tab}
+      cars={cars}
       orgName={ctx.tenant.name}
       timezone={ctx.tenant.timezone}
       readOnly={ctx.readOnly}
