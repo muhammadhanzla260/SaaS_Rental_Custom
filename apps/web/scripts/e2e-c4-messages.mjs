@@ -61,6 +61,23 @@ await page.waitForFunction(() => [...document.querySelectorAll('button')].some((
 await page.evaluate(() => [...document.querySelectorAll('button')].find((b) => b.textContent?.trim() === 'Save changes')?.click());
 await page.waitForFunction(() => /Saved\./.test(document.body.innerText), { timeout: 15000 }).catch(() => {});
 
+// Reminders: listed with their timing; a new time is kept.
+await go(`/${SLUG}/settings/messaging?tab=cars`);
+await page.waitForSelector('[data-testid=car-reminders]');
+t = await text('[data-testid=car-reminders]');
+check(/Pick-up reminder/.test(t) && /Return reminder/.test(t) && /Day before at/.test(t) && /before return/.test(t), 'reminders listed with their timing');
+await page.evaluate(() => {
+  const el = document.querySelector('input[aria-label="Pick-up reminder time"]');
+  Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(el, '18:00');
+  el.dispatchEvent(new Event('input', { bubbles: true }));
+});
+await page.waitForFunction(() => [...document.querySelectorAll('button')].some((b) => b.textContent?.trim() === 'Save changes' && !b.disabled), { timeout: 10000 });
+await page.evaluate(() => [...document.querySelectorAll('button')].find((b) => b.textContent?.trim() === 'Save changes')?.click());
+await page.waitForFunction(() => /Saved\./.test(document.body.innerText), { timeout: 15000 }).catch(() => {});
+await go(`/${SLUG}/settings/messaging?tab=cars`);
+await page.waitForSelector('[data-testid=car-reminders]');
+check((await page.$eval('input[aria-label="Pick-up reminder time"]', (e) => e.value)) === '18:00', 'pick-up reminder time kept after a reload');
+
 // Template editor: car emails only, car fields, a car preview.
 await go(`/${SLUG}/settings/messaging/templates?type=quote`);
 t = await text('main');

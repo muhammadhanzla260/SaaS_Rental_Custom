@@ -9,12 +9,13 @@ import { config } from 'dotenv';
 import { sql } from 'drizzle-orm';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { customerSchema } from '@rental/core';
-import { createCustomer, createDb, listLocations, messageContext, relayOutbox, schema, setupOrganization, updatePreferences, withTenant } from '@rental/db';
+import { createCustomer, createDb, fieldResolverFor, listLocations, messageContext, relayOutbox, schema, setupOrganization, updatePreferences, withTenant } from '@rental/db';
 import { messagingSettingsSchema, resolveMessaging } from '@rental/core';
 import { payBooking } from './billing';
 import { applyPreset, createModel, createVehicle, listClasses } from './fleet';
-import { registerCarMessages } from './messages';
+import { registerCarMessages, replanCarReminders } from './messages';
 import { cancelReservation, confirmReservation, holdReservation } from './reservations';
+import { modifyReservation } from './modify';
 
 config({ path: resolve(import.meta.dirname, '../../../../../.env'), quiet: true });
 const app = createDb(process.env.DATABASE_URL!, { max: 5 });
@@ -148,10 +149,58 @@ describe('car booking emails', () => {
     await relay();
     await relay();
     const texts = (await queued()).filter((m) => m.orderId === h.id && m.channel === 'sms');
-    expect(texts.map((m) => m.type)).toEqual(['car_confirmed']);
+    // The confirmation by text, plus its two reminders (also by text, sent later).
+    expect(texts.map((m) => m.type).sort()).toEqual(['car_confirmed', 'car_pickup_reminder', 'car_return_reminder']);
+    texts.sort((a, b) => (a.type === 'car_confirmed' ? -1 : b.type === 'car_confirmed' ? 1 : 0));
     expect(texts[0]!.toAddress).toBe('+971501234500');
     expect(texts[0]!.status).toBe('queued');
     await owner.db.execute(sql`delete from sms_accounts where tenant_id = ${tenantId}::uuid`);
+  });
+
+  it('reminders: planned from the booking times, re-planned on change, fresh at send time, gone on cancel', async () => {
+    const h = await hold(15); // pick-up 15 March 10:00 Dubai, return 18 March 10:00
+    await confirmReservation(db, tenantId, actor, h.id);
+    await relay();
+    const reminders = async () => (await queued()).filter((m) => m.orderId === h.id && m.type.endsWith('_reminder') && m.channel === 'email');
+    let rs = await reminders();
+    const pick = rs.find((m) => m.type === 'car_pickup_reminder' && m.status === 'queued');
+    const ret = rs.find((m) => m.type === 'car_return_reminder' && m.status === 'queued');
+    expect(pick?.scheduledFor.toISOString()).toBe('2027-03-14T06:00:00.000Z'); // the day before, 10:00 Dubai
+    expect(ret?.scheduledFor.toISOString()).toBe('2027-03-18T03:00:00.000Z'); // 3 hours before return
+
+    // Fresh at send time: what is still missing right now.
+    const resolve = fieldResolverFor('car_pickup_reminder')!;
+    const f = await resolve(db, tenantId, pick!);
+    expect(f?.fields?.['booking.todo']).toMatch(/Emirates ID/);
+    expect(f?.fields?.['booking.todo']).toMatch(/sign the rental agreement/);
+    expect(f?.fields?.['booking.map_link']).toMatch(/maps\.google\.com\/\?q=25\.08,55\.14/);
+    expect(f?.fields?.['booking.return_branch']).toBe('Marina');
+
+    // A day longer: a new return reminder, the old one cancelled; the pick-up reminder stays.
+    await modifyReservation(db, tenantId, actor, h.id, { returnAt: new Date(Date.UTC(2027, 2, 19, 6)) });
+    await relay();
+    rs = await reminders();
+    expect(rs.filter((m) => m.type === 'car_return_reminder' && m.status === 'queued').map((m) => m.scheduledFor.toISOString())).toEqual(['2027-03-19T03:00:00.000Z']);
+    expect(rs.find((m) => m.id === ret!.id)?.status).toBe('cancelled');
+    expect(rs.find((m) => m.id === pick!.id)?.status).toBe('queued');
+
+    // Cancelled booking: reminders cancelled, and a stray one would be skipped at send time.
+    await cancelReservation(db, tenantId, actor, h.id, 'Plans changed');
+    await relay();
+    expect((await reminders()).filter((m) => m.status === 'queued')).toHaveLength(0);
+    expect((await resolve(db, tenantId, pick!))?.skip).toMatch(/cancelled/);
+  });
+
+  it('changing the reminder time in Settings moves upcoming reminders', async () => {
+    const h = await hold(22); // pick-up 22 March
+    await confirmReservation(db, tenantId, actor, h.id);
+    await relay();
+    await updatePreferences(db, tenantId, actor, 'messaging', messagingSettingsSchema.parse({ carReminders: { pickupAt: '18:00', returnHoursBefore: 6 } }));
+    expect(await replanCarReminders(db, tenantId)).toBeGreaterThan(0);
+    const live = (await queued()).filter((m) => m.orderId === h.id && m.status === 'queued' && m.channel === 'email' && m.type.endsWith('_reminder'));
+    expect(live.find((m) => m.type === 'car_pickup_reminder')?.scheduledFor.toISOString()).toBe('2027-03-21T14:00:00.000Z');
+    expect(live.find((m) => m.type === 'car_return_reminder')?.scheduledFor.toISOString()).toBe('2027-03-25T00:00:00.000Z');
+    await updatePreferences(db, tenantId, actor, 'messaging', messagingSettingsSchema.parse({}));
   });
 });
 

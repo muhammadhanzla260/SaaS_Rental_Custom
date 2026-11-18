@@ -5,9 +5,12 @@
  * The booking summary is formatted here, in the booking's currency and branch time zone, and stored
  * on the message, so the email says exactly what was true when it was queued.
  */
-import { and, eq } from 'drizzle-orm';
+import { and, eq, inArray, notInArray, sql } from 'drizzle-orm';
 import { format, money, type EventEnvelope } from '@rental/kernel';
-import { enqueueOrderMessage, PaymentReceived, schema, subscribe, type Tx } from '@rental/db';
+import { addDays, CAR_REMINDER_TYPES, parsePreferences, resolveMessaging, utcToWallTime, wallTimeToUtc } from '@rental/core';
+import { enqueueOrderMessage, PaymentReceived, registerFieldResolver, schema, subscribe, withTenant, type Db, type Tx } from '@rental/db';
+import { agreementInTx } from './agreement';
+import { kycInTx } from './kyc';
 import { ReservationCancelled, ReservationConfirmed, ReservationModified } from '../contract/events';
 import { owedOf } from './billing';
 import type { StoredQuote } from './stored-quote';
@@ -64,6 +67,7 @@ async function both(tx: Tx, tenantId: string, orderId: string, type: 'car_confir
 
 async function onConfirmed(tx: Tx, e: EventEnvelope) {
   const p = ReservationConfirmed.schema.parse(e.payload);
+  await planReminders(tx, e.tenantId, p.reservationId);
   const b = await bookingFields(tx, e.tenantId, p.reservationId);
   if (!b) return;
   const invoice = b.docs.find((d) => d.kind === 'tax_invoice');
@@ -72,6 +76,7 @@ async function onConfirmed(tx: Tx, e: EventEnvelope) {
 
 async function onCancelled(tx: Tx, e: EventEnvelope) {
   const p = ReservationCancelled.schema.parse(e.payload);
+  await cancelReminders(tx, p.reservationId);
   if (!TOLD.has(p.from)) return;
   const b = await bookingFields(tx, e.tenantId, p.reservationId);
   if (!b) return;
@@ -84,6 +89,7 @@ async function onCancelled(tx: Tx, e: EventEnvelope) {
 
 async function onModified(tx: Tx, e: EventEnvelope) {
   const p = ReservationModified.schema.parse(e.payload);
+  await planReminders(tx, e.tenantId, p.reservationId);
   const b = await bookingFields(tx, e.tenantId, p.reservationId);
   if (!b || b.r.status === 'held') return; // the customer has not been told about a hold yet
   const diff = p.total - p.previousTotal;
@@ -112,12 +118,94 @@ async function onPayment(tx: Tx, e: EventEnvelope) {
   });
 }
 
+// --- reminders -------------------------------------------------------------------------------------
+
+const REMINDER_LIVE: Record<(typeof CAR_REMINDER_TYPES)[number], readonly string[]> = {
+  car_pickup_reminder: ['confirmed', 'ready'],
+  car_return_reminder: ['confirmed', 'ready', 'on_rent'],
+};
+
+/** Cancel a booking's queued reminders, except the ones whose keys are still planned. */
+async function cancelReminders(tx: Tx, reservationId: string, keep: string[] = []) {
+  await tx.update(schema.messages).set({ status: 'cancelled', lastError: 'Booking changed or cancelled', updatedAt: new Date() }).where(and(
+    eq(schema.messages.orderId, reservationId), inArray(schema.messages.type, [...CAR_REMINDER_TYPES]), eq(schema.messages.status, 'queued'),
+    keep.length ? notInArray(schema.messages.idempotencyKey, keep) : sql`true`,
+  ));
+}
+
+/**
+ * (Re)plan the pick-up and return reminders from the booking times and the workspace's timing.
+ * Keys carry the due time: a changed booking gets new rows and its old queued ones are cancelled.
+ */
+async function planReminders(tx: Tx, tenantId: string, reservationId: string) {
+  const [r] = await tx.select().from(reservations).where(eq(reservations.id, reservationId)).limit(1);
+  if (!r || !['confirmed', 'ready'].includes(r.status)) return cancelReminders(tx, reservationId);
+  const [t] = await tx.select({ settings: schema.tenants.settings, tz: schema.tenants.timezone }).from(schema.tenants).where(eq(schema.tenants.id, tenantId)).limit(1);
+  const [loc] = await tx.select({ tz: schema.locations.timezone }).from(schema.locations).where(eq(schema.locations.id, r.pickupLocationId)).limit(1);
+  const tz = loc?.tz ?? t!.tz;
+  const timing = resolveMessaging(parsePreferences(t!.settings).messaging).carReminders;
+  const now = Date.now();
+  const pickupDay = utcToWallTime(r.pickupAt, tz).date;
+  const plans = [
+    { type: 'car_pickup_reminder' as const, at: wallTimeToUtc(addDays(pickupDay, -1), timing.pickupAt, tz) },
+    { type: 'car_return_reminder' as const, at: new Date(r.returnAt.getTime() - timing.returnHoursBefore * 3_600_000) },
+  ].filter((x) => x.at.getTime() > now && (x.type !== 'car_return_reminder' || x.at > r.pickupAt));
+  const keys = plans.flatMap((x) => [`${reservationId}:${x.type}:${x.at.toISOString()}`, `${reservationId}:${x.type}:${x.at.toISOString()}:sms`]);
+  await cancelReminders(tx, reservationId, keys);
+  const texts = await smsOn(tx);
+  for (const x of plans) {
+    const key = `${reservationId}:${x.type}:${x.at.toISOString()}`;
+    await enqueueOrderMessage(tx, tenantId, reservationId, x.type, key, { automatic: false, honourSwitch: true, scheduledFor: x.at, meta: { planned: true } });
+    if (texts) await enqueueOrderMessage(tx, tenantId, reservationId, x.type, `${key}:sms`, { automatic: false, honourSwitch: true, scheduledFor: x.at, meta: { planned: true }, channel: 'sms' });
+  }
+}
+
+/** After the reminder timing changes in Settings: re-plan every upcoming booking's reminders. */
+export async function replanCarReminders(db: Db, tenantId: string) {
+  return withTenant(db, tenantId, async (tx) => {
+    const rows = await tx.select({ id: reservations.id }).from(reservations)
+      .where(and(inArray(reservations.status, ['confirmed', 'ready', 'on_rent']), sql`${reservations.returnAt} > now()`));
+    for (const r of rows) await planReminders(tx, tenantId, r.id);
+    return rows.length;
+  }, { verticals: 'cars' });
+}
+
+/** Right before a reminder goes: is it still true, and what does the customer still have to do? */
+async function reminderFields(db: Db, tenantId: string, message: { type: string; orderId: string | null }) {
+  if (!message.orderId) return { skip: 'No booking' };
+  return withTenant(db, tenantId, async (tx) => {
+    const b = await bookingFields(tx, tenantId, message.orderId!);
+    if (!b) return { skip: 'Booking not found' };
+    const live = REMINDER_LIVE[message.type as keyof typeof REMINDER_LIVE] ?? [];
+    if (!live.includes(b.r.status)) return { skip: `Booking is ${b.r.status.replace('_', ' ')}` };
+    const [loc] = await tx.select().from(schema.locations).where(eq(schema.locations.id, b.r.pickupLocationId)).limit(1);
+    const [ret] = await tx.select({ name: schema.locations.name }).from(schema.locations).where(eq(schema.locations.id, b.r.returnLocationId)).limit(1);
+    const missing: string[] = [];
+    for (const d of await kycInTx(tx, b.r.id)) for (const q of d.requirements) if (q.state !== 'verified' && q.state !== 'pending') missing.push(q.label);
+    const signed = !!(await agreementInTx(tx, tenantId, b.r.id)).signed;
+    const todo = [missing.length ? `send your ${[...new Set(missing)].join(', ')}` : '', signed ? '' : 'sign the rental agreement'].filter(Boolean);
+    const locked = (b.r.policySnapshot as { terms?: { settings?: Record<string, unknown> } } | null)?.terms?.settings ?? {};
+    const grace = typeof locked['cars.grace_minutes'] === 'number' ? (locked['cars.grace_minutes'] as number) : 29;
+    return {
+      fields: {
+        ...b.fields,
+        'booking.address': [loc?.line1, loc?.city].filter(Boolean).join(', '),
+        'booking.map_link': loc?.lat != null && loc?.lng != null ? `https://maps.google.com/?q=${loc.lat},${loc.lng}` : '',
+        'booking.todo': todo.length ? `Before pick-up: ${todo.join(' and ')} from your booking link, and pick-up takes minutes.` : '',
+        'booking.grace': `${grace} minutes`,
+        'booking.return_branch': ret?.name ?? b.fields['booking.branch'] ?? '',
+      },
+    };
+  }, { verticals: 'cars' });
+}
+
 let registered = false;
 
 /** Register the booking-email subscriber (worker start-up, tests). Safe to call more than once. */
 export function registerCarMessages() {
   if (registered) return;
   registered = true;
+  registerFieldResolver(CAR_REMINDER_TYPES, (db, tenantId, m) => reminderFields(db, tenantId, m));
   subscribe({
     name: 'cars.booking_emails',
     verticals: 'cars',

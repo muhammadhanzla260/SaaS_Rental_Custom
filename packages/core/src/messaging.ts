@@ -45,14 +45,17 @@ export const MESSAGE_TYPES = {
   car_confirmed: { label: 'Car booking confirmed', group: 'instant', channels: ['email', 'sms'], when: 'When a car booking is confirmed: car, pick-up, return, price and tax invoice number.' },
   car_receipt: { label: 'Car payment receipt', group: 'instant', channels: ['email'], when: 'After every payment or deposit on a car booking, with the receipt number.' },
   car_modified: { label: 'Car booking changed', group: 'instant', channels: ['email', 'sms'], when: 'When a car booking is changed: the new dates, car and price, and any new invoice.' },
+  car_pickup_reminder: { label: 'Pick-up reminder', group: 'scheduled', channels: ['email', 'sms'], when: 'The day before pick-up: time, branch and map, what to bring, anything still missing.' },
+  car_return_reminder: { label: 'Return reminder', group: 'scheduled', channels: ['email', 'sms'], when: 'Before the return time: where to return, the free grace period, fuel, and how to extend.' },
   car_cancelled: { label: 'Car booking cancelled', group: 'instant', channels: ['email', 'sms'], when: 'When a car booking is cancelled, with the credit note number.' },
 } as const satisfies Record<string, { label: string; group: MessageGroup; channels: readonly Channel[]; when: string }>;
 export type MessageType = keyof typeof MESSAGE_TYPES;
 export const MESSAGE_TYPE_KEYS = Object.keys(MESSAGE_TYPES) as MessageType[];
-export const SCHEDULED_TYPES = MESSAGE_TYPE_KEYS.filter((k) => MESSAGE_TYPES[k].group === 'scheduled');
-/** Car rental customer emails (listed in car workspaces only). */
-export const CAR_MESSAGE_TYPES = ['car_confirmed', 'car_receipt', 'car_modified', 'car_cancelled'] as const satisfies readonly MessageType[];
+/** Car rental customer messages (listed in car workspaces only). */
+export const CAR_MESSAGE_TYPES = ['car_confirmed', 'car_receipt', 'car_modified', 'car_cancelled', 'car_pickup_reminder', 'car_return_reminder'] as const satisfies readonly MessageType[];
+export const CAR_REMINDER_TYPES = ['car_pickup_reminder', 'car_return_reminder'] as const satisfies readonly MessageType[];
 const CAR_SET = new Set<string>(CAR_MESSAGE_TYPES);
+export const SCHEDULED_TYPES = MESSAGE_TYPE_KEYS.filter((k) => MESSAGE_TYPES[k].group === 'scheduled' && !CAR_SET.has(k));
 export const INSTANT_TYPES = MESSAGE_TYPE_KEYS.filter((k) => MESSAGE_TYPES[k].group === 'instant' && !CAR_SET.has(k));
 
 // --- automation settings (tenants.settings.messaging) ----------------------------------------
@@ -87,6 +90,8 @@ export const messagingSettingsSchema = z.object({
   /** Instant messages that are switched on. */
   instant: z.record(z.string(), z.boolean()).default({}),
   schedules: z.record(z.string(), scheduleRuleSchema).default({}),
+  /** Car reminders: the pick-up reminder goes the day before at this branch time; the return reminder this many hours before. */
+  carReminders: z.object({ pickupAt: hhmm.default('10:00'), returnHoursBefore: z.coerce.number().int().min(1).max(24).default(3) }).default({ pickupAt: '10:00', returnHoursBefore: 3 }),
   internal: z.record(z.string(), z.boolean()).default({}),
   replyTo: z.union([z.literal(''), z.email()]).default(''),
   cc: emailList.default([]),
@@ -207,12 +212,18 @@ export const TEMPLATE_FIELDS = [
   { key: 'booking.return', label: 'Return date and time', sample: 'Tue 17 Feb, 10:00' },
   { key: 'booking.branch', label: 'Pick-up branch', sample: 'Dubai Marina' },
   { key: 'booking.deposit', label: 'Security deposit', sample: 'AED 1,000.00' },
+  { key: 'booking.address', label: 'Pick-up branch address', sample: 'Marina Walk, Dubai Marina' },
+  { key: 'booking.map_link', label: 'Map link to the branch', sample: 'https://maps.google.com/?q=25.08,55.14' },
+  { key: 'booking.todo', label: 'What the customer still has to do (empty when nothing)', sample: 'Before pick-up: send your Emirates ID and sign the agreement from your booking link.' },
+  { key: 'booking.grace', label: 'Free late-return grace', sample: '29 minutes' },
+  { key: 'booking.return_branch', label: 'Return branch', sample: 'Dubai Marina' },
   { key: 'coach.eta_sentence', label: '" Estimated arrival: … minutes." (empty without an ETA)', sample: ' Estimated arrival: 18 minutes.' },
 ] as const;
 export type TemplateFieldKey = (typeof TEMPLATE_FIELDS)[number]['key'];
 /** The fields a car rental email can use (the editor's insert palette in car workspaces). */
 export const CAR_TEMPLATE_FIELD_KEYS: readonly string[] = [
   'customer.first_name', 'customer.name', 'booking.number', 'booking.car', 'booking.pickup', 'booking.return', 'booking.branch', 'booking.deposit',
+  'booking.address', 'booking.map_link', 'booking.todo', 'booking.grace', 'booking.return_branch',
   'order.total', 'order.paid', 'order.balance', 'payment.amount', 'payment.number', 'payment.detail', 'invoice.number',
   'reason', 'cancel.outcome', 'pay_link', 'org.name', 'org.phone', 'org.email', 'location.name',
 ];
@@ -224,6 +235,8 @@ export const CAR_SAMPLE_FIELDS: FieldValues = {
   'payment.amount': 'AED 150.00', 'payment.number': 'RCT-000017', 'payment.detail': 'card ending 4242', 'invoice.number': 'INV-000031',
   'reason': 'customer changed plans', 'cancel.outcome': 'Credit note CN-000004 cancels the invoice. You have paid AED 150.00; any refund goes back to the way you paid.',
   'location.name': 'Dubai Marina',
+  'booking.address': 'Marina Walk, Dubai Marina', 'booking.map_link': 'https://maps.google.com/?q=25.0805,55.1403',
+  'booking.todo': 'Before pick-up: send your Emirates ID and sign the agreement from your booking link.', 'booking.grace': '29 minutes', 'booking.return_branch': 'Dubai Marina',
 };
 
 export type FieldValues = Partial<Record<string, string>>;
@@ -327,6 +340,14 @@ export const DEFAULT_TEMPLATES: Record<MessageType, Partial<Record<Channel, Defa
     sms: sms('{org.name}: booking {booking.number} changed. Pick-up {booking.pickup} at {booking.branch}, return {booking.return}. Review and sign: {pay_link}'),
     email: { subject: 'Booking {booking.number} changed: {booking.car} from {booking.pickup}', button: 'pay_link', buttonText: 'Review & sign again',
     body: 'Hi {customer.first_name},\n\nYour booking {booking.number} has been changed ({reason}). Pick-up is now at {booking.branch} on {booking.pickup}, return by {booking.return}.\n\n{cancel.outcome}\n\nQuestions? Just reply to this email.' } },
+  car_pickup_reminder: {
+    sms: sms('{org.name}: see you tomorrow! Pick-up {booking.pickup} at {booking.branch}. {booking.todo} Map: {booking.map_link}'),
+    email: { subject: 'Tomorrow: your {booking.car} at {booking.branch}, {booking.pickup}', button: 'pay_link', buttonText: 'Open my booking',
+      body: 'Hi {customer.first_name},\n\nYour car is ready for you tomorrow. Pick-up: {booking.pickup} at {booking.branch}, {booking.address}. Directions: {booking.map_link}\n\nPlease bring the driving licence and ID of every driver, and a credit card in the main driver’s name for the {booking.deposit} security deposit.\n\n{booking.todo}' } },
+  car_return_reminder: {
+    sms: sms('{org.name}: please return your car by {booking.return} at {booking.return_branch}. Need longer? {pay_link}'),
+    email: { subject: 'Return reminder: {booking.number} is due back {booking.return}', button: 'pay_link', buttonText: 'Need longer? Extend',
+      body: 'Hi {customer.first_name},\n\nYour rental is due back {booking.return} at {booking.return_branch}. Up to {booking.grace} late is free; after that late hours are charged.\n\nPlease return the car with the same fuel level to avoid a refuelling charge. Need it longer? Reply or use the link below before the return time.' } },
   car_cancelled: {
     sms: sms('{org.name}: booking {booking.number} is cancelled ({reason}). Questions? Call {org.phone}.'),
     email: { subject: 'Booking {booking.number} is cancelled', button: null, buttonText: '',

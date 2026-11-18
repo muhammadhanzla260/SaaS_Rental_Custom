@@ -171,6 +171,7 @@ Browser: `e2e-c3-changes.mjs`, `e2e-c3-onboarding.mjs` (seed `seed-c3-onboarding
 | 9 | Car email settings: Settings › Email & SMS shows Car emails (on/off, edit email / text) instead of event automations; editor offers car fields and a car preview | done | `/settings/messaging?tab=cars` |
 | 10 | SMS for confirmed / changed / cancelled bookings (with the booking link) when a provider is connected; receipts email only | done | `infra/messages.ts` |
 | 11 | WhatsApp | waiting on decision: provider (Meta Cloud API, Twilio, 360dialog) and approved templates | |
+| 13 | Pick-up reminder (day before, branch time) and return reminder (hours before): planned from the booking, moved on change, cancelled with it, filled in at send time (what is still missing, map link, grace); timing in Settings; email + SMS | done | `planReminders`, `registerFieldResolver` |
 | 12 | Manager approval for booking changes a rule sends to a manager: request with reasons and totals, booking unchanged until approved, applied (re-checked) on approval | done | `modifyReservation`, `completeApprovedChange`, approvals inbox |
 
 Fixed on the way: the signature pad inside a dialog drew nothing (canvas sized before the dialog opened);
@@ -184,4 +185,29 @@ Browser: `e2e-c4-kyc.mjs`, `e2e-c4-agreement.mjs`, `e2e-c4-messages.mjs`, `e2e-c
 - `e2e-c2-live.mjs` occasionally misses its window late in a long run of all suites (passes alone at
   600–800 ms). Ruled out: idle LISTEN connection, re-created workspace, stale workspace id, the client
   listener; notifications do reach the database channel. Next step: server-side logging on `/api/live`.
+
+## Customer messages across the rental
+
+| Message | Trigger | Status |
+| --- | --- | --- |
+| Booking confirmed / changed / cancelled, payment receipt | booking and payment events | done (C3/C4) |
+| Pick-up reminder, return reminder | scheduled from booking times | done (C4) |
+| Car handed over / delivered (fuel, km, photos, return details, roadside help, agreement) | hand-over record | C5 |
+| Car returned (fuel, km, damage, final charges, final invoice) | return record | C5 |
+| Deposit released | deposit release | C5 |
+| Driver on the way (delivery / collection) | delivery job | C5 |
+| Thank you + review request | after return | C5 |
+| Traffic fine / toll charged | fines and Salik billing | C6 |
+
+## Open decisions (owner decides when the product is otherwise ready)
+
+Built behind replaceable ports with test implementations, so nothing waits on these:
+
+| Decision | Today | Port |
+| --- | --- | --- |
+| Card payment gateway (D1): Stripe, a GCC gateway (e.g. Checkout.com, Network International, Telr, PayTabs), Qatar acquirer | test gateway (test cards, 3-D Secure, declines, webhooks) | `packages/payments/src/port.ts` |
+| WhatsApp provider (Meta Cloud API, Twilio, 360dialog) and Meta-approved templates | email + SMS; WhatsApp-shaped messages ready | messaging channel |
+| SMS provider for the GCC (Twilio / Quo today; local sender IDs need registration) | Twilio / Quo adapters | `packages/messaging/src/transport.ts` |
+| Live updates at scale (Postgres channel today; Redis per region later) | Postgres LISTEN/NOTIFY | `apps/web/src/server/live.ts` |
+| Delete the old local WIN1252 database copy `rental_win1252` | kept | local only |
 

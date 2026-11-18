@@ -1,7 +1,7 @@
 import { and, eq } from 'drizzle-orm';
 import { renderMessage, type Channel, type MessageType } from '@rental/core';
 import {
-  claimDueMessages, claimMessage, decryptSecret, dueForOrder, finishMessage, getMailCredentials, messageContext, releaseStuckMessages, schema,
+  claimDueMessages, claimMessage, decryptSecret, dueForOrder, fieldResolverFor, finishMessage, getMailCredentials, messageContext, releaseStuckMessages, schema,
   withTenant, type Db, type MessageContext, type SendOutcome,
 } from '@rental/db';
 import { brandOf, fieldValues, summaryFor, type Extra } from './fields';
@@ -59,6 +59,14 @@ async function deliver(db: Db, tenantId: string, id: string, hooks: Hooks): Prom
   const meta = (m.meta ?? {}) as Record<string, unknown>;
   const retries = ctx.messaging.retries;
   if (ctx.order?.status === 'cancelled' && !CANCEL_TYPES.has(m.type)) return { skipped: 'Order cancelled' };
+
+  // Planned messages (reminders) are filled in now, or skipped when they no longer apply.
+  const resolver = fieldResolverFor(m.type);
+  if (resolver) {
+    const r = await resolver(db, tenantId, m);
+    if (r?.skip) return { skipped: r.skip };
+    if (r?.fields) ctx.message.meta = { ...meta, fields: { ...((meta.fields as Record<string, string> | undefined) ?? {}), ...r.fields } };
+  }
 
   let extra: Extra = { payment: await paymentOf(db, tenantId, meta.paymentId) };
   if (meta.invoiceNumber) extra.invoice = { number: String(meta.invoiceNumber), amountCents: Number(meta.invoiceAmountCents ?? 0) };

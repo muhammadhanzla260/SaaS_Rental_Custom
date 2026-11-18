@@ -116,6 +116,25 @@ export async function resolveOrderToken(db: Db, token: string): Promise<{ tenant
 
 export const quoteUrl = (token: string) => `${(process.env.APP_URL || process.env.BETTER_AUTH_URL || 'http://localhost:3000').replace(/\/$/, '')}/q/${token}`;
 
+// --- send-time fields ----------------------------------------------------------------------------
+
+/**
+ * Some messages are planned days ahead (reminders) and must say what is true when they are sent, or not
+ * go at all. A module registers a resolver for its message types; the dispatcher asks it right before
+ * rendering. Keyed by message type, so platform code never needs to know which vertical a message is.
+ */
+export type FieldResolution = { fields?: Record<string, string>; skip?: string } | null;
+export type FieldResolver = (db: Db, tenantId: string, message: Message) => Promise<FieldResolution>;
+const fieldResolvers = new Map<string, FieldResolver>();
+
+export function registerFieldResolver(types: readonly string[], fn: FieldResolver): void {
+  for (const t of types) fieldResolvers.set(t, fn);
+}
+
+export function fieldResolverFor(type: string): FieldResolver | undefined {
+  return fieldResolvers.get(type);
+}
+
 // --- queue --------------------------------------------------------------------------------------------
 
 export type Enqueue = {
@@ -188,6 +207,8 @@ export async function enqueueOrderMessage(
     automatic: boolean; meta?: Record<string, unknown>; channel?: Channel; audience?: 'customer' | 'contact';
     /** A staff-pressed send that still honours its own on/off switch (coach texts). */
     honourSwitch?: boolean;
+    /** Send later (reminders); default now. */
+    scheduledFor?: Date;
   } = { automatic: true },
 ) {
   const r = await orderForMessages(tx, tenantId, orderId);
@@ -203,7 +224,7 @@ export async function enqueueOrderMessage(
   skip = skip ?? to.skip;
   return enqueueMessage(tx, tenantId, {
     key, type, channel, orderId, locationId: r.order.locationId, audience: opts.audience ?? 'customer', toAddress: to.to, toName: to.name,
-    meta: opts.meta, skip,
+    meta: opts.meta, skip, scheduledFor: opts.scheduledFor,
   });
 }
 

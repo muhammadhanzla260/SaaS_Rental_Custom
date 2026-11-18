@@ -5,7 +5,7 @@ import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import { Check, Eye, Pencil, RotateCw, Search, Send, X } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState, useTransition } from 'react';
 import {
-  CAR_MESSAGE_TYPES, CC_TYPES, describeRule, INSTANT_TYPES, MESSAGE_TYPES, SCHEDULED_TYPES, type MessageType, type ResolvedMessaging, type ScheduleRule,
+  CAR_MESSAGE_TYPES, CAR_REMINDER_TYPES, CC_TYPES, describeRule, INSTANT_TYPES, MESSAGE_TYPES, SCHEDULED_TYPES, type MessageType, type ResolvedMessaging, type ScheduleRule,
 } from '@rental/core';
 import { scope } from '@/components/fields/scope';
 import {
@@ -279,13 +279,48 @@ function CarEmailsTab({ slug, initial, customTemplates, readOnly }: { slug: stri
         <h2 className="text-lg font-semibold text-fg">Sent right away</h2>
         <p className="mb-4 text-[13px] text-fg-2">To the customer as soon as it happens on a booking, from your mail server. Confirmations, changes and cancellations also go by text once SMS is connected under Mail server &amp; SMS. Off means it is logged as skipped.</p>
         <ul className="divide-y divide-subtle">
-          {CAR_MESSAGE_TYPES.map((t) => (
+          {CAR_MESSAGE_TYPES.filter((t) => !(CAR_REMINDER_TYPES as readonly string[]).includes(t)).map((t) => (
             <li key={t} className="flex flex-wrap items-center gap-3 py-3" data-testid={`car-email-${t}`}>
               <Toggle checked={!!v.instant[t]} onChange={(x) => form.set(`instant.${t}`, x)} label={MESSAGE_TYPES[t].label} />
               <span className="min-w-0 flex-1">
                 <span className="flex items-center gap-2 text-sm font-semibold text-fg">{MESSAGE_TYPES[t].label}{customTemplates.some((c) => c.startsWith(`${t}:`)) && <Pill tone="info" dot={false}>Edited</Pill>}</span>
                 <span className="block text-[13px] text-fg-2">{MESSAGE_TYPES[t].when}</span>
               </span>
+              <span className="flex items-center gap-3">
+                {(MESSAGE_TYPES[t].channels as readonly string[]).map((c) => (
+                  <Link key={c} href={`/${slug}/settings/messaging/templates?type=${t}&channel=${c}`} className="flex items-center gap-1 text-[13px] font-semibold text-accent-text hover:underline">
+                    <Pencil className="size-3.5" /> {c === 'sms' ? 'Edit text' : 'Edit email'}
+                  </Link>
+                ))}
+              </span>
+            </li>
+          ))}
+        </ul>
+      </Card>
+      <Card className="p-5 sm:p-6" data-testid="car-reminders">
+        <h2 className="text-lg font-semibold text-fg">Reminders</h2>
+        <p className="mb-4 text-[13px] text-fg-2">Planned from each booking’s times in the branch’s clock, moved when a booking changes, cancelled with it. Filled in when sent, so they say what is still missing then.</p>
+        <ul className="divide-y divide-subtle">
+          {CAR_REMINDER_TYPES.map((t) => (
+            <li key={t} className="flex flex-wrap items-center gap-3 py-3" data-testid={`car-email-${t}`}>
+              <Toggle checked={!!v.instant[t]} onChange={(x) => form.set(`instant.${t}`, x)} label={MESSAGE_TYPES[t].label} />
+              <span className="min-w-0 flex-1">
+                <span className="flex items-center gap-2 text-sm font-semibold text-fg">{MESSAGE_TYPES[t].label}{customTemplates.some((c) => c.startsWith(`${t}:`)) && <Pill tone="info" dot={false}>Edited</Pill>}</span>
+                <span className="block text-[13px] text-fg-2">{MESSAGE_TYPES[t].when}</span>
+              </span>
+              {t === 'car_pickup_reminder' ? (
+                <label className="flex items-center gap-2 text-[13px] text-fg-2">
+                  Day before at
+                  <Input type="time" aria-label="Pick-up reminder time" className="w-28" value={v.carReminders.pickupAt} onChange={(e) => form.set('carReminders.pickupAt', e.target.value)} />
+                </label>
+              ) : (
+                <label className="flex items-center gap-2 text-[13px] text-fg-2">
+                  <Select aria-label="Hours before return" className="w-24" value={String(v.carReminders.returnHoursBefore)} onChange={(e) => form.set('carReminders.returnHoursBefore', Number(e.target.value))}>
+                    {[1, 2, 3, 4, 6, 12, 24].map((h) => <option key={h} value={h}>{h} h</option>)}
+                  </Select>
+                  before return
+                </label>
+              )}
               <span className="flex items-center gap-3">
                 {(MESSAGE_TYPES[t].channels as readonly string[]).map((c) => (
                   <Link key={c} href={`/${slug}/settings/messaging/templates?type=${t}&channel=${c}`} className="flex items-center gap-1 text-[13px] font-semibold text-accent-text hover:underline">
