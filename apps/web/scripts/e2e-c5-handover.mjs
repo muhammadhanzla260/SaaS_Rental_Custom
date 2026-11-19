@@ -155,7 +155,7 @@ check(/Changing: return time/.test(await text('[data-testid=change-preview]')) &
 await waitButton('dialog[open]', 'Save change');
 await clickIn('dialog[open]', 'Save change');
 await page.waitForFunction(() => !document.querySelector('dialog[open]'), { timeout: 20000 }).catch(() => {});
-await new Promise((r) => setTimeout(r, 800));
+await page.waitForFunction(() => (document.querySelector('main')?.innerText.match(/Tax invoice\s+INV-\d{6}/g) ?? []).length >= 2, { timeout: 20000 }).catch(() => {});
 const t2 = await text('main');
 check(/On rent/.test(t2) && (t2.match(/Tax invoice\s+INV-\d{6}/g) ?? []).length >= 2, 'extended: still on rent, re-invoiced');
 

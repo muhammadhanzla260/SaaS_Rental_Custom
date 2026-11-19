@@ -47,9 +47,15 @@ await page.waitForFunction(() => !location.pathname.startsWith('/sign-in'), { ti
 
 // A resident's counter booking.
 await go(`/${SLUG}/reservations/new`);
-await page.type('#cust-q', 'Omar');
-await page.waitForSelector('[role=listbox] [role=option]', { timeout: 15000 });
-await page.evaluate(() => [...document.querySelectorAll('[role=listbox] [role=option]')].find((o) => o.textContent?.includes('Omar Khalid'))?.click());
+// A new customer each run: nothing on file, whatever other tests did before.
+const last = `Kyc${Date.now().toString(36)}`;
+await page.type('#cust-q', `Sami ${last}`);
+await page.waitForFunction(() => [...document.querySelectorAll('button')].some((b) => b.textContent?.trim() === 'New customer'), { timeout: 15000 });
+await page.evaluate(() => [...document.querySelectorAll('button')].find((b) => b.textContent?.trim() === 'New customer')?.click());
+await page.waitForSelector('#nc-phone', { visible: true });
+await page.type('#nc-phone', `+97150${String(Date.now()).slice(-7)}`);
+await page.evaluate(() => [...document.querySelectorAll('button')].find((b) => b.textContent?.trim() === 'Add customer' && !b.disabled)?.click());
+await page.waitForFunction((last) => document.querySelector('main')?.innerText.includes(last) && !document.querySelector('#nc-phone'), { timeout: 15000 }, last);
 await page.waitForFunction(() => document.querySelector('[data-testid=counter-total]')?.textContent?.includes('AED'), { timeout: 20000 });
 await waitButton('main', 'Hold car');
 await clickIn('main', 'Hold car');
