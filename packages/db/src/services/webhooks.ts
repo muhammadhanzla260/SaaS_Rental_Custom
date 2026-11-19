@@ -16,6 +16,11 @@ export async function markWebhook(db: Db, provider: string, eventId: string, ten
   await db.execute(sql`select app_webhook_mark(${provider}, ${eventId}, ${tenantId}::uuid, ${result})`);
 }
 
+/** Processing failed: let the gateway's next retry process the event again. */
+export async function releaseWebhook(db: Db, provider: string, eventId: string): Promise<void> {
+  await db.execute(sql`select app_webhook_release(${provider}, ${eventId})`);
+}
+
 /** Which workspace owns a gateway payment reference (null when unknown). */
 export async function paymentTenant(db: Db, gateway: string, ref: string): Promise<string | null> {
   const [r] = (await db.execute(sql`select app_payment_tenant(${gateway}, ${ref}) as tenant_id`)) as unknown as [{ tenant_id: string | null }];

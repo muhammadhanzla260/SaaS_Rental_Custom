@@ -102,6 +102,8 @@ export const webhookEvents = pgTable('webhook_events', {
   tenantId: uuid('tenant_id'),
   processedAt: timestamp('processed_at', { withTimezone: true }),
   result: text('result'),
+  /** Lease for processing; a retry re-claims an event that was never processed (0056). */
+  claimedAt: timestamp('claimed_at', { withTimezone: true }).notNull().defaultNow(),
 });
 
 export type IssuedDocumentKind = 'tax_invoice' | 'credit_note' | 'receipt';

@@ -11,7 +11,7 @@
  */
 import { and, eq, sql } from 'drizzle-orm';
 import {
-  appendEvent, audit, issueDocument, OrgError, PaymentReceived, postLedger, recordWebhook, markWebhook, paymentTenant, schema, withTenant,
+  appendEvent, audit, issueDocument, OrgError, PaymentReceived, postLedger, recordWebhook, markWebhook, releaseWebhook, paymentTenant, schema, withTenant,
   type Actor, type Db, type Tx, type VerticalScope,
 } from '@rental/db';
 import { GatewayError, type GatewayResult, type WebhookEvent } from './port';
@@ -306,6 +306,16 @@ export async function handleWebhook(db: Db, provider: string, rawBody: string, h
   const e: WebhookEvent = gw.parseWebhook(rawBody, headers, secret, now);
   const first = await recordWebhook(db, provider, e.id, e);
   if (!first) return { duplicate: true as const, result: 'already processed' };
+  try {
+    return await processWebhook(db, provider, e);
+  } catch (err) {
+    // Not processed: the gateway retries (we answer 500) and the retry processes it (QA JG-03).
+    await releaseWebhook(db, provider, e.id).catch(() => {});
+    throw err;
+  }
+}
+
+async function processWebhook(db: Db, provider: string, e: WebhookEvent) {
   const tenantId = await paymentTenant(db, provider, e.gatewayRef);
   if (!tenantId) {
     await markWebhook(db, provider, e.id, null, 'unknown payment');

@@ -10,7 +10,7 @@ import { config } from 'dotenv';
 import { sql } from 'drizzle-orm';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { customerSchema } from '@rental/core';
-import { createCustomer, createDb, listLocations, reconcileOrder, schema, setupOrganization, verifyDocument, withTenant } from '@rental/db';
+import { createCustomer, createDb, listLocations, reconcileOrder, recordWebhook, schema, setupOrganization, verifyDocument, withTenant } from '@rental/db';
 import { handleWebhook, signWebhook, takePayment } from '@rental/payments';
 import { applyPreset, createModel, createVehicle, listClasses } from './fleet';
 import { confirmReservation, holdReservation, cancelReservation } from './reservations';
@@ -218,6 +218,24 @@ describe('webhooks (exit: a replayed webhook changes nothing)', () => {
     const m = await bookingMoney(db, tenantId, b.id);
     expect(m.paid).toBe(20_000);
     expect(m.documents.filter((d) => d.kind === 'receipt')).toHaveLength(1);
+    expect(m.reconciled).toBe(true);
+  });
+
+  it('an event stored but never processed (a crash mid-way) is processed by the retry, once (QA JG-03)', async () => {
+    const b = await confirmedBooking(26);
+    const p = await payBooking(db, tenantId, actor, { reservationId: b.id, method: 'card', amount: 15_000, source: 'tok_3ds', idempotencyKey: key() });
+    expect(p.payment.status).toBe('requires_action');
+    const evt = `evt_${run}_crash`;
+    const body = JSON.stringify({ id: evt, type: 'payment.succeeded', gatewayRef: p.payment.gatewayRef, amount: 15_000, currency: 'AED', occurredAt: new Date().toISOString() });
+    // The first delivery stored the event, then the process died before applying it.
+    await recordWebhook(db, 'test', evt, JSON.parse(body));
+    await owner.db.execute(sql`update webhook_events set claimed_at = now() - interval '5 minutes' where event_id = ${evt}`);
+    const retry = await handleWebhook(db, 'test', body, { 'x-rh-signature': signWebhook(body, SECRET) }, SECRET);
+    expect(retry).toEqual({ duplicate: false, result: 'now succeeded' });
+    const again = await handleWebhook(db, 'test', body, { 'x-rh-signature': signWebhook(body, SECRET) }, SECRET);
+    expect(again.duplicate).toBe(true);
+    const m = await bookingMoney(db, tenantId, b.id);
+    expect(m.paid).toBe(15_000);
     expect(m.reconciled).toBe(true);
   });
 
