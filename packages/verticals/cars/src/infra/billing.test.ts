@@ -14,7 +14,7 @@ import { createCustomer, createDb, listLocations, reconcileOrder, schema, setupO
 import { handleWebhook, signWebhook, takePayment } from '@rental/payments';
 import { applyPreset, createModel, createVehicle, listClasses } from './fleet';
 import { confirmReservation, holdReservation, cancelReservation } from './reservations';
-import { bookingMoney, creditBookingInvoice, issueBookingInvoice, keepFromDeposit, payBooking, refundBookingPayment, releaseDeposit, secureDeposit } from './billing';
+import { bookingMoney, creditBookingInvoice, issueBookingInvoice, keepFromDeposit, payBooking, payFromDeposit, refundBookingPayment, releaseDeposit, secureDeposit } from './billing';
 
 config({ path: resolve(import.meta.dirname, '../../../../../.env'), quiet: true });
 const app = createDb(process.env.DATABASE_URL!, { max: 10 });
@@ -166,6 +166,33 @@ describe('AED booking money lifecycle (exit: reconciles to the minor unit)', () 
     expect(m.payments).toHaveLength(2);
     expect(m.paid).toBe(10_000);
     expect(m.reconciled).toBe(true);
+  });
+});
+
+describe('parallel money on one booking (QA JG-01 / JG-04: never pay more than is owed)', () => {
+  it('6 parallel cash payments of half the balance: exactly 2 succeed, nothing overpaid', async () => {
+    const b = await confirmedBooking(20);
+    const m = await bookingMoney(db, tenantId, b.id);
+    const half = Math.floor(m.balance / 2);
+    const res = await Promise.allSettled(Array.from({ length: 6 }, () => payBooking(db, tenantId, actor, { reservationId: b.id, method: 'cash', amount: half, idempotencyKey: key() })));
+    expect(res.filter((r) => r.status === 'fulfilled')).toHaveLength(2);
+    const after = await bookingMoney(db, tenantId, b.id);
+    expect(after.paid).toBe(half * 2);
+    expect(after.paid).toBeLessThanOrEqual(after.owed);
+  });
+
+  it('5 parallel pay-from-deposit calls apply the balance once; the receivable never goes negative', async () => {
+    const b = await confirmedBooking(24);
+    await secureDeposit(db, tenantId, actor, { reservationId: b.id, method: 'cash', idempotencyKey: key() });
+    const before = await bookingMoney(db, tenantId, b.id);
+    const res = await Promise.allSettled(Array.from({ length: 5 }, () => payFromDeposit(db, tenantId, actor, b.id)));
+    expect(res.some((r) => r.status === 'fulfilled')).toBe(true);
+    const after = await bookingMoney(db, tenantId, b.id);
+    const depositUsed = Math.min(before.balance, before.deposit.charged);
+    expect(after.paid).toBe(depositUsed);
+    expect(after.paid).toBeLessThanOrEqual(after.owed);
+    const receipts = after.documents.filter((d) => d.kind === 'receipt' && d.lines.some((l: { code: string }) => l.code === 'deposit_applied'));
+    expect(receipts.reduce((s, d) => s + d.gross, 0)).toBe(depositUsed);
   });
 });
 

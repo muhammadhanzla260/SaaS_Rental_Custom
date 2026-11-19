@@ -43,6 +43,11 @@ async function buyerOf(tx: Tx, customerId: string) {
   return { name, legalName: c?.companyName ?? null, taxId: (c as { taxId?: string | null } | undefined)?.taxId ?? null, email: c?.email ?? null, phone: c?.phone ?? null, address: null };
 }
 
+/** Serialise money changes on one order: every payment, capture-and-apply and deposit apply takes this first. */
+async function lockOrder(tx: Tx, orderId: string) {
+  await tx.select({ id: schema.orders.id }).from(schema.orders).where(eq(schema.orders.id, orderId)).for('update').limit(1);
+}
+
 async function lockPayment(tx: Tx, id: string): Promise<Payment> {
   const [p] = await tx.select().from(schema.gatewayPayments).where(eq(schema.gatewayPayments.id, id)).for('update').limit(1);
   if (!p) throw new OrgError('Payment not found.', 'not_found');
@@ -110,6 +115,11 @@ export type TakePaymentInput = {
   gateway?: string;
   /** Deposits: the earliest day it may be released. */
   releaseAfter?: string | null;
+  /**
+   * Runs inside the transaction that creates the payment, after the order row is locked, so parallel
+   * payments on one order see each other (e.g. refuse to take more than is left to pay).
+   */
+  guard?: (tx: Tx) => Promise<void>;
 };
 
 export type TakePaymentResult = { payment: Payment; actionUrl: string | null };
@@ -127,11 +137,13 @@ export async function takePayment(db: Db, tenantId: string, actor: Actor, input:
   const { payment, fresh, number } = await withTenant(db, tenantId, async (tx) => {
     const o = await orderHeader(tx, input.orderId);
     if (gw && !gw.capabilities.currencies.includes(o.currency)) throw new OrgError(`This gateway does not take ${o.currency}.`, 'invalid');
+    await lockOrder(tx, input.orderId);
     const [existing] = await tx.select().from(schema.gatewayPayments).where(eq(schema.gatewayPayments.idempotencyKey, input.idempotencyKey)).limit(1);
     if (existing) {
       if (existing.orderId !== input.orderId || existing.amount !== input.amount) throw new OrgError('This payment was already started with different details. Refresh and try again.', 'conflict');
       return { payment: existing, fresh: false, number: o.number };
     }
+    if (input.guard) await input.guard(tx);
     const [row] = await tx
       .insert(schema.gatewayPayments)
       .values({
@@ -237,10 +249,20 @@ export async function orderPayments(db: Db, tenantId: string, orderId: string, s
  * Apply part of a captured deposit to what the customer owes (return charges). The money stays: it moves
  * from the deposit liability to the customer's balance, with a receipt. Nothing is refunded or charged.
  */
-export async function applyDeposit(db: Db, tenantId: string, actor: Actor, paymentId: string, amount: number, scope: Scope) {
+export async function applyDeposit(db: Db, tenantId: string, actor: Actor, paymentId: string, amount: number, scope: Scope, cap?: (tx: Tx) => Promise<number>) {
   return withTenant(db, tenantId, async (tx) => {
+    // Order first, then the payment: the same lock order as every other money path (no deadlocks).
+    const [first] = await tx.select({ orderId: schema.gatewayPayments.orderId }).from(schema.gatewayPayments).where(eq(schema.gatewayPayments.id, paymentId)).limit(1);
+    if (!first) throw new OrgError('Payment not found.', 'not_found');
+    await lockOrder(tx, first.orderId);
     const p = await lockPayment(tx, paymentId);
     if (p.purpose !== 'deposit') throw new OrgError('Only a deposit can be applied.', 'invalid');
+    // Re-read what is owed under the order lock: parallel applies must not pay the same balance twice.
+    if (cap) {
+      const owed = await cap(tx);
+      if (owed <= 0) throw new OrgError('Nothing is owed on this booking.', 'invalid');
+      amount = Math.min(amount, owed);
+    }
     const left = p.captured - p.refunded - p.applied;
     if (!Number.isSafeInteger(amount) || amount <= 0 || amount > left) throw new OrgError(`Apply between 1 and what is left of the deposit (${left}).`, 'invalid');
     const [next] = await tx.update(schema.gatewayPayments).set({ applied: p.applied + amount, updatedAt: new Date() }).where(eq(schema.gatewayPayments.id, p.id)).returning();
@@ -259,7 +281,7 @@ export async function applyDeposit(db: Db, tenantId: string, actor: Actor, payme
       payload: { paymentId: p.id, orderId: p.orderId, amount, currency: p.currency, purpose: 'rental', method: 'deposit', card: null, receiptNumber: doc.number },
     });
     await audit(tx, tenantId, actor, { type: 'payment', id: p.id }, 'payment.deposit_applied', { amount, receipt: doc.number });
-    return { payment: next!, receiptNumber: doc.number };
+    return { payment: next!, receiptNumber: doc.number, amount };
   }, scope);
 }
 

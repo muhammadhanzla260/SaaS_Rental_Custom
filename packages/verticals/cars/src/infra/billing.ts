@@ -118,6 +118,21 @@ export async function bookingMoney(db: Db, tenantId: string, reservationId: stri
   }, CARS);
 }
 
+/**
+ * What is left to pay, read inside a transaction that holds the order lock (see takePayment.guard).
+ * Card payments still in flight (pending, 3-D Secure, authorised) count as paid so two at once cannot both fit.
+ */
+async function balanceInTx(tx: Tx, reservationId: string) {
+  const [h] = await tx.select({ total: schema.orders.totalCents }).from(schema.orders).where(eq(schema.orders.id, reservationId)).limit(1);
+  const docs = await orderDocuments(tx, reservationId);
+  const pays = await tx.select().from(schema.gatewayPayments).where(eq(schema.gatewayPayments.orderId, reservationId));
+  const recent = Date.now() - 30 * 60_000; // an abandoned card attempt stops blocking after 30 minutes
+  const inFlight = pays
+    .filter((p) => p.purpose !== 'deposit' && (p.status === 'authorized' || (['pending', 'requires_action'].includes(p.status) && p.createdAt.getTime() > recent)))
+    .reduce((s, p) => s + p.amount, 0);
+  return owedOf(h?.total ?? 0, docs) - paymentSummary(pays).paid - inFlight;
+}
+
 export type PayInput = { reservationId: string; method: 'card' | 'cash' | 'bank_transfer'; amount: number; source?: string; idempotencyKey: string };
 
 /** Take a rental payment (all or part of what is left). */
@@ -125,7 +140,13 @@ export async function payBooking(db: Db, tenantId: string, actor: Actor, input: 
   const m = await bookingMoney(db, tenantId, input.reservationId);
   if (['expired', 'declined', 'cancelled', 'no_show'].includes(m.status)) throw new OrgError('This booking is closed; it cannot take a payment.', 'invalid');
   if (input.amount > m.balance) throw new OrgError(`Only ${m.balance} is left to pay.`, 'invalid');
-  return takePayment(db, tenantId, actor, { orderId: input.reservationId, purpose: 'rental', method: input.method, kind: 'charge', amount: input.amount, source: input.source, idempotencyKey: input.idempotencyKey }, CARS);
+  return takePayment(db, tenantId, actor, {
+    orderId: input.reservationId, purpose: 'rental', method: input.method, kind: 'charge', amount: input.amount, source: input.source, idempotencyKey: input.idempotencyKey,
+    guard: async (tx) => {
+      const left = Math.max(0, await balanceInTx(tx, input.reservationId));
+      if (input.amount > left) throw new OrgError(left === 0 ? 'This booking is already paid.' : `Only ${left} is left to pay.`, 'conflict');
+    },
+  }, CARS);
 }
 
 /** Secure the security deposit by the workspace's deposit method. */
@@ -180,24 +201,36 @@ export async function payFromDeposit(db: Db, tenantId: string, actor: Actor, res
   if (m.balance <= 0) throw new OrgError('Nothing is owed on this booking.', 'invalid');
   let need = m.balance;
   const applied: { amount: number; receipt: string }[] = [];
+  const cap = (tx: Tx) => balanceInTx(tx, reservationId);
+  // A parallel call may have paid the balance already: then stop instead of paying it twice.
+  const applyOnce = async (paymentId: string, amount: number) => {
+    try {
+      const r = await applyDeposit(db, tenantId, actor, paymentId, amount, CARS, cap);
+      return { amount: r.amount, receiptNumber: r.receiptNumber };
+    } catch (e) {
+      if (e instanceof OrgError && e.message === 'Nothing is owed on this booking.') return null;
+      throw e;
+    }
+  };
   for (const p of m.payments.filter((x) => x.purpose === 'deposit')) {
     if (need <= 0) break;
     if (p.status === 'authorized') {
       const take = Math.min(need, p.amount);
       const captured = await capturePayment(db, tenantId, actor, p.id, take, CARS);
-      const r = await applyDeposit(db, tenantId, actor, captured.id, take, CARS);
-      applied.push({ amount: take, receipt: r.receiptNumber });
-      need -= take;
+      const r = await applyOnce(captured.id, take);
+      if (!r) break;
+      applied.push({ amount: r.amount, receipt: r.receiptNumber });
+      need -= r.amount;
     } else if (['succeeded', 'partially_refunded'].includes(p.status)) {
       const left = p.captured - p.refunded - p.applied;
       if (left <= 0) continue;
-      const take = Math.min(need, left);
-      const r = await applyDeposit(db, tenantId, actor, p.id, take, CARS);
-      applied.push({ amount: take, receipt: r.receiptNumber });
-      need -= take;
+      const r = await applyOnce(p.id, Math.min(need, left));
+      if (!r) break;
+      applied.push({ amount: r.amount, receipt: r.receiptNumber });
+      need -= r.amount;
     }
   }
-  if (!applied.length) throw new OrgError('There is no deposit left to pay from.', 'invalid');
+  if (!applied.length) throw new OrgError((await bookingMoney(db, tenantId, reservationId)).balance <= 0 ? 'Nothing is owed on this booking.' : 'There is no deposit left to pay from.', 'invalid');
   return { applied, stillOwed: need };
 }
 
