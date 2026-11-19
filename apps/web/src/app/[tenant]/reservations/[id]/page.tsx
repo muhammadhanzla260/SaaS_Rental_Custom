@@ -1,17 +1,19 @@
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import { label as statusLabel, nextStatuses } from '@rental/cars';
-import { bookingMoney, getReservation, inputsOf, listClasses, listExtras, listProtection } from '@rental/cars/server';
+import { bookingInspections, bookingMoney, carsForBooking, getReservation, inputsOf, listClasses, listExtras, listProtection } from '@rental/cars/server';
 import { utcToWallTime } from '@rental/core';
 import { listLocations } from '@rental/db';
 import { format, money } from '@rental/kernel';
-import { Card, CardHeader, PageTitle, Pill } from '@/components/kit';
+import { Card, CardHeader, LinkButton, PageTitle, Pill } from '@/components/kit';
 import { db } from '@/server/db';
 import { pageContext } from '@/server/guards';
 import { BookingMoney, type MoneyView } from './booking-money';
 import { ChangeBooking } from './change-booking';
 import { DriversKyc, type KycDriver } from './drivers-kyc';
 import { AgreementCard } from './agreement-card';
+import { InspectionCard, type InspectionView } from './inspection-card';
+import { fileUrl } from '@/lib/urls';
 import { ReservationActions } from './reservation-actions';
 
 export const metadata = { title: 'Booking' };
@@ -25,6 +27,14 @@ export default async function ReservationPage({ params }: { params: Promise<{ te
   const data = await getReservation(db, ctx.tenant.id, id).catch(() => null);
   if (!data) notFound();
   const m = await bookingMoney(db, ctx.tenant.id, id);
+  // Hand-over and return records, with the car they were for.
+  const recorded = await bookingInspections(db, ctx.tenant.id, id);
+  const carNames = recorded.length ? new Map((await carsForBooking(db, ctx.tenant.id, id)).map((c) => [c.id, c.label])) : new Map<string, string>();
+  const inspectionViews: InspectionView[] = recorded.map((x) => ({
+    kind: x.kind, at: x.performedAt.toISOString(), car: carNames.get(x.vehicleId) ?? 'Car', odometerKm: x.odometerKm, fuelEighths: x.fuelEighths, notes: x.notes, overrideReason: x.overrideReason,
+    photos: x.photos.map((ph) => ({ angle: ph.angle, url: fileUrl(ctx.tenant.id, ph.fileId) ?? '' })),
+    damage: x.damage.map((d) => ({ zone: d.zone, kind: d.kind, note: d.note ?? null, url: d.fileId ? fileUrl(ctx.tenant.id, d.fileId) : null, isNew: !!d.isNew })),
+  }));
   // Change booking: what can be picked, and the booking as it is now (in the workspace's time zone).
   const changeable = ['held', 'confirmed', 'ready'].includes(data.reservation.status) && ctx.can('orders.create') && !ctx.readOnly;
   const change = changeable
@@ -73,6 +83,7 @@ export default async function ReservationPage({ params }: { params: Promise<{ te
         <div className="flex flex-wrap items-start gap-2">
           <ReservationActions slug={slug} id={r.id} canConfirm={r.status === 'held'} canCancel={nextStatuses(r.status).includes('cancelled')} holdExpiresAt={r.holdExpiresAt?.toISOString() ?? null} />
           {change && <ChangeBooking slug={slug} id={r.id} timezone={ctx.tenant.timezone} confirmed={r.status !== 'held'} {...change} />}
+          {['confirmed', 'ready'].includes(r.status) && <LinkButton href={`/${slug}/reservations/${r.id}/handover`}>Hand over</LinkButton>}
         </div>
       )}
       {data.pendingChange && (
@@ -116,6 +127,7 @@ export default async function ReservationPage({ params }: { params: Promise<{ te
           {r.riskScore != null && <p className="text-[13px] text-fg-2">Risk check: {r.riskScore} of 100 · {r.riskDecision?.replace('_', ' ')}</p>}
         </Card>
       </div>
+      {inspectionViews.map((v) => <InspectionCard key={v.kind} view={v} locale={ctx.tenant.locale} timezone={ctx.tenant.timezone} />)}
       <BookingMoney slug={slug} reservationId={r.id} view={moneyView} locale={ctx.tenant.locale} canTake={ctx.can('payments.record') && !ctx.readOnly} canRefund={ctx.can('payments.refund') && !ctx.readOnly} />
       <AgreementCard
         slug={slug}

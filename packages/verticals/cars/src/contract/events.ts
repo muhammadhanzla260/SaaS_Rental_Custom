@@ -28,3 +28,7 @@ export const ReservationModified = defineEvent('cars.ReservationModified.v1', {
   }),
   description: 'A car reservation was changed (dates, car class, branch, extras, protection or discount) and re-priced.',
 });
+export const ReservationHandedOver = defineEvent('cars.ReservationHandedOver.v1', {
+  schema: z.object({ ...base, vehicleId: z.string().uuid(), plate: z.string(), odometerKm: z.number().int(), fuelEighths: z.number().int(), inspectionId: z.string().uuid(), override: z.string().nullable() }),
+  description: 'The car was handed over (or delivered) to the customer; the rental is on.',
+});

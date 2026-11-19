@@ -15,7 +15,8 @@ export function SignaturePad({ onChange, label = 'Sign here' }: { onChange: (png
   // Size the drawing surface to its box. Called before drawing too: inside a dialog the canvas has no
   // size when it mounts (the dialog opens after its children), which would leave an empty signature.
   const fit = () => {
-    const c = canvas.current!;
+    const c = canvas.current;
+    if (!c) return; // unmounted (the page moved on)
     const ratio = window.devicePixelRatio || 1;
     const w = Math.round(c.offsetWidth * ratio);
     const h = Math.round(c.offsetHeight * ratio);
@@ -32,7 +33,7 @@ export function SignaturePad({ onChange, label = 'Sign here' }: { onChange: (png
   useEffect(() => {
     fit();
     const ro = new ResizeObserver(() => { if (strokes.current === 0) fit(); });
-    ro.observe(canvas.current!);
+    if (canvas.current) ro.observe(canvas.current);
     return () => ro.disconnect();
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
 

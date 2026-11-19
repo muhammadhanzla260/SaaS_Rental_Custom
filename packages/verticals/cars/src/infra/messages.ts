@@ -11,10 +11,10 @@ import { addDays, CAR_REMINDER_TYPES, parsePreferences, resolveMessaging, utcToW
 import { enqueueOrderMessage, PaymentReceived, registerFieldResolver, schema, subscribe, withTenant, type Db, type Tx } from '@rental/db';
 import { agreementInTx } from './agreement';
 import { kycInTx } from './kyc';
-import { ReservationCancelled, ReservationConfirmed, ReservationModified } from '../contract/events';
+import { ReservationCancelled, ReservationConfirmed, ReservationHandedOver, ReservationModified } from '../contract/events';
 import { owedOf } from './billing';
 import type { StoredQuote } from './stored-quote';
-import { reservations, vehicleClasses } from './schema';
+import { inspections, reservations, vehicleClasses, vehicleModels, vehicles } from './schema';
 
 const PAID_STATUSES = ['succeeded', 'partially_refunded', 'refunded'] as const;
 /** Only bookings the customer was told about get a cancellation email (not a hold released at the counter). */
@@ -60,7 +60,7 @@ async function smsOn(tx: Tx) {
 }
 
 /** The email, and the text when texts are set up: same facts, same switch, one each per event. */
-async function both(tx: Tx, tenantId: string, orderId: string, type: 'car_confirmed' | 'car_modified' | 'car_cancelled', key: string, meta: Record<string, unknown>) {
+async function both(tx: Tx, tenantId: string, orderId: string, type: 'car_confirmed' | 'car_modified' | 'car_cancelled' | 'car_handed_over', key: string, meta: Record<string, unknown>) {
   await enqueueOrderMessage(tx, tenantId, orderId, type, key, { automatic: false, honourSwitch: true, meta });
   if (await smsOn(tx)) await enqueueOrderMessage(tx, tenantId, orderId, type, `${key}:sms`, { automatic: false, honourSwitch: true, meta, channel: 'sms' });
 }
@@ -99,6 +99,32 @@ async function onModified(tx: Tx, e: EventEnvelope) {
   const docs = p.invoiceNumber ? ` New tax invoice ${p.invoiceNumber}${p.creditNoteNumber ? ` (credit note ${p.creditNoteNumber} cancels the previous one)` : ''}.` : '';
   // One email per change: the key carries the booking version the change produced.
   await both(tx, e.tenantId, p.reservationId, 'car_modified', `${p.reservationId}:car_modified:v${b.r.version}`, { reason: p.changes.join(', '), outcome: `${money}${docs}`, fields: { ...b.fields, 'invoice.number': p.invoiceNumber ?? '' } });
+}
+
+const FUEL = ['empty', '1/8', '1/4', '3/8', 'half', '5/8', '3/4', '7/8', 'full'];
+
+async function onHandedOver(tx: Tx, e: EventEnvelope) {
+  const p = ReservationHandedOver.schema.parse(e.payload);
+  const b = await bookingFields(tx, e.tenantId, p.reservationId);
+  if (!b) return;
+  const [ins] = await tx.select({ damage: inspections.damage }).from(inspections).where(eq(inspections.id, p.inspectionId)).limit(1);
+  const [car] = await tx.select({ make: vehicleModels.make, model: vehicleModels.model, plate: vehicles.plate, plateCode: vehicles.plateCode })
+    .from(vehicles).innerJoin(vehicleModels, and(eq(vehicleModels.tenantId, vehicles.tenantId), eq(vehicleModels.id, vehicles.modelId))).where(eq(vehicles.id, p.vehicleId)).limit(1);
+  const plan = (b.r.policySnapshot as { terms?: { plan?: { kmPerDay?: number | null; kmPerMonth?: number | null } } } | null)?.terms?.plan;
+  const km = plan?.kmPerDay == null && plan?.kmPerMonth == null ? 'unlimited kilometres' : plan?.kmPerDay != null ? `${plan.kmPerDay} km a day` : `${plan!.kmPerMonth} km a month`;
+  const damage = (ins?.damage ?? []).map((d) => `${d.zone} ${d.kind}`).join(', ');
+  const [ret] = await tx.select({ name: schema.locations.name }).from(schema.locations).where(eq(schema.locations.id, b.r.returnLocationId)).limit(1);
+  await both(tx, e.tenantId, p.reservationId, 'car_handed_over', `${p.reservationId}:car_handed_over`, {
+    fields: {
+      ...b.fields,
+      'booking.vehicle': car ? `${car.make} ${car.model} · ${[car.plateCode, car.plate].filter(Boolean).join(' ')}` : p.plate,
+      'booking.km_out': p.odometerKm.toLocaleString('en-US'),
+      'booking.fuel_out': FUEL[p.fuelEighths] ?? `${p.fuelEighths}/8`,
+      'booking.damage_out': damage || 'none',
+      'booking.km_included': km,
+      'booking.return_branch': ret?.name ?? b.fields['booking.branch'] ?? '',
+    },
+  });
 }
 
 async function onPayment(tx: Tx, e: EventEnvelope) {
@@ -209,11 +235,12 @@ export function registerCarMessages() {
   subscribe({
     name: 'cars.booking_emails',
     verticals: 'cars',
-    events: [ReservationConfirmed.name, ReservationModified.name, ReservationCancelled.name, PaymentReceived.name],
+    events: [ReservationConfirmed.name, ReservationModified.name, ReservationCancelled.name, ReservationHandedOver.name, PaymentReceived.name],
     handle: async (e, { tx }) => {
       if (e.name === ReservationConfirmed.name) return onConfirmed(tx, e);
       if (e.name === ReservationModified.name) return onModified(tx, e);
       if (e.name === ReservationCancelled.name) return onCancelled(tx, e);
+      if (e.name === ReservationHandedOver.name) return onHandedOver(tx, e);
       if (e.name === PaymentReceived.name) return onPayment(tx, e);
     },
   });

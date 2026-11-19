@@ -115,5 +115,6 @@ jobs:
           node scripts/e2e-c4-agreement.mjs
           node scripts/e2e-c4-messages.mjs
           node scripts/e2e-c4-change-approval.mjs
+          node scripts/e2e-c5-handover.mjs
       - if: failure()
         run: tail -200 web.log

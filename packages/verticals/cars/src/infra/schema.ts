@@ -288,3 +288,28 @@ export const agreements = cars.table(
   },
   (t) => [primaryKey({ columns: [t.tenantId, t.id] })],
 );
+
+/** C5: hand-over and return inspections (immutable; migration 0054). */
+export type InspectionPhoto = { angle: string; fileId: string };
+export type DamageMark = { zone: string; kind: string; note?: string | null; fileId?: string | null; isNew?: boolean };
+export const inspections = cars.table(
+  'inspections',
+  {
+    tenantId: tenantId(),
+    id: id(),
+    reservationId: uuid('reservation_id').notNull(),
+    vehicleId: uuid('vehicle_id').notNull(),
+    kind: text('kind').$type<'handover' | 'return'>().notNull(),
+    odometerKm: integer('odometer_km').notNull(),
+    fuelEighths: smallint('fuel_eighths').notNull(),
+    photos: jsonb('photos').$type<InspectionPhoto[]>().notNull().default([]),
+    damage: jsonb('damage').$type<DamageMark[]>().notNull().default([]),
+    notes: text('notes'),
+    signatureFileId: uuid('signature_file_id'),
+    overrideReason: text('override_reason'),
+    clientRef: text('client_ref'),
+    performedByUserId: text('performed_by_user_id'),
+    performedAt: timestamp('performed_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [primaryKey({ columns: [t.tenantId, t.id] })],
+);

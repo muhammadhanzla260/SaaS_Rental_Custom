@@ -12,7 +12,7 @@ This folder holds the per-phase notes. Work stays local (branch per phase, `cars
 | C2 Booking core, risk | 10–14 | done (local) |
 | C3 Payments, webhooks | 13–16 | done (local; test gateway — live gateway waits on decision D1) |
 | C4 Drivers, KYC, WhatsApp | 17–20 | done (local) — WhatsApp waits on the provider decision |
-| C5 Offline field app | 21–24 | not started |
+| C5 Offline field app | 21–24 | in progress |
 | C6 Monthly, tolls, fines | 25–28 | not started |
 | C7 Billing, pen test | 29–31 | not started |
 | C8 Agents (parallel) | 6–31 | not started |
@@ -192,7 +192,7 @@ Browser: `e2e-c4-kyc.mjs`, `e2e-c4-agreement.mjs`, `e2e-c4-messages.mjs`, `e2e-c
 | --- | --- | --- |
 | Booking confirmed / changed / cancelled, payment receipt | booking and payment events | done (C3/C4) |
 | Pick-up reminder, return reminder | scheduled from booking times | done (C4) |
-| Car handed over / delivered (fuel, km, photos, return details, roadside help, agreement) | hand-over record | C5 |
+| Car handed over / delivered (fuel, km, photos, return details, roadside help, agreement) | hand-over record | done (C5) |
 | Car returned (fuel, km, damage, final charges, final invoice) | return record | C5 |
 | Deposit released | deposit release | C5 |
 | Driver on the way (delivery / collection) | delivery job | C5 |
@@ -210,4 +210,19 @@ Built behind replaceable ports with test implementations, so nothing waits on th
 | SMS provider for the GCC (Twilio / Quo today; local sender IDs need registration) | Twilio / Quo adapters | `packages/messaging/src/transport.ts` |
 | Live updates at scale (Postgres channel today; Redis per region later) | Postgres LISTEN/NOTIFY | `apps/web/src/server/live.ts` |
 | Delete the old local WIN1252 database copy `rental_win1252` | kept | local only |
+
+## C5 checklist
+
+| # | Item | Status | Where |
+| --- | --- | --- | --- |
+| 1 | Assign a specific car (same class, available, not booked for overlapping dates; database refuses double assignment) | done | `assignVehicle`, holds exclusion |
+| 2 | Hand-over screen for a phone: car, km (not below the last reading), fuel in eighths, photos by angle, existing damage, notes, customer acknowledgement | done | `/reservations/[id]/handover` |
+| 3 | Hand-over gate; manager override with a recorded reason | done | `handOver` |
+| 4 | Inspections are evidence: immutable, idempotent by client reference (safe retries, offline queue later) | done | `0054` |
+| 5 | Booking on rent; car odometer updated; "car handed over" email + text | done | `ReservationHandedOver` |
+| 6 | Return: km, fuel, new damage, late return, charges, final invoice, close; deposit release | next | |
+| 7 | Upgrades into another class at hand-over | later | |
+| 8 | Offline: queue inspections on the phone and sync | later | client reference already in place |
+
+Browser: `e2e-c5-handover.mjs`.
 

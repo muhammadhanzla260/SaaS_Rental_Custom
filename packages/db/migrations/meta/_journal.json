@@ -372,6 +372,13 @@
       "when": 1794931430813,
       "tag": "0053_cars_agreements",
       "breakpoints": true
+    },
+    {
+      "idx": 54,
+      "version": "7",
+      "when": 1794995804739,
+      "tag": "0054_cars_inspections",
+      "breakpoints": true
     }
   ]
 }

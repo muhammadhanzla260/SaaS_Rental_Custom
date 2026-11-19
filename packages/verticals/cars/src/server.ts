@@ -9,3 +9,4 @@ export * from './infra/dashboard';
 export * from './infra/kyc';
 export * from './infra/agreement';
 export * from './infra/portal';
+export * from './infra/handover';

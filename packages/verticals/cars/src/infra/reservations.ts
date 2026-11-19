@@ -236,8 +236,9 @@ export async function listReservations(db: Db, tenantId: string, opts: { from: D
 }
 
 /** One reservation with its drivers, approval state and gate checklist (documents arrive in C4, payment in C3). */
-export async function getReservation(db: Db, tenantId: string, id: string) {
-  return withTenant(db, tenantId, async (tx) => {
+/** One reservation with its drivers, checklist, documents and agreement, inside a transaction (hand-over uses it). */
+export async function reservationInTx(tx: Tx, tenantId: string, id: string) {
+  {
     const [r] = await tx.select().from(reservations).where(eq(reservations.id, id)).limit(1);
     if (!r) throw new OrgError('Reservation not found.', 'not_found');
     const [h] = await tx
@@ -280,7 +281,11 @@ export async function getReservation(db: Db, tenantId: string, id: string) {
     });
     const verified = new Map(kyc.map((k) => [k.driverId, k.requirements.every((x) => x.state === 'verified')]));
     return { reservation: r, header: h!, className: cls?.name ?? '', classCode: cls?.code ?? '', drivers: drivers.map((d) => ({ ...d, verified: verified.get(d.id) ?? d.verified })), approval, checklist, kyc, agreement, pendingChange: pendingChange ?? null };
-  }, CARS);
+  }
+}
+
+export function getReservation(db: Db, tenantId: string, id: string) {
+  return withTenant(db, tenantId, (tx) => reservationInTx(tx, tenantId, id), CARS);
 }
 
 /** Class × day grid for the fleet calendar: cars available in the class and cars held each day. */
