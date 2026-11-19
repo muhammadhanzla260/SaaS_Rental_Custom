@@ -202,7 +202,7 @@ export async function voidPayment(db: Db, tenantId: string, actor: Actor, paymen
 export async function refundPayment(db: Db, tenantId: string, actor: Actor, input: { paymentId: string; amount: number; reason: string; idempotencyKey: string }, scope: Scope) {
   const p = await withTenant(db, tenantId, (tx) => lockPayment(tx, input.paymentId), scope);
   if (!['succeeded', 'partially_refunded'].includes(p.status)) throw new OrgError('Only a completed payment can be refunded.', 'invalid');
-  if (!Number.isSafeInteger(input.amount) || input.amount <= 0 || input.amount > p.captured - p.refunded) throw new OrgError('Refund between 1 and what is left on the payment.', 'invalid');
+  if (!Number.isSafeInteger(input.amount) || input.amount <= 0 || input.amount > p.captured - p.refunded - p.applied) throw new OrgError('Refund between 1 and what is left on the payment.', 'invalid');
   if (!input.reason.trim()) throw new OrgError('Say why you are refunding.', 'invalid');
   const prior = await withTenant(db, tenantId, async (tx) => (await tx.select().from(schema.gatewayRefunds).where(eq(schema.gatewayRefunds.idempotencyKey, input.idempotencyKey)).limit(1))[0], scope);
   if (prior) return { refund: prior, payment: p };
@@ -216,7 +216,7 @@ export async function refundPayment(db: Db, tenantId: string, actor: Actor, inpu
 }
 
 async function recordRefund(tx: Tx, tenantId: string, actor: Actor, p: Payment, amount: number, reason: string, ref: string | null, key: string) {
-  if (amount > p.captured - p.refunded) throw new OrgError('Refund exceeds what is left on the payment.', 'invalid');
+  if (amount > p.captured - p.refunded - p.applied) throw new OrgError('Refund exceeds what is left on the payment.', 'invalid');
   const [refund] = await tx.insert(schema.gatewayRefunds).values({ tenantId, paymentId: p.id, amount, currency: p.currency, reason: reason.slice(0, 300), gatewayRefundRef: ref, idempotencyKey: key, createdByUserId: actor.userId ?? null }).returning();
   const refunded = p.refunded + amount;
   const [next] = await tx.update(schema.gatewayPayments).set({ refunded, status: refunded === p.captured ? 'refunded' : 'partially_refunded', updatedAt: new Date() }).where(eq(schema.gatewayPayments.id, p.id)).returning();
@@ -233,10 +233,40 @@ export async function orderPayments(db: Db, tenantId: string, orderId: string, s
 }
 
 /** Totals for the booking page: what was paid, refunded and is held on cards. */
+/**
+ * Apply part of a captured deposit to what the customer owes (return charges). The money stays: it moves
+ * from the deposit liability to the customer's balance, with a receipt. Nothing is refunded or charged.
+ */
+export async function applyDeposit(db: Db, tenantId: string, actor: Actor, paymentId: string, amount: number, scope: Scope) {
+  return withTenant(db, tenantId, async (tx) => {
+    const p = await lockPayment(tx, paymentId);
+    if (p.purpose !== 'deposit') throw new OrgError('Only a deposit can be applied.', 'invalid');
+    const left = p.captured - p.refunded - p.applied;
+    if (!Number.isSafeInteger(amount) || amount <= 0 || amount > left) throw new OrgError(`Apply between 1 and what is left of the deposit (${left}).`, 'invalid');
+    const [next] = await tx.update(schema.gatewayPayments).set({ applied: p.applied + amount, updatedAt: new Date() }).where(eq(schema.gatewayPayments.id, p.id)).returning();
+    await postLedger(tx, tenantId, {
+      orderId: p.orderId, currency: p.currency, memo: 'Paid from the security deposit', source: { type: 'deposit_applied', id: p.id },
+      lines: [{ account: 'liability:deposit', debit: amount }, { account: 'receivable:customer', credit: amount }],
+    });
+    const o = await orderHeader(tx, p.orderId);
+    const doc = await issueDocument(tx, tenantId, actor, {
+      kind: 'receipt', orderId: p.orderId, currency: p.currency, buyer: await buyerOf(tx, o.customerId), paymentId: p.id, taxRateBp: 0, pricesIncludeTax: false,
+      lines: [{ code: 'deposit_applied', label: `Paid from the security deposit · ${o.number}`, quantity: 1, unit: null, amount, taxable: false }],
+    });
+    await appendEvent(tx, tenantId, PaymentReceived, {
+      key: `payment:${p.id}:applied:${next!.applied}`,
+      actor: { kind: actor.type === 'ai' ? 'agent' : actor.type === 'user' ? 'user' : 'system', id: actor.userId ?? null },
+      payload: { paymentId: p.id, orderId: p.orderId, amount, currency: p.currency, purpose: 'rental', method: 'deposit', card: null, receiptNumber: doc.number },
+    });
+    await audit(tx, tenantId, actor, { type: 'payment', id: p.id }, 'payment.deposit_applied', { amount, receipt: doc.number });
+    return { payment: next!, receiptNumber: doc.number };
+  }, scope);
+}
+
 export function paymentSummary(pays: Payment[]) {
-  const live = (p: Payment) => p.captured - p.refunded;
+  const live = (p: Payment) => p.captured - p.refunded - p.applied;
   return {
-    paid: pays.filter((p) => p.purpose !== 'deposit').reduce((s, p) => s + live(p), 0),
+    paid: pays.filter((p) => p.purpose !== 'deposit').reduce((s, p) => s + live(p), 0) + pays.reduce((s, p) => s + p.applied, 0),
     depositCharged: pays.filter((p) => p.purpose === 'deposit').reduce((s, p) => s + live(p), 0),
     depositHeld: pays.filter((p) => p.purpose === 'deposit' && p.status === 'authorized').reduce((s, p) => s + p.amount, 0),
     refunded: pays.reduce((s, p) => s + p.refunded, 0),

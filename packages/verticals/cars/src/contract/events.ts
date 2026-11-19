@@ -32,3 +32,14 @@ export const ReservationHandedOver = defineEvent('cars.ReservationHandedOver.v1'
   schema: z.object({ ...base, vehicleId: z.string().uuid(), plate: z.string(), odometerKm: z.number().int(), fuelEighths: z.number().int(), inspectionId: z.string().uuid(), override: z.string().nullable() }),
   description: 'The car was handed over (or delivered) to the customer; the rental is on.',
 });
+export const ReservationReturned = defineEvent('cars.ReservationReturned.v1', {
+  schema: z.object({
+    ...base, vehicleId: z.string().uuid(), inspectionId: z.string().uuid(), kmIn: z.number().int(), fuelIn: z.number().int(), driven: z.number().int(),
+    charges: z.number().int(), currency: z.string().length(3), invoiceNumber: z.string().nullable(), depositReleaseOn: z.string().nullable(),
+  }),
+  description: 'The car came back; return charges were invoiced and the rental is closed.',
+});
+export const ReservationDepositReleased = defineEvent('cars.ReservationDepositReleased.v1', {
+  schema: z.object({ reservationId: z.string().uuid(), number: z.string(), paymentId: z.string().uuid(), amount: z.number().int(), currency: z.string().length(3), how: z.enum(['hold_cancelled', 'refund_card', 'refund_cash', 'refund_bank']), applied: z.number().int() }),
+  description: 'What was left of the security deposit went back to the customer.',
+});

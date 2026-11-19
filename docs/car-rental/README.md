@@ -193,10 +193,10 @@ Browser: `e2e-c4-kyc.mjs`, `e2e-c4-agreement.mjs`, `e2e-c4-messages.mjs`, `e2e-c
 | Booking confirmed / changed / cancelled, payment receipt | booking and payment events | done (C3/C4) |
 | Pick-up reminder, return reminder | scheduled from booking times | done (C4) |
 | Car handed over / delivered (fuel, km, photos, return details, roadside help, agreement) | hand-over record | done (C5) |
-| Car returned (fuel, km, damage, final charges, final invoice) | return record | C5 |
-| Deposit released | deposit release | C5 |
+| Car returned (fuel, km, damage, final charges, final invoice) | return record | done (C5) |
+| Deposit released | deposit release | done (C5) |
 | Driver on the way (delivery / collection) | delivery job | C5 |
-| Thank you + review request | after return | C5 |
+| Thank you + review request | after return | done (C5, next day 10:00) |
 | Traffic fine / toll charged | fines and Salik billing | C6 |
 
 ## Open decisions (owner decides when the product is otherwise ready)
@@ -220,9 +220,13 @@ Built behind replaceable ports with test implementations, so nothing waits on th
 | 3 | Hand-over gate; manager override with a recorded reason | done | `handOver` |
 | 4 | Inspections are evidence: immutable, idempotent by client reference (safe retries, offline queue later) | done | `0054` |
 | 5 | Booking on rent; car odometer updated; "car handed over" email + text | done | `ReservationHandedOver` |
-| 6 | Return: km, fuel, new damage, late return, charges, final invoice, close; deposit release | next | |
+| 6 | Return screen: km, fuel, photos, new damage with amounts, earlier return time; live charge preview | done | `/reservations/[id]/return` |
+| 7a | Return charges (pure, tested): extra km, late hours / days after the grace, fuel per eighth (new setting, preset defaults), priced damage | done | `domain/settlement.ts` |
+| 7b | Charges on a return tax invoice; rental closed; car freed and odometer updated; deposit release date moved to the real return | done | `returnCar` |
+| 7c | Pay from deposit: captures a hold or applies a charged deposit to the balance (no refund-and-recharge), receipt, ledger | done | `0055`, `applyDeposit`, `payFromDeposit` |
+| 7d | Closed bookings still take payment (return charges); no new deposit once the car is back | done | |
 | 7 | Upgrades into another class at hand-over | later | |
 | 8 | Offline: queue inspections on the phone and sync | later | client reference already in place |
 
-Browser: `e2e-c5-handover.mjs`.
+Browser: `e2e-c5-handover.mjs`, `e2e-c5-return.mjs`.
 

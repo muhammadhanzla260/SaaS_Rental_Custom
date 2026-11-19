@@ -259,8 +259,8 @@ export async function reservationInTx(tx: Tx, tenantId: string, id: string) {
     const agreement = await agreementInTx(tx, tenantId, id);
     // Money (C3): paid in full, and the deposit secured by the workspace's deposit method.
     const pays = await tx.select().from(schema.gatewayPayments).where(eq(schema.gatewayPayments.orderId, id));
-    const live = (p: (typeof pays)[number]) => p.captured - p.refunded;
-    const paid = pays.filter((p) => p.purpose !== 'deposit').reduce((s, p) => s + live(p), 0);
+    const live = (p: (typeof pays)[number]) => p.captured - p.refunded - p.applied;
+    const paid = pays.filter((p) => p.purpose !== 'deposit').reduce((s, p) => s + live(p), 0) + pays.reduce((s, p) => s + p.applied, 0);
     const depositHeld = pays.filter((p) => p.purpose === 'deposit').reduce((s, p) => s + (p.status === 'authorized' ? p.amount : live(p)), 0);
     const strategy = String(priced.settings['cars.deposit_strategy'] ?? 'card_hold');
     const depositDue = strategy === 'card_hold' || strategy === 'charge_refund' ? ((r.quote as { deposit?: { amount: number } } | null)?.deposit?.amount ?? 0) : 0;

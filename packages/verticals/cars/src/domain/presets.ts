@@ -119,7 +119,7 @@ export const PRESETS: Record<string, Preset> = {
     description: 'Economy to SUV, daily and weekly, 250 km a day, VAT-inclusive prices, Salik at cost + AED 1.',
     settings: {
       'cars.km_per_day': 250, 'cars.km_per_month': 4500, 'cars.excess_per_km': 75, 'cars.deposit_amount': 100000, 'cars.deposit_release_days': 21,
-      'cars.toll_admin_fee': 100, 'cars.fine_admin_fee': 5000, 'cars.young_driver_age': 25, 'cars.young_driver_fee_per_day': 3000,
+      'cars.toll_admin_fee': 100, 'cars.fine_admin_fee': 5000, 'cars.young_driver_age': 25, 'cars.young_driver_fee_per_day': 3000, 'cars.fuel_per_eighth': 3000,
       'cars.additional_driver_fee_per_day': 2500, 'cars.vat_bp': 500, 'cars.prices_include_vat': true, 'cars.grace_minutes': 29, 'cars.late_hours_max': 2,
     },
     classes: [
@@ -138,7 +138,7 @@ export const PRESETS: Record<string, Preset> = {
     code: 'dubai_luxury', name: 'Dubai luxury', country: 'AE', currency: 'AED',
     description: 'Luxury and exotic cars booked as a specific vehicle, AED 5,000 deposits, 250 km a day, under-25 approval.',
     settings: {
-      'cars.km_per_day': 250, 'cars.excess_per_km': 2000, 'cars.deposit_amount': 500000, 'cars.deposit_release_days': 30, 'cars.toll_admin_fee': 100,
+      'cars.km_per_day': 250, 'cars.excess_per_km': 2000, 'cars.deposit_amount': 500000, 'cars.deposit_release_days': 30, 'cars.toll_admin_fee': 100, 'cars.fuel_per_eighth': 6000,
       'cars.fine_admin_fee': 5000, 'cars.young_driver_age': 25, 'cars.vat_bp': 500, 'cars.prices_include_vat': true, 'cars.booked_as': 'vehicle',
       'cars.grace_minutes': 29, 'cars.late_hours_max': 2,
     },
@@ -169,7 +169,7 @@ export const PRESETS: Record<string, Preset> = {
   doha: {
     code: 'doha', name: 'Doha', country: 'QA', currency: 'QAR',
     description: 'Unlimited km, QAR 1,500 card hold, visitor licence rules, no VAT today (verify).',
-    settings: { 'cars.km_per_day': null, 'cars.deposit_amount': 150000, 'cars.deposit_strategy': 'card_hold', 'cars.vat_bp': 0, 'cars.min_driver_age': 21 },
+    settings: { 'cars.km_per_day': null, 'cars.deposit_amount': 150000, 'cars.deposit_strategy': 'card_hold', 'cars.vat_bp': 0, 'cars.min_driver_age': 21, 'cars.fuel_per_eighth': 3000 },
     classes: [{ code: 'ECON', name: 'Economy', example: 'Toyota Yaris or similar', bookedAs: 'class', ratePlan: { code: 'ECON-DOH', daily: 12000, weekly: 70000, monthly: 220000 }, settings: {} }],
     extras: [{ code: 'CHILD_SEAT', label: 'Child seat', price: 2500, per: 'day', capPerUnit: 25000 }],
     protection: [{ code: 'CDW', label: 'Collision damage waiver', perDay: 4000 }],
@@ -178,7 +178,7 @@ export const PRESETS: Record<string, Preset> = {
   muscat: {
     code: 'muscat', name: 'Muscat', country: 'OM', currency: 'OMR',
     description: '200 km a day, OMR 0.070 per extra km, OMR 100 deposit, ages 21–75, OMR 5 a day under 25.',
-    settings: { 'cars.km_per_day': 200, 'cars.excess_per_km': 70, 'cars.deposit_amount': 100000, 'cars.vat_bp': 500, 'cars.prices_include_vat': false, 'cars.young_driver_fee_per_day': 5000, 'cars.max_driver_age': 75 },
+    settings: { 'cars.km_per_day': 200, 'cars.excess_per_km': 70, 'cars.deposit_amount': 100000, 'cars.vat_bp': 500, 'cars.prices_include_vat': false, 'cars.young_driver_fee_per_day': 5000, 'cars.max_driver_age': 75, 'cars.fuel_per_eighth': 3000 },
     classes: [
       { code: 'ECON', name: 'Economy', example: 'Hyundai Accent or similar', bookedAs: 'class', ratePlan: { code: 'ECON-MCT', daily: 12500, weekly: 75000, monthly: 250000, kmPerDay: 200, excessPerKm: 70 }, settings: {} },
       { code: '4X4', name: '4x4', example: 'Toyota Land Cruiser or similar', bookedAs: 'class', ratePlan: { code: '4X4-MCT', daily: 45000, weekly: 270000, kmPerDay: 200, excessPerKm: 150 }, settings: { 'cars.min_driver_age': 25 } },

@@ -20,7 +20,7 @@ export async function carsDashboard(db: Db, tenantId: string, opts: { timezone: 
   return withTenant(db, tenantId, async (tx) => {
     // Paid = rental payments captured less refunded; owed = invoices less credit notes once invoiced, else the total.
     const money = sql`
-      coalesce((select sum(p.captured - p.refunded) from gateway_payments p where p.order_id = o.id and p.purpose <> 'deposit'), 0) as paid,
+      coalesce((select sum(case when p.purpose = 'deposit' then p.applied else p.captured - p.refunded end) from gateway_payments p where p.order_id = o.id), 0) as paid,
       case when exists (select 1 from issued_documents d where d.order_id = o.id and d.kind = 'tax_invoice')
         then (select coalesce(sum(case d.kind when 'tax_invoice' then d.gross when 'credit_note' then -d.gross else 0 end), 0) from issued_documents d where d.order_id = o.id)
         else o.total_cents end as owed`;

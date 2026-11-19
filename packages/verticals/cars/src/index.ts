@@ -6,3 +6,4 @@ export * from './domain/reservation';
 export * from './domain/risk';
 export * from './domain/kyc';
 export * from './domain/agreement';
+export * from './domain/settlement';

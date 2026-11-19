@@ -7,7 +7,7 @@ import { format, money, toMajorString } from '@rental/kernel';
 import { AffixInput, Button, Card, CardHeader, Field, Input, Modal, Notice, Pill, Segmented, Select, Textarea, useToast } from '@/components/kit';
 import type { ActionResult } from '@/lib/result';
 import {
-  finishTestThreeDsAction, keepDepositAction, payBookingAction, refundPaymentAction, releaseDepositAction, secureDepositAction, stepUpAction,
+  finishTestThreeDsAction, keepDepositAction, payBookingAction, payFromDepositAction, refundPaymentAction, releaseDepositAction, secureDepositAction, stepUpAction,
 } from '@/server/actions/booking-money';
 
 export type MoneyPayment = {
@@ -18,7 +18,7 @@ export type MoneyDocument = { id: string; kind: 'tax_invoice' | 'credit_note' | 
 export type MoneyView = {
   currency: string; total: number; credited: number; owed: number; paid: number; balance: number; refunded: number;
   deposit: { amount: number; strategy: string; held: number; charged: number; secured: boolean; releaseDays: number };
-  payments: MoneyPayment[]; documents: MoneyDocument[]; reconciled: boolean; open: boolean;
+  payments: MoneyPayment[]; documents: MoneyDocument[]; reconciled: boolean; open: boolean; depositOpen: boolean;
 };
 
 const PURPOSE: Record<string, string> = { rental: 'Rental', deposit: 'Deposit', extension: 'Extension', damage: 'Damage', tolls: 'Tolls', fines: 'Fines', fees: 'Fees', other: 'Payment' };
@@ -113,7 +113,10 @@ export function BookingMoney({ slug, reservationId, view, locale, canTake, canRe
           canTake && view.open ? (
             <div className="flex flex-wrap gap-2">
               {view.balance > 0 && <Button size="sm" onClick={() => open({ kind: 'pay' })}>Take payment</Button>}
-              {view.deposit.amount > 0 && !view.deposit.secured && <Button size="sm" variant="secondary" onClick={() => open({ kind: 'deposit' })}>Take deposit</Button>}
+              {view.balance > 0 && canRefund && (view.deposit.held > 0 || view.deposit.charged > 0) && !view.depositOpen && (
+                <Button size="sm" variant="secondary" pending={pending} onClick={() => start(() => act(() => payFromDepositAction(slug, reservationId), (r) => toast(r.message ?? 'Paid from the deposit')))}>Pay from deposit</Button>
+              )}
+              {view.depositOpen && view.deposit.amount > 0 && !view.deposit.secured && <Button size="sm" variant="secondary" onClick={() => open({ kind: 'deposit' })}>Take deposit</Button>}
             </div>
           ) : undefined
         }

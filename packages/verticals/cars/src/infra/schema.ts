@@ -291,7 +291,7 @@ export const agreements = cars.table(
 
 /** C5: hand-over and return inspections (immutable; migration 0054). */
 export type InspectionPhoto = { angle: string; fileId: string };
-export type DamageMark = { zone: string; kind: string; note?: string | null; fileId?: string | null; isNew?: boolean };
+export type DamageMark = { zone: string; kind: string; note?: string | null; fileId?: string | null; isNew?: boolean; amount?: number };
 export const inspections = cars.table(
   'inspections',
   {

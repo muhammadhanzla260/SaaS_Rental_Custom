@@ -26,6 +26,8 @@ export const gatewayPayments = pgTable(
     amount: bigint('amount', { mode: 'number' }).notNull(),
     captured: bigint('captured', { mode: 'number' }).notNull().default(0),
     refunded: bigint('refunded', { mode: 'number' }).notNull().default(0),
+    /** Deposits: the part applied to what the customer owes (migration 0055). */
+    applied: bigint('applied', { mode: 'number' }).notNull().default(0),
     currency: text('currency').notNull(),
     gatewayRef: text('gateway_ref'),
     idempotencyKey: text('idempotency_key').notNull(),

@@ -216,6 +216,8 @@ export function summaryFor(type: MessageType, v: FieldValues): EmailSummary {
       return rows([['Booking', v['booking.number']], ['Car', v['booking.car']], ['Pick-up', `${v['booking.pickup']} · ${v['booking.branch']}`], ['Return', v['booking.return']], ['New total', v['order.total']], ['Left to pay', v['order.balance']], ['Tax invoice', v['invoice.number']]]);
     case 'car_handed_over':
       return rows([['Car', v['booking.vehicle']], ['Odometer', v['booking.km_out'] ? `${v['booking.km_out']} km` : undefined], ['Fuel', v['booking.fuel_out']], ['Damage noted', v['booking.damage_out']], ['Return', `${v['booking.return']} · ${v['booking.return_branch']}`]]);
+    case 'car_returned':
+      return rows([['Odometer', v['booking.km_in'] ? `${v['booking.km_in']} km` : undefined], ['Fuel', v['booking.fuel_in']], ['New damage', v['booking.damage_in']], ['Deposit released', v['booking.deposit_release']]]);
     case 'car_receipt':
       return rows([['Receipt', v['payment.number']], ['Paid', v['payment.amount']], ['Booking', v['booking.number']], ['Left to pay', v['order.balance']]]);
     case 'car_cancelled':

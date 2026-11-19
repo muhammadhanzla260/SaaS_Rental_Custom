@@ -77,6 +77,10 @@ export const S = {
     key: 'cars.prices_include_vat', context: 'cars', label: 'Prices include VAT', description: 'UAE shows VAT-inclusive prices.',
     schema: z.boolean(), default: false, levels: ['workspace'], editRoles: EDITORS, locksAtConfirm: true,
   }),
+  fuelPerEighth: carsSettings.define({
+    key: 'cars.fuel_per_eighth', context: 'cars', label: 'Fuel charge per eighth of a tank', description: 'Charged for each eighth missing at return (fuel plus the refuelling service).',
+    schema: minor, default: 0, levels: PRICING_LEVELS, editRoles: MANAGERS, locksAtConfirm: true,
+  }),
   tollAdminFee: carsSettings.define({
     key: 'cars.toll_admin_fee', context: 'cars', label: 'Admin fee per toll', description: 'Added to each Salik/Darb crossing.',
     schema: minor, default: 0, levels: ['workspace', 'branch'], editRoles: EDITORS, locksAtConfirm: true,
@@ -154,6 +158,7 @@ export const SETTING_UNITS: Readonly<Record<string, 'money' | 'percent_bp' | 'km
   'cars.excess_per_km': 'money',
   'cars.vat_bp': 'percent_bp',
   'cars.prices_include_vat': 'boolean',
+  'cars.fuel_per_eighth': 'money',
   'cars.toll_admin_fee': 'money',
   'cars.fine_admin_fee': 'money',
   'cars.overbooking_pct': 'percent',

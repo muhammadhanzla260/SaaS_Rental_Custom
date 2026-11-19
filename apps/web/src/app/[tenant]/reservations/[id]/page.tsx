@@ -58,7 +58,9 @@ export default async function ReservationPage({ params }: { params: Promise<{ te
     : null;
   const moneyView: MoneyView = {
     currency: m.currency, total: m.total, credited: m.credited, owed: m.owed, paid: m.paid, balance: m.balance, refunded: m.refunded, deposit: m.deposit, reconciled: m.reconciled,
-    open: !['expired', 'declined', 'cancelled', 'no_show', 'closed'].includes(m.status),
+    // A closed rental still takes payment (return charges); a new deposit only before the car is back.
+    open: !['expired', 'declined', 'cancelled', 'no_show'].includes(m.status),
+    depositOpen: ['held', 'pending_approval', 'confirmed', 'ready', 'on_rent'].includes(m.status),
     payments: m.payments.map((p) => ({
       id: p.id, purpose: p.purpose, method: p.method, kind: p.kind, status: p.status, amount: p.amount, captured: p.captured, refunded: p.refunded,
       card: p.cardLast4 ? `${p.cardBrand === 'mastercard' ? 'Mastercard' : 'Visa'} •••• ${p.cardLast4}` : null, receiptNumber: p.receiptNumber, failureReason: p.failureReason,
@@ -84,6 +86,7 @@ export default async function ReservationPage({ params }: { params: Promise<{ te
           <ReservationActions slug={slug} id={r.id} canConfirm={r.status === 'held'} canCancel={nextStatuses(r.status).includes('cancelled')} holdExpiresAt={r.holdExpiresAt?.toISOString() ?? null} />
           {change && <ChangeBooking slug={slug} id={r.id} timezone={ctx.tenant.timezone} confirmed={r.status !== 'held'} {...change} />}
           {['confirmed', 'ready'].includes(r.status) && <LinkButton href={`/${slug}/reservations/${r.id}/handover`}>Hand over</LinkButton>}
+          {r.status === 'on_rent' && <LinkButton href={`/${slug}/reservations/${r.id}/return`}>Return car</LinkButton>}
         </div>
       )}
       {data.pendingChange && (

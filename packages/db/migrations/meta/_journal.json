@@ -379,6 +379,13 @@
       "when": 1794995804739,
       "tag": "0054_cars_inspections",
       "breakpoints": true
+    },
+    {
+      "idx": 55,
+      "version": "7",
+      "when": 1795070245183,
+      "tag": "0055_payment_applied",
+      "breakpoints": true
     }
   ]
 }

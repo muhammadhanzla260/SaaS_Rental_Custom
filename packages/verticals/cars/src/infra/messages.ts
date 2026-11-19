@@ -11,7 +11,7 @@ import { addDays, CAR_REMINDER_TYPES, parsePreferences, resolveMessaging, utcToW
 import { enqueueOrderMessage, PaymentReceived, registerFieldResolver, schema, subscribe, withTenant, type Db, type Tx } from '@rental/db';
 import { agreementInTx } from './agreement';
 import { kycInTx } from './kyc';
-import { ReservationCancelled, ReservationConfirmed, ReservationHandedOver, ReservationModified } from '../contract/events';
+import { ReservationCancelled, ReservationConfirmed, ReservationDepositReleased, ReservationHandedOver, ReservationModified, ReservationReturned } from '../contract/events';
 import { owedOf } from './billing';
 import type { StoredQuote } from './stored-quote';
 import { inspections, reservations, vehicleClasses, vehicleModels, vehicles } from './schema';
@@ -34,7 +34,7 @@ async function bookingFields(tx: Tx, tenantId: string, reservationId: string) {
   const tz = loc?.timezone ?? t?.timezone ?? 'UTC';
   const fm = (n: number) => format(money(n, currency), locale);
   const when = (d: Date) => d.toLocaleString(locale, { timeZone: tz, weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
-  const paid = pays.filter((p) => p.purpose !== 'deposit' && (PAID_STATUSES as readonly string[]).includes(p.status)).reduce((s, p) => s + p.captured - p.refunded, 0);
+  const paid = pays.filter((p) => p.purpose !== 'deposit' && (PAID_STATUSES as readonly string[]).includes(p.status)).reduce((s, p) => s + p.captured - p.refunded, 0) + pays.reduce((s, p) => s + p.applied, 0);
   const quote = r.quote as StoredQuote | null;
   return {
     r, docs, paid, currency, fm,
@@ -60,7 +60,7 @@ async function smsOn(tx: Tx) {
 }
 
 /** The email, and the text when texts are set up: same facts, same switch, one each per event. */
-async function both(tx: Tx, tenantId: string, orderId: string, type: 'car_confirmed' | 'car_modified' | 'car_cancelled' | 'car_handed_over', key: string, meta: Record<string, unknown>) {
+async function both(tx: Tx, tenantId: string, orderId: string, type: 'car_confirmed' | 'car_modified' | 'car_cancelled' | 'car_handed_over' | 'car_returned' | 'car_deposit_released', key: string, meta: Record<string, unknown>) {
   await enqueueOrderMessage(tx, tenantId, orderId, type, key, { automatic: false, honourSwitch: true, meta });
   if (await smsOn(tx)) await enqueueOrderMessage(tx, tenantId, orderId, type, `${key}:sms`, { automatic: false, honourSwitch: true, meta, channel: 'sms' });
 }
@@ -127,6 +127,54 @@ async function onHandedOver(tx: Tx, e: EventEnvelope) {
   });
 }
 
+async function onReturned(tx: Tx, e: EventEnvelope) {
+  const p = ReservationReturned.schema.parse(e.payload);
+  const b = await bookingFields(tx, e.tenantId, p.reservationId);
+  if (!b) return;
+  const [ins] = await tx.select({ damage: inspections.damage }).from(inspections).where(eq(inspections.id, p.inspectionId)).limit(1);
+  const docs = p.invoiceNumber ? await tx.select().from(schema.issuedDocuments).where(eq(schema.issuedDocuments.number, p.invoiceNumber)).limit(1) : [];
+  const lines = (docs[0]?.lines ?? []).map((l) => `${l.label} ${b.fm(l.gross)}`);
+  const charges = p.charges > 0
+    ? `Return charges (invoice ${p.invoiceNumber}): ${lines.join('; ')}. Total ${b.fm(docs[0]?.gross ?? p.charges)}. Left to pay: ${b.fields['order.balance']}.`
+    : 'No return charges. Thank you for bringing it back as agreed.';
+  const [loc] = await tx.select({ tz: schema.locations.timezone }).from(schema.locations).where(eq(schema.locations.id, b.r.pickupLocationId)).limit(1);
+  const [t] = await tx.select({ locale: schema.tenants.locale, tz: schema.tenants.timezone }).from(schema.tenants).where(eq(schema.tenants.id, e.tenantId)).limit(1);
+  const release = p.depositReleaseOn ? new Date(`${p.depositReleaseOn}T12:00:00Z`).toLocaleDateString(t?.locale ?? 'en-US', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' }) : '';
+  const fields = {
+    ...b.fields,
+    'booking.km_in': p.kmIn.toLocaleString('en-US'),
+    'booking.fuel_in': FUEL[p.fuelIn] ?? `${p.fuelIn}/8`,
+    'booking.driven': p.driven.toLocaleString('en-US'),
+    'booking.damage_in': (ins?.damage ?? []).map((d) => `${d.zone} ${d.kind}`).join(', ') || 'none',
+    'booking.charges': charges,
+    'booking.charges_short': p.charges > 0 ? `Return charges: ${b.fm(docs[0]?.gross ?? p.charges)}.` : 'No return charges.',
+    'booking.deposit_release': release,
+  };
+  await both(tx, e.tenantId, p.reservationId, 'car_returned', `${p.reservationId}:car_returned`, { fields });
+  // Thank you + review: the next day at 10:00 in the branch's clock.
+  const tz = loc?.tz ?? t?.tz ?? 'UTC';
+  const at = wallTimeToUtc(addDays(utcToWallTime(new Date(), tz).date, 1), '10:00', tz);
+  await enqueueOrderMessage(tx, e.tenantId, p.reservationId, 'car_review', `${p.reservationId}:car_review`, { automatic: false, honourSwitch: true, scheduledFor: at, meta: { fields } });
+}
+
+async function onDepositReleased(tx: Tx, e: EventEnvelope) {
+  const p = ReservationDepositReleased.schema.parse(e.payload);
+  const b = await bookingFields(tx, e.tenantId, p.reservationId);
+  if (!b) return;
+  const [pay] = await tx.select({ brand: schema.gatewayPayments.cardBrand, last4: schema.gatewayPayments.cardLast4 }).from(schema.gatewayPayments).where(eq(schema.gatewayPayments.id, p.paymentId)).limit(1);
+  const card = pay?.last4 ? `your card ending ${pay.last4}` : 'your card';
+  const used = p.applied > 0 ? ` (${b.fm(p.applied)} was used for charges on the booking)` : '';
+  const back = p.how === 'hold_cancelled' ? `The ${b.fm(p.amount)} hold on ${card} is cancelled${used}`
+    : p.how === 'refund_card' ? `${b.fm(p.amount)} is refunded to ${card}${used}`
+    : p.how === 'refund_bank' ? `${b.fm(p.amount)} is refunded by bank transfer${used}`
+    : `${b.fm(p.amount)} is ready to collect in cash at the branch${used}`;
+  const when = p.how === 'hold_cancelled' ? 'Your bank removes the hold within 3 to 7 working days.'
+    : p.how === 'refund_card' ? 'Refunds usually show on your statement within 5 to 10 working days.'
+    : p.how === 'refund_bank' ? 'Transfers usually arrive within 2 to 3 working days.'
+    : 'Bring your ID when you collect it.';
+  await both(tx, e.tenantId, p.reservationId, 'car_deposit_released', `${p.paymentId}:car_deposit_released`, { fields: { ...b.fields, 'booking.deposit_back': back, 'booking.deposit_when': when } });
+}
+
 async function onPayment(tx: Tx, e: EventEnvelope) {
   const p = PaymentReceived.schema.parse(e.payload);
   // Payments on other verticals' orders are not ours.
@@ -134,7 +182,7 @@ async function onPayment(tx: Tx, e: EventEnvelope) {
   if (!r) return;
   const b = await bookingFields(tx, e.tenantId, p.orderId);
   if (!b) return;
-  const how = p.card ? `card ending ${p.card.split(' ').at(-1)}` : p.method === 'cash' ? 'cash' : p.method === 'bank_transfer' ? 'bank transfer' : p.method;
+  const how = p.card ? `card ending ${p.card.split(' ').at(-1)}` : p.method === 'cash' ? 'cash' : p.method === 'bank_transfer' ? 'bank transfer' : p.method === 'deposit' ? 'from your security deposit' : p.method;
   await enqueueOrderMessage(tx, e.tenantId, p.orderId, 'car_receipt', `${p.paymentId}:car_receipt`, {
     automatic: false, honourSwitch: true,
     meta: {
@@ -235,12 +283,14 @@ export function registerCarMessages() {
   subscribe({
     name: 'cars.booking_emails',
     verticals: 'cars',
-    events: [ReservationConfirmed.name, ReservationModified.name, ReservationCancelled.name, ReservationHandedOver.name, PaymentReceived.name],
+    events: [ReservationConfirmed.name, ReservationModified.name, ReservationCancelled.name, ReservationHandedOver.name, ReservationReturned.name, ReservationDepositReleased.name, PaymentReceived.name],
     handle: async (e, { tx }) => {
       if (e.name === ReservationConfirmed.name) return onConfirmed(tx, e);
       if (e.name === ReservationModified.name) return onModified(tx, e);
       if (e.name === ReservationCancelled.name) return onCancelled(tx, e);
       if (e.name === ReservationHandedOver.name) return onHandedOver(tx, e);
+      if (e.name === ReservationReturned.name) return onReturned(tx, e);
+      if (e.name === ReservationDepositReleased.name) return onDepositReleased(tx, e);
       if (e.name === PaymentReceived.name) return onPayment(tx, e);
     },
   });

@@ -10,8 +10,9 @@
  * otherwise the deposit is charged and refunded instead.
  */
 import { and, eq, inArray, sql } from 'drizzle-orm';
-import { audit, issueDocument, OrgError, orderDocuments, reconcileOrder, schema, withTenant, type Actor, type Db, type Tx, type PricedLine } from '@rental/db';
-import { capturePayment, gatewayById, orderPayments, paymentSummary, refundPayment, takePayment, voidPayment } from '@rental/payments';
+import { appendEvent, audit, issueDocument, OrgError, orderDocuments, reconcileOrder, schema, withTenant, type Actor, type Db, type Tx, type PricedLine } from '@rental/db';
+import { ReservationDepositReleased } from '../contract/events';
+import { applyDeposit, capturePayment, gatewayById, orderPayments, paymentSummary, refundPayment, takePayment, voidPayment } from '@rental/payments';
 import { priceInTx } from './fleet';
 import { inputsOf, type StoredQuote } from './stored-quote';
 import { reservationDrivers, reservations, vehicleClasses } from './schema';
@@ -130,6 +131,7 @@ export async function payBooking(db: Db, tenantId: string, actor: Actor, input: 
 /** Secure the security deposit by the workspace's deposit method. */
 export async function secureDeposit(db: Db, tenantId: string, actor: Actor, input: { reservationId: string; method: 'card' | 'cash'; source?: string; idempotencyKey: string }) {
   const m = await bookingMoney(db, tenantId, input.reservationId);
+  if (!['held', 'pending_approval', 'confirmed', 'ready', 'on_rent'].includes(m.status)) throw new OrgError('A deposit is taken before the car is back; this booking is ' + m.status.replace('_', ' ') + '.', 'invalid');
   if (m.deposit.amount === 0) throw new OrgError('This booking needs no deposit.', 'invalid');
   if (m.deposit.secured) throw new OrgError('The deposit is already secured.', 'invalid');
   const { r } = await withTenant(db, tenantId, (tx) => loadBooking(tx, input.reservationId), CARS);
@@ -145,11 +147,58 @@ export async function secureDeposit(db: Db, tenantId: string, actor: Actor, inpu
 
 /** Release a deposit in full: void a card hold, or refund a charged deposit. */
 export async function releaseDeposit(db: Db, tenantId: string, actor: Actor, paymentId: string, idempotencyKey: string) {
+  const released = await releaseDepositOnly(db, tenantId, actor, paymentId, idempotencyKey);
+  // Tell the customer what came back and how (the most asked question after a rental).
+  await withTenant(db, tenantId, async (tx) => {
+    const [h] = await tx.select({ number: schema.orders.number }).from(schema.orders).where(eq(schema.orders.id, released.orderId)).limit(1);
+    const amount = released.status === 'voided' ? released.amount : released.refunded;
+    const how = released.status === 'voided' ? 'hold_cancelled' : released.method === 'card' ? 'refund_card' : released.method === 'bank_transfer' ? 'refund_bank' : 'refund_cash';
+    await appendEvent(tx, tenantId, ReservationDepositReleased, {
+      key: `cars.reservation:${released.orderId}`, actor: { kind: actor.type === 'user' ? 'user' : 'system', id: actor.userId ?? null },
+      payload: { reservationId: released.orderId, number: h!.number, paymentId: released.id, amount, currency: released.currency, how, applied: released.applied },
+    });
+  }, CARS);
+  return released;
+}
+
+async function releaseDepositOnly(db: Db, tenantId: string, actor: Actor, paymentId: string, idempotencyKey: string) {
   const pays = await withTenant(db, tenantId, (tx) => tx.select().from(schema.gatewayPayments).where(and(eq(schema.gatewayPayments.id, paymentId), eq(schema.gatewayPayments.purpose, 'deposit'))).limit(1), CARS);
   const p = pays[0];
   if (!p) throw new OrgError('Deposit not found.', 'not_found');
   if (p.status === 'authorized') return voidPayment(db, tenantId, actor, p.id, CARS);
-  return (await refundPayment(db, tenantId, actor, { paymentId: p.id, amount: p.captured - p.refunded, reason: 'Deposit released', idempotencyKey }, CARS)).payment;
+  const left = p.captured - p.refunded - p.applied;
+  if (left <= 0) throw new OrgError('Nothing is left of this deposit to release.', 'invalid');
+  return (await refundPayment(db, tenantId, actor, { paymentId: p.id, amount: left, reason: 'Deposit released', idempotencyKey }, CARS)).payment;
+}
+
+/**
+ * Pay what the customer owes from their security deposit (return charges). A card hold is captured for
+ * the amount needed (the rest of the hold is released by the bank); a charged or cash deposit is applied.
+ */
+export async function payFromDeposit(db: Db, tenantId: string, actor: Actor, reservationId: string) {
+  const m = await bookingMoney(db, tenantId, reservationId);
+  if (m.balance <= 0) throw new OrgError('Nothing is owed on this booking.', 'invalid');
+  let need = m.balance;
+  const applied: { amount: number; receipt: string }[] = [];
+  for (const p of m.payments.filter((x) => x.purpose === 'deposit')) {
+    if (need <= 0) break;
+    if (p.status === 'authorized') {
+      const take = Math.min(need, p.amount);
+      const captured = await capturePayment(db, tenantId, actor, p.id, take, CARS);
+      const r = await applyDeposit(db, tenantId, actor, captured.id, take, CARS);
+      applied.push({ amount: take, receipt: r.receiptNumber });
+      need -= take;
+    } else if (['succeeded', 'partially_refunded'].includes(p.status)) {
+      const left = p.captured - p.refunded - p.applied;
+      if (left <= 0) continue;
+      const take = Math.min(need, left);
+      const r = await applyDeposit(db, tenantId, actor, p.id, take, CARS);
+      applied.push({ amount: take, receipt: r.receiptNumber });
+      need -= take;
+    }
+  }
+  if (!applied.length) throw new OrgError('There is no deposit left to pay from.', 'invalid');
+  return { applied, stillOwed: need };
 }
 
 /** Keep part of a card-hold deposit (damage, fuel): capture that much; the rest of the hold is released by the gateway. */

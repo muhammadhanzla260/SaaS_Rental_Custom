@@ -7,7 +7,7 @@
  */
 import { revalidatePath } from 'next/cache';
 import { STEP_UP_MAX_AGE_SECONDS } from '@rental/core';
-import { creditBookingInvoice, issueBookingInvoice, keepFromDeposit, payBooking, refundBookingPayment, releaseDeposit, secureDeposit } from '@rental/cars/server';
+import { creditBookingInvoice, issueBookingInvoice, keepFromDeposit, payBooking, payFromDeposit, refundBookingPayment, releaseDeposit, secureDeposit } from '@rental/cars/server';
 import { credentialPasswordHash, markStepUp, stepUpAgeSeconds } from '@rental/db';
 import { parseMajor } from '@rental/kernel';
 import { finishTestThreeDs } from '@rental/payments';
@@ -110,6 +110,17 @@ export async function releaseDepositAction(slug: string, reservationId: string, 
     await releaseDeposit(db, ctx.tenant.id, ctx.actor, paymentId, key);
     page(slug, reservationId);
     return { ok: true, message: 'Deposit released' };
+  });
+}
+
+/** Pay what is owed (return charges) from the security deposit: moves deposit money, so it needs a step-up. */
+export async function payFromDepositAction(slug: string, reservationId: string): Promise<ActionResult> {
+  return run(async () => {
+    const ctx = await requirePermission(slug, 'payments.refund');
+    if (!(await steppedUp(ctx.sessionToken))) return STEP_UP;
+    const r = await payFromDeposit(db, ctx.tenant.id, ctx.actor, reservationId);
+    page(slug, reservationId);
+    return { ok: true, message: r.stillOwed > 0 ? `Paid from the deposit; ${r.stillOwed} still owed` : `Paid from the deposit · receipt ${r.applied.map((a) => a.receipt).join(', ')}` };
   });
 }
 

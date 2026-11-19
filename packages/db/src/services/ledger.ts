@@ -83,8 +83,9 @@ export async function reconcileOrder(tx: Tx, orderId: string) {
     .where(and(eq(issuedDocuments.orderId, orderId), inArray(issuedDocuments.kind, ['tax_invoice', 'credit_note'])));
   const net = (p: (typeof pays)[number]) => p.captured - p.refunded;
   const cash = (bal['cash:gateway'] ?? 0) + (bal['cash:till'] ?? 0) + (bal['cash:bank'] ?? 0);
-  const deposits = pays.filter((p) => p.purpose === 'deposit').reduce((s, p) => s + net(p), 0);
-  const settled = pays.filter((p) => p.purpose !== 'deposit').reduce((s, p) => s + net(p), 0);
+  // Part of a deposit applied to the balance is the customer's payment, no longer a deposit.
+  const deposits = pays.filter((p) => p.purpose === 'deposit').reduce((s, p) => s + net(p) - p.applied, 0);
+  const settled = pays.filter((p) => p.purpose !== 'deposit').reduce((s, p) => s + net(p), 0) + pays.reduce((s, p) => s + p.applied, 0);
   const invoiced = docs.reduce((s, d) => s + (d.kind === 'tax_invoice' ? d.gross : -d.gross), 0);
   const checks: ReconcileCheck[] = [
     { name: 'Cash on hand', expected: pays.reduce((s, p) => s + net(p), 0), actual: cash },
