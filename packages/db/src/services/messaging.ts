@@ -329,7 +329,7 @@ export function listMessages(db: Db, tenantId: string, f: MessageFilters = {}) {
       f.search ? or(ilike(messages.toAddress, `%${f.search}%`), ilike(messages.subject, `%${f.search}%`), ilike(orders.number, `%${f.search}%`)) : undefined,
     ];
     const rows = await tx
-      .select({ m: messages, orderNumber: orders.number })
+      .select({ m: messages, orderNumber: orders.number, vertical: orders.vertical })
       .from(messages)
       .leftJoin(orders, and(eq(orders.tenantId, messages.tenantId), eq(orders.id, messages.orderId)))
       .where(and(...conds))
@@ -345,15 +345,16 @@ export function listMessages(db: Db, tenantId: string, f: MessageFilters = {}) {
       })
       .from(messages)
       .where(eq(messages.tenantId, tenantId));
-    return { rows: rows.map((r) => ({ ...r.m, orderNumber: r.orderNumber })), counts: counts! };
-  });
+    return { rows: rows.map((r) => ({ ...r.m, orderNumber: r.orderNumber, vertical: r.vertical as string | null })), counts: counts! };
+    // The log covers every side of the workspace, each message with its own booking number (QA JG-10).
+  }, { verticals: 'all' });
 }
 
 export function getMessage(db: Db, tenantId: string, id: string) {
   return withTenant(db, tenantId, async (tx) => {
     const [m] = await tx.select().from(messages).where(and(eq(messages.tenantId, tenantId), eq(messages.id, id))).limit(1);
     return m ?? null;
-  });
+  }, { verticals: 'all' });
 }
 
 /** Send a logged message again: a new row (new key), same type and order. */
@@ -367,7 +368,7 @@ export function resendMessage(db: Db, tenantId: string, actor: Actor, id: string
     });
     await audit(tx, tenantId, actor, { type: 'order', id: m.orderId ?? tenantId }, 'message.resent', { type: m.type, to: m.toAddress });
     return row!;
-  });
+  }, { verticals: 'all' });
 }
 
 // --- delivery bookkeeping (used by the dispatcher) --------------------------------------------------------
@@ -381,7 +382,7 @@ export function claimMessage(db: Db, tenantId: string, id: string) {
       .where(and(eq(messages.tenantId, tenantId), eq(messages.id, id), eq(messages.status, 'queued'), lte(messages.scheduledFor, new Date())))
       .returning();
     return m ?? null;
-  });
+  }, { verticals: 'all' });
 }
 
 /**
@@ -397,7 +398,7 @@ export function dueForOrder(db: Db, tenantId: string, orderId: string, withCharg
         eq(messages.tenantId, tenantId), eq(messages.orderId, orderId), eq(messages.status, 'queued'), lte(messages.scheduledFor, new Date()),
         withCharge ? undefined : ne(messages.type, 'charge_balance'),
       )),
-  );
+  { verticals: 'all' });
 }
 
 /**
@@ -473,7 +474,7 @@ export function finishMessage(db: Db, tenantId: string, id: string, outcome: Sen
       .where(where);
     await copy({ lastError: outcome.error.slice(0, 1000), ...(outcome.subject !== undefined ? { subject: outcome.subject, html: outcome.html ?? null, text: outcome.text ?? null } : {}) });
     return again ? 'retrying' : 'failed';
-  });
+  }, { verticals: 'all' });
 }
 
 /** Everything a message needs to be rendered: the order with customer, location, lines and payments. */

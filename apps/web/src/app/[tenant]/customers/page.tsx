@@ -28,7 +28,7 @@ export default async function CustomersPage({
       slug={slug}
       rows={list.rows.map((r) => ({
         id: r.id, name: r.displayName ?? 'Unnamed', kind: r.kind, email: r.email, phone: r.phone, country: r.country, tags: r.tags, taxExempt: r.taxExempt,
-        repeat: r.repeat, orderCount: r.orderCount, lifetimeCents: r.lifetimeCents, balanceCents: r.balanceCents, lastEventAt: r.lastEventAt, lastStatus: r.lastStatus,
+        repeat: r.repeat, orderCount: r.orderCount, eventCount: r.eventCount, carCount: r.carCount, lifetimeCents: r.lifetimeCents, balanceCents: r.balanceCents, lastEventAt: r.lastEventAt, lastStatus: r.lastStatus,
       }))}
       counts={list.counts}
       filter={filter}
@@ -37,6 +37,7 @@ export default async function CustomersPage({
       currency={ctx.tenant.currency}
       country={ctx.tenant.country}
       cars={carsOnly}
+      both={ctx.tenant.verticals.includes('events') && ctx.tenant.verticals.includes('cars')}
       perms={{ canEdit: ctx.can('customers.manage'), canCredit: ctx.can('payments.refund'), canOrder: ctx.can('orders.create') }}
     />
   );

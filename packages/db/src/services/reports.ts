@@ -356,7 +356,7 @@ const builders: Record<string, Builder> = {
         (select count(*) from orders o where o.tenant_id = c.tenant_id and o.customer_id = c.id and o.status in ('booked','completed'))::int as orders,
         (select coalesce(sum(o.total_cents), 0) from orders o where o.tenant_id = c.tenant_id and o.customer_id = c.id and o.status in ('booked','completed'))::float8 as lifetime
       from customers c join tenants t on t.id = c.tenant_id
-      where c.tenant_id = ${tenantId}::uuid and (c.created_at at time zone t.timezone)::date between ${f.from}::date and ${f.to}::date order by c.created_at desc`);
+      where c.tenant_id = ${tenantId}::uuid and c.id not in (select app_car_only_customers()) and (c.created_at at time zone t.timezone)::date between ${f.from}::date and ${f.to}::date order by c.created_at desc`);
     return {
       kpis: [{ label: 'New customers', value: rows.length, kind: 'number' }, { label: 'Booked since', value: rows.filter((r) => n(r.orders) > 0).length, kind: 'number' },
         { label: 'Their revenue', value: sum(rows, 'lifetime'), kind: 'money' }],
@@ -369,7 +369,7 @@ const builders: Record<string, Builder> = {
   async customer_emails(tx, tenantId) {
     const rows = await rowsOf(tx, sql`select c.display_name as customer, c.email, case when c.marketing_opt_in then 'Yes' else 'No' end as marketing,
         (select max(o.event_starts_at)::date from orders o where o.tenant_id = c.tenant_id and o.customer_id = c.id and o.status in ('booked','completed'))::text as last_event
-      from customers c where c.tenant_id = ${tenantId}::uuid and coalesce(c.email, '') <> '' order by c.display_name`);
+      from customers c where c.tenant_id = ${tenantId}::uuid and c.id not in (select app_car_only_customers()) and coalesce(c.email, '') <> '' order by c.display_name`);
     return {
       kpis: [{ label: 'With an email', value: rows.length, kind: 'number' }, { label: 'Marketing opt-in', value: rows.filter((r) => r.marketing === 'Yes').length, kind: 'number' }],
       columns: [{ key: 'customer', label: 'Customer' }, { key: 'email', label: 'Email' }, { key: 'marketing', label: 'Marketing emails' }, { key: 'last_event', label: 'Last event', kind: 'date' }],
@@ -381,7 +381,7 @@ const builders: Record<string, Builder> = {
     const rows = await rowsOf(tx, sql`select c.display_name as customer, initcap(c.kind) as kind, coalesce(c.company_name, '') as company, c.email, c.phone, coalesce(c.phone_secondary, '') as phone2,
         concat_ws(', ', nullif(c.line1, ''), nullif(c.city, ''), nullif(c.region, ''), nullif(c.postal_code, '')) as address,
         array_to_string(c.tags, ', ') as tags, coalesce(c.source, '') as source, case when c.tax_exempt then 'Yes' else '' end as tax_exempt
-      from customers c where c.tenant_id = ${tenantId}::uuid order by c.display_name`);
+      from customers c where c.tenant_id = ${tenantId}::uuid and c.id not in (select app_car_only_customers()) order by c.display_name`);
     return {
       kpis: [{ label: 'Customers', value: rows.length, kind: 'number' }, { label: 'Organizations', value: rows.filter((r) => r.kind === 'Organization').length, kind: 'number' }],
       columns: [{ key: 'customer', label: 'Customer' }, { key: 'kind', label: 'Kind' }, { key: 'company', label: 'Company' }, { key: 'email', label: 'Email' }, { key: 'phone', label: 'Phone' },

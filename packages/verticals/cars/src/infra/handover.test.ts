@@ -137,7 +137,7 @@ describe('hand-over', () => {
 
     // The customer is told what was recorded at hand-over.
     await relayOutbox(owner.db, db, { tenantId });
-    const msgs = await withTenant(db, tenantId, (tx) => tx.select().from(schema.messages).where(eq(schema.messages.orderId, h.id)));
+    const msgs = await withTenant(db, tenantId, (tx) => tx.select().from(schema.messages).where(eq(schema.messages.orderId, h.id)), { verticals: 'cars' });
     const ho = msgs.find((m) => m.type === 'car_handed_over' && m.channel === 'email');
     const f = (ho?.meta as { fields?: Record<string, string> } | undefined)?.fields ?? {};
     expect(ho?.status).toBe('queued');

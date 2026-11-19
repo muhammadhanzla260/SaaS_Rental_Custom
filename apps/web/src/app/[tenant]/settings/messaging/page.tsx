@@ -16,11 +16,13 @@ export default async function MessagingPage({
   const { tenant: slug } = await params;
   const sp = await searchParams;
   const ctx = await pageContext(slug, 'settings.manage');
-  const cars = !ctx.tenant.verticals.includes('events');
+  const hasEvents = ctx.tenant.verticals.includes('events');
+  const hasCars = ctx.tenant.verticals.includes('cars');
+  const cars = !hasEvents;
   let tab = (TABS as readonly string[]).includes(sp.tab ?? '') ? (sp.tab as (typeof TABS)[number]) : 'server';
-  // Car workspaces have car emails, not event automations (and the other way round).
-  if (cars && tab === 'auto') tab = 'cars';
-  if (!cars && tab === 'cars') tab = 'auto';
+  // Each side's tab only where that side runs; a workspace with both gets both (QA AM-07, JG-10).
+  if (!hasEvents && tab === 'auto') tab = 'cars';
+  if (!hasCars && tab === 'cars') tab = 'auto';
   const status = (LOG_FILTERS as readonly string[]).includes(sp.status ?? '') ? (sp.status as (typeof LOG_FILTERS)[number]) : 'all';
   const [integrations, locations, custom, log] = await Promise.all([
     getIntegrations(db, ctx.tenant.id),
@@ -36,7 +38,7 @@ export default async function MessagingPage({
   const mail = integrations.orgMail;
   const sms = integrations.sms;
   const rows: LogRow[] = log.rows.map((r) => ({
-    id: r.id, status: r.status, channel: r.channel, type: r.type as MessageType, toAddress: r.toAddress, subject: r.subject, orderNumber: r.orderNumber,
+    id: r.id, status: r.status, channel: r.channel, type: r.type as MessageType, toAddress: r.toAddress, subject: r.subject, orderNumber: r.orderNumber, vertical: r.vertical,
     orderId: r.orderId, when: (r.sentAt ?? r.scheduledFor).toISOString(), key: r.idempotencyKey, lastError: r.lastError, attempts: r.attempts,
   }));
   return (
@@ -44,6 +46,7 @@ export default async function MessagingPage({
       slug={slug}
       tab={tab}
       cars={cars}
+      both={hasEvents && hasCars}
       orgName={ctx.tenant.name}
       timezone={ctx.tenant.timezone}
       readOnly={ctx.readOnly}

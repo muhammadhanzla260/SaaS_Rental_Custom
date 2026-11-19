@@ -100,7 +100,7 @@ describe('change a booking', () => {
     expect(await activeHolds(h.id)).toHaveLength(1);
 
     await relayOutbox(owner.db, db, { tenantId });
-    const msgs = await withTenant(db, tenantId, (tx) => tx.select().from(schema.messages).where(eq(schema.messages.orderId, h.id)));
+    const msgs = await withTenant(db, tenantId, (tx) => tx.select().from(schema.messages).where(eq(schema.messages.orderId, h.id)), { verticals: 'cars' });
     const mod = msgs.find((x) => x.type === 'car_modified');
     expect(mod?.status).toBe('queued');
     expect((mod!.meta as { outcome: string }).outcome).toMatch(/more\)\. Left to pay/);

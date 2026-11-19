@@ -7,15 +7,18 @@ import { PageBody, Topbar } from '@/components/shell/app-shell';
 import { getTenantContext } from '@/server/context';
 import { db } from '@/server/db';
 import { CarHome } from './car-home';
+import { HomeSwitch } from './home-switch';
 import { LiveClock, SetupItem } from './home-client';
 
 export const metadata = { title: 'Home' };
 
-export default async function Home({ params }: { params: Promise<{ tenant: string }> }) {
+export default async function Home({ params, searchParams }: { params: Promise<{ tenant: string }>; searchParams: Promise<{ view?: string }> }) {
   const { tenant: slug } = await params;
   const ctx = await getTenantContext(slug);
-  // A cars-only workspace gets the car rental Home.
+  // A cars-only workspace gets the car rental Home; a workspace running both switches between them (QA AM-07).
+  const both = ctx.tenant.verticals.includes('events') && ctx.tenant.verticals.includes('cars');
   if (!ctx.tenant.verticals.includes('events')) return <CarHome slug={slug} ctx={ctx} />;
+  if (both && (await searchParams).view === 'cars') return <CarHome slug={slug} ctx={ctx} switcher />;
   const { tenant, prefs, user } = ctx;
   const [locs, team, products, integrations, stats, upcoming] = await Promise.all([
     listLocations(db, tenant.id),
@@ -58,6 +61,7 @@ export default async function Home({ params }: { params: Promise<{ tenant: strin
         actions={ctx.can('orders.create') ? <LinkButton href={`/${slug}/orders/new`} icon={<Plus className="size-4" />}><span className="max-sm:hidden">New order</span><span className="sm:hidden">New</span></LinkButton> : undefined}
       />
       <PageBody wide>
+        {both && <HomeSwitch slug={slug} current="events" />}
         {!tenant.onboardedAt && canEdit && (
           <Link href={`/onboarding/${slug}`} className="anim-rise mb-5 flex items-center justify-between gap-3 rounded-[var(--radius-card)] border border-accent/30 bg-accent-soft/40 px-5 py-4 text-sm">
             <span><strong className="text-fg">Finish setting up {tenant.name}.</strong> <span className="text-fg-2">Pick up where you left off.</span></span>

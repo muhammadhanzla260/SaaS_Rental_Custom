@@ -22,7 +22,7 @@ import {
 
 type Tab = 'server' | 'auto' | 'cars' | 'log';
 export type LogRow = {
-  id: string; status: string; channel: string; type: MessageType; toAddress: string | null; subject: string | null; orderNumber: string | null;
+  id: string; status: string; channel: string; type: MessageType; toAddress: string | null; subject: string | null; orderNumber: string | null; vertical: string | null;
   orderId: string | null; when: string; key: string; lastError: string | null; attempts: number;
 };
 type ServerDraft = { mail: ConnectDraft['mail'] & { lastError?: string | null }; replyTo: string; cc: string; ccOn: Record<string, boolean>; bcc: string; alertsTo: string; sms: ConnectDraft['sms'] };
@@ -33,10 +33,12 @@ const STATUS_TONE: Record<string, 'success' | 'info' | 'warning' | 'danger' | 'n
 const STATUS_LABEL: Record<string, string> = { queued: 'Queued', sending: 'Sending', sent: 'Sent', delivered: 'Delivered', failed: 'Failed', bounced: 'Bounced', skipped: 'Skipped', cancelled: 'Cancelled' };
 
 export function MessagingSettings({
-  slug, tab, orgName, timezone, readOnly, outbox, settings, server, locations, customTemplates, log, cars = false,
+  slug, tab, orgName, timezone, readOnly, outbox, settings, server, locations, customTemplates, log, cars = false, both = false,
 }: {
   /** A car rental workspace: car booking emails instead of event automations. */
   cars?: boolean;
+  /** The workspace runs events and cars: both tabs (QA AM-07, JG-10). */
+  both?: boolean;
   slug: string; tab: Tab; orgName: string; timezone: string; readOnly: boolean; outbox: boolean; settings: ResolvedMessaging; server: ServerDraft;
   locations: LocationMailRow[];
   customTemplates: string[]; log: { rows: LogRow[]; counts: { all: number; upcoming: number; sent: number; failed: number; skipped: number }; status: string; q: string };
@@ -92,9 +94,8 @@ export function MessagingSettings({
           className="mb-6"
           tabs={[
             { value: 'server', label: 'Mail server & SMS', href: `/${slug}/settings/messaging` },
-            cars
-              ? { value: 'cars', label: 'Car emails', href: `/${slug}/settings/messaging?tab=cars` }
-              : { value: 'auto', label: 'Automations & schedules', href: `/${slug}/settings/messaging?tab=auto` },
+            ...(both || !cars ? [{ value: 'auto', label: both ? 'Event automations' : 'Automations & schedules', href: `/${slug}/settings/messaging?tab=auto` }] : []),
+            ...(both || cars ? [{ value: 'cars', label: 'Car emails', href: `/${slug}/settings/messaging?tab=cars` }] : []),
             { value: 'log', label: 'Message log', href: `/${slug}/settings/messaging?tab=log`, badge: log.counts.failed ? <span className="rounded-full bg-danger px-1.5 text-[11px] font-bold text-white">{log.counts.failed}</span> : undefined },
           ]}
         />
@@ -544,7 +545,7 @@ function LogTab({ slug, log, readOnly, timezone }: { slug: string; log: { rows: 
                     {MESSAGE_TYPES[m.type]?.label ?? m.type}{m.lastError ? ` · ${m.lastError}` : ''}{m.attempts > 1 ? ` · ${m.attempts} tries` : ''}
                   </span>
                 </span>
-                <span className="text-sm max-lg:order-4">{m.orderId ? <Link href={`/${slug}/orders/${m.orderId}`} className="mono text-[13px] text-accent-text hover:underline">{m.orderNumber}</Link> : <span className="text-fg-3">—</span>}</span>
+                <span className="text-sm max-lg:order-4">{m.orderId && m.orderNumber ? <Link href={`/${slug}/${m.vertical === 'cars' ? 'reservations' : 'orders'}/${m.orderId}`} className="mono text-[13px] text-accent-text hover:underline">{m.orderNumber}</Link> : <span className="text-fg-3">—</span>}</span>
                 <span className="min-w-0 text-[12px] text-fg-2 max-lg:order-5">
                   <span className="block">{m.status === 'queued' ? `Sends ${when(m.when)}` : when(m.when)}</span>
                   <span className="mono block truncate text-fg-3" title={m.key}>{m.key}</span>

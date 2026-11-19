@@ -9,11 +9,12 @@ import { getIntegrations, listTeam, twoFactorEnabledFor } from '@rental/db';
 import { db } from '@/server/db';
 import type { getTenantContext } from '@/server/context';
 import { SetupItem } from './home-client';
+import { HomeSwitch } from './home-switch';
 
 type Ctx = Awaited<ReturnType<typeof getTenantContext>>;
 
 /** Home for a car rental workspace: today at the counter, what needs someone, fleet and money. */
-export async function CarHome({ slug, ctx }: { slug: string; ctx: Ctx }) {
+export async function CarHome({ slug, ctx, switcher = false }: { slug: string; ctx: Ctx; switcher?: boolean }) {
   const { tenant, user } = ctx;
   const d = await carsDashboard(db, tenant.id, { timezone: tenant.timezone, currency: tenant.currency });
   const fm = (n: number) => format(money(n, d.currency), tenant.locale);
@@ -50,6 +51,7 @@ export async function CarHome({ slug, ctx }: { slug: string; ctx: Ctx }) {
         actions={ctx.can('orders.create') ? <LinkButton href={`/${slug}/reservations/new`} icon={<Plus className="size-4" />}><span className="max-sm:hidden">New booking</span><span className="sm:hidden">New</span></LinkButton> : undefined}
       />
       <PageBody wide>
+        {switcher && <HomeSwitch slug={slug} current="cars" />}
         {!tenant.onboardedAt && ctx.canManageSettings && (
           <Link href={`/onboarding/${slug}`} className="anim-rise mb-5 flex items-center justify-between gap-3 rounded-[var(--radius-card)] border border-accent/30 bg-accent-soft/40 px-5 py-4 text-sm">
             <span><strong className="text-fg">Finish setting up {tenant.name}.</strong> <span className="text-fg-2">Pick up where you left off.</span></span>

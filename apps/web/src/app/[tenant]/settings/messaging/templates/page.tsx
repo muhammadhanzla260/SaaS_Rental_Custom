@@ -40,7 +40,7 @@ export default async function TemplatesPage({
       }}
       fromLine={`${ctx.tenant.name}`}
       readOnly={ctx.readOnly}
-      cars={cars}
+      cars={cars || (CAR_MESSAGE_TYPES as readonly string[]).includes(type)}
     />
   );
 }

@@ -99,7 +99,7 @@ export const ORG_NAV: NavGroup[] = [
       { id: 'locations', label: 'Locations', icon: 'locations', href: '/settings/locations', permission: 'settings.manage' },
       { id: 'team', label: 'Team & roles', icon: 'team', href: '/settings/team', permission: 'members.manage' },
       { id: 'messaging', label: 'Email & SMS', icon: 'messaging', href: '/settings/messaging', permission: 'settings.manage', match: ['/settings/messaging/'] },
-      { id: 'cars-settings', label: 'Car rental', icon: 'car', href: '/settings/cars', permission: 'rules.manage', match: ['/settings/cars/'] },
+      { id: 'cars-settings', label: 'Car rental', icon: 'car', href: '/settings/cars', permission: 'rules.manage', match: ['/settings/cars/'], vertical: 'cars' },
       { id: 'activity', label: 'Activity log', icon: 'activity', href: '/settings/activity', permission: 'settings.manage' },
     ],
   },

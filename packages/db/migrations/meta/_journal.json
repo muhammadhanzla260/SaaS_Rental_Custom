@@ -414,6 +414,20 @@
       "when": 1795070249183,
       "tag": "0059_user_tenants_verticals",
       "breakpoints": true
+    },
+    {
+      "idx": 60,
+      "version": "7",
+      "when": 1795070250183,
+      "tag": "0060_car_only_customers",
+      "breakpoints": true
+    },
+    {
+      "idx": 61,
+      "version": "7",
+      "when": 1795070251183,
+      "tag": "0061_messages_order_scope",
+      "breakpoints": true
     }
   ]
 }

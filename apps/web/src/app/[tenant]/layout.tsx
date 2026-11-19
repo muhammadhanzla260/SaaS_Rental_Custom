@@ -37,7 +37,11 @@ export default async function TenantLayout({ children, params }: { children: Rea
   // Direction and language follow the workspace locale (Arabic → right to left); labels use the catalog where translated.
   const dir = textDirection(tenant.locale);
   const t = createTranslator(SHELL_MESSAGES, tenant.locale);
+  // A workspace running both: say which side a shared-sounding item belongs to (QA AM-07).
+  const both = tenant.verticals.includes('events') && tenant.verticals.includes('cars');
+  const MIXED: Record<string, string> = { reports: 'Event reports', invoices: 'Event invoices & payments', 'car-documents': 'Car invoices & receipts', calendar: 'Event calendar', orders: 'Event orders' };
   const label = (id: string, fallback: string) => {
+    if (both && MIXED[id]) return MIXED[id];
     const v = t(`nav.${id}`);
     return v === `nav.${id}` ? fallback : v;
   };

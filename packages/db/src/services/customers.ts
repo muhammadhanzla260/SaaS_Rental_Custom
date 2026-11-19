@@ -37,6 +37,9 @@ const values = (c: CustomerInput) => ({
 // Per-customer order figures, computed in SQL within the same tenant.
 const stat = {
   orderCount: sql<number>`(select count(*)::int from orders o where o.tenant_id = customers.tenant_id and o.customer_id = customers.id and o.status <> 'cancelled')`,
+  /** Split by side, so a workspace running both never adds car bookings to event orders (QA AM-13). */
+  eventCount: sql<number>`(select count(*)::int from orders o where o.tenant_id = customers.tenant_id and o.customer_id = customers.id and o.status <> 'cancelled' and o.vertical = 'events')`,
+  carCount: sql<number>`(select count(*)::int from orders o where o.tenant_id = customers.tenant_id and o.customer_id = customers.id and o.status <> 'cancelled' and o.vertical = 'cars')`,
   bookedCount: sql<number>`(select count(*)::int from orders o where o.tenant_id = customers.tenant_id and o.customer_id = customers.id and o.status in ('booked','completed'))`,
   lifetimeCents: sql<string>`(select coalesce(sum(o.total_cents),0)::text from orders o where o.tenant_id = customers.tenant_id and o.customer_id = customers.id and o.status in ('booked','completed'))`,
   balanceCents: sql<string>`(select coalesce(sum(greatest(o.total_cents - o.paid_cents, 0)),0)::text from orders o where o.tenant_id = customers.tenant_id and o.customer_id = customers.id and o.status in ('booked','completed'))`,
@@ -88,6 +91,8 @@ export function listCustomers(db: Db, tenantId: string, opts: { search?: string;
       rows: rows.map((r) => ({
         ...r.customer,
         orderCount: r.orderCount,
+        eventCount: r.eventCount,
+        carCount: r.carCount,
         repeat: r.bookedCount >= 2,
         lifetimeCents: Number(r.lifetimeCents),
         balanceCents: Number(r.balanceCents),

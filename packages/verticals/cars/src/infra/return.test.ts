@@ -120,7 +120,7 @@ describe('return', () => {
 
     // The customer gets the return summary; a review request is planned for the next day.
     await relayOutbox(owner.db, db, { tenantId });
-    const msgs = await withTenant(db, tenantId, (tx) => tx.select().from(schema.messages).where(eq(schema.messages.orderId, h.id)));
+    const msgs = await withTenant(db, tenantId, (tx) => tx.select().from(schema.messages).where(eq(schema.messages.orderId, h.id)), { verticals: 'cars' });
     const ret = msgs.find((m) => m.type === 'car_returned' && m.channel === 'email');
     const f = (ret?.meta as { fields?: Record<string, string> } | undefined)?.fields ?? {};
     expect(ret?.status).toBe('queued');
@@ -170,7 +170,7 @@ describe('return', () => {
     expect(end.reconciled).toBe(true);
     expect(end.deposit.charged).toBe(0);
     await relayOutbox(owner.db, db, { tenantId });
-    const msgs = await withTenant(db, tenantId, (tx) => tx.select().from(schema.messages).where(eq(schema.messages.orderId, h.id)));
+    const msgs = await withTenant(db, tenantId, (tx) => tx.select().from(schema.messages).where(eq(schema.messages.orderId, h.id)), { verticals: 'cars' });
     const rel = msgs.find((m) => m.type === 'car_deposit_released' && m.channel === 'email');
     const back = (rel?.meta as { fields?: Record<string, string> } | undefined)?.fields?.['booking.deposit_back'] ?? '';
     expect(back).toMatch(/ready to collect in cash/);
@@ -195,7 +195,7 @@ describe('return', () => {
 
     // The return reminder follows the new time (and no pick-up reminder for a car already out).
     await relayOutbox(owner.db, db, { tenantId });
-    const live = (await withTenant(db, tenantId, (tx) => tx.select().from(schema.messages).where(eq(schema.messages.orderId, h.id))))
+    const live = (await withTenant(db, tenantId, (tx) => tx.select().from(schema.messages).where(eq(schema.messages.orderId, h.id)), { verticals: 'cars' }))
       .filter((m) => m.status === 'queued' && m.channel === 'email' && m.type.endsWith('_reminder'));
     expect(live.map((m) => m.type)).toEqual(['car_return_reminder']);
     expect(live[0]!.scheduledFor.toISOString()).toBe(new Date(dubai(12, 1).getTime() - 3 * 3_600_000).toISOString());

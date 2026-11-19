@@ -37,7 +37,7 @@ const hold = (day: number) =>
   } as never);
 const relay = () => relayOutbox(owner.db, db, { tenantId });
 const queued = () =>
-  withTenant(db, tenantId, (tx) => tx.select().from(schema.messages).orderBy(schema.messages.createdAt));
+  withTenant(db, tenantId, (tx) => tx.select().from(schema.messages).orderBy(schema.messages.createdAt), { verticals: 'cars' });
 
 beforeAll(async () => {
   registerCarMessages();
