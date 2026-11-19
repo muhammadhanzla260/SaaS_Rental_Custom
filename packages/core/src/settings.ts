@@ -85,6 +85,8 @@ export const SIGNUP_COUNTRIES = [
   { code: 'GB', name: 'United Kingdom' },
   { code: 'AE', name: 'United Arab Emirates' },
   { code: 'CA', name: 'Canada' },
+  { code: 'QA', name: 'Qatar' },
+  { code: 'OM', name: 'Oman' },
 ] as const;
 
 export const PASSWORD_MIN = 8;
@@ -99,6 +101,8 @@ export const registerSchema = z.object({
   acceptTerms: z.literal(true, { error: 'Please agree to the Terms and Privacy Policy.' }),
   /** The browser's time zone: used until the first location's map pin sets it. */
   deviceTimezone: z.string().optional(),
+  /** What the business rents: a car rental workspace starts with its country's car setup. */
+  rents: z.enum(['events', 'cars']).default('events'),
 });
 export type RegisterInput = z.infer<typeof registerSchema>;
 

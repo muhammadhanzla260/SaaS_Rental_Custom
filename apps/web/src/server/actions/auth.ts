@@ -1,5 +1,6 @@
 'use server';
 
+import { startCarRental } from '@rental/cars/server';
 import { headers } from 'next/headers';
 import { z } from 'zod';
 import { registerSchema, slugSchema, SIGNUP_COUNTRIES } from '@rental/core';
@@ -26,12 +27,14 @@ export async function registerAction(input: unknown): Promise<ActionResult<{ hre
           country: z.enum(SIGNUP_COUNTRIES.map((c) => c.code) as [string, ...string[]]),
           acceptTerms: registerSchema.shape.acceptTerms,
           deviceTimezone: z.string().optional(),
+          rents: registerSchema.shape.rents,
         })
         .safeParse(input);
       if (!parsed.success) return invalid(parsed.error);
       const v = parsed.data;
       if (!(await isSlugAvailable(db, v.slug))) return { ok: false, error: 'That workspace URL is taken.', fieldErrors: { slug: 'That workspace URL is taken.' } };
       const t = await createWorkspace(db, { userId: session.user.id, ip }, { name: v.businessName, slug: v.slug, country: v.country, deviceTimezone: v.deviceTimezone });
+      if (v.rents === 'cars') await startCarRental(db, t.id, { type: 'user', userId: session.user.id, role: 'owner' });
       return { ok: true, data: { href: `/onboarding/${t.slug}` } };
     }
 
@@ -54,6 +57,8 @@ export async function registerAction(input: unknown): Promise<ActionResult<{ hre
     }
     try {
       const t = await createWorkspace(db, { userId, ip }, { name: v.businessName, slug: v.slug, country: v.country, deviceTimezone: v.deviceTimezone });
+      // A car rental business starts with its country's classes, rates, extras and rules (cars-only).
+      if (v.rents === 'cars') await startCarRental(db, t.id, { type: 'user', userId, role: 'owner' });
       return { ok: true, data: { href: `/onboarding/${t.slug}` } };
     } catch (e) {
       // The login exists; the person can pick another URL from the signed-in form.
