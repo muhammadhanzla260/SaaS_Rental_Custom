@@ -1,4 +1,4 @@
 import { createAuthClient } from 'better-auth/react';
-import { magicLinkClient, twoFactorClient } from 'better-auth/client/plugins';
+import { emailOTPClient, magicLinkClient, twoFactorClient } from 'better-auth/client/plugins';
 
-export const authClient = createAuthClient({ plugins: [magicLinkClient(), twoFactorClient()] });
+export const authClient = createAuthClient({ plugins: [magicLinkClient(), twoFactorClient(), emailOTPClient()] });

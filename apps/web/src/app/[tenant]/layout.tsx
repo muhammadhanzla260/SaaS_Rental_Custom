@@ -80,7 +80,8 @@ export default async function TenantLayout({ children, params }: { children: Rea
             <EndSupportButton />
           </div>
         )}
-        {mfa === 'suggested' && !mfaOn && (
+        {/* A brand-new workspace sees this in its Home checklist instead of on every page (DR-14). */}
+        {mfa === 'suggested' && !mfaOn && Date.now() - new Date(ctx.tenant.createdAt).getTime() > 14 * 86_400_000 && (
           <div role="status" className="sticky top-0 z-40 bg-info-bg px-4 py-2 text-center text-[13px] font-semibold text-info-fg">
             Protect this workspace: turn on two-step verification for your account.{' '}
             <a href={`/account/security?next=${encodeURIComponent(`/${slug}`)}`} className="underline underline-offset-2">Set it up</a>

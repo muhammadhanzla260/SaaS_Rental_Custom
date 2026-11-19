@@ -327,30 +327,20 @@ function StepProfile({ form }: { form: Form }) {
   return (
     <>
       <StepHead title="Business profile" sub="How customers see you on quotes, invoices and emails." />
-      <div className="mb-6" data-testid="rents-choice">
-        <p className="mb-2 text-sm font-semibold text-fg" aria-hidden="true">What do you rent?</p>
-        <RadioCards
-          label="What do you rent?"
-          value={v.rents}
-          onChange={(x) => form.set('rents', x)}
-          options={[
-            { value: 'events', label: 'Event equipment', sub: 'Bounce houses, tents, tables, party rentals' },
-            { value: 'cars', label: 'Cars', sub: 'Self-drive car rental: fleet, bookings, deposits' },
-          ]}
-        />
-        {v.rents === 'cars' && <p className="mt-2 text-[13px] text-fg-2">We set up car classes, rates, extras and rental rules for your country (UAE, Qatar or Oman). Pick its currency below.</p>}
-      </div>
+      <p className="mb-6 text-sm text-fg-2" data-testid="rents-choice">
+        {v.rents === 'cars' ? 'Car rental business.' : 'Event & equipment rental business.'} Car rental can be switched on later in Settings.
+      </p>
       <div className="grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-3">
         <Text s={s} name="name" label="Display name" auto="organization" />
         <Text s={s} name="legalName" label="Legal name" hint="Printed on invoices and the rental agreement." optional />
-        <Text s={s} name="phone" label="Business phone" type="tel" auto="tel" placeholder="+1 (512) 555-0100" />
+        <Text s={s} name="phone" label="Business phone (required)" type="tel" auto="tel" placeholder={PHONE_HINT[v.profile.address.country ?? ""] ?? "+1 512 555 0100"} />
         <Text s={s} name="email" label="Customer-facing email" type="email" placeholder="bookings@yourbusiness.com" optional />
         <Text s={s} name="website" label="Website" type="url" placeholder="https://" optional />
-        <Text s={s} name="taxId" label="Tax ID / EIN" placeholder="Optional" optional />
+        <Text s={s} name="taxId" label={TAX_LABEL[v.profile.address.country ?? ""] ?? "Tax ID"} placeholder="Optional" optional />
       </div>
       <h2 className="eyebrow mb-4 mt-10">Region</h2>
       <div className="grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-3">
-        <Field label="Time zone" htmlFor="ob-tz" error={form.error('timezone')} hint={<>Local time now: <span className="mono font-semibold text-fg">{localTime(v.timezone, now)}</span>. Reminders fire on this clock.</>}>
+        <Field label="Time zone" htmlFor="ob-tz" error={form.error('timezone')} hint={<>Local time now: <span className="mono font-semibold text-fg">{localTime(v.timezone, now)}</span>. Reminders are sent on this clock.</>}>
           <TimezoneSelect id="ob-tz" value={v.timezone} onChange={(tz) => form.set('timezone', tz)} invalid={!!form.error('timezone')} />
         </Field>
         <Field label="Currency" htmlFor="ob-cur">
@@ -373,10 +363,10 @@ function StepBrand({ form, logoSrc, fileName, onFile, onRemove }: { form: Form; 
   const v = form.values;
   return (
     <>
-      <StepHead title="Brand & theme" sub="Your logo and colours apply to the app, customer pages, emails and PDFs. Watch the preview." />
+      <StepHead title="Brand & theme (optional)" sub="Add your logo and pick a colour. Everything else can wait." />
       <section className="rounded-[var(--radius-card)] border border-subtle bg-surface p-5 sm:p-6">
         <h2 className="text-base font-bold text-fg">Logo</h2>
-        <p className="mb-5 mt-1 text-[13px] text-fg-2">Upload once, then adjust size, position, padding, background and shape for each place it appears.</p>
+        <p className="mb-5 mt-1 text-[13px] text-fg-2">Upload your logo. You can fine-tune how it sits later in Settings › Brand.</p>
         <LogoEditor
           src={logoSrc}
           fileName={fileName}
@@ -392,7 +382,9 @@ function StepBrand({ form, logoSrc, fileName, onFile, onRemove }: { form: Form; 
         <Field label="Theme colour" error={form.error('branding.brandColor')}>
           <ThemePicker value={v.branding.brandColor} onChange={(hex) => form.set('branding.brandColor', hex)} />
         </Field>
-        <div className="grid grid-cols-1 gap-5 sm:grid-cols-2">
+        <details className="group">
+        <summary className="min-h-11 cursor-pointer py-2 text-sm font-semibold text-accent-text">More style options</summary>
+        <div className="mt-3 grid grid-cols-1 gap-5 sm:grid-cols-2">
           <Field label="Sidebar">
             <Segmented label="Sidebar" fill value={v.brand.sidebar} onChange={(x) => form.set('brand.sidebar', x)} options={[{ value: 'dark', label: 'Dark' }, { value: 'light', label: 'Light' }, { value: 'brand', label: 'Brand' }]} />
           </Field>
@@ -403,6 +395,7 @@ function StepBrand({ form, logoSrc, fileName, onFile, onRemove }: { form: Form; 
             <Segmented label="Default appearance" fill value={v.branding.themeMode} onChange={(x) => form.set('branding.themeMode', x)} options={[{ value: 'light', label: 'Light' }, { value: 'dark', label: 'Dark' }, { value: 'system', label: 'System' }]} />
           </Field>
         </div>
+        </details>
         <Field label="Custom domain" htmlFor="ob-domain" optional hint="Optional. Customer quote and pay links use it once DNS is verified." error={form.error('brand.customDomain')}>
           <Input id="ob-domain" mono placeholder="book.yourbusiness.com" value={v.brand.customDomain ?? ''} onChange={(e) => form.set('brand.customDomain', e.target.value)} invalid={!!form.error('brand.customDomain')} />
         </Field>
@@ -451,7 +444,7 @@ function StepWarehouse({ form, onCodeEdited, onNameEdited }: { form: Form; onCod
       <section className="flex flex-col gap-5 rounded-[var(--radius-card)] border border-subtle bg-surface p-5 sm:p-6">
         <div className="grid grid-cols-1 gap-5 sm:grid-cols-[minmax(0,1fr)_140px]">
           <Field label={cars ? 'Branch name' : 'Warehouse name'} htmlFor="warehouse-location-name" error={loc.err('name')} hint="Follows the city until you change it.">
-            <Input id="warehouse-location-name" placeholder="Austin" value={v.warehouse.location.name} invalid={!!loc.err('name')} onChange={(e) => { onNameEdited(); loc.set('name', e.target.value); }} />
+            <Input id="warehouse-location-name" placeholder={cars ? 'Main branch' : 'Main warehouse'} value={v.warehouse.location.name} invalid={!!loc.err('name')} onChange={(e) => { onNameEdited(); loc.set('name', e.target.value); }} />
           </Field>
           <Field label="Code" htmlFor="wh-code" hint={cars ? 'Used in booking numbers, like R-MAR-00042.' : 'Used in document numbers, like Q-AUS-01042.'} error={loc.err('code')}>
             <Input id="wh-code" mono maxLength={8} value={v.warehouse.location.code} onChange={(e) => { onCodeEdited(); loc.set('code', e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, '')); }} invalid={!!loc.err('code')} />
@@ -595,19 +588,7 @@ function StepLaunch({ form, logo, go, connected }: { form: Form; logo: boolean; 
           </li>
         ))}
       </ul>
-      <h2 className="eyebrow mb-3 mt-8">Plan</h2>
-      <RadioCards
-        label="Plan"
-        columns={3}
-        value={v.plan}
-        onChange={(p) => form.set('plan', p)}
-        options={[
-          { value: 'starter', label: 'Starter', sub: '1 location · 5 users' },
-          { value: 'growth', label: 'Growth', sub: '3 locations · 25 users' },
-          { value: 'scale', label: 'Scale', sub: 'Unlimited locations and users' },
-        ]}
-      />
-      <p className="mt-3 text-[13px] text-fg-2">Free during the trial. Prices and billing arrive with self-serve plans (Phase 6).</p>
+<p className="mt-8 text-[15px] font-semibold text-fg">Free for 30 days. No card needed.</p>
     </>
   );
 }
@@ -690,14 +671,17 @@ function LivePreview({ v, logoSrc }: { v: Draft; logoSrc: string | null }) {
   );
 }
 
+const PHONE_HINT: Record<string, string> = { AE: '+971 50 123 4567', QA: '+974 3312 3456', OM: '+968 9123 4567', US: '+1 512 555 0100', GB: '+44 20 7946 0000', CA: '+1 416 555 0100' };
+const TAX_LABEL: Record<string, string> = { AE: 'TRN (tax registration number)', QA: 'Tax card number', OM: 'VAT number', US: 'Tax ID / EIN', GB: 'VAT number', CA: 'GST/HST number' };
+
 const CONFETTI = ['#D4FF3A', '#FFFFFF', '#9FD8FF', '#FF6B6B', '#F5B04C'];
 
 function DoneScreen({ name, slug, logoSrc, brand, accent }: { name: string; slug: string; logoSrc: string | null; brand: BrandSettings; accent: string }) {
   const roadmap = [
-    { tag: 'P0', name: 'Workspace set up', sub: 'Brand, warehouse, team', state: 'Done', on: 'done' },
-    { tag: 'P1', name: 'Catalog & booking', sub: 'Products, prices, inventory, calendar', state: 'Next', on: 'next' },
-    { tag: 'P2', name: 'Quotes, deposits & payments', sub: 'Quote links, signatures, invoices, receipts', state: 'Locked', on: '' },
-    { tag: 'P3', name: 'Operations', sub: 'Reminders, auto-charge, reports', state: 'Locked', on: '' },
+    { tag: '1', name: 'Workspace set up', sub: 'Brand, location, team', state: 'Done', on: 'done' },
+    { tag: '2', name: 'Add what you rent', sub: 'Products, prices and stock', state: 'Next', on: 'next' },
+    { tag: '3', name: 'Send your first quote', sub: 'Quote link, signature, deposit', state: 'Then', on: '' },
+    { tag: '4', name: 'Reminders and payments', sub: 'Automatic reminders, receipts, reports', state: 'Then', on: '' },
   ];
   return (
     <main id="main" className="ink-grid relative grid min-h-dvh place-items-center overflow-hidden px-[var(--gutter)] py-12 text-white">
@@ -713,7 +697,7 @@ function DoneScreen({ name, slug, logoSrc, brand, accent }: { name: string; slug
       <div className="relative w-full max-w-xl text-center">
         <div className="anim-pop mx-auto w-fit"><PreviewMark src={logoSrc} adjust={brand.logo.icon} name={name} accent={accent} size={72} /></div>
         <h1 className="anim-rise mt-6 font-display text-[40px] font-extrabold leading-tight tracking-[-0.02em] sm:text-5xl">{name} is set up.</h1>
-        <p className="anim-rise mt-3 text-lg text-[#A3ABB9]" style={{ ['--d' as string]: '100ms' }}>Next, add what you rent. Each stage unlocks the next one.</p>
+        <p className="anim-rise mt-3 text-lg text-[#A3ABB9]" style={{ ['--d' as string]: '100ms' }}>Next, add what you rent. The checklist on Home walks you through the rest.</p>
         <ol className="mt-8 flex flex-col gap-2.5 text-start">
           {roadmap.map((r, i) => (
             <li

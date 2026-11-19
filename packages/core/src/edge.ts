@@ -14,18 +14,18 @@ export const RESERVED_SLUGS = new Set([
   'api', 'app', 'admin', 'auth', 'invite', 'onboarding', 'sign-in', 'sign-up', 'register', 'settings', 'www',
   'help', 'support', 'status', 'billing', 'static', 'assets', 'files', 'l', 'crew', 'coach', 'public', 'docs',
   'console', 'platform', 'orgs', 'mail', 'blog', 'pricing', 'terms', 'privacy', 'quote', 'pay', 'q', 'print',
-  'access', 'account', 'login', 'logout', 'signin', 'signup', 'wp-admin', 'wp-login.php', 'xmlrpc.php', 'phpmyadmin',
+  'access', 'account', 'login', 'logout', 'verify-email', 'reset-password', 'signin', 'signup', 'wp-admin', 'wp-login.php', 'xmlrpc.php', 'phpmyadmin',
 ]);
 
 /** First path segments the app serves itself (everything else must be a workspace address). */
 export const APP_ROUTES = new Set([
-  'sign-in', 'sign-up', 'register', 'reset-password', 'api', 'account', 'coach', 'console', 'invite', 'onboarding', 'orgs',
+  'sign-in', 'sign-up', 'register', 'reset-password', 'verify-email', 'api', 'account', 'coach', 'console', 'invite', 'onboarding', 'orgs',
   'print', 'privacy', 'q', 'terms', '_next', 'icon.svg', 'favicon.ico', 'robots.txt', 'sitemap.xml',
   'manifest.webmanifest', '.well-known',
 ]);
 
 /** Routes that need no session (public pages and the auth API). */
-const PUBLIC_ROUTES = new Set(['', 'sign-in', 'sign-up', 'register', 'reset-password', 'invite', 'privacy', 'terms', 'q', 'api', '_next', 'icon.svg', 'favicon.ico', 'robots.txt', 'sitemap.xml', 'manifest.webmanifest', '.well-known']);
+const PUBLIC_ROUTES = new Set(['', 'sign-in', 'sign-up', 'register', 'reset-password', 'verify-email', 'invite', 'privacy', 'terms', 'q', 'api', '_next', 'icon.svg', 'favicon.ico', 'robots.txt', 'sitemap.xml', 'manifest.webmanifest', '.well-known']);
 
 export type PathClass =
   /** A route the app serves; `public` means it works without signing in. */
@@ -140,10 +140,31 @@ export const EDGE_LIMITS = {
 } as const;
 
 /** The client's address as the hosting edge reports it (first hop of x-forwarded-for). */
-export function clientAddress(headers: { get(name: string): string | null }): string {
-  const xff = headers.get('x-forwarded-for');
-  const first = xff?.split(',')[0]?.trim();
-  const ip = first || headers.get('x-real-ip')?.trim() || 'unknown';
+/**
+ * Where the client address comes from. Only the hop our own proxy appended can be trusted: everything
+ * to its left in X-Forwarded-For was sent by the client and can be forged (QA JG-05, AC-01).
+ *   CLIENT_IP_HEADER    a header the platform sets and the client cannot (x-real-ip on Vercel, cf-connecting-ip behind Cloudflare)
+ *                       (default on Vercel: x-real-ip)
+ *   TRUSTED_PROXY_HOPS  proxies in front of the app that append to X-Forwarded-For (default 1: the
+ *                       right-most entry, which the nearest proxy adds). A bare `next start` with no proxy
+ *                       in front cannot know the client address: always run behind a proxy or set the header.
+ */
+export type AddressTrust = { header?: string | null; hops?: number };
+
+export function addressTrustFromEnv(env: Record<string, string | undefined> = typeof process !== 'undefined' ? process.env : {}): AddressTrust {
+  const hops = Number.parseInt(env.TRUSTED_PROXY_HOPS ?? '', 10);
+  // On Vercel the platform sets x-real-ip itself; a client cannot forge it.
+  const header = env.CLIENT_IP_HEADER?.trim().toLowerCase() || (env.VERCEL ? 'x-real-ip' : null);
+  return { header, hops: Number.isFinite(hops) && hops >= 1 ? hops : 1 };
+}
+
+export function clientAddress(headers: { get(name: string): string | null }, trust: AddressTrust = addressTrustFromEnv()): string {
+  let ip = trust.header ? headers.get(trust.header)?.split(',')[0]?.trim() : undefined;
+  if (!ip) {
+    const hops = (headers.get('x-forwarded-for') ?? '').split(',').map((x) => x.trim()).filter(Boolean);
+    ip = hops.length ? hops[Math.max(0, hops.length - (trust.hops ?? 1))] : headers.get('x-real-ip')?.trim();
+  }
+  if (!ip || !/^[0-9a-fA-F:.]+$/.test(ip)) return 'unknown';
   // IPv6: limit per /64, since one host usually controls a whole /64.
   if (ip.includes(':')) return `${ip.split(':').slice(0, 4).join(':')}::/64`;
   return ip;

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { buildCsp, classifyPath, clientAddress, EDGE_LIMITS, makeNonce, RateLimiter } from './edge';
+import { addressTrustFromEnv, buildCsp, classifyPath, clientAddress, EDGE_LIMITS, makeNonce, RateLimiter } from './edge';
 import { slugSchema } from './settings';
 
 describe('classifyPath', () => {
@@ -64,10 +64,19 @@ describe('RateLimiter', () => {
 
 describe('clientAddress', () => {
   const h = (o: Record<string, string>) => ({ get: (n: string) => o[n] ?? null });
-  it('uses the first forwarded hop and groups IPv6 by /64', () => {
-    expect(clientAddress(h({ 'x-forwarded-for': '203.0.113.5, 10.0.0.1' }))).toBe('203.0.113.5');
-    expect(clientAddress(h({ 'x-forwarded-for': '2001:db8:1:2:3:4:5:6' }))).toBe('2001:db8:1:2::/64');
-    expect(clientAddress(h({}))).toBe('unknown');
+  it('uses the hop our proxy appended, not what the client sent, and groups IPv6 by /64 (QA JG-05)', () => {
+    // The client forged 1.2.3.4; the proxy appended the real peer on the right.
+    expect(clientAddress(h({ 'x-forwarded-for': '1.2.3.4, 203.0.113.5' }), { hops: 1 })).toBe('203.0.113.5');
+    expect(clientAddress(h({ 'x-forwarded-for': '1.2.3.4, 203.0.113.5, 10.0.0.1' }), { hops: 2 })).toBe('203.0.113.5');
+    expect(clientAddress(h({ 'x-forwarded-for': '9.9.9.9', 'x-real-ip': '203.0.113.7' }), { header: 'x-real-ip' })).toBe('203.0.113.7');
+    expect(clientAddress(h({ 'x-forwarded-for': '2001:db8:1:2:3:4:5:6' }), { hops: 1 })).toBe('2001:db8:1:2::/64');
+    expect(clientAddress(h({ 'x-forwarded-for': '<script>' }), { hops: 1 })).toBe('unknown');
+    expect(clientAddress(h({}), { hops: 1 })).toBe('unknown');
+  });
+  it('reads the trust settings from the environment', () => {
+    expect(addressTrustFromEnv({})).toEqual({ header: null, hops: 1 });
+    expect(addressTrustFromEnv({ CLIENT_IP_HEADER: 'X-Real-IP', TRUSTED_PROXY_HOPS: '2' })).toEqual({ header: 'x-real-ip', hops: 2 });
+    expect(addressTrustFromEnv({ VERCEL: '1' })).toEqual({ header: 'x-real-ip', hops: 1 });
   });
 });
 

@@ -7,9 +7,9 @@ import {
   type OnboardingStepKey, type Role,
 } from '@rental/core';
 import {
-  createInvitations, launchWorkspace, markOnboarding, saveBrandStep, saveConnectStep, saveLogo, saveProfileStep, saveWarehouseStep,
+  createInvitations, launchWorkspace, listLocations, markOnboarding, saveBrandStep, saveConnectStep, saveLogo, saveProfileStep, saveWarehouseStep,
 } from '@rental/db';
-import { startCarRental } from '@rental/cars/server';
+import { createVehicle, startCarRental } from '@rental/cars/server';
 import { invalid, type ActionResult } from '@/lib/result';
 import { requirePermission } from '../context';
 import { db } from '../db';
@@ -142,5 +142,40 @@ export async function chooseRentalTypeAction(slug: string, rents: 'events' | 'ca
     revalidatePath(`/${slug}`, 'layout');
     done(slug);
     return { ok: true, data: { preset: r.preset } };
+  });
+}
+
+const quickStart = z.object({
+  car: z.object({
+    classId: z.uuid('Pick a class.'),
+    make: z.string().trim().min(2, 'Enter the make, like Nissan.').max(40),
+    model: z.string().trim().min(1, 'Enter the model, like Sunny.').max(40),
+    plate: z.string().trim().min(1, 'Enter the plate number.').max(20),
+  }).nullable(),
+  pay: z.enum(['counter', 'card']),
+});
+
+/**
+ * Car Quick start (replaces the 6-step wizard for a car business: DR-17 to DR-26): the first car (optional)
+ * and how customers pay, then the workspace goes live and Home shows the "Get ready" checklist.
+ */
+export async function carQuickStartAction(slug: string, input: unknown): Promise<ActionResult<{ href: string }>> {
+  return run<{ href: string }>(async () => {
+    const ctx = await requirePermission(slug, 'settings.manage');
+    const parsed = quickStart.safeParse(input);
+    if (!parsed.success) return invalid(parsed.error);
+    const { car, pay } = parsed.data;
+    if (car) {
+      const home = (await listLocations(db, ctx.tenant.id)).find((l) => l.isPrimary) ?? (await listLocations(db, ctx.tenant.id))[0];
+      if (!home) return { ok: false, error: 'Add a branch first in Settings › Locations.' };
+      await createVehicle(db, ctx.tenant.id, ctx.actor, { classId: car.classId, make: car.make, model: car.model, plate: car.plate, homeLocationId: home.id, plateCategory: 'rental', odometerKm: 0, ownership: 'owned' } as never);
+    }
+    for (const [i, k] of (['profile', 'brand', 'warehouse'] as const).entries()) await markOnboarding(db, ctx.tenant.id, k, i === 0 ? 'done' : 'skipped', i + 1);
+    // Card payments are connected later from the checklist; counter-only needs nothing.
+    await markOnboarding(db, ctx.tenant.id, 'connect', pay === 'counter' ? 'done' : 'skipped', 4);
+    await markOnboarding(db, ctx.tenant.id, 'team', 'skipped', 5);
+    if (!ctx.tenant.onboardedAt) await launchWorkspace(db, ctx.tenant.id, ctx.actor, 'growth');
+    revalidatePath(`/${slug}`, 'layout');
+    return { ok: true, data: { href: `/${slug}` } };
   });
 }

@@ -82,6 +82,8 @@ export function proxy(request: NextRequest) {
   // One id per request, in logs and error reports, and returned so support can find a request.
   const requestId = crypto.randomUUID();
   requestHeaders.set('x-request-id', requestId);
+  // The one client address everyone downstream uses (auth limits, audit). Overwrites anything the client sent.
+  requestHeaders.set('x-rh-client-ip', ip);
   requestHeaders.set('x-nonce', nonce);
   requestHeaders.set('content-security-policy', csp);
   const response = NextResponse.next({ request: { headers: requestHeaders } });

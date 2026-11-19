@@ -3,9 +3,10 @@
 import { headers } from 'next/headers';
 import { z } from 'zod';
 import { PASSWORD_MIN } from '@rental/core';
-import { acceptInvitation, findInvitation, loginExists } from '@rental/db';
+import { acceptInvitation, findInvitation } from '@rental/db';
 import { invalid, type ActionResult } from '@/lib/result';
 import { auth } from '../auth';
+import { authUserByEmail } from '../auth-users';
 import { getSession } from '../context';
 import { db } from '../db';
 import { run } from './run';
@@ -41,9 +42,24 @@ export async function createAccountAndAcceptAction(token: string, input: unknown
     if (!parsed.success) return invalid(parsed.error);
     const inv = await findInvitation(db, token);
     if (!inv || inv.revokedAt || inv.acceptedAt || inv.expiresAt < new Date()) return { ok: false, error: 'This invitation link is no longer valid. Ask for a new one.' };
-    if (await loginExists(db, inv.email)) return { ok: false, error: `${inv.email} already has a login. Sign in to accept.` };
-    const res = await auth.api.signUpEmail({ body: { name: parsed.data.name, email: inv.email, password: parsed.data.password }, headers: await headers() });
-    const accepted = await acceptInvitation(db, token, { id: res.user.id, email: inv.email });
+    // The invitation link proves the email is theirs, so the login starts confirmed. A login for this email
+    // that was never confirmed (possibly registered by someone else first) gets this password instead (QA JG-02).
+    const ctx = await auth.$context;
+    const existing = await authUserByEmail(inv.email);
+    let userId: string;
+    if (existing?.emailVerified) return { ok: false, error: `${inv.email} already has a login. Sign in to accept.` };
+    if (existing) {
+      await ctx.internalAdapter.updatePassword(existing.id, await ctx.password.hash(parsed.data.password));
+      await ctx.internalAdapter.deleteUserSessions(existing.id);
+      await ctx.internalAdapter.updateUser(existing.id, { name: parsed.data.name, emailVerified: true });
+      userId = existing.id;
+    } else {
+      const res = await auth.api.signUpEmail({ body: { name: parsed.data.name, email: inv.email, password: parsed.data.password } });
+      await ctx.internalAdapter.updateUser(res.user.id, { emailVerified: true });
+      userId = res.user.id;
+    }
+    await auth.api.signInEmail({ body: { email: inv.email, password: parsed.data.password }, headers: await headers() });
+    const accepted = await acceptInvitation(db, token, { id: userId, email: inv.email });
     return { ok: true, data: { href: landingAfterAccept(accepted, await onboarded(accepted.tenantSlug)) } };
   });
 }

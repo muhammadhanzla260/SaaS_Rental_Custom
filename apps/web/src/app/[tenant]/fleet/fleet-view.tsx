@@ -129,7 +129,7 @@ export function FleetView({
           </Select>
         </div>
         {vehicles.length === 0 ? (
-          <div className="p-8 text-center text-sm text-fg-2">{filters.q || filters.status || filters.classId ? 'No car matches.' : 'No cars yet. Add a model, then add your cars.'}</div>
+          <div className="p-8 text-center text-sm text-fg-2">{filters.q || filters.status || filters.classId ? 'No car matches.' : 'No cars yet. Use Add car: make, model and plate is enough to start.'}</div>
         ) : (
           <div className="overflow-x-auto">
             <table className="w-full text-sm">

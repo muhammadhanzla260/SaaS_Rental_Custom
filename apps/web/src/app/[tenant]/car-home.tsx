@@ -5,8 +5,10 @@ import { carsDashboard, type DashboardMove } from '@rental/cars/server';
 import { format, money } from '@rental/kernel';
 import { Card, CardHeader, Kpi, LinkButton, Pill } from '@/components/kit';
 import { PageBody, Topbar } from '@/components/shell/app-shell';
+import { getIntegrations, listTeam, twoFactorEnabledFor } from '@rental/db';
 import { db } from '@/server/db';
 import type { getTenantContext } from '@/server/context';
+import { SetupItem } from './home-client';
 
 type Ctx = Awaited<ReturnType<typeof getTenantContext>>;
 
@@ -16,6 +18,21 @@ export async function CarHome({ slug, ctx }: { slug: string; ctx: Ctx }) {
   const d = await carsDashboard(db, tenant.id, { timezone: tenant.timezone, currency: tenant.currency });
   const fm = (n: number) => format(money(n, d.currency), tenant.locale);
   const time = (at: Date) => at.toLocaleTimeString(tenant.locale, { timeZone: tenant.timezone, hour: '2-digit', minute: '2-digit' });
+  const [team, integrations, mfaOn] = await Promise.all([listTeam(db, tenant.id), getIntegrations(db, tenant.id), twoFactorEnabledFor(db, { userId: user.id })]);
+  const manual = new Set(ctx.prefs.setupDone);
+  const cars = d.fleet.available + d.fleet.offRoad;
+  // "Get ready to take bookings" (DR-27): each row says what to do, links there, and ticks itself when it can.
+  const checklist = [
+    { id: 'cars.fleet', title: 'Add your cars', text: 'Make, model and plate is enough to start. VIN and insurance can follow.', auto: cars > 0, cta: 'Add a car', href: `/${slug}/fleet` },
+    { id: 'cars.prices', title: 'Check your prices', text: 'Daily, weekly and monthly rates per class, set from your country. Change any of them.', auto: false, cta: 'Review rates', href: `/${slug}/fleet/rates` },
+    { id: 'cars.brand', title: 'Add your logo and colour', text: 'Shown on booking emails, the customer page and invoices.', auto: !!tenant.logoFileId, cta: 'Add logo', href: `/${slug}/settings/workspace?tab=brand` },
+    { id: 'cars.team', title: 'Invite your staff', text: 'Counter staff, a manager and an accountant, each with their own login.', auto: team.members.length > 1 || team.invites.length > 0, cta: 'Invite', href: `/${slug}/settings/team` },
+    { id: 'cars.payments', title: 'Connect card payments and email', text: 'Take card deposits online and send emails from your own address. Optional.', auto: !!integrations.orgPayments?.hasSecret, cta: 'Connect', href: `/${slug}/settings/messaging` },
+    { id: 'cars.mfa', title: 'Turn on two-step verification', text: 'A code from your phone when you sign in. Protects bookings, money and customer IDs.', auto: mfaOn, cta: 'Turn on', href: `/account/security?next=${encodeURIComponent(`/${slug}`)}` },
+    { id: 'cars.first', title: 'Take a test booking', text: 'Try the counter: a customer, a car, a deposit. Cancel it afterwards.', auto: false, cta: 'New booking', href: `/${slug}/reservations/new` },
+  ].map((i) => ({ ...i, done: i.auto || manual.has(i.id) }));
+  const ready = checklist.filter((i) => i.done).length;
+  const showChecklist = ctx.canManageSettings && ready < checklist.length;
   const rentable = d.fleet.available;
   const busyPct = rentable ? Math.round((Math.min(d.fleet.busy, rentable) / rentable) * 100) : 0;
   const attention = [
@@ -40,6 +57,25 @@ export async function CarHome({ slug, ctx }: { slug: string; ctx: Ctx }) {
           </Link>
         )}
         <h1 className="anim-rise mb-6 font-display text-[28px] font-extrabold tracking-tight sm:text-[36px]">Good {greeting(tenant.timezone)}, {user.name.split(' ')[0]}</h1>
+
+        {showChecklist && (
+          <section className="mb-6" data-testid="car-checklist" aria-labelledby="getready">
+            <div className="mb-3 flex flex-wrap items-end justify-between gap-2">
+              <div>
+                <h2 id="getready" className="text-lg font-bold text-fg">Get ready to take bookings</h2>
+                <p className="text-sm text-fg-2">{ready} of {checklist.length} done. Tick a row yourself when it is done.</p>
+              </div>
+              <div className="h-2 w-40 overflow-hidden rounded-full bg-subtle" role="progressbar" aria-label="Setup progress" aria-valuemin={0} aria-valuemax={checklist.length} aria-valuenow={ready}>
+                <span className="block h-full rounded-full bg-success" style={{ width: `${Math.round((ready / checklist.length) * 100)}%` }} />
+              </div>
+            </div>
+            <ol className="flex flex-col gap-2">
+              {checklist.map((i, n) => (
+                <SetupItem key={i.id} slug={slug} id={i.id} title={i.title} text={i.text} done={i.done} auto={i.auto} cta={i.cta} href={i.href} editable={!i.auto} delay={n * 40} />
+              ))}
+            </ol>
+          </section>
+        )}
 
         <section className="mb-6 grid grid-cols-2 gap-3 lg:grid-cols-4" data-testid="car-kpis">
           <Kpi label="Pick-ups today" value={d.pickups.length} sub={`${d.weekPickups} in the next 7 days`} tone="info" />

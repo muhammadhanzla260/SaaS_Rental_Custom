@@ -88,17 +88,28 @@ export function VehicleFields({
   );
   return (
     <div className="flex flex-col gap-4">
+      {/* The essentials first (DR-30): enough to rent the car out. Everything else is under "More details". */}
       <Section title="The car">
         <datalist id={id('makes')}>{MAKES.map((m) => <option key={m} value={m} />)}</datalist>
-        <div className="grid grid-cols-2 gap-3">
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
           {text('make', 'Make (company)', { list: id('makes') })}
           {text('model', 'Model')}
-          {text('year', 'Year', { inputMode: 'numeric', maxLength: 4 })}
-          {select('bodyType', 'Body type', BODY_TYPES, { optional: true })}
           {select('classId', 'Rental class', classes.map((c) => [c.id, c.label]))}
-          {text('colour', 'Colour', { optional: true })}
+          {select('homeLocationId', 'Home branch', locations.map((l) => [l.id, l.label]))}
         </div>
-        <div className="grid grid-cols-4 gap-3">
+        <div className="grid grid-cols-2 gap-3">
+          {text('plateCode', 'Plate code', { optional: true, maxLength: 6, hint: 'e.g. A, AA, 17' })}
+          {text('plate', 'Plate number', { mono: true })}
+        </div>
+      </Section>
+      <details className="group rounded-[var(--radius-control)] border border-subtle px-4 py-1" open={!!(v.vin || v.year || v.insuranceCompany || v.registrationNumber)}>
+        <summary className="min-h-11 cursor-pointer py-3 text-sm font-semibold text-accent-text">More details: year, VIN, registration, insurance, owner and cost</summary>
+        <div className="flex flex-col gap-4 pb-4">
+      <Section title="Specification">
+        <div className="grid grid-cols-2 gap-3">
+          {text('year', 'Year', { inputMode: 'numeric', maxLength: 4, hint: 'From 1990' })}
+          {select('bodyType', 'Body type', BODY_TYPES, { optional: true })}
+          {text('colour', 'Colour', { optional: true })}
           {text('seats', 'Seats', { inputMode: 'numeric', maxLength: 2 })}
           {text('doors', 'Doors', { inputMode: 'numeric', maxLength: 1 })}
           {select('transmission', 'Gearbox', [['automatic', 'Automatic'], ['manual', 'Manual']])}
@@ -113,19 +124,15 @@ export function VehicleFields({
       </Section>
       <Section title="Registration">
         <datalist id={id('emirates')}>{EMIRATES.map((m) => <option key={m} value={m} />)}</datalist>
-        <div className="grid grid-cols-3 gap-3">
-          {text('plateCode', 'Plate code', { optional: true, maxLength: 6, hint: 'e.g. A, AA, 17' })}
-          {text('plate', 'Plate number', { mono: true })}
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
           {text('plateEmirate', 'Emirate / state', { optional: true, list: id('emirates') })}
-        </div>
-        <div className="grid grid-cols-3 gap-3">
           {select('plateCategory', 'Plate type', [['rental', 'Rental'], ['private', 'Private'], ['commercial', 'Commercial'], ['other', 'Other']])}
           {text('registrationNumber', 'Registration (Mulkiya) no.', { optional: true, mono: true })}
           {text('registrationExpiry', 'Registration expires', { optional: true, type: 'date' })}
         </div>
       </Section>
       <Section title="Insurance">
-        <div className="grid grid-cols-3 gap-3">
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
           {text('insuranceCompany', 'Insurer', { optional: true })}
           {text('insurancePolicy', 'Policy number', { optional: true, mono: true })}
           {text('insuranceExpiry', 'Insurance expires', { optional: true, type: 'date' })}
@@ -143,7 +150,6 @@ export function VehicleFields({
       </Section>
       <Section title="Where and tracking">
         <div className="grid grid-cols-2 gap-3">
-          {select('homeLocationId', 'Home branch', locations.map((l) => [l.id, l.label]))}
           {text('odometerKm', 'Odometer (km)', { optional: true, inputMode: 'numeric' })}
           {text('salikTag', 'Salik / Darb tag', { optional: true, mono: true })}
           {text('gpsDeviceId', 'GPS tracker ID', { optional: true, mono: true })}
@@ -152,6 +158,8 @@ export function VehicleFields({
           <Textarea id={id('notes')} rows={2} value={v.notes} onChange={(e) => set({ notes: e.target.value })} />
         </Field>
       </Section>
+        </div>
+      </details>
     </div>
   );
 }

@@ -132,7 +132,7 @@ function Sidebar({ base, groups, header, user, sidebar = 'dark', product = false
         <Link href="/account/security" aria-label="Account security" title="Account security" className={cx('grid size-8 place-items-center rounded-lg transition-colors', s.item)}>
           <ShieldCheck className="size-4" />
         </Link>
-        <button type="button" onClick={signOut} aria-label="Sign out" title="Sign out" className={cx('grid size-8 place-items-center rounded-lg transition-colors', s.item)}>
+        <button type="button" onClick={signOut} aria-label="Sign out" title="Sign out" className={cx('grid size-11 place-items-center rounded-lg transition-colors', s.item)}>
           <LogOut className="size-4" />
         </button>
       </div>

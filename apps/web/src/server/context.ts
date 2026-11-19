@@ -1,4 +1,5 @@
 import 'server-only';
+import { clientAddress } from '@rental/core/edge';
 import { headers } from 'next/headers';
 import { notFound, redirect } from 'next/navigation';
 import { cache } from 'react';
@@ -69,10 +70,9 @@ export const getTenantContext = cache(async (slug: string) => {
 export type TenantContext = Awaited<ReturnType<typeof getTenantContext>>;
 
 export async function clientIp(): Promise<string | null> {
-  const h = await headers();
-  const forwarded = h.get('x-forwarded-for')?.split(',')[0]?.trim();
-  const ip = forwarded || h.get('x-real-ip');
-  return ip && /^[0-9a-fA-F:.]+$/.test(ip) ? ip : null;
+  // Same trust rule as the proxy: only the hop our own proxy appended (QA JG-05).
+  const ip = clientAddress(await headers());
+  return ip === 'unknown' ? null : ip;
 }
 
 export class ActionError extends Error {}

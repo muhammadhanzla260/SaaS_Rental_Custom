@@ -17,6 +17,7 @@ const EXEMPT: Record<string, string> = {
   two_factors: 'login table (better-auth two-factor; secrets encrypted by better-auth); W5',
   platform_impersonations: 'RLS on with no policy = no access for the app role; only definer functions read it',
   released_slugs: 'RLS on with no policy = no access for the app role; only definer functions read it',
+  auth_throttle: 'RLS on with no policy = no access for the app role; only app_throttle_* definer functions (0058)',
 };
 
 const sql = postgres(requireEnv('DATABASE_URL_OWNER'), { max: 1, onnotice: () => {} });
