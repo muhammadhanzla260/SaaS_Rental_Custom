@@ -110,7 +110,7 @@ const uaeExtras: Extra[] = [
   { code: 'CHILD_SEAT', label: 'Child seat', price: 2500, per: 'day', capPerUnit: 25000 },
   { code: 'GPS', label: 'Navigation', price: 2000, per: 'day', capPerUnit: 20000 },
   { code: 'WIFI', label: 'Mobile Wi-Fi', price: 3500, per: 'day', capPerUnit: 35000 },
-  { code: 'OMAN_COVER', label: 'Oman insurance and NOC', price: 30000, per: 'rental' },
+  { code: 'OMAN_COVER', label: 'Driving into Oman: insurance and NOC', price: 30000, per: 'rental' },
 ];
 
 export const PRESETS: Record<string, Preset> = {

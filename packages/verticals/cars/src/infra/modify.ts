@@ -5,6 +5,7 @@
  * and, when an invoiced price changed, credit the old invoice and issue a new one. A change that a rule
  * says needs a manager goes to the approvals inbox; once approved it is applied (and re-checked) then.
  */
+import { periodProblem } from '../domain/period';
 import { and, asc, eq, sql } from 'drizzle-orm';
 import { toMajorString } from '@rental/kernel';
 import { appendEvent, audit, OrgError, requestApproval, schema, withTenant, type Actor, type Db, type Tx } from '@rental/db';
@@ -66,7 +67,10 @@ async function modifyTx(tx: Tx, tenantId: string, actor: Actor, id: string, v: z
     pickupAt: v.pickupAt ?? r.pickupAt, returnAt: v.returnAt ?? r.returnAt, classId: v.classId ?? r.classId,
     pickupLocationId: v.pickupLocationId ?? r.pickupLocationId, returnLocationId: v.returnLocationId ?? v.pickupLocationId ?? r.returnLocationId,
   };
-  if (next.returnAt <= next.pickupAt) throw new OrgError('Return must be after pick-up.', 'invalid');
+  // Same date rules as a new booking; a pick-up that is not moved may already be in the past (on rent).
+  const moved = next.pickupAt.getTime() !== r.pickupAt.getTime();
+  const bad = periodProblem(next.pickupAt, next.returnAt, { allowPast: !moved });
+  if (bad) throw new OrgError(bad.message, 'invalid');
   const changes = describe(r, next, before, after);
   if (!changes.length) throw new OrgError('Nothing changed.', 'invalid');
   const onRent = r.status === 'on_rent';

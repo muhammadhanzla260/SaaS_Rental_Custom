@@ -13,12 +13,15 @@ import { and, eq, inArray, sql } from 'drizzle-orm';
 import { appendEvent, audit, issueDocument, OrgError, orderDocuments, reconcileOrder, schema, withTenant, type Actor, type Db, type Tx, type PricedLine } from '@rental/db';
 import { ReservationDepositReleased } from '../contract/events';
 import { applyDeposit, capturePayment, gatewayById, orderPayments, paymentSummary, refundPayment, takePayment, voidPayment } from '@rental/payments';
+import { format, money } from '@rental/kernel';
 import { priceInTx } from './fleet';
 import { inputsOf, type StoredQuote } from './stored-quote';
 import { reservationDrivers, reservations, vehicleClasses } from './schema';
 
 const CARS = { verticals: 'cars' as const };
 const DAY = 86_400_000;
+/** An amount as people read it: AED 297.00, OMR 12.500 (never minor units: QA AM-11). */
+const shown = (n: number, currency: string) => format(money(n, currency), 'en-US', { display: 'code' });
 
 const REVENUE: Record<string, schema.LedgerAccount> = { rental: 'revenue:rental', late: 'revenue:rental', protection: 'revenue:rental', discount: 'revenue:rental', extra: 'revenue:fees', fee: 'revenue:fees' };
 
@@ -155,12 +158,12 @@ export type PayInput = { reservationId: string; method: 'card' | 'cash' | 'bank_
 export async function payBooking(db: Db, tenantId: string, actor: Actor, input: PayInput) {
   const m = await bookingMoney(db, tenantId, input.reservationId);
   if (['expired', 'declined', 'cancelled', 'no_show'].includes(m.status)) throw new OrgError('This booking is closed; it cannot take a payment.', 'invalid');
-  if (input.amount > m.balance) throw new OrgError(`Only ${m.balance} is left to pay.`, 'invalid');
+  if (input.amount > m.balance) throw new OrgError(m.balance === 0 ? 'This booking is already paid.' : `Only ${shown(m.balance, m.currency)} is left to pay.`, 'invalid');
   return takePayment(db, tenantId, actor, {
     orderId: input.reservationId, purpose: 'rental', method: input.method, kind: 'charge', amount: input.amount, source: input.source, idempotencyKey: input.idempotencyKey,
     guard: async (tx) => {
       const left = Math.max(0, await balanceInTx(tx, input.reservationId));
-      if (input.amount > left) throw new OrgError(left === 0 ? 'This booking is already paid.' : `Only ${left} is left to pay.`, 'conflict');
+      if (input.amount > left) throw new OrgError(left === 0 ? 'This booking is already paid.' : `Only ${shown(left, m.currency)} is left to pay.`, 'conflict');
     },
   }, CARS);
 }

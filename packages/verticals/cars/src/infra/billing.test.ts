@@ -11,7 +11,7 @@ import { sql } from 'drizzle-orm';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { customerSchema } from '@rental/core';
 import { createCustomer, createDb, listLocations, reconcileOrder, recordWebhook, schema, setupOrganization, verifyDocument, withTenant } from '@rental/db';
-import { handleWebhook, signWebhook, takePayment } from '@rental/payments';
+import { abandonPayment, handleWebhook, signWebhook, takePayment } from '@rental/payments';
 import { applyPreset, createModel, createVehicle, listClasses } from './fleet';
 import { confirmReservation, holdReservation, cancelReservation } from './reservations';
 import { bookingLinkExpired, bookingMoney, creditBookingInvoice, issueBookingInvoice, keepFromDeposit, payBooking, payFromDeposit, refundBookingPayment, releaseDeposit, secureDeposit } from './billing';
@@ -102,7 +102,7 @@ describe('AED booking money lifecycle (exit: reconciles to the minor unit)', () 
     expect(cash.payment.status).toBe('succeeded');
     m = await bookingMoney(db, tenantId, b.id);
     expect(m.balance).toBe(0);
-    await expect(payBooking(db, tenantId, actor, { reservationId: b.id, method: 'cash', amount: 1, idempotencyKey: key() })).rejects.toThrow(/left to pay/);
+    await expect(payBooking(db, tenantId, actor, { reservationId: b.id, method: 'cash', amount: 1, idempotencyKey: key() })).rejects.toThrow(/left to pay|already paid/);
 
     // Deposit: the release window (return + 30 days) is longer than a card hold lasts, so it is charged.
     expect(m.deposit.amount).toBeGreaterThan(0);
@@ -220,6 +220,26 @@ describe('car/event separation (QA JG-06)', () => {
       tx.execute(sql`insert into gateway_payments (tenant_id, order_id, gateway, purpose, method, kind, amount, currency, idempotency_key) values (${tenantId}::uuid, ${b.id}::uuid, 'manual', 'rental', 'cash', 'charge', 1, 'AED', ${key()})`),
     ).then(() => 'written', (e: { cause?: { message?: string } }) => e.cause?.message ?? 'refused');
     expect(write).toMatch(/row-level security/);
+  });
+});
+
+describe('a card attempt left at the bank check (QA AM-10)', () => {
+  it('can be cancelled, then the booking is paid; cancelling a booking closes any attempt still waiting', async () => {
+    const b = await confirmedBooking(16);
+    const m = await bookingMoney(db, tenantId, b.id);
+    const stuck = await payBooking(db, tenantId, actor, { reservationId: b.id, method: 'card', amount: m.balance, source: 'tok_3ds', idempotencyKey: key() });
+    expect(stuck.payment.status).toBe('requires_action');
+    // While it waits, it counts as in flight: a second full payment is refused.
+    await expect(payBooking(db, tenantId, actor, { reservationId: b.id, method: 'cash', amount: m.balance, idempotencyKey: key() })).rejects.toThrow(/already paid|left to pay/);
+    expect((await abandonPayment(db, tenantId, actor, stuck.payment.id, 'walked away', CARS)).status).toBe('failed');
+    await payBooking(db, tenantId, actor, { reservationId: b.id, method: 'cash', amount: m.balance, idempotencyKey: key() });
+    expect((await bookingMoney(db, tenantId, b.id)).balance).toBe(0);
+
+    const c = await confirmedBooking(19);
+    const left = await payBooking(db, tenantId, actor, { reservationId: c.id, method: 'card', amount: 5_000, source: 'tok_3ds', idempotencyKey: key() });
+    await cancelReservation(db, tenantId, actor, c.id, 'Customer changed plans');
+    const after = (await bookingMoney(db, tenantId, c.id)).payments.find((p) => p.id === left.payment.id)!;
+    expect(after.status).toBe('failed');
   });
 });
 

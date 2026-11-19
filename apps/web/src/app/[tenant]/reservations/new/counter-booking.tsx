@@ -65,13 +65,28 @@ export function CounterBooking({ slug, timezone, country, classes, locations, ex
 
   // Live quote whenever the booking changes (the server re-prices at every gate).
   useEffect(() => {
-    if (!classId || !locationId || drivers.some((d) => !(Number(d.age) >= 16) || d.licenceCountry.length !== 2)) return;
+    if (!classId || !locationId) return;
+    // A quote that no longer matches the form is never shown (AM-02, AM-04): clear it and say why.
+    const badAge = drivers.findIndex((d) => !/^\d{1,3}$/.test(d.age.trim()) || Number(d.age) < 16 || Number(d.age) > 110);
+    if (badAge >= 0) {
+      setQuote(null);
+      setQuoteError(`Enter driver ${badAge + 1}'s age: a whole number, 16 or more.`);
+      return;
+    }
+    if (drivers.some((d) => d.licenceCountry.length !== 2)) {
+      setQuote(null);
+      setQuoteError('Pick the licence country for each driver.');
+      return;
+    }
     const t = setTimeout(async () => {
-      const r = await testBenchAction(slug, payload());
+      const r = await testBenchAction(slug, { ...payload(), mode: 'booking' });
       if (r.ok) {
         setQuote(r.data!);
         setQuoteError(null);
-      } else setQuoteError(r.error);
+      } else {
+        setQuote(null);
+        setQuoteError(r.error);
+      }
     }, 250);
     return () => clearTimeout(t);
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -255,9 +270,13 @@ export function CounterBooking({ slug, timezone, country, classes, locations, ex
           <Card className="flex flex-col gap-3 p-5" data-testid="counter-quote">
             <div className="flex items-center justify-between gap-2">
               <h2 className="text-base font-semibold text-fg">{quote ? `${quote.className} · ${quote.days} day${quote.days === 1 ? '' : 's'}` : 'Price'}</h2>
-              {quote && <Pill tone={decisionTone}>{quote.decision === 'deny' ? 'Not allowed' : quote.decision === 'approval' ? 'Needs approval' : 'Allowed'}</Pill>}
+              {quote && (quote.free === 0
+                ? <Pill tone="danger">No car left</Pill>
+                : <Pill tone={decisionTone}>{quote.decision === 'deny' ? 'Not allowed' : quote.decision === 'approval' ? 'Needs approval' : 'Allowed'}</Pill>)}
             </div>
             {quoteError && <Notice kind="danger">{quoteError}</Notice>}
+            {quote?.free === 0 && <Notice kind="danger" data-testid="sold-out">No {quote.className} car is free for these dates. Pick other dates or another class.</Notice>}
+            {quote && quote.free !== null && quote.free > 0 && quote.free <= 2 && <p className="text-[13px] text-warning-fg">Only {quote.free} car{quote.free === 1 ? '' : 's'} left in this class for these dates.</p>}
             {quote && (
               <>
                 <table className="w-full text-sm">
@@ -278,7 +297,7 @@ export function CounterBooking({ slug, timezone, country, classes, locations, ex
             )}
             {!held ? (
               <>
-                <Button pending={pending} disabled={!customer || !quote || quote.decision === 'deny'} onClick={hold}>Hold car</Button>
+                <Button pending={pending} disabled={!customer || !quote || quote.decision === 'deny' || quote.free === 0} onClick={hold}>Hold car</Button>
                 {!customer && <p className="text-center text-[13px] text-fg-2">Pick or add the customer to hold the car.</p>}
                 {customer && quote?.decision === 'deny' && <p className="text-center text-[13px] text-danger-fg">This booking is not allowed (see above).</p>}
               </>

@@ -15,6 +15,9 @@ import { holds, inspections, reservations, vehicleModels, vehicles, type DamageM
 
 const CARS = { verticals: 'cars' as const };
 const pgCode = (e: unknown) => (e as { cause?: { code?: string } })?.cause?.code ?? (e as { code?: string })?.code;
+/** A hand-over more than this before the booked pick-up needs a manager's recorded reason. */
+const EARLY_HANDOVER_HOURS = 12;
+
 const PHOTO_MIME = ['image/jpeg', 'image/png', 'image/webp', 'image/heic'];
 
 export const PHOTO_ANGLES = ['front', 'back', 'left', 'right', 'interior', 'dashboard'] as const;
@@ -107,7 +110,10 @@ export async function handOver(db: Db, tenantId: string, actor: Actor, raw: Insp
     if (v.odometerKm < car.odometerKm) throw new OrgError(`The odometer reads less than the car's last reading (${car.odometerKm.toLocaleString()} km). Check the number.`, 'invalid');
 
     const data = await reservationInTx(tx, tenantId, v.reservationId);
-    const missing = data.checklist.filter((i) => !i.done && i.key !== 'vehicle');
+    const missing: { label: string }[] = data.checklist.filter((i) => !i.done && i.key !== 'vehicle');
+    // Handing a car over long before the booked pick-up is almost always a mistake (QA AM-15).
+    const earlyHours = (r.pickupAt.getTime() - Date.now()) / 3_600_000;
+    if (earlyHours > EARLY_HANDOVER_HOURS) missing.push({ label: `pick-up time (booked for ${r.pickupAt.toISOString().slice(0, 16).replace('T', ' ')} UTC, ${Math.round(earlyHours / 24) >= 1 ? `${Math.round(earlyHours / 24)} day(s)` : `${Math.round(earlyHours)} hours`} from now)` });
     // The car is assigned just above; anything else unfinished needs a manager's recorded override.
     if (missing.length && !v.override) {
       throw new OrgError(`Not ready for hand-over: ${missing.map((i) => i.label).join(', ')}.`, 'invalid');

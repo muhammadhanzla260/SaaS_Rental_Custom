@@ -2,8 +2,9 @@
 
 import { revalidatePath } from 'next/cache';
 import { z } from 'zod';
-import { carsSettings, COUNTRY_PACKS, SETTING_UNITS, type CountryCode } from '@rental/cars';
+import { carsSettings, COUNTRY_PACKS, periodProblem, PricingError, SETTING_UNITS, type CountryCode } from '@rental/cars';
 import {
+  classFreeCount,
   applyPreset, cancelReservation, modifyReservation, previewSettingImpact, updateVehicle, confirmReservation, createModel, createVehicle, holdReservation, quoteFromStore, setVehicleStatus, upsertExtra, upsertProtection, upsertRatePlan,
 } from '@rental/cars/server';
 import { format, money, parseMajor, percentLabel } from '@rental/kernel';
@@ -27,14 +28,29 @@ function req(text: unknown, currency: string, label: string): number {
 
 class FieldError extends Error {}
 
+const FIELD_NAMES: Record<string, string> = { odometerKm: 'Odometer', investorShareBp: 'Revenue share', classId: 'Class', homeLocationId: 'Home branch', pickupAt: 'Pick-up', returnAt: 'Return', age: 'Driver age' };
+
+/** A validator message in plain words (AM-09): "Too small: expected number to be >=1990" → "Year must be at least 1990". */
+function plainIssue(i: z.core.$ZodIssue): string {
+  const key = String(i.path.at(-1) ?? '');
+  const field = FIELD_NAMES[key] ?? (key ? key.replace(/([A-Z])/g, ' $1').replace(/^./, (c) => c.toUpperCase()) : 'This field');
+  if (!/^(Too small|Too big|Invalid input|Expected)/i.test(i.message)) return i.message;
+  if (i.code === 'too_small') return `${field} must be at least ${String((i as { minimum?: unknown }).minimum)}.`;
+  if (i.code === 'too_big') return `${field} must be at most ${String((i as { maximum?: unknown }).maximum)}.`;
+  if (i.code === 'invalid_type') return `${field} is missing or not valid.`;
+  return `Check ${field.toLowerCase()}.`;
+}
+
 async function guarded<T>(fn: () => Promise<ActionResult<T>>): Promise<ActionResult<T>> {
   return run(async () => {
     try {
       return await fn();
     } catch (e) {
       if (e instanceof FieldError) return { ok: false, error: e.message };
-      if (e instanceof z.ZodError) return { ok: false, error: e.issues[0]?.message ?? 'Check the form.' };
+      if (e instanceof z.ZodError) return { ok: false, error: e.issues[0] ? plainIssue(e.issues[0]) : 'Check the form.' };
       if (e instanceof Error && e.name === 'MoneyError') return { ok: false, error: `Amount: ${e.message}` };
+      // Pricing refusals are plain sentences (e.g. a return before the pick-up): show them, not "Something went wrong" (AM-02).
+      if (e instanceof PricingError) return { ok: false, error: e.message.endsWith('.') ? e.message : `${e.message}.` };
       throw e;
     }
   });
@@ -189,6 +205,8 @@ export async function saveCarsSettingAction(slug: string, raw: { key: string; va
 export type BenchResult = {
   className: string;
   decision: 'allow' | 'approval' | 'deny';
+  /** Booking mode: cars of the class still free for these dates. */
+  free: number | null;
   days: number;
   lateHours: number;
   blocks: string;
@@ -214,7 +232,16 @@ export type BenchResult = {
 export async function testBenchAction(slug: string, raw: unknown): Promise<ActionResult<BenchResult>> {
   return guarded(async () => {
     const ctx = await requireView(slug, 'orders.view');
-    const r = await quoteFromStore(db, ctx.tenant.id, raw as never);
+    // The counter asks in booking mode: the same date rules as Hold car, and how many cars are free (AM-01..AM-03).
+    const booking = !!(raw as { mode?: string } | null)?.mode && (raw as { mode?: string }).mode === 'booking';
+    const { mode: _mode, ...input } = (raw ?? {}) as Record<string, unknown>;
+    let free: number | null = null;
+    if (booking) {
+      const p = periodProblem(new Date(String(input.pickupAt)), new Date(String(input.returnAt)));
+      if (p) return { ok: false, error: p.message };
+    }
+    const r = await quoteFromStore(db, ctx.tenant.id, input as never);
+    if (booking) free = await classFreeCount(db, ctx.tenant.id, String(input.classId), new Date(String(input.pickupAt)), new Date(String(input.returnAt)));
     const loc = ctx.tenant.locale;
     const fm = (m: { amount: number; currency: string }) => format(money(m.amount, m.currency), loc);
     const who = (s: { kind: string; index?: number }) => (s.kind === 'driver' ? `Driver ${(s.index ?? 0) + 1}` : 'Booking');
@@ -227,6 +254,7 @@ export async function testBenchAction(slug: string, raw: unknown): Promise<Actio
       data: {
         className: r.className,
         decision: r.outcome.decision,
+        free,
         days: r.quote.length.days,
         lateHours: r.quote.length.lateHours,
         blocks,

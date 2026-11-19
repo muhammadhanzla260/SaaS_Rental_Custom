@@ -1,5 +1,5 @@
 import { CHOICE_LABELS, PRESETS } from '@rental/cars';
-import { carsSettingsView } from '@rental/cars/server';
+import { carsSettingsView, listClasses } from '@rental/cars/server';
 import { format, money, percentLabel, toMajorString } from '@rental/kernel';
 import { db } from '@/server/db';
 import { pageContext } from '@/server/guards';
@@ -35,9 +35,11 @@ export default async function CarsSettingsPage({ params }: { params: Promise<{ t
     kind: s.kind,
     choices: s.choices.map((c) => ({ value: c, label: CHOICE_LABELS[c] ?? c })),
   }));
+  // A preset whose classes are all in the workspace is already applied: say so, don't offer it again (AM-18).
+  const have = new Set((enabled ? await listClasses(db, ctx.tenant.id) : []).map((c) => c.code));
   const presets = Object.values(PRESETS)
     .filter((p) => p.currency === ctx.tenant.currency)
-    .map((p) => ({ code: p.code, name: p.name, description: p.description, classes: p.classes.map((c) => c.name).join(', '), rules: p.rules.length }));
+    .map((p) => ({ code: p.code, name: p.name, description: p.description, classes: p.classes.map((c) => c.name).join(', '), rules: p.rules.length, applied: p.classes.every((c) => have.has(c.code)) }));
   return (
     <CarsSettings
       slug={slug}

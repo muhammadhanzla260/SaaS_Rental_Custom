@@ -118,6 +118,12 @@ async function setStatus(tx: Tx, tenantId: string, id: string, from: Reservation
   await tx.update(reservations).set({ ...patch, status: to, updatedAt: new Date(), version: sql`${reservations.version} + 1` as never }).where(and(eq(reservations.id, id), eq(reservations.status, from)));
   await tx.update(schema.orders).set({ status: headerStage(to) } as never).where(eq(schema.orders.id, id));
   if (!holdsCapacity(to)) await tx.update(holds).set({ active: false }).where(and(eq(holds.reservationId, id), eq(holds.active, true)));
+  // A closed-off booking keeps no unfinished card attempt waiting for a bank check (QA AM-10).
+  if (['cancelled', 'expired', 'declined', 'no_show'].includes(to)) {
+    await tx.update(schema.gatewayPayments)
+      .set({ status: 'failed', failureReason: `Booking ${to.replace('_', ' ')}: attempt closed`, updatedAt: new Date() })
+      .where(and(eq(schema.gatewayPayments.orderId, id), inArray(schema.gatewayPayments.status, ['pending', 'requires_action'])));
+  }
   void tenantId;
 }
 
@@ -363,4 +369,22 @@ export async function previewSettingImpact(db: Db, tenantId: string, key: string
     }
     return { checked: recent.length, affected, examples };
   }, CARS);
+}
+
+/**
+ * Cars of a class still free for a period (the same count cars.place_hold uses, read-only), so the
+ * counter quote can say "No car left" before Hold car is pressed (QA AM-03). Overbooking is not counted.
+ */
+export async function classFreeCount(db: Db, tenantId: string, classId: string, from: Date, to: Date, turnaroundMinutes = 60): Promise<number> {
+  const until = new Date(to.getTime() + turnaroundMinutes * 60_000);
+  return withTenant(db, tenantId, async (tx) => {
+    const [r] = (await tx.execute(sql`
+      select
+        (select count(*)::int from cars.vehicles v where v.class_id = ${classId}::uuid and v.status = 'available'
+           and (v.in_fleet_from is null or v.in_fleet_from <= ${from.toISOString()}::date)
+           and (v.in_fleet_to is null or v.in_fleet_to >= ${until.toISOString()}::date)) as capacity,
+        (select count(*)::int from cars.holds h where h.class_id = ${classId}::uuid and h.active
+           and h.during && tstzrange(${from.toISOString()}::timestamptz, ${until.toISOString()}::timestamptz, '[)')) as taken`)) as unknown as [{ capacity: number; taken: number }];
+    return Math.max(0, r.capacity - r.taken);
+  }, { verticals: 'cars' });
 }

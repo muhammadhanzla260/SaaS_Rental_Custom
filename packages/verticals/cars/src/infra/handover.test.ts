@@ -34,9 +34,11 @@ let customerId = '';
 const cars: string[] = [];
 
 const dubai = (month: number, day: number, hh = 10) => new Date(Date.UTC(2027, month - 1, day, hh - 4));
-const hold = (day: number) =>
+const hold = (day: number, soon = false) =>
   holdReservation(db, tenantId, actor, {
-    classId: econ, locationId, customerId, pickupAt: dubai(10, day), returnAt: dubai(10, day + 3),
+    classId: econ, locationId, customerId,
+    // `soon`: pick-up in 2 hours, so the hand-over is on time (an early one needs a manager's reason).
+    pickupAt: soon ? new Date(Date.now() + 2 * 3_600_000) : dubai(10, day), returnAt: soon ? new Date(Date.now() + 74 * 3_600_000) : dubai(10, day + 3),
     drivers: [{ age: 35, primary: true, resident: true, licenceCountry: 'AE' }], driverNames: ['Noor Aziz'],
   } as never);
 
@@ -101,8 +103,18 @@ describe('hand-over', () => {
     expect((await getReservation(db, tenantId, h.id)).reservation.status).toBe('on_rent');
   });
 
+  it('months before the booked pick-up, a hand-over needs a manager reason (QA AM-15)', async () => {
+    const h = await hold(24);
+    await confirmReservation(db, tenantId, actor, h.id);
+    await makeReady(h.id);
+    const input = { reservationId: h.id, vehicleId: cars[1]!, odometerKm: 40_000, fuelEighths: 8 };
+    await expect(handOver(db, tenantId, actor, input, { photos: [{ angle: 'front', file: PNG }] })).rejects.toThrow(/pick-up time/);
+    const r = await handOver(db, tenantId, actor, { ...input, override: 'Customer collecting early, approved by manager' }, { photos: [{ angle: 'front', file: PNG }] });
+    expect(r.inspection.overrideReason).toMatch(/collecting early/);
+  });
+
   it('ready: inspection with photos and damage, odometer updated, on rent; a retry does not hand over twice', async () => {
-    const h = await hold(20);
+    const h = await hold(20, true);
     await confirmReservation(db, tenantId, actor, h.id);
     await makeReady(h.id);
     const clientRef = `ho-${randomUUID()}`;

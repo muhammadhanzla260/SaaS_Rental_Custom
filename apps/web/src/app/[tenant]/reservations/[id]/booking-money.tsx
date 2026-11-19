@@ -7,7 +7,7 @@ import { format, money, toMajorString } from '@rental/kernel';
 import { AffixInput, Button, Card, CardHeader, Field, Input, Modal, Notice, Pill, Segmented, Select, Textarea, useToast } from '@/components/kit';
 import type { ActionResult } from '@/lib/result';
 import {
-  finishTestThreeDsAction, keepDepositAction, payBookingAction, payFromDepositAction, refundPaymentAction, releaseDepositAction, secureDepositAction, stepUpAction,
+  abandonPaymentAction, finishTestThreeDsAction, keepDepositAction, payBookingAction, payFromDepositAction, refundPaymentAction, releaseDepositAction, secureDepositAction, stepUpAction,
 } from '@/server/actions/booking-money';
 
 export type MoneyPayment = {
@@ -151,6 +151,12 @@ export function BookingMoney({ slug, reservationId, view, locale, canTake, canRe
                     <td className="py-2"><Pill tone={st.tone}>{st.label}</Pill></td>
                     <td className="mono py-2 text-end">{fm(p.amount)}{p.refunded > 0 && <div className="text-[12px] text-fg-3">−{fm(p.refunded)} refunded</div>}</td>
                     <td className="py-2 text-end">
+                      {['pending', 'requires_action'].includes(p.status) && (
+                        <div className="flex justify-end gap-1" data-testid="stuck-payment">
+                          {p.status === 'requires_action' && <Button size="sm" variant="ghost" onClick={() => setThreeDs(p.id)}>Finish bank check</Button>}
+                          <Button size="sm" variant="ghost" disabled={pending} onClick={() => start(() => act(() => abandonPaymentAction(slug, reservationId, p.id), () => toast('Attempt cancelled. Nothing was charged.')))}>Cancel attempt</Button>
+                        </div>
+                      )}
                       {canRefund && (
                         <div className="flex justify-end gap-1">
                           {p.purpose === 'deposit' && p.status === 'authorized' && (

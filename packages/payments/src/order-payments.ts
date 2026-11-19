@@ -356,3 +356,17 @@ async function processWebhook(db: Db, provider: string, e: WebhookEvent) {
   await markWebhook(db, provider, e.id, tenantId, result);
   return { duplicate: false as const, result };
 }
+
+/**
+ * Give up a card attempt that never finished (3-D Secure left open, page reloaded): nothing was captured,
+ * so nothing posts. It stops counting as "in flight" and the booking can be paid again (QA AM-10).
+ */
+export async function abandonPayment(db: Db, tenantId: string, actor: Actor, paymentId: string, reason: string, scope: Scope) {
+  return withTenant(db, tenantId, async (tx) => {
+    const p = await lockPayment(tx, paymentId);
+    if (!['pending', 'requires_action'].includes(p.status)) throw new OrgError('Only an unfinished card attempt can be cancelled.', 'invalid');
+    const [next] = await tx.update(schema.gatewayPayments).set({ status: 'failed', failureReason: reason.slice(0, 200), updatedAt: new Date() }).where(eq(schema.gatewayPayments.id, p.id)).returning();
+    await audit(tx, tenantId, actor, { type: 'payment', id: p.id }, 'payment.abandoned', { amount: p.amount, reason });
+    return next!;
+  }, scope);
+}

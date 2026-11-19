@@ -1,3 +1,4 @@
+import { periodProblem } from '../domain/period';
 /**
  * Validated inputs for the cars vertical's commands. Amounts are minor units of the workspace currency
  * (screens convert with @rental/kernel parseMajor, so OMR's 3 decimals are exact).
@@ -59,14 +60,14 @@ export const vehicleInput = z
       .refine((v) => v === null || /^[A-HJ-NPR-Z0-9]{17}$/.test(v), 'A chassis number (VIN) has 17 letters and digits (no I, O or Q)'),
     engineNumber: optText(40),
     // The car
-    year: z.number().int().min(1990).max(2100).nullable().optional(),
+    year: z.number().int('Year is a whole number, like 2024.').min(1990, 'Year must be 1990 or later.').max(2100, 'Check the year.').nullable().optional(),
     bodyType: z.enum(BODY_TYPES).nullable().optional(),
     colour: optText(30),
-    seats: z.number().int().min(1).max(60).nullable().optional(),
-    doors: z.number().int().min(0).max(6).nullable().optional(),
+    seats: z.number().int('Seats is a whole number.').min(1, 'A car has at least 1 seat.').max(60, 'Check the number of seats.').nullable().optional(),
+    doors: z.number().int('Doors is a whole number.').min(0, 'Doors cannot be negative.').max(6, 'Check the number of doors.').nullable().optional(),
     transmission: z.enum(['automatic', 'manual']).nullable().optional(),
     fuel: z.enum(['petrol', 'diesel', 'hybrid', 'electric']).nullable().optional(),
-    odometerKm: z.number().int().min(0).max(2_000_000).default(0),
+    odometerKm: z.number().int('Odometer is whole kilometres.').min(0, 'The odometer cannot be negative.').max(2_000_000, 'Check the odometer.').default(0),
     // Insurance
     insuranceCompany: optText(80),
     insurancePolicy: optText(60),
@@ -125,7 +126,7 @@ export const protectionInput = z.object({
 });
 export type ProtectionInput = z.input<typeof protectionInput>;
 
-export const testBenchInput = z.object({
+const testBenchBase = z.object({
   classId: z.string().uuid(),
   locationId: z.string().uuid(),
   pickupAt: z.coerce.date(),
@@ -148,9 +149,17 @@ export const testBenchInput = z.object({
   discountBp: z.number().int().min(0).max(10_000).default(0),
   stage: z.enum(['search', 'step', 'confirm', 'handover']).default('confirm'),
 });
+
+/** Dates must be ones a person can mean (domain/period.ts). The rule test bench may price past dates. */
+const period = (allowPast: boolean) => (v: { pickupAt: Date; returnAt: Date }, ctx: z.RefinementCtx) => {
+  const p = periodProblem(v.pickupAt, v.returnAt, { allowPast });
+  if (p) ctx.addIssue({ code: 'custom', path: [p.field], message: p.message });
+};
+
+export const testBenchInput = testBenchBase.superRefine(period(true));
 export type TestBenchInput = z.input<typeof testBenchInput>;
 
-export const holdInput = testBenchInput.extend({
+export const holdInput = testBenchBase.extend({
   customerId: z.string().uuid(),
   returnLocationId: z.string().uuid().optional(),
   driverNames: z.array(z.string().trim().min(1).max(120)).min(1).max(6),
@@ -159,5 +168,5 @@ export const holdInput = testBenchInput.extend({
   turnaroundMinutes: z.number().int().min(0).max(24 * 60).default(60),
   /** How long an unconfirmed hold keeps the car. */
   holdMinutes: z.number().int().min(5).max(7 * 24 * 60).default(30),
-});
+}).superRefine(period(false));
 export type HoldInput = z.input<typeof holdInput>;

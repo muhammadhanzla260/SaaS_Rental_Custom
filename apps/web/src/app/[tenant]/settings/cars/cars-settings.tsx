@@ -19,7 +19,7 @@ export type SettingRow = {
   choices: { value: string; label: string }[];
 };
 
-type PresetCard = { code: string; name: string; description: string; classes: string; rules: number };
+type PresetCard = { code: string; name: string; description: string; classes: string; rules: number; applied: boolean };
 
 export function CarsSettings({
   slug, enabled, country, currency, presets, rows, rules, canEdit,
@@ -89,7 +89,9 @@ export function CarsSettings({
                   <p className="font-semibold text-fg">{p.name}</p>
                   <p className="text-sm text-fg-2">{p.description}</p>
                   <p className="text-[13px] text-fg-3">Classes: {p.classes} · {p.rules} rules</p>
-                  {canEdit && (
+                  {p.applied ? (
+                    <Pill tone="success" className="self-start">In use</Pill>
+                  ) : canEdit && (
                     <Button size="sm" variant={enabled ? 'secondary' : 'primary'} className="mt-1 self-start" pending={pending} onClick={() => apply(p.code)}>
                       {enabled ? 'Add this preset' : 'Use this preset'}
                     </Button>

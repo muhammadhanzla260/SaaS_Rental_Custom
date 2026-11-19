@@ -7,10 +7,10 @@
  */
 import { revalidatePath } from 'next/cache';
 import { STEP_UP_MAX_AGE_SECONDS } from '@rental/core';
-import { creditBookingInvoice, issueBookingInvoice, keepFromDeposit, payBooking, payFromDeposit, refundBookingPayment, releaseDeposit, secureDeposit } from '@rental/cars/server';
+import { bookingMoney, creditBookingInvoice, issueBookingInvoice, keepFromDeposit, payBooking, payFromDeposit, refundBookingPayment, releaseDeposit, secureDeposit } from '@rental/cars/server';
 import { credentialPasswordHash, markStepUp, stepUpAgeSeconds } from '@rental/db';
 import { parseMajor } from '@rental/kernel';
-import { finishTestThreeDs } from '@rental/payments';
+import { abandonPayment, finishTestThreeDs } from '@rental/payments';
 import type { ActionResult } from '@/lib/result';
 import { auth } from '../auth';
 import { requirePermission } from '../context';
@@ -87,16 +87,32 @@ export async function finishTestThreeDsAction(slug: string, reservationId: strin
   });
 }
 
-export async function refundPaymentAction(slug: string, raw: { reservationId: string; paymentId: string; amount: string; reason: string; key: string }): Promise<ActionResult> {
+/** Cancel a card attempt left waiting for the bank check (page reloaded, customer walked away): QA AM-10. */
+export async function abandonPaymentAction(slug: string, reservationId: string, paymentId: string): Promise<ActionResult> {
   return run(async () => {
+    const ctx = await requirePermission(slug, 'payments.record');
+    await abandonPayment(db, ctx.tenant.id, ctx.actor, paymentId, 'Cancelled at the counter before the bank check finished', CARS);
+    page(slug, reservationId);
+    return { ok: true, message: 'Attempt cancelled. Nothing was charged.' };
+  });
+}
+
+export async function refundPaymentAction(slug: string, raw: { reservationId: string; paymentId: string; amount: string; reason: string; key: string }): Promise<ActionResult> {
+  return run(async (): Promise<ActionResult> => {
     const ctx = await requirePermission(slug, 'payments.refund');
-    if (!(await steppedUp(ctx.sessionToken))) return STEP_UP;
+    // Check what was typed first, then ask for the password (QA AM-12).
     let amount: number;
     try {
       amount = amountOf(raw.amount, ctx.tenant.currency);
     } catch {
       return { ok: false, error: 'Enter an amount like 100 or 100.50.', fieldErrors: { amount: 'Enter an amount like 100 or 100.50.' } };
     }
+    if (!raw.reason?.trim()) return { ok: false, error: 'Say why you are refunding.', fieldErrors: { reason: 'Say why you are refunding.' } };
+    const pay = (await bookingMoney(db, ctx.tenant.id, raw.reservationId)).payments.find((x) => x.id === raw.paymentId);
+    if (!pay) return { ok: false, error: 'Payment not found.' };
+    const left = pay.captured - pay.refunded - pay.applied;
+    if (amount <= 0 || amount > left) return { ok: false, error: 'The refund is more than what is left on this payment.', fieldErrors: { amount: 'More than is left on this payment.' } };
+    if (!(await steppedUp(ctx.sessionToken))) return STEP_UP;
     await refundBookingPayment(db, ctx.tenant.id, ctx.actor, { paymentId: raw.paymentId, amount, reason: raw.reason, idempotencyKey: raw.key }, CARS);
     page(slug, raw.reservationId);
     return { ok: true, message: 'Refunded' };
