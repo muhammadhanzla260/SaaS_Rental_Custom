@@ -49,9 +49,9 @@ export default async function IssuedDocumentPage({ params }: { params: Promise<{
   const { tenant: slug, id } = await params;
   const ctx = await pageContext(slug, 'orders.view');
   if (!UUID.test(id)) notFound();
-  const d = await withTenant(db, ctx.tenant.id, (tx) => getIssuedDocument(tx, id)).catch((e) => (e instanceof OrgError ? null : Promise.reject(e)));
+  const d = await withTenant(db, ctx.tenant.id, (tx) => getIssuedDocument(tx, id), { verticals: 'all' }).catch((e) => (e instanceof OrgError ? null : Promise.reject(e)));
   if (!d) notFound();
-  const corrects = d.correctsId ? await withTenant(db, ctx.tenant.id, (tx) => getIssuedDocument(tx, d.correctsId!)).catch(() => null) : null;
+  const corrects = d.correctsId ? await withTenant(db, ctx.tenant.id, (tx) => getIssuedDocument(tx, d.correctsId!), { verticals: 'all' }).catch(() => null) : null;
   const fm = (n: number) => format(money(n, d.currency), ctx.tenant.locale);
   const t = TITLE[d.kind];
   const intact = verifyDocument(d);

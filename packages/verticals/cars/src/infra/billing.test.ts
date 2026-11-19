@@ -196,6 +196,33 @@ describe('parallel money on one booking (QA JG-01 / JG-04: never pay more than i
   });
 });
 
+describe('car/event separation (QA JG-06)', () => {
+  it('from the event scope a car booking has no documents, ledger, payments, drivers or reservation, and nothing can be written to it', async () => {
+    const b = await confirmedBooking(28);
+    await payBooking(db, tenantId, actor, { reservationId: b.id, method: 'cash', amount: 1_000, idempotencyKey: key() });
+    const count = (scope?: { verticals: 'cars' | 'all' }) => withTenant(db, tenantId, async (tx) => {
+      const [r] = (await tx.execute(sql`select
+        (select count(*) from issued_documents where order_id = ${b.id}::uuid)::int docs,
+        (select count(*) from ledger_entries where order_id = ${b.id}::uuid)::int ledger,
+        (select count(*) from gateway_payments where order_id = ${b.id}::uuid)::int pays,
+        (select count(*) from gateway_refunds)::int refunds,
+        (select count(*) from cars.reservation_drivers where reservation_id = ${b.id}::uuid)::int drivers,
+        (select count(*) from cars.reservations where id = ${b.id}::uuid)::int res`)) as unknown as [Record<string, number>];
+      return r;
+    }, scope);
+    const cars = await count(CARS);
+    expect(cars.docs).toBeGreaterThan(0);
+    expect(cars.ledger).toBeGreaterThan(0);
+    expect(cars.pays).toBeGreaterThan(0);
+    expect(cars.res).toBe(1);
+    expect(await count()).toEqual({ docs: 0, ledger: 0, pays: 0, refunds: 0, drivers: 0, res: 0 });
+    const write = await withTenant(db, tenantId, (tx) =>
+      tx.execute(sql`insert into gateway_payments (tenant_id, order_id, gateway, purpose, method, kind, amount, currency, idempotency_key) values (${tenantId}::uuid, ${b.id}::uuid, 'manual', 'rental', 'cash', 'charge', 1, 'AED', ${key()})`),
+    ).then(() => 'written', (e: { cause?: { message?: string } }) => e.cause?.message ?? 'refused');
+    expect(write).toMatch(/row-level security/);
+  });
+});
+
 describe('webhooks (exit: a replayed webhook changes nothing)', () => {
   it('3-D Secure completes by webhook once; replays and repeats change nothing', async () => {
     const b = await confirmedBooking(22);
@@ -274,7 +301,7 @@ describe('immutability (exit: an issued invoice cannot change)', () => {
   it('the database refuses an unbalanced ledger entry at commit', async () => {
     const b = await confirmedBooking(6);
     const msg = await withTenant(db, tenantId, (tx) =>
-      tx.execute(sql`insert into ledger_entries (tenant_id, entry_group, order_id, account, debit, currency, memo, source_type) values (${tenantId}::uuid, gen_random_uuid(), ${b.id}::uuid, 'cash:till', 100, 'AED', 'one-sided', 'test')`),
+      tx.execute(sql`insert into ledger_entries (tenant_id, entry_group, order_id, account, debit, currency, memo, source_type) values (${tenantId}::uuid, gen_random_uuid(), ${b.id}::uuid, 'cash:till', 100, 'AED', 'one-sided', 'test')`), CARS,
     ).then(() => '', (e: { cause?: { message?: string }; message?: string }) => e.cause?.message ?? e.message ?? '');
     expect(msg).toMatch(/does not balance/);
   });
