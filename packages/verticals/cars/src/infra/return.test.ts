@@ -12,7 +12,8 @@ import { customerSchema, addDays, utcToWallTime } from '@rental/core';
 import { createCustomer, createDb, listLocations, relayOutbox, schema, setupOrganization, withTenant } from '@rental/db';
 import { bookingMoney, payBooking, payFromDeposit, releaseDeposit, secureDeposit } from './billing';
 import { applyPreset, createModel, createVehicle, listClasses } from './fleet';
-import { handOver } from './handover';
+import { assignVehicle, handOver } from './handover';
+import { modifyReservation } from './modify';
 import { registerCarMessages } from './messages';
 import { returnCar } from './return';
 import { confirmReservation, getReservation, holdReservation } from './reservations';
@@ -174,6 +175,40 @@ describe('return', () => {
     const back = (rel?.meta as { fields?: Record<string, string> } | undefined)?.fields?.['booking.deposit_back'] ?? '';
     expect(back).toMatch(/ready to collect in cash/);
     expect(back).toMatch(/AED\s?90\.00 was used for charges/);
+  });
+
+  it('extension while on rent: same car, re-priced and re-invoiced; refused when the car is booked right after', async () => {
+    const h = await onRent(26, cars[2]!, 7_000); // 26–29 Nov 2027
+    const before = await bookingMoney(db, tenantId, h.id);
+    await expect(modifyReservation(db, tenantId, actor, h.id, { classId: econ, pickupAt: dubai(11, 25) })).rejects.toThrow(/only the return time and branch can change/);
+
+    const ext = await modifyReservation(db, tenantId, actor, h.id, { returnAt: dubai(12, 1) }); // two more days
+    expect(ext.saved).toBe(true);
+    expect(ext.preview.total).toBeGreaterThan(before.total);
+    const data = await getReservation(db, tenantId, h.id);
+    expect(data.reservation.status).toBe('on_rent');
+    expect(data.reservation.vehicleId).toBe(cars[2]);
+    expect(+data.reservation.returnAt).toBe(+dubai(12, 1));
+    const after = await bookingMoney(db, tenantId, h.id);
+    expect(after.reconciled).toBe(true);
+    expect(after.balance).toBe(ext.preview.total - before.paid);
+
+    // The return reminder follows the new time (and no pick-up reminder for a car already out).
+    await relayOutbox(owner.db, db, { tenantId });
+    const live = (await withTenant(db, tenantId, (tx) => tx.select().from(schema.messages).where(eq(schema.messages.orderId, h.id))))
+      .filter((m) => m.status === 'queued' && m.channel === 'email' && m.type.endsWith('_reminder'));
+    expect(live.map((m) => m.type)).toEqual(['car_return_reminder']);
+    expect(live[0]!.scheduledFor.toISOString()).toBe(new Date(dubai(12, 1).getTime() - 3 * 3_600_000).toISOString());
+
+    // Someone else has this car from 3 December: extending past that is refused, the booking unchanged.
+    const next = await holdReservation(db, tenantId, actor, {
+      classId: econ, locationId, customerId, pickupAt: dubai(12, 3), returnAt: dubai(12, 5),
+      drivers: [{ age: 35, primary: true, resident: true, licenceCountry: 'AE' }], driverNames: ['Tariq Hamdan'],
+    } as never);
+    await confirmReservation(db, tenantId, actor, next.id);
+    await assignVehicle(db, tenantId, actor, next.id, cars[2]!);
+    await expect(modifyReservation(db, tenantId, actor, h.id, { returnAt: dubai(12, 4) })).rejects.toThrow(/booked by another customer right after/);
+    expect(+(await getReservation(db, tenantId, h.id)).reservation.returnAt).toBe(+dubai(12, 1));
   });
 });
 

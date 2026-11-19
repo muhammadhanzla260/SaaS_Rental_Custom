@@ -225,8 +225,10 @@ Built behind replaceable ports with test implementations, so nothing waits on th
 | 7b | Charges on a return tax invoice; rental closed; car freed and odometer updated; deposit release date moved to the real return | done | `returnCar` |
 | 7c | Pay from deposit: captures a hold or applies a charged deposit to the balance (no refund-and-recharge), receipt, ledger | done | `0055`, `applyDeposit`, `payFromDeposit` |
 | 7d | Closed bookings still take payment (return charges); no new deposit once the car is back | done | |
+| 7e | Extension while on rent: return time / branch only, same car must stay free (refused if booked right after), re-priced and re-invoiced, return reminder moved | done | `modifyReservation` (on rent) |
 | 7 | Upgrades into another class at hand-over | later | |
 | 8 | Offline: queue inspections on the phone and sync | later | client reference already in place |
+| 9 | Customer self-extension from the booking link (needs card payment on the customer page) | later | |
 
 Browser: `e2e-c5-handover.mjs`, `e2e-c5-return.mjs`.
 

@@ -18,7 +18,9 @@ import { inputsOf, storedQuote, type StoredInputs } from './stored-quote';
 import { holds, reservationDrivers, reservations, vehicleClasses } from './schema';
 
 const CARS = { verticals: 'cars' as const };
-const CHANGEABLE = new Set(['held', 'confirmed', 'ready']);
+const CHANGEABLE = new Set(['held', 'confirmed', 'ready', 'on_rent']);
+/** While the car is out, only the return can move (an extension or an early return). */
+const ON_RENT_CHANGES = new Set(['return time', 'return branch']);
 const pgError = (e: unknown) => (e as { cause?: { hint?: string } })?.cause ?? (e as { hint?: string });
 
 export const modifyInput = z.object({
@@ -67,6 +69,13 @@ async function modifyTx(tx: Tx, tenantId: string, actor: Actor, id: string, v: z
   if (next.returnAt <= next.pickupAt) throw new OrgError('Return must be after pick-up.', 'invalid');
   const changes = describe(r, next, before, after);
   if (!changes.length) throw new OrgError('Nothing changed.', 'invalid');
+  const onRent = r.status === 'on_rent';
+  if (onRent) {
+    const other = changes.filter((c) => !ON_RENT_CHANGES.has(c));
+    if (other.length) throw new OrgError(`The car is out: only the return time and branch can change (not ${other.join(', ')}).`, 'invalid');
+    if (!r.vehicleId) throw new OrgError('This booking has no car assigned.', 'invalid');
+    if (next.returnAt.getTime() < Date.now() - 5 * 60_000) throw new OrgError('The new return time is in the past. Use Return car instead.', 'invalid');
+  }
 
   const drivers = await tx.select().from(reservationDrivers).where(eq(reservationDrivers.reservationId, id)).orderBy(asc(reservationDrivers.sort));
   const confirmed = r.status !== 'held';
@@ -114,16 +123,18 @@ async function modifyTx(tx: Tx, tenantId: string, actor: Actor, id: string, v: z
     const overbook = Number(priced.settings['cars.overbooking_pct'] ?? 0);
     const until = new Date(next.returnAt.getTime() + v.turnaroundMinutes * 60_000);
     try {
-      await tx.execute(sql`select cars.place_hold(${id}::uuid, ${next.classId}::uuid, null::uuid, ${next.pickupAt.toISOString()}::timestamptz, ${until.toISOString()}::timestamptz, ${overbook}::int)`);
+      // On rent: the same car must stay free for the extra time (the exclusion constraint checks it).
+      await tx.transaction((sp) => sp.execute(sql`select cars.place_hold(${id}::uuid, ${next.classId}::uuid, ${onRent ? r.vehicleId : null}::uuid, ${next.pickupAt.toISOString()}::timestamptz, ${until.toISOString()}::timestamptz, ${overbook}::int)`));
     } catch (e) {
       if (pgError(e)?.hint === 'sold_out') throw new SoldOutError();
+      if ((e as { cause?: { code?: string } })?.cause?.code === '23P01') throw new OrgError('This car is booked by another customer right after; it cannot be extended that long. Shorten the extension, or swap the car at the branch.', 'conflict');
       throw e;
     }
   }
   if (v.dryRun) return { preview, saved: false as const };
 
   // A car assigned for the old class or times is unassigned (C5 assigns again).
-  const keepCar = !timesOrClass;
+  const keepCar = onRent || !timesOrClass;
   await tx.update(reservations).set({
     classId: next.classId, pickupAt: next.pickupAt, returnAt: next.returnAt, pickupLocationId: next.pickupLocationId, returnLocationId: next.returnLocationId,
     vehicleId: keepCar ? r.vehicleId : null, bookedAs: keepCar ? r.bookedAs : 'class',

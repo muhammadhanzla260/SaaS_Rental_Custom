@@ -13,8 +13,10 @@ export type ChangeCurrent = {
 };
 
 /** Change dates, car class, branches, extras or protection, with the new price before saving. */
-export function ChangeBooking({ slug, id, timezone, current, classes, locations, extras, protection, confirmed }: {
+export function ChangeBooking({ slug, id, timezone, current, classes, locations, extras, protection, confirmed, onRent = false }: {
   slug: string; id: string; timezone: string; current: ChangeCurrent; classes: Opt[]; locations: Opt[]; extras: { code: string; label: string }[]; protection: { code: string; label: string }[]; confirmed: boolean;
+  /** The car is out: only the return time and branch can move (an extension). */
+  onRent?: boolean;
 }) {
   const router = useRouter();
   const toast = useToast();
@@ -56,11 +58,11 @@ export function ChangeBooking({ slug, id, timezone, current, classes, locations,
 
   return (
     <>
-      <Button variant="secondary" onClick={() => { setF(current); setPreview(null); setError(null); setOpen(true); }}>Change booking</Button>
+      <Button variant="secondary" onClick={() => { setF(current); setPreview(null); setError(null); setOpen(true); }}>{onRent ? 'Extend' : 'Change booking'}</Button>
       <Drawer
         open={open}
         onClose={() => setOpen(false)}
-        title="Change booking"
+        title={onRent ? 'Extend the rental' : 'Change booking'}
         sub={confirmed ? 'The new price is checked against today’s rules. An invoiced booking gets a credit note and a new tax invoice.' : 'The car stays held while you change it.'}
         footer={
           <>
@@ -87,18 +89,19 @@ export function ChangeBooking({ slug, id, timezone, current, classes, locations,
         }
       >
         <div className="flex flex-col gap-4" data-testid="change-booking">
+          {onRent && <p className="text-[13px] text-fg-2">The car is out. Move the return: the same car must be free for the extra time.</p>}
           <div className="grid grid-cols-2 gap-3">
-            <Field label="Pick-up date" htmlFor="ch-pd"><Input id="ch-pd" type="date" value={f.pickupDate} onChange={(e) => set('pickupDate', e.target.value)} /></Field>
-            <Field label="Time" htmlFor="ch-pt"><Input id="ch-pt" type="time" value={f.pickupTime} onChange={(e) => set('pickupTime', e.target.value)} /></Field>
+            {!onRent && <Field label="Pick-up date" htmlFor="ch-pd"><Input id="ch-pd" type="date" value={f.pickupDate} onChange={(e) => set('pickupDate', e.target.value)} /></Field>}
+            {!onRent && <Field label="Time" htmlFor="ch-pt"><Input id="ch-pt" type="time" value={f.pickupTime} onChange={(e) => set('pickupTime', e.target.value)} /></Field>}
             <Field label="Return date" htmlFor="ch-rd"><Input id="ch-rd" type="date" value={f.returnDate} onChange={(e) => set('returnDate', e.target.value)} /></Field>
             <Field label="Time" htmlFor="ch-rt"><Input id="ch-rt" type="time" value={f.returnTime} onChange={(e) => set('returnTime', e.target.value)} /></Field>
           </div>
-          <Field label="Car class" htmlFor="ch-class"><Select id="ch-class" value={f.classId} onChange={(e) => set('classId', e.target.value)}>{classes.map((c) => <option key={c.id} value={c.id}>{c.label}</option>)}</Select></Field>
+          {!onRent && <Field label="Car class" htmlFor="ch-class"><Select id="ch-class" value={f.classId} onChange={(e) => set('classId', e.target.value)}>{classes.map((c) => <option key={c.id} value={c.id}>{c.label}</option>)}</Select></Field>}
           <div className="grid grid-cols-2 gap-3">
-            <Field label="Pick-up branch" htmlFor="ch-pl"><Select id="ch-pl" value={f.pickupLocationId} onChange={(e) => set('pickupLocationId', e.target.value)}>{locations.map((l) => <option key={l.id} value={l.id}>{l.label}</option>)}</Select></Field>
+            {!onRent && <Field label="Pick-up branch" htmlFor="ch-pl"><Select id="ch-pl" value={f.pickupLocationId} onChange={(e) => set('pickupLocationId', e.target.value)}>{locations.map((l) => <option key={l.id} value={l.id}>{l.label}</option>)}</Select></Field>}
             <Field label="Return branch" htmlFor="ch-rl"><Select id="ch-rl" value={f.returnLocationId} onChange={(e) => set('returnLocationId', e.target.value)}>{locations.map((l) => <option key={l.id} value={l.id}>{l.label}</option>)}</Select></Field>
           </div>
-          {extras.length > 0 && (
+          {!onRent && extras.length > 0 && (
             <fieldset className="flex flex-col gap-2">
               <legend className="mb-1 text-[13px] font-semibold text-fg">Extras</legend>
               {extras.map((x) => (
@@ -109,7 +112,7 @@ export function ChangeBooking({ slug, id, timezone, current, classes, locations,
               ))}
             </fieldset>
           )}
-          {protection.length > 0 && (
+          {!onRent && protection.length > 0 && (
             <Field label="Protection" htmlFor="ch-prot">
               <Select id="ch-prot" value={f.protection} onChange={(e) => set('protection', e.target.value)}>
                 <option value="">Basic (included)</option>

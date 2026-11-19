@@ -36,7 +36,7 @@ export default async function ReservationPage({ params }: { params: Promise<{ te
     damage: x.damage.map((d) => ({ zone: d.zone, kind: d.kind, note: d.note ?? null, url: d.fileId ? fileUrl(ctx.tenant.id, d.fileId) : null, isNew: !!d.isNew })),
   }));
   // Change booking: what can be picked, and the booking as it is now (in the workspace's time zone).
-  const changeable = ['held', 'confirmed', 'ready'].includes(data.reservation.status) && ctx.can('orders.create') && !ctx.readOnly;
+  const changeable = ['held', 'confirmed', 'ready', 'on_rent'].includes(data.reservation.status) && ctx.can('orders.create') && !ctx.readOnly;
   const change = changeable
     ? await (async () => {
         const [classes, locations, extras, protection] = await Promise.all([listClasses(db, ctx.tenant.id), listLocations(db, ctx.tenant.id), listExtras(db, ctx.tenant.id), listProtection(db, ctx.tenant.id)]);
@@ -84,7 +84,7 @@ export default async function ReservationPage({ params }: { params: Promise<{ te
       {canAct && (
         <div className="flex flex-wrap items-start gap-2">
           <ReservationActions slug={slug} id={r.id} canConfirm={r.status === 'held'} canCancel={nextStatuses(r.status).includes('cancelled')} holdExpiresAt={r.holdExpiresAt?.toISOString() ?? null} />
-          {change && <ChangeBooking slug={slug} id={r.id} timezone={ctx.tenant.timezone} confirmed={r.status !== 'held'} {...change} />}
+          {change && <ChangeBooking slug={slug} id={r.id} timezone={ctx.tenant.timezone} confirmed={r.status !== 'held'} onRent={r.status === 'on_rent'} {...change} />}
           {['confirmed', 'ready'].includes(r.status) && <LinkButton href={`/${slug}/reservations/${r.id}/handover`}>Hand over</LinkButton>}
           {r.status === 'on_rent' && <LinkButton href={`/${slug}/reservations/${r.id}/return`}>Return car</LinkButton>}
         </div>

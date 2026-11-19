@@ -213,7 +213,7 @@ async function cancelReminders(tx: Tx, reservationId: string, keep: string[] = [
  */
 async function planReminders(tx: Tx, tenantId: string, reservationId: string) {
   const [r] = await tx.select().from(reservations).where(eq(reservations.id, reservationId)).limit(1);
-  if (!r || !['confirmed', 'ready'].includes(r.status)) return cancelReminders(tx, reservationId);
+  if (!r || !['confirmed', 'ready', 'on_rent'].includes(r.status)) return cancelReminders(tx, reservationId);
   const [t] = await tx.select({ settings: schema.tenants.settings, tz: schema.tenants.timezone }).from(schema.tenants).where(eq(schema.tenants.id, tenantId)).limit(1);
   const [loc] = await tx.select({ tz: schema.locations.timezone }).from(schema.locations).where(eq(schema.locations.id, r.pickupLocationId)).limit(1);
   const tz = loc?.tz ?? t!.tz;
@@ -223,7 +223,7 @@ async function planReminders(tx: Tx, tenantId: string, reservationId: string) {
   const plans = [
     { type: 'car_pickup_reminder' as const, at: wallTimeToUtc(addDays(pickupDay, -1), timing.pickupAt, tz) },
     { type: 'car_return_reminder' as const, at: new Date(r.returnAt.getTime() - timing.returnHoursBefore * 3_600_000) },
-  ].filter((x) => x.at.getTime() > now && (x.type !== 'car_return_reminder' || x.at > r.pickupAt));
+  ].filter((x) => x.at.getTime() > now && (x.type !== 'car_return_reminder' || x.at > r.pickupAt) && (x.type !== 'car_pickup_reminder' || r.status !== 'on_rent'));
   const keys = plans.flatMap((x) => [`${reservationId}:${x.type}:${x.at.toISOString()}`, `${reservationId}:${x.type}:${x.at.toISOString()}:sms`]);
   await cancelReminders(tx, reservationId, keys);
   const texts = await smsOn(tx);

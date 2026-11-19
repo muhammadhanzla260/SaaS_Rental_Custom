@@ -141,6 +141,24 @@ await clickIn('main', 'Hand over · start rental');
 await page.waitForSelector('[data-testid=inspection-handover]', { timeout: 30000 }).catch(() => {});
 check(/Override/.test(await text('[data-testid=inspection-handover]')) && /Corporate account/.test(await text('[data-testid=inspection-handover]')), 'override and its reason recorded');
 
+// 4. While on rent: extend by a day (same car), from the booking page.
+await page.evaluate(() => [...document.querySelectorAll('main button')].find((b) => b.textContent?.trim() === 'Extend')?.click());
+await page.waitForSelector('#ch-rd', { visible: true });
+const drawer = await text('dialog[open]');
+check(/Extend the rental/.test(drawer) && !(await page.$('#ch-pd')) && !(await page.$('#ch-class')), 'on rent: Extend shows only the return');
+const rd = await page.$eval('#ch-rd', (e) => e.value);
+const later = new Date(`${rd}T12:00:00Z`);
+later.setUTCDate(later.getUTCDate() + 1);
+await setDate('#ch-rd', later.toISOString().slice(0, 10));
+await page.waitForSelector('[data-testid=change-preview]', { timeout: 20000 }).catch(() => {});
+check(/Changing: return time/.test(await text('[data-testid=change-preview]')) && /more to pay/.test(await text('[data-testid=change-preview]')), 'extension preview: return time, extra to pay');
+await waitButton('dialog[open]', 'Save change');
+await clickIn('dialog[open]', 'Save change');
+await page.waitForFunction(() => !document.querySelector('dialog[open]'), { timeout: 20000 }).catch(() => {});
+await new Promise((r) => setTimeout(r, 800));
+const t2 = await text('main');
+check(/On rent/.test(t2) && (t2.match(/Tax invoice\s+INV-\d{6}/g) ?? []).length >= 2, 'extended: still on rent, re-invoiced');
+
 check(errors.length === 0, `page errors: ${errors.length}`);
 await browser.close();
 console.log(failures ? `\n${failures} check(s) failed` : '\nAll checks passed');
