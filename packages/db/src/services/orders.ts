@@ -1,7 +1,7 @@
 import { and, asc, desc, eq, gte, ilike, inArray, isNotNull, lt, ne, or, sql, type SQL } from 'drizzle-orm';
 import {
   addDays, basePackageCents, cancelSchema, extraRateOf, legacyPricingRules, lockedLine, lockedPricing, lockedTaxPercent, lockedTravel, travelRulesFor,
-  type LinePricingSnapshot, type OrderPricingRules, type PricingLocks, parseLocationSettings, quoteOrder, renderPrefix, rescheduleSchema, sequenceScope, toCents, travelFee,
+  type LinePricingSnapshot, type OrderPricingRules, type PricingLocks, parseLocationSettings, quoteOrder, eventPrefixTemplate, renderPrefix, rescheduleSchema, sequenceScope, toCents, travelFee,
   type BookingInput, type CancelInput, type CancelOutcome, type DocumentKind, type RescheduleInput, type OrderInput, type OrderStatus, type ServiceMode, type TenantPreferences,
 } from '@rental/core';
 import { withTenant, type Db, type Tx } from '../client';
@@ -384,7 +384,7 @@ async function reserveAll(tx: Tx, tenantId: string, order: Order, lines: OrderLi
 /** Next document number for a location: Q-AUS-01042 (prefix template from Settings, own counter per prefix). */
 export async function nextDocumentNumber(tx: Tx, kind: DocumentKind, prefs: TenantPreferences, locationId: string): Promise<string> {
   const [loc] = await tx.select({ code: locations.code }).from(locations).where(eq(locations.id, locationId)).limit(1);
-  const prefix = renderPrefix(prefs.numbering[`${kind}Prefix`], { loc: loc?.code ?? '' });
+  const prefix = renderPrefix(eventPrefixTemplate(prefs.numbering, kind), { loc: loc?.code ?? '' }); // never a car-style number (QA JG-07)
   const padding = prefs.numbering[`${kind}Padding`];
   const [row] = (await tx.execute<{ number: string }>(
     sql`select app_next_number(${sequenceScope(kind, prefix)}, ${prefix}, ${padding}::int) as number`,

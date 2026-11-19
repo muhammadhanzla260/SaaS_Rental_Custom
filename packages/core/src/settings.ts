@@ -285,6 +285,30 @@ export const documentNumberingSchema = z.object({
   receiptPadding: z.coerce.number().int().min(3).max(8).default(5),
 });
 export type DocumentNumbering = z.infer<typeof documentNumberingSchema>;
+
+/**
+ * Number formats the car rental side uses (booking R-{LOC}-00001; INV-000001, CN-000001, RCT-000001).
+ * Event numbers must never look like them, or a customer could get two different documents with one number.
+ */
+const CAR_RESERVED = { startsWith: ['R-'], exact: ['INV-', 'CN-', 'RCT-'] };
+
+export function clashesWithCarNumbers(template: string): boolean {
+  const rendered = renderPrefix(template, { loc: 'X', year: 2000 });
+  return CAR_RESERVED.startsWith.some((p) => rendered.startsWith(p)) || CAR_RESERVED.exact.includes(rendered);
+}
+
+/** The prefix template to number with: a stored one that clashes with car numbers falls back to the default. */
+export function eventPrefixTemplate(n: DocumentNumbering, kind: DocumentKind): string {
+  const t = n[`${kind}Prefix`];
+  return clashesWithCarNumbers(t) ? documentNumberingSchema.parse({})[`${kind}Prefix`] : t;
+}
+
+/** The numbering form as saved: like documentNumberingSchema, and refusing formats the car side uses (QA JG-07). */
+export const documentNumberingSaveSchema = documentNumberingSchema.superRefine((v, ctx) => {
+  for (const k of ['quotePrefix', 'invoicePrefix', 'receiptPrefix'] as const) {
+    if (clashesWithCarNumbers(v[k])) ctx.addIssue({ code: 'custom', path: [k], message: 'Car rental numbers use R-, INV-, CN- and RCT-. Pick a different start, e.g. Q-, EV-INV- or PAY-.' });
+  }
+});
 export type DocumentKind = 'quote' | 'invoice' | 'receipt';
 
 export function renderPrefix(template: string, vars: { loc?: string | null; year?: number }): string {

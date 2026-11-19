@@ -5,7 +5,7 @@ import { useRouter } from 'next/navigation';
 import { Plus } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
 import {
-  documentNumberingSchema, exampleNumber, LOCATION_PILL_COLORS, locationSchema, parseZipList, paymentAccountSchema,
+  documentNumberingSaveSchema, exampleNumber, LOCATION_PILL_COLORS, locationSchema, parseZipList, paymentAccountSchema,
   type DocumentNumbering, type LocationSettings,
 } from '@rental/core';
 import { AffixInput, Button, Card, cx, Field, Input, LinkButton, Modal, PageTitle, Pill, SaveBar, Tabs, Textarea, Toggle, useToast } from '@/components/kit';
@@ -276,7 +276,7 @@ function TaxNumbering({ slug, row, numbering, nextNumbers, readOnly }: Props & {
   const form = useForm(initial);
   const v = form.values;
   const save = () => {
-    const p = documentNumberingSchema.safeParse(v.numbering);
+    const p = documentNumberingSaveSchema.safeParse(v.numbering);
     if (!p.success) { form.setErrors(Object.fromEntries(Object.entries(zodFieldErrors(p.error)).map(([k, m]) => [`numbering.${k}`, m]))); return; }
     form.submit(async () => {
       if (v.taxPercent !== row.taxPercent) {
