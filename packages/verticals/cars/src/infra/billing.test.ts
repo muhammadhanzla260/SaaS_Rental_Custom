@@ -14,7 +14,7 @@ import { createCustomer, createDb, listLocations, reconcileOrder, recordWebhook,
 import { handleWebhook, signWebhook, takePayment } from '@rental/payments';
 import { applyPreset, createModel, createVehicle, listClasses } from './fleet';
 import { confirmReservation, holdReservation, cancelReservation } from './reservations';
-import { bookingMoney, creditBookingInvoice, issueBookingInvoice, keepFromDeposit, payBooking, payFromDeposit, refundBookingPayment, releaseDeposit, secureDeposit } from './billing';
+import { bookingLinkExpired, bookingMoney, creditBookingInvoice, issueBookingInvoice, keepFromDeposit, payBooking, payFromDeposit, refundBookingPayment, releaseDeposit, secureDeposit } from './billing';
 
 config({ path: resolve(import.meta.dirname, '../../../../../.env'), quiet: true });
 const app = createDb(process.env.DATABASE_URL!, { max: 10 });
@@ -220,6 +220,17 @@ describe('car/event separation (QA JG-06)', () => {
       tx.execute(sql`insert into gateway_payments (tenant_id, order_id, gateway, purpose, method, kind, amount, currency, idempotency_key) values (${tenantId}::uuid, ${b.id}::uuid, 'manual', 'rental', 'cash', 'charge', 1, 'AED', ${key()})`),
     ).then(() => 'written', (e: { cause?: { message?: string } }) => e.cause?.message ?? 'refused');
     expect(write).toMatch(/row-level security/);
+  });
+});
+
+describe('customer link lifetime (QA JG-08)', () => {
+  it('a live booking keeps its link; a cancelled, settled booking long past its return date does not', async () => {
+    const b = await confirmedBooking(14);
+    expect(await bookingLinkExpired(db, tenantId, b.id)).toBe(false);
+    expect(await bookingLinkExpired(db, tenantId, b.id, new Date(Date.UTC(2031, 0, 1)))).toBe(false); // still confirmed
+    await cancelReservation(db, tenantId, actor, b.id, 'Customer changed plans');
+    expect(await bookingLinkExpired(db, tenantId, b.id)).toBe(false); // return date not 60 days past yet
+    expect(await bookingLinkExpired(db, tenantId, b.id, new Date(Date.UTC(2031, 0, 1)))).toBe(true);
   });
 });
 

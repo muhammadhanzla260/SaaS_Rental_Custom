@@ -1,6 +1,6 @@
 import { notFound } from 'next/navigation';
 import { themeCss, type Corners } from '@rental/core';
-import { orderVertical, portalView } from '@rental/cars/server';
+import { bookingLinkExpired, orderVertical, portalView } from '@rental/cars/server';
 import { resolveOrderToken } from '@rental/db';
 import { fileUrl } from '@/lib/urls';
 import { db } from '@/server/db';
@@ -13,7 +13,7 @@ export const metadata = { title: 'Your car booking', robots: { index: false, fol
 export default async function CarBookingPage({ params }: { params: Promise<{ token: string }> }) {
   const { token } = await params;
   const ref = await resolveOrderToken(db, token);
-  if (!ref || (await orderVertical(db, ref.tenantId, ref.orderId)) !== 'cars') notFound();
+  if (!ref || (await orderVertical(db, ref.tenantId, ref.orderId)) !== 'cars' || (await bookingLinkExpired(db, ref.tenantId, ref.orderId))) notFound();
   const v = await portalView(db, ref.tenantId, ref.orderId).catch(() => null);
   if (!v) notFound();
   return (

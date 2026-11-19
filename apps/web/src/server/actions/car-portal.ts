@@ -6,7 +6,7 @@
  */
 import { headers } from 'next/headers';
 import { revalidatePath } from 'next/cache';
-import { bookingLink, orderVertical, signAgreement, signFromPortal, uploadFromPortal } from '@rental/cars/server';
+import { bookingLink, orderVertical, signAgreement, signFromPortal, uploadFromPortal, bookingLinkExpired } from '@rental/cars/server';
 import { resolveOrderToken } from '@rental/db';
 import type { ActionResult } from '@/lib/result';
 import { pngFromDataUrl } from '@/lib/png';
@@ -46,7 +46,7 @@ export async function customerLinkAction(slug: string, reservationId: string): P
 
 async function carRef(token: string) {
   const ref = await resolveOrderToken(db, token);
-  if (!ref || (await orderVertical(db, ref.tenantId, ref.orderId)) !== 'cars') return null;
+  if (!ref || (await orderVertical(db, ref.tenantId, ref.orderId)) !== 'cars' || (await bookingLinkExpired(db, ref.tenantId, ref.orderId))) return null;
   return ref;
 }
 

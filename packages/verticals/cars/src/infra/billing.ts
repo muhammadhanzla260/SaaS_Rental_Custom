@@ -133,6 +133,22 @@ async function balanceInTx(tx: Tx, reservationId: string) {
   return owedOf(h?.total ?? 0, docs) - paymentSummary(pays).paid - inFlight;
 }
 
+/** Days after the car is due back that a finished booking's customer link keeps working (receipts, review). */
+const LINK_DAYS_AFTER_RETURN = 60;
+const FINISHED = ['closed', 'cancelled', 'expired', 'declined', 'no_show'];
+
+/**
+ * A finished, settled booking's link stops working 60 days after the return date, so an old link
+ * no longer shows the customer's ID documents, address and phone (QA JG-08). A booking that still
+ * owes money keeps its link, so the customer can pay.
+ */
+export async function bookingLinkExpired(db: Db, tenantId: string, reservationId: string, now = new Date()): Promise<boolean> {
+  const [r] = await withTenant(db, tenantId, (tx) => tx.select({ status: reservations.status, returnAt: reservations.returnAt }).from(reservations).where(eq(reservations.id, reservationId)).limit(1), CARS);
+  if (!r) return true;
+  if (!FINISHED.includes(r.status) || r.returnAt.getTime() > now.getTime() - LINK_DAYS_AFTER_RETURN * DAY) return false;
+  return (await bookingMoney(db, tenantId, reservationId)).balance <= 0;
+}
+
 export type PayInput = { reservationId: string; method: 'card' | 'cash' | 'bank_transfer'; amount: number; source?: string; idempotencyKey: string };
 
 /** Take a rental payment (all or part of what is left). */
