@@ -8,6 +8,7 @@ import { PASSWORD_LABELS, PASSWORD_MIN, passwordScore, SIGNUP_COUNTRIES, slugify
 import { AffixInput, Button, Checkbox, cx, Field, Input, Notice, Select } from '@/components/kit';
 import { PasswordMeter } from '@/components/auth/password-meter';
 import { AuthTabs } from '@/components/auth/auth-tabs';
+import { authClient } from '@/lib/auth-client';
 import { registerAction } from '@/server/actions/auth';
 import { checkSlugAction } from '@/server/actions/platform';
 
@@ -24,6 +25,14 @@ export function RegisterForm({ domain, signedIn }: { domain: string; signedIn: {
   // The marketing site links here with ?vertical=cars to start with Cars picked.
   const [rents, setRents] = useState<'events' | 'cars'>('events');
   useEffect(() => { if (new URLSearchParams(location.search).get('vertical') === 'cars') setRents('cars'); }, []);
+  // The car setup is for the Gulf: picking Cars moves an untouched country to the UAE.
+  const [countryTouched, setCountryTouched] = useState(false);
+  useEffect(() => { if (rents === 'cars' && !countryTouched) setV((x) => (x.country === 'US' ? { ...x, country: 'AE' } : x)); }, [rents, countryTouched]);
+  const switchAccount = async () => {
+    await authClient.signOut();
+    router.replace(rents === 'cars' ? '/sign-in?vertical=cars' : '/sign-in');
+    router.refresh();
+  };
   const set = <K extends keyof typeof v>(k: K, val: (typeof v)[K]) => setV((x) => ({ ...x, [k]: val }));
 
   useEffect(() => { if (!slugTouched) set('slug', slugify(v.businessName)); }, [v.businessName, slugTouched]);
@@ -71,9 +80,9 @@ export function RegisterForm({ domain, signedIn }: { domain: string; signedIn: {
 
   return (
     <form onSubmit={submit} noValidate className="anim-rise">
-      {!signedIn && <AuthTabs current="register" vertical={rents} />}
+      <AuthTabs current="register" vertical={rents} />
       <h1 className="font-display text-[34px] font-extrabold leading-tight tracking-[-0.02em] text-fg sm:text-[40px]">Create your workspace</h1>
-      <p className="mt-2 text-base text-fg-2">{signedIn ? `Signed in as ${signedIn.email}. Add another business.` : 'Free trial. No card needed to start.'}{rents === 'cars' ? ' We set up car classes, rates and rental rules for your country (UAE, Qatar or Oman).' : ''}</p>
+      <p className="mt-2 text-base text-fg-2">{signedIn ? <>Signed in as {signedIn.email}. Add another business, or <button type="button" onClick={switchAccount} className="font-semibold text-accent-text underline-offset-2 hover:underline" data-testid="switch-account">use another account</button>.</> : 'Free trial. No card needed to start.'}{rents === 'cars' ? ' We set up car classes, rates and rental rules for your country (UAE, Qatar or Oman).' : ''}</p>
       {error && <Notice kind="danger" className="mt-5">{error}</Notice>}
       {rentPicker}
 
@@ -110,7 +119,7 @@ export function RegisterForm({ domain, signedIn }: { domain: string; signedIn: {
             </Field>
           )}
           <Field label="Country" htmlFor="r-country">
-            <Select id="r-country" value={v.country} onChange={(e) => set('country', e.target.value)} className="h-12">
+            <Select id="r-country" value={v.country} onChange={(e) => { setCountryTouched(true); set('country', e.target.value); }} className="h-12">
               {SIGNUP_COUNTRIES.map((c) => <option key={c.code} value={c.code}>{c.name}</option>)}
             </Select>
           </Field>
