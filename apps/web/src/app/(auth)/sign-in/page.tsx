@@ -15,7 +15,7 @@ export default async function SignInPage({ searchParams }: { searchParams: Promi
       hero={
         <>
           <HeroTitle>Run every rental from quote to cleanup.</HeroTitle>
-          <HeroSub>Bookings, deposits and reminders for event rental businesses. One login for every workspace you belong to.</HeroSub>
+          <HeroSub>Bookings, deposits and reminders for event and car rental businesses. One login for every workspace you belong to.</HeroSub>
           <CalendarIllustration />
         </>
       }

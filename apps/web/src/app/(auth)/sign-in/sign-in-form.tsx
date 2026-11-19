@@ -1,6 +1,7 @@
 'use client';
 
 import Link from 'next/link';
+import { AuthTabs } from '@/components/auth/auth-tabs';
 import { useRouter } from 'next/navigation';
 import { ArrowLeft, ArrowRight, Mail, ShieldCheck } from 'lucide-react';
 import { useState, useTransition, type FormEvent } from 'react';
@@ -87,6 +88,7 @@ export function SignInForm({ next, email: initialEmail, linkError }: { next: str
 
   return (
     <div className="anim-rise">
+      {step === 'email' && <AuthTabs current="sign-in" />}
       <div className="mb-10 grid grid-cols-3 gap-2" aria-hidden="true">
         {[0, 1, 2].map((i) => (
           <span key={i} className={cx('h-1 rounded-full transition-colors duration-500', i <= segment ? 'bg-accent' : 'bg-subtle')} />

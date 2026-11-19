@@ -7,6 +7,7 @@ import { useEffect, useState, useTransition, type FormEvent } from 'react';
 import { PASSWORD_LABELS, PASSWORD_MIN, passwordScore, SIGNUP_COUNTRIES, slugify } from '@rental/core';
 import { AffixInput, Button, Checkbox, cx, Field, Input, Notice, Select } from '@/components/kit';
 import { PasswordMeter } from '@/components/auth/password-meter';
+import { AuthTabs } from '@/components/auth/auth-tabs';
 import { registerAction } from '@/server/actions/auth';
 import { checkSlugAction } from '@/server/actions/platform';
 
@@ -70,6 +71,7 @@ export function RegisterForm({ domain, signedIn }: { domain: string; signedIn: {
 
   return (
     <form onSubmit={submit} noValidate className="anim-rise">
+      {!signedIn && <AuthTabs current="register" vertical={rents} />}
       <h1 className="font-display text-[34px] font-extrabold leading-tight tracking-[-0.02em] text-fg sm:text-[40px]">Create your workspace</h1>
       <p className="mt-2 text-base text-fg-2">{signedIn ? `Signed in as ${signedIn.email}. Add another business.` : 'Free trial. No card needed to start.'}{rents === 'cars' ? ' We set up car classes, rates and rental rules for your country (UAE, Qatar or Oman).' : ''}</p>
       {error && <Notice kind="danger" className="mt-5">{error}</Notice>}
