@@ -8,6 +8,8 @@ import { db } from '@/server/db';
 import { pageContext } from '@/server/guards';
 import type { VehicleFormValues } from '../../vehicle-form';
 import { VehicleEditor } from './vehicle-editor';
+import { CarPhotos } from './car-photos';
+import { CarPicture } from '@/components/car-art';
 
 export const metadata = { title: 'Car' };
 
@@ -46,6 +48,8 @@ export default async function VehiclePage({ params }: { params: Promise<{ tenant
       {warnings.length > 0 && (
         <div role="status" className="rounded-[var(--radius-card)] bg-warning-bg p-4 text-sm font-semibold text-warning-fg">{warnings.join(' · ')}</div>
       )}
+      <CarPicture tenantId={ctx.tenant.id} photos={car.photos} modelPhoto={car.modelPhoto} body={car.bodyType} make={car.make} model={car.model} colour={car.colour} alt={`${car.make} ${car.model}`} className="aspect-[16/7] w-full rounded-[var(--radius-card)]" />
+      <CarPhotos slug={slug} tenantId={ctx.tenant.id} vehicleId={car.id} photos={car.photos} modelPhoto={car.modelPhoto} modelLabel={`${car.make} ${car.model}`} canEdit={ctx.can('catalog.manage') && !ctx.readOnly} />
       <VehicleEditor
         slug={slug}
         id={car.id}

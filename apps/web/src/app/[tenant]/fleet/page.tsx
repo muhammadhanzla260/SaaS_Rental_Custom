@@ -28,6 +28,7 @@ export default async function FleetPage({ params, searchParams }: { params: Prom
   return (
     <FleetView
       slug={slug}
+      tenantId={ctx.tenant.id}
       canManage={ctx.can('catalog.manage') && !ctx.readOnly}
       classes={classes.map((c) => ({ id: c.id, code: c.code, name: c.name, example: c.example, bookedAs: c.bookedAs, vehicles: c.vehicles, available: c.available }))}
       models={models.map((m) => ({ id: m.id, classId: m.classId, label: `${m.make} ${m.model}` }))}

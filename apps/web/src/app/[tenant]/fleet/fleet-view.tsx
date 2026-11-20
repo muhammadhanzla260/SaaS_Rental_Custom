@@ -7,9 +7,10 @@ import { useState, useTransition, type FormEvent } from 'react';
 import { Button, Card, Drawer, EmptyState, Field, Input, LinkButton, PageTitle, Pill, Select, useToast, type Tone } from '@/components/kit';
 import { createVehicleAction, setVehicleStatusAction } from '@/server/actions/cars';
 import { emptyVehicle, VehicleFields, type VehicleFormValues } from './vehicle-form';
+import { CarPicture } from '@/components/car-art';
 
 type ClassCard = { id: string; code: string; name: string; example: string | null; bookedAs: string; vehicles: number; available: number };
-type Vehicle = { id: string; plate: string; plateEmirate: string | null; status: string; ownership: string; odometerKm: number; year: number | null; colour: string | null; classCode: string; className: string; make: string; model: string; location: string };
+type Vehicle = { id: string; plate: string; plateEmirate: string | null; status: string; ownership: string; odometerKm: number; year: number | null; colour: string | null; classCode: string; className: string; make: string; model: string; location: string; bodyType?: string | null; photos?: string[]; modelPhoto?: string | null };
 type Opt = { id: string; label: string };
 /** A class page (QA follow-up): one class, its figures and prices, and only its cars. */
 export type ClassFocus = { id: string; code: string; name: string; example: string | null; bookedAs: string; vehicles: number; available: number; onRent: number; offRoad: number; rates: { label: string; value: string }[] };
@@ -24,8 +25,9 @@ const OWNERSHIP: Record<string, string> = { owned: 'Owned', leased: 'Leased', in
 const BOOKED_AS: Record<string, string> = { class: 'Booked as class (“or similar”)', model: 'Guaranteed model', vehicle: 'Specific car' };
 
 export function FleetView({
-  slug, canManage, classes, models, locations, vehicles, next, filters, currency, emirate, expiring, focus = null,
+  slug, tenantId, canManage, classes, models, locations, vehicles, next, filters, currency, emirate, expiring, focus = null,
 }: {
+  tenantId: string;
   focus?: ClassFocus | null;
   slug: string;
   canManage: boolean;
@@ -130,6 +132,7 @@ export function FleetView({
           {classes.map((c) => (
             <li key={c.id}>
               <Link href={`/${slug}/fleet/classes/${c.id}`} className="lift flex h-full flex-col gap-1 rounded-[var(--radius-card)] border border-subtle bg-surface p-4 hover:border-accent" data-testid={`class-${c.code}`}>
+                <CarPicture tenantId={tenantId} classCode={c.code} example={c.example} alt={c.name} className="mb-2 h-28 w-full" />
                 <span className="flex items-center justify-between gap-2">
                   <span className="font-semibold text-fg">{c.name}</span>
                   <span className="mono text-[12px] text-fg-3">{c.code}</span>
@@ -161,6 +164,7 @@ export function FleetView({
             <table className="w-full text-sm">
               <thead className="bg-sunken text-[12px] uppercase tracking-wide text-fg-2">
                 <tr>
+                  <th scope="col" className="w-20 px-4 py-2 text-start"><span className="sr-only">Photo</span></th>
                   <th scope="col" className="px-4 py-2 text-start">Plate</th>
                   <th scope="col" className="px-4 py-2 text-start">Car</th>
                   {!focus && <th scope="col" className="px-4 py-2 text-start">Class</th>}
@@ -173,6 +177,7 @@ export function FleetView({
               <tbody>
                 {vehicles.map((x) => (
                   <tr key={x.id} className="border-t border-subtle">
+                    <td className="px-4 py-1.5"><Link href={`/${slug}/fleet/vehicles/${x.id}`} aria-hidden="true" tabIndex={-1}><CarPicture tenantId={tenantId} photos={x.photos} modelPhoto={x.modelPhoto} body={x.bodyType} make={x.make} model={x.model} classCode={x.classCode} colour={x.colour} alt={`${x.make} ${x.model}`} className="h-10 w-16" /></Link></td>
                     <td className="mono whitespace-nowrap px-4 py-2 font-semibold text-fg"><Link href={`/${slug}/fleet/vehicles/${x.id}`} className="hover:underline">{x.plate}</Link>{x.plateEmirate && <span className="ms-1 text-[12px] font-normal text-fg-3">{x.plateEmirate}</span>}</td>
                     <td className="px-4 py-2 text-fg">{x.make} {x.model}{x.year ? ` · ${x.year}` : ''}{x.colour ? ` · ${x.colour}` : ''}</td>
                     {!focus && <td className="whitespace-nowrap px-4 py-2 text-fg-2">{x.className}</td>}

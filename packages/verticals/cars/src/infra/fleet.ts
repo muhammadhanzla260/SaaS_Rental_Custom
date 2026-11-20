@@ -144,14 +144,14 @@ export async function updateVehicle(db: Db, tenantId: string, actor: Actor, vehi
 export async function getVehicle(db: Db, tenantId: string, vehicleId: string) {
   return withTenant(db, tenantId, async (tx) => {
     const [row] = await tx
-      .select({ v: vehicles, make: vehicleModels.make, model: vehicleModels.model, className: vehicleClasses.name })
+      .select({ v: vehicles, make: vehicleModels.make, model: vehicleModels.model, className: vehicleClasses.name, modelPhoto: vehicleModels.photoFileId })
       .from(vehicles)
       .innerJoin(vehicleModels, and(eq(vehicleModels.tenantId, vehicles.tenantId), eq(vehicleModels.id, vehicles.modelId)))
       .innerJoin(vehicleClasses, and(eq(vehicleClasses.tenantId, vehicles.tenantId), eq(vehicleClasses.id, vehicles.classId)))
       .where(eq(vehicles.id, vehicleId))
       .limit(1);
     if (!row) throw new OrgError('Car not found.', 'not_found');
-    return { ...row.v, make: row.make, model: row.model, className: row.className };
+    return { ...row.v, make: row.make, model: row.model, className: row.className, modelPhoto: row.modelPhoto };
   });
 }
 
@@ -194,6 +194,11 @@ export type VehicleRow = {
   make: string;
   model: string;
   locationId: string;
+  bodyType: string | null;
+  /** Photo file ids, the first is the cover. */
+  photos: string[];
+  /** The model's photo, for cars without their own. */
+  modelPhoto: string | null;
 };
 
 /** Keyset-paged fleet list (finding W9: no 200-row ceiling), searchable by plate, VIN, make or model. */
@@ -224,6 +229,9 @@ export async function listVehicles(db: Db, tenantId: string, opts: { q?: string;
         make: vehicleModels.make,
         model: vehicleModels.model,
         locationId: vehicles.homeLocationId,
+        bodyType: vehicles.bodyType,
+        photos: vehicles.photos,
+        modelPhoto: vehicleModels.photoFileId,
       })
       .from(vehicles)
       .innerJoin(vehicleModels, and(eq(vehicleModels.tenantId, vehicles.tenantId), eq(vehicleModels.id, vehicles.modelId)))

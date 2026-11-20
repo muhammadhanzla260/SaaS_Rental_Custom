@@ -7,6 +7,7 @@ export * from './infra/messages';
 export * from './infra/modify';
 export * from './infra/dashboard';
 export * from './infra/kyc';
+export * from './infra/photos';
 export * from './infra/agreement';
 export * from './infra/portal';
 export * from './infra/handover';

@@ -56,6 +56,8 @@ export const vehicles = cars.table(
     plate: text('plate').notNull(),
     plateEmirate: text('plate_emirate'),
     vin: text('vin'),
+    /** Up to 8 photo file ids; the first is the cover (0063). */
+    photos: jsonb('photos').$type<string[]>().notNull().default([]),
     colour: text('colour'),
     year: smallint('year'),
     odometerKm: integer('odometer_km').notNull().default(0),

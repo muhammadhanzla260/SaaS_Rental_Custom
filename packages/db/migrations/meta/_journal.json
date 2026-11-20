@@ -435,6 +435,13 @@
       "when": 1795070252183,
       "tag": "0062_payment_tenant_scope",
       "breakpoints": true
+    },
+    {
+      "idx": 63,
+      "version": "7",
+      "when": 1795070253183,
+      "tag": "0063_vehicle_photos",
+      "breakpoints": true
     }
   ]
 }

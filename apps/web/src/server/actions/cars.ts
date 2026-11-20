@@ -4,6 +4,7 @@ import { revalidatePath } from 'next/cache';
 import { z } from 'zod';
 import { carsSettings, COUNTRY_PACKS, periodProblem, PricingError, SETTING_UNITS, type CountryCode } from '@rental/cars';
 import {
+  addVehiclePhotos, coverVehiclePhoto, removeVehiclePhoto, useAsModelPhoto,
   classFreeCount,
   applyPreset, cancelReservation, modifyReservation, previewSettingImpact, updateVehicle, confirmReservation, createModel, createVehicle, holdReservation, quoteFromStore, setVehicleStatus, upsertExtra, upsertProtection, upsertRatePlan,
 } from '@rental/cars/server';
@@ -12,7 +13,7 @@ import { publishSettingDrafts, saveSettingDraft } from '@rental/db';
 import type { ActionResult } from '@/lib/result';
 import { requirePermission, requireView } from '../context';
 import { db } from '../db';
-import { run } from './run';
+import { readUpload, run } from './run';
 
 /** Major-unit text ("199", "12.500") → minor units in the workspace currency; blank → null. */
 function minor(text: unknown, currency: string): number | null {
@@ -358,5 +359,46 @@ export async function changeReservationAction(slug: string, id: string, raw: unk
       return { ok: true, data: { preview, invoice: r.invoiceNumber ?? null, approval: null }, message: 'Booking changed' };
     }
     return { ok: true, data: { preview, invoice: null } };
+  });
+}
+
+// --- car photos ---------------------------------------------------------------------------------------
+
+/** Add photos to a car (form field "photos", several files). */
+export async function addVehiclePhotosAction(slug: string, vehicleId: string, fd: FormData): Promise<ActionResult> {
+  return guarded(async () => {
+    const ctx = await requirePermission(slug, 'catalog.manage');
+    const files = (await Promise.all(fd.getAll('photos').map((f) => readUpload(f)))).filter((f): f is NonNullable<typeof f> => !!f);
+    await addVehiclePhotos(db, ctx.tenant.id, ctx.actor, vehicleId, files);
+    revalidatePath(`/${slug}/fleet`, 'layout');
+    return { ok: true, message: files.length === 1 ? 'Photo added' : `${files.length} photos added` };
+  });
+}
+
+export async function removeVehiclePhotoAction(slug: string, vehicleId: string, fileId: string): Promise<ActionResult> {
+  return guarded(async () => {
+    const ctx = await requirePermission(slug, 'catalog.manage');
+    await removeVehiclePhoto(db, ctx.tenant.id, ctx.actor, vehicleId, fileId);
+    revalidatePath(`/${slug}/fleet`, 'layout');
+    return { ok: true, message: 'Photo removed' };
+  });
+}
+
+export async function coverVehiclePhotoAction(slug: string, vehicleId: string, fileId: string): Promise<ActionResult> {
+  return guarded(async () => {
+    const ctx = await requirePermission(slug, 'catalog.manage');
+    await coverVehiclePhoto(db, ctx.tenant.id, ctx.actor, vehicleId, fileId);
+    revalidatePath(`/${slug}/fleet`, 'layout');
+    return { ok: true, message: 'Cover photo set' };
+  });
+}
+
+/** Use a car's photo for every car of the same model that has no photo of its own. */
+export async function useAsModelPhotoAction(slug: string, vehicleId: string, fileId: string | null): Promise<ActionResult> {
+  return guarded(async () => {
+    const ctx = await requirePermission(slug, 'catalog.manage');
+    await useAsModelPhoto(db, ctx.tenant.id, ctx.actor, vehicleId, fileId);
+    revalidatePath(`/${slug}/fleet`, 'layout');
+    return { ok: true, message: fileId ? 'Used for every car of this model without its own photo' : 'Model photo removed' };
   });
 }
