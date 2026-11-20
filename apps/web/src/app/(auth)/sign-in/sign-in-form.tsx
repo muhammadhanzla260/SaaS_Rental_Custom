@@ -37,7 +37,11 @@ export function SignInForm({ copy, next, email: initialEmail, linkError, expired
     if (initialEmail) return;
     try {
       const e = localStorage.getItem(LAST_EMAIL);
-      if (e) setEmail(e);
+      // Selected, so typing another address replaces it (switching accounts).
+      if (e) {
+        setEmail(e);
+        requestAnimationFrame(() => document.querySelector<HTMLInputElement>('#si-email')?.select());
+      }
     } catch {
       /* private mode */
     }
@@ -139,7 +143,7 @@ export function SignInForm({ copy, next, email: initialEmail, linkError, expired
           {expired && !error && <Notice kind="info" className="mt-5">{copy.expired}</Notice>}
           {error && <Notice kind="danger" className="mt-5">{error}</Notice>}
           <Field label={copy.email} htmlFor="si-email" className="mt-7">
-            <Input id="si-email" type="email" autoComplete="username" autoFocus inputMode="email" dir="ltr" placeholder={copy.emailPlaceholder} value={email} onChange={(e) => setEmail(e.target.value)} className="h-12 text-base" />
+            <Input id="si-email" type="email" autoComplete="username" autoFocus inputMode="email" dir="ltr" placeholder={copy.emailPlaceholder} value={email} onFocus={(e) => e.currentTarget.select()} onChange={(e) => setEmail(e.target.value)} className="h-12 text-base" />
           </Field>
           <Button type="submit" size="lg" className="mt-5 w-full">
             {copy.continue} <ArrowRight className="size-4 rtl:rotate-180" />

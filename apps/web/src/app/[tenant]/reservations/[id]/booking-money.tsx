@@ -51,12 +51,12 @@ type Dialog =
   | { kind: 'release'; p: MoneyPayment }
   | null;
 
-export function BookingMoney({ slug, reservationId, view, locale, canTake, canRefund }: { slug: string; reservationId: string; view: MoneyView; locale: string; canTake: boolean; canRefund: boolean }) {
+export function BookingMoney({ slug, reservationId, view, locale, canTake, canRefund, cardsOn = true }: { slug: string; reservationId: string; view: MoneyView; locale: string; canTake: boolean; canRefund: boolean; /** A card gateway is usable here (test gateway outside production, or PAYMENTS_TEST_MODE=1): QA JG-16. */ cardsOn?: boolean }) {
   const router = useRouter();
   const toast = useToast();
   const [pending, start] = useTransition();
   const [dialog, setDialog] = useState<Dialog>(null);
-  const [method, setMethod] = useState<'card' | 'cash' | 'bank_transfer'>('card');
+  const [method, setMethod] = useState<'card' | 'cash' | 'bank_transfer'>(cardsOn ? 'card' : 'cash');
   const [card, setCard] = useState('tok_visa');
   const [amount, setAmount] = useState('');
   const [reason, setReason] = useState('');
@@ -76,9 +76,9 @@ export function BookingMoney({ slug, reservationId, view, locale, canTake, canRe
     setCard('tok_visa');
     if (d.kind === 'pay') {
       setAmount(major(view.balance));
-      setMethod('card');
+      setMethod(cardsOn ? 'card' : 'cash');
     }
-    if (d.kind === 'deposit') setMethod('card');
+    if (d.kind === 'deposit') setMethod(cardsOn ? 'card' : 'cash');
     if (d.kind === 'refund') setAmount(major(d.p.captured - d.p.refunded));
     if (d.kind === 'keep') setAmount('');
     setDialog(d);
@@ -108,7 +108,7 @@ export function BookingMoney({ slug, reservationId, view, locale, canTake, canRe
     <Card className="flex flex-col gap-4 p-5" data-testid="booking-money">
       <CardHeader
         title="Payments"
-        sub="Test mode: test cards only, no real money moves."
+        sub={cardsOn ? 'Test mode: test cards only, no real money moves.' : 'Card payments are not switched on yet: take cash or a bank transfer.'}
         actions={
           canTake && view.open ? (
             <div className="flex flex-wrap gap-2">
@@ -219,7 +219,7 @@ export function BookingMoney({ slug, reservationId, view, locale, canTake, canRe
         }
       >
         <div className="flex flex-col gap-4">
-          <Segmented label="Method" value={method} onChange={setMethod} options={[{ value: 'card', label: 'Card' }, { value: 'cash', label: 'Cash' }, { value: 'bank_transfer', label: 'Bank transfer' }]} />
+          <Segmented label="Method" value={method} onChange={setMethod} options={[...(cardsOn ? [{ value: 'card' as const, label: 'Card' }] : []), { value: 'cash' as const, label: 'Cash' }, { value: 'bank_transfer' as const, label: 'Bank transfer' }]} />
           <Field label="Amount" htmlFor="pay-amount" error={errors.amount}>
             <AffixInput id="pay-amount" prefix={view.currency} inputMode="decimal" mono value={amount} invalid={!!errors.amount} onChange={(e) => setAmount(e.target.value)} />
           </Field>
@@ -251,7 +251,7 @@ export function BookingMoney({ slug, reservationId, view, locale, canTake, canRe
         }
       >
         <div className="flex flex-col gap-4">
-          <Segmented label="Method" value={method === 'bank_transfer' ? 'card' : method} onChange={(v) => setMethod(v)} options={[{ value: 'card', label: 'Card' }, { value: 'cash', label: 'Cash' }]} />
+          <Segmented label="Method" value={method === 'bank_transfer' ? 'card' : method} onChange={(v) => setMethod(v)} options={[...(cardsOn ? [{ value: 'card' as const, label: 'Card' }] : []), { value: 'cash' as const, label: 'Cash' }]} />
           {method === 'card' && (
             <Field label="Test card" htmlFor="dep-card"><Select id="dep-card" value={card} onChange={(e) => setCard(e.target.value)}>{TEST_CARDS.map((c) => <option key={c.token} value={c.token}>{c.label}</option>)}</Select></Field>
           )}

@@ -51,6 +51,11 @@ async function counterBooking(name) {
   await page.type('#cust-q', name.split(' ')[0]);
   await page.waitForSelector('[role=listbox] [role=option]', { timeout: 15000 });
   await page.evaluate((n) => [...document.querySelectorAll('[role=listbox] [role=option]')].find((o) => o.textContent?.includes(n))?.click(), name);
+  // A walk-in collecting now: pick-up in an hour, Dubai time (a hand-over long before the pick-up needs a manager: QA AM-15).
+  const soon = new Date(Date.now() + 60 * 60_000 + 4 * 3_600_000).toISOString();
+  await setDate('#cb-pd', soon.slice(0, 10));
+  await setDate('input[aria-label="Pickup time"]', soon.slice(11, 16));
+  await new Promise((r) => setTimeout(r, 800));
   await page.waitForFunction(() => document.querySelector('[data-testid=counter-total]')?.textContent?.includes('AED'), { timeout: 20000 });
   await waitButton('main', 'Hold car');
   await clickIn('main', 'Hold car');

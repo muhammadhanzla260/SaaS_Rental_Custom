@@ -1,3 +1,4 @@
+import { testGatewayAllowed } from '@rental/payments';
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import { label as statusLabel, nextStatuses } from '@rental/cars';
@@ -131,7 +132,7 @@ export default async function ReservationPage({ params }: { params: Promise<{ te
         </Card>
       </div>
       {inspectionViews.map((v) => <InspectionCard key={v.kind} view={v} locale={ctx.tenant.locale} timezone={ctx.tenant.timezone} />)}
-      <BookingMoney slug={slug} reservationId={r.id} view={moneyView} locale={ctx.tenant.locale} canTake={ctx.can('payments.record') && !ctx.readOnly} canRefund={ctx.can('payments.refund') && !ctx.readOnly} />
+      <BookingMoney slug={slug} reservationId={r.id} view={moneyView} locale={ctx.tenant.locale} canTake={ctx.can('payments.record') && !ctx.readOnly} canRefund={ctx.can('payments.refund') && !ctx.readOnly} cardsOn={testGatewayAllowed()} />
       <AgreementCard
         slug={slug}
         reservationId={r.id}
