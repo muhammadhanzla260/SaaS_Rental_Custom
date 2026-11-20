@@ -40,10 +40,33 @@ export type DocumentInput = z.input<typeof documentInput>;
 
 const ctxFor = (tenantId: string) => `kyc:${tenantId}`;
 
+/** What the bytes really are (the browser's type is not trusted: QA JG-13). */
+export function sniffMime(b: Uint8Array): string | null {
+  const at = (i: number, ...xs: number[]) => xs.every((x, k) => b[i + k] === x);
+  const ascii = (i: number, t: string) => [...t].every((c, k) => b[i + k] === c.charCodeAt(0));
+  if (at(0, 0xff, 0xd8, 0xff)) return 'image/jpeg';
+  if (at(0, 0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a)) return 'image/png';
+  if (ascii(0, 'RIFF') && ascii(8, 'WEBP')) return 'image/webp';
+  if (ascii(4, 'ftyp') && ['heic', 'heix', 'heim', 'heis', 'mif1', 'msf1', 'hevc'].some((t) => ascii(8, t))) return 'image/heic';
+  if (ascii(0, '%PDF-')) return 'application/pdf';
+  return null;
+}
+
+/** A stored file name: no path, only safe characters (QA JG-13). */
+export function safeFileName(name: string | undefined, mime: string): string {
+  const ext = { 'image/jpeg': 'jpg', 'image/png': 'png', 'image/webp': 'webp', 'image/heic': 'heic', 'application/pdf': 'pdf' }[mime] ?? 'bin';
+  const base = (name ?? '').split(/[\\/]/).pop()!.replace(/\.[^.]*$/, '').replace(/[^A-Za-z0-9 _-]/g, '').trim().slice(0, 60) || 'document';
+  return `${base}.${ext}`;
+}
+
 function checkFile(f: UploadedFile | null | undefined, label: string) {
   if (!f) return;
-  if (!MIME.includes(f.mime)) throw new OrgError(`${label}: upload a photo (JPG, PNG, WebP, HEIC) or a PDF.`, 'invalid');
   if (f.bytes.length > MAX_BYTES) throw new OrgError(`${label}: the file must be 8 MB or smaller.`, 'invalid');
+  const real = sniffMime(f.bytes);
+  if (!real || !MIME.includes(real)) throw new OrgError(`${label}: upload a photo (JPG, PNG, WebP, HEIC) or a PDF.`, 'invalid');
+  // Store what the file really is, under a safe name.
+  (f as { mime: string }).mime = real;
+  (f as { filename: string }).filename = safeFileName(f.filename, real);
 }
 
 /** Add a document; an older document of the same kind for the same person is kept but superseded. */
@@ -67,6 +90,13 @@ export async function addDriverDocument(db: Db, tenantId: string, actor: Actor, 
       }
     }
     const owner = customerId ? eq(driverDocuments.customerId, customerId) : eq(driverDocuments.reservationDriverId, driverId!);
+    // A customer on the booking link cannot replace a document the office already verified (QA JG-13).
+    if (v.source === 'link') {
+      const today = new Date().toISOString().slice(0, 10);
+      const [kept] = await tx.select({ id: driverDocuments.id, expiresOn: driverDocuments.expiresOn }).from(driverDocuments)
+        .where(and(owner, eq(driverDocuments.kind, v.kind), isNull(driverDocuments.supersededAt), eq(driverDocuments.status, 'verified'))).limit(1);
+      if (kept && (!kept.expiresOn || kept.expiresOn >= today)) throw new OrgError('This document is already checked by the rental office. Nothing more is needed.', 'conflict');
+    }
     await tx.update(driverDocuments).set({ supersededAt: new Date(), updatedAt: new Date() }).where(and(owner, eq(driverDocuments.kind, v.kind), isNull(driverDocuments.supersededAt)));
     const front = files.front ? await storeFile(tx, tenantId, actor.userId ?? null, files.front, 'kyc', false) : null;
     const back = files.back ? await storeFile(tx, tenantId, actor.userId ?? null, files.back, 'kyc', false) : null;

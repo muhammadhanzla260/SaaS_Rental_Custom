@@ -11,7 +11,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { customerSchema } from '@rental/core';
 import { createCustomer, createDb, listLocations, schema, setupOrganization, withTenant } from '@rental/db';
 import { applyPreset, createModel, createVehicle, listClasses } from './fleet';
-import { addDriverDocument, bookingKyc, decideDriverDocument, openDocumentFile, revealDocumentNumber } from './kyc';
+import { addDriverDocument, bookingKyc, decideDriverDocument, openDocumentFile, revealDocumentNumber, safeFileName, sniffMime } from './kyc';
 import { getReservation, holdReservation } from './reservations';
 import { driverDocuments } from './schema';
 
@@ -120,5 +120,22 @@ describe('driver documents', () => {
     expect(after.warnings.join(' ')).toMatch(/does not match the driver/);
     await expect(addDriverDocument(db, tenantId, actor, { reservationDriverId: ravi.driverId, kind: 'passport', number: 'Z1', expiresOn: '2030-01-01' }, { front: { ...PNG, mime: 'text/html' } })).rejects.toThrow();
     await expect(addDriverDocument(db, tenantId, actor, { reservationDriverId: ravi.driverId, kind: 'passport', number: 'Z1234567', expiresOn: '2020-01-01', verifiedNow: true })).rejects.toThrow(/expired/);
+  });
+});
+
+describe('uploads are what they claim (QA JG-13)', () => {
+  it('reads the real type from the bytes, refuses HTML called a PNG, and stores a safe name', async () => {
+    expect(sniffMime(PNG.bytes)).toBe('image/png');
+    expect(sniffMime(Buffer.from('%PDF-1.7 ...'))).toBe('application/pdf');
+    expect(sniffMime(Buffer.from('<html><script>alert(1)</script>'))).toBeNull();
+    expect(safeFileName('../../x.html', 'image/png')).toBe('x.png');
+    expect(safeFileName('C:\\fakepath\\my id (1).jpeg', 'image/jpeg')).toBe('my id 1.jpg');
+    const fake = { bytes: Buffer.from('<html>hi</html>'), mime: 'image/png', filename: 'evil.png' };
+    await expect(addDriverDocument(db, tenantId, actor, { customerId, kind: 'passport', number: 'P123456', expiresOn: '2030-01-01' }, { front: fake })).rejects.toThrow(/upload a photo/);
+  });
+
+  it('a customer on the booking link cannot replace a document the office verified', async () => {
+    await addDriverDocument(db, tenantId, actor, { customerId, kind: 'passport', number: 'P7654321', expiresOn: '2031-01-01', verifiedNow: true });
+    await expect(addDriverDocument(db, tenantId, actor, { customerId, kind: 'passport', number: 'P0000000', expiresOn: '2031-01-01', source: 'link' }, { front: PNG })).rejects.toThrow(/already checked/);
   });
 });

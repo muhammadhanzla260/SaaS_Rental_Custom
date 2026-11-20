@@ -428,6 +428,13 @@
       "when": 1795070251183,
       "tag": "0061_messages_order_scope",
       "breakpoints": true
+    },
+    {
+      "idx": 62,
+      "version": "7",
+      "when": 1795070252183,
+      "tag": "0062_payment_tenant_scope",
+      "breakpoints": true
     }
   ]
 }

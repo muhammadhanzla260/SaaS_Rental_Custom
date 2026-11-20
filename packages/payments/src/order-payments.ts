@@ -9,12 +9,13 @@
  * Cash and bank transfers have no gateway: they are recorded as received in one transaction.
  * Every money movement posts to the ledger and every amount received gets a receipt.
  */
-import { and, eq, sql } from 'drizzle-orm';
+import { and, eq, lte, sql } from 'drizzle-orm';
 import {
   appendEvent, audit, issueDocument, OrgError, PaymentReceived, postLedger, recordWebhook, markWebhook, releaseWebhook, paymentTenant, schema, withTenant,
   type Actor, type Db, type Tx, type VerticalScope,
 } from '@rental/db';
 import { GatewayError, type GatewayResult, type WebhookEvent } from './port';
+import { testGatewayAllowed } from './test-gateway';
 import { completeTestThreeDs, gatewayById } from './test-gateway';
 
 type LedgerAccount = schema.LedgerAccount;
@@ -177,7 +178,7 @@ export async function takePayment(db: Db, tenantId: string, actor: Actor, input:
 export async function finishTestThreeDs(db: Db, tenantId: string, actor: Actor, paymentId: string, pass: boolean, scope: Scope) {
   return withTenant(db, tenantId, async (tx) => {
     const p = await lockPayment(tx, paymentId);
-    if (p.gateway !== 'test' || p.status !== 'requires_action' || !p.gatewayRef) throw new OrgError('No test challenge waiting for this payment.', 'invalid');
+    if (p.gateway !== 'test' || p.status !== 'requires_action' || !p.gatewayRef || !testGatewayAllowed()) throw new OrgError('No test challenge waiting for this payment.', 'invalid');
     return applyResult(tx, tenantId, actor, p, completeTestThreeDs(p.gatewayRef, pass));
   }, scope);
 }
@@ -186,6 +187,7 @@ export async function finishTestThreeDs(db: Db, tenantId: string, actor: Actor, 
 export async function capturePayment(db: Db, tenantId: string, actor: Actor, paymentId: string, amount: number, scope: Scope) {
   const p = await withTenant(db, tenantId, (tx) => lockPayment(tx, paymentId), scope);
   if (p.status !== 'authorized' || !p.gatewayRef) throw new OrgError('Only an open card hold can be captured.', 'invalid');
+  if (p.holdExpiresAt && p.holdExpiresAt.getTime() <= Date.now()) throw new OrgError('This card hold has lapsed at the bank, so it can no longer be captured. Take a new deposit or charge the card.', 'invalid');
   if (!Number.isSafeInteger(amount) || amount <= 0 || amount > p.amount) throw new OrgError('Capture between 1 and the held amount.', 'invalid');
   const r = await gatewayById(p.gateway).capture(p.gatewayRef, amount, `capture:${p.id}`);
   return withTenant(db, tenantId, async (tx) => {
@@ -217,12 +219,19 @@ export async function refundPayment(db: Db, tenantId: string, actor: Actor, inpu
   if (!Number.isSafeInteger(input.amount) || input.amount <= 0 || input.amount > p.captured - p.refunded - p.applied) throw new OrgError('Refund between 1 and what is left on the payment.', 'invalid');
   if (!input.reason.trim()) throw new OrgError('Say why you are refunding.', 'invalid');
   const prior = await withTenant(db, tenantId, async (tx) => (await tx.select().from(schema.gatewayRefunds).where(eq(schema.gatewayRefunds.idempotencyKey, input.idempotencyKey)).limit(1))[0], scope);
-  if (prior) return { refund: prior, payment: p };
+  // The same key is the same refund only if it is for the same payment and amount (QA JG-18).
+  if (prior) {
+    if (prior.paymentId !== p.id || prior.amount !== input.amount) throw new OrgError('This refund was already started with different details. Refresh and try again.', 'conflict');
+    return { refund: prior, payment: p };
+  }
   const gw = p.method === 'card' && p.gatewayRef ? await gatewayById(p.gateway).refund(p.gatewayRef, input.amount, input.idempotencyKey) : null;
   return withTenant(db, tenantId, async (tx) => {
     const cur = await lockPayment(tx, p.id);
     const again = (await tx.select().from(schema.gatewayRefunds).where(eq(schema.gatewayRefunds.idempotencyKey, input.idempotencyKey)).limit(1))[0];
-    if (again) return { refund: again, payment: cur };
+    if (again) {
+      if (again.paymentId !== cur.id || again.amount !== input.amount) throw new OrgError('This refund was already started with different details. Refresh and try again.', 'conflict');
+      return { refund: again, payment: cur };
+    }
     return recordRefund(tx, tenantId, actor, cur, input.amount, input.reason.trim(), gw?.refundRef ?? null, input.idempotencyKey);
   }, scope);
 }
@@ -290,7 +299,8 @@ export function paymentSummary(pays: Payment[]) {
   return {
     paid: pays.filter((p) => p.purpose !== 'deposit').reduce((s, p) => s + live(p), 0) + pays.reduce((s, p) => s + p.applied, 0),
     depositCharged: pays.filter((p) => p.purpose === 'deposit').reduce((s, p) => s + live(p), 0),
-    depositHeld: pays.filter((p) => p.purpose === 'deposit' && p.status === 'authorized').reduce((s, p) => s + p.amount, 0),
+    // A hold past its expiry no longer secures anything, even before the worker marks it (QA JG-11).
+    depositHeld: pays.filter((p) => p.purpose === 'deposit' && p.status === 'authorized' && !(p.holdExpiresAt && p.holdExpiresAt.getTime() <= Date.now())).reduce((s, p) => s + p.amount, 0),
     refunded: pays.reduce((s, p) => s + p.refunded, 0),
   };
 }
@@ -368,5 +378,20 @@ export async function abandonPayment(db: Db, tenantId: string, actor: Actor, pay
     const [next] = await tx.update(schema.gatewayPayments).set({ status: 'failed', failureReason: reason.slice(0, 200), updatedAt: new Date() }).where(eq(schema.gatewayPayments.id, p.id)).returning();
     await audit(tx, tenantId, actor, { type: 'payment', id: p.id }, 'payment.abandoned', { amount: p.amount, reason });
     return next!;
+  }, scope);
+}
+
+/**
+ * Card holds the bank has let lapse (past hold_expires_at): marked voided with the reason, so the booking
+ * shows the deposit as not secured and staff take a new one (QA JG-11). A per-workspace worker job.
+ */
+export async function expireLapsedHolds(db: Db, tenantId: string, scope: Scope, now = new Date()) {
+  return withTenant(db, tenantId, async (tx) => {
+    const lapsed = await tx.update(schema.gatewayPayments)
+      .set({ status: 'voided', failureReason: 'The card hold lapsed at the bank', holdExpiresAt: null, updatedAt: now })
+      .where(and(eq(schema.gatewayPayments.status, 'authorized'), lte(schema.gatewayPayments.holdExpiresAt, now)))
+      .returning({ id: schema.gatewayPayments.id, amount: schema.gatewayPayments.amount });
+    for (const p of lapsed) await audit(tx, tenantId, SYSTEM, { type: 'payment', id: p.id }, 'payment.hold_lapsed', { amount: p.amount });
+    return lapsed.length;
   }, scope);
 }

@@ -1,3 +1,4 @@
+import { OrgError } from '@rental/db';
 /**
  * Test gateway: a deterministic simulator behind the gateway port, for test mode, local work and the
  * automated tests. Tokens decide the outcome, like real gateways' test cards:
@@ -109,7 +110,19 @@ export function completeTestThreeDs(ref: string, pass = true): GatewayResult {
 }
 
 /** Pick a gateway by id (Stripe and the GCC gateway register here once chosen, decision D1). */
+/**
+ * The test gateway takes no real money. In production it runs only when PAYMENTS_TEST_MODE=1 is set on
+ * purpose (a staging site, a demo); otherwise card payments are refused until a live gateway is
+ * connected (open decision D1) and the counter takes cash or bank transfer (QA JG-16).
+ */
+export function testGatewayAllowed(env: Record<string, string | undefined> = process.env): boolean {
+  return env.NODE_ENV !== 'production' || env.PAYMENTS_TEST_MODE === '1';
+}
+
 export function gatewayById(id: string): PaymentGateway {
-  if (id === 'test') return testGateway;
+  if (id === 'test') {
+    if (!testGatewayAllowed()) throw new OrgError('Card payments are not switched on yet. Take cash or a bank transfer for now.', 'invalid');
+    return testGateway;
+  }
   throw new GatewayError(`Gateway ${id} is not connected yet`, 'not_supported');
 }

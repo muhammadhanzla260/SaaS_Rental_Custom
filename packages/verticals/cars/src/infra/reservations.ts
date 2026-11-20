@@ -206,7 +206,7 @@ export async function cancelReservation(db: Db, tenantId: string, actor: Actor, 
 /** Release holds that were never confirmed (a per-workspace job). */
 export async function expireStaleHolds(db: Db, tenantId: string, now = new Date()) {
   return withTenant(db, tenantId, async (tx) => {
-    const stale = await tx.select({ id: reservations.id, classId: reservations.classId }).from(reservations).where(and(eq(reservations.status, 'held'), lt(reservations.holdExpiresAt, now))).for('update', { skipLocked: true });
+    const stale = await tx.select({ id: reservations.id, classId: reservations.classId }).from(reservations).where(and(eq(reservations.status, 'held'), lt(reservations.holdExpiresAt, now))).orderBy(asc(reservations.holdExpiresAt)).limit(50).for('update', { skipLocked: true });
     for (const s of stale) {
       await setStatus(tx, tenantId, s.id, 'held', 'expired', { cancelledAt: now, cancelReason: 'Hold expired' });
       const [h] = await tx.select({ number: schema.orders.number }).from(schema.orders).where(eq(schema.orders.id, s.id)).limit(1);

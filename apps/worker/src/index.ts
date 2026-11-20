@@ -25,7 +25,7 @@ import {
   createDb, enqueueMessage, ensureJobForLiveWorkspaces, purgeClosedWorkspaces, purgeOldGpsPings, queueWeeklyReports, relayOutbox, runDueJobs, tomorrowsEvents, withTenant,
 } from '@rental/db';
 import { dispatchDue } from '@rental/messaging';
-import { balanceCharger, reconcileStripe } from '@rental/payments';
+import { balanceCharger, expireLapsedHolds, reconcileStripe } from '@rental/payments';
 import { carsEnabled, expireStaleHolds, registerCarMessages } from '@rental/cars/server';
 
 config({ path: resolve(import.meta.dirname, '../../../.env'), quiet: true });
@@ -47,7 +47,10 @@ const workspaceJobHandlers: Record<string, (tenantId: string) => Promise<void>> 
   /** Car holds that were never confirmed give their car back (only workspaces running car rental). */
   cars_expire_holds: async (tenantId) => {
     if (!(await carsEnabled(app.db, tenantId)).enabled) return;
-    await expireStaleHolds(app.db, tenantId);
+    // Unconfirmed holds in batches of 50, so one busy workspace never holds a long transaction (QA AC-13).
+    for (let i = 0; i < 40; i++) if ((await expireStaleHolds(app.db, tenantId)) < 50) break;
+    // Deposits held on a card that the bank has let lapse (QA JG-11).
+    await expireLapsedHolds(app.db, tenantId, { verticals: 'cars' });
   },
 
   /**
