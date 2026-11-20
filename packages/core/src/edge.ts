@@ -168,16 +168,46 @@ export function addressTrustFromEnv(env: Record<string, string | undefined> = ty
   return { header, hops: Number.isFinite(hops) && hops >= 1 ? hops : 1 };
 }
 
-export function clientAddress(headers: { get(name: string): string | null }, trust: AddressTrust = addressTrustFromEnv()): string {
+/** The client's own address (as trusted above), or null. Stored in audit rows and sessions: a real IP. */
+export function clientIpOf(headers: { get(name: string): string | null }, trust: AddressTrust = addressTrustFromEnv()): string | null {
   let ip = trust.header ? headers.get(trust.header)?.split(',')[0]?.trim() : undefined;
   if (!ip) {
     const hops = (headers.get('x-forwarded-for') ?? '').split(',').map((x) => x.trim()).filter(Boolean);
     ip = hops.length ? hops[Math.max(0, hops.length - (trust.hops ?? 1))] : headers.get('x-real-ip')?.trim();
   }
-  if (!ip || !/^[0-9a-fA-F:.]+$/.test(ip)) return 'unknown';
-  // IPv6: limit per /64, since one host usually controls a whole /64.
-  if (ip.includes(':')) return `${ip.split(':').slice(0, 4).join(':')}::/64`;
-  return ip;
+  if (!ip) return null;
+  ip = ip.replace(/^\[|\]$/g, '').replace(/%.*$/, ''); // [::1] and zone ids
+  if (/^\d{1,3}(\.\d{1,3}){3}$/.test(ip)) return ip.split('.').every((o) => Number(o) <= 255) ? ip : null;
+  return expandIpv6(ip) ? ip.toLowerCase() : null;
+}
+
+/** 8 groups of an IPv6 address (handles "::" and an IPv4 tail), or null when it is not one. */
+function expandIpv6(ip: string): string[] | null {
+  if (!/^[0-9a-fA-F:.]+$/.test(ip) || (ip.match(/::/g) ?? []).length > 1) return null;
+  let tail: string[] = [];
+  const v4 = ip.match(/(\d{1,3}(?:\.\d{1,3}){3})$/);
+  if (v4) {
+    const o = v4[1]!.split('.').map(Number);
+    if (o.some((n) => n > 255)) return null;
+    tail = [((o[0]! << 8) | o[1]!).toString(16), ((o[2]! << 8) | o[3]!).toString(16)];
+    ip = ip.slice(0, -v4[1]!.length).replace(/:$/, '') || '::';
+    if (ip.endsWith(':') && !ip.endsWith('::')) ip = ip.slice(0, -1);
+  }
+  const [head, rest] = ip.includes('::') ? ip.split('::') : [ip, null];
+  const a = head ? head.split(':').filter((x) => x !== '') : [];
+  const b = rest ? rest.split(':').filter((x) => x !== '') : [];
+  const fill = 8 - tail.length - a.length - b.length;
+  if (rest === null ? fill !== 0 : fill < 1) return null;
+  const groups = [...a, ...Array(rest === null ? 0 : fill).fill('0'), ...b, ...tail];
+  return groups.length === 8 && groups.every((g) => /^[0-9a-fA-F]{1,4}$/.test(g)) ? groups.map((g) => g.toLowerCase().replace(/^0+(?=.)/, '')) : null;
+}
+
+/** The rate-limit key for a client: its IPv4 address, or its IPv6 /64 (one host usually holds a whole /64). */
+export function clientAddress(headers: { get(name: string): string | null }, trust: AddressTrust = addressTrustFromEnv()): string {
+  const ip = clientIpOf(headers, trust);
+  if (!ip) return 'unknown';
+  if (!ip.includes(':')) return ip;
+  return `${expandIpv6(ip)!.slice(0, 4).join(':')}::/64`;
 }
 
 // --- content security policy ------------------------------------------------------------------

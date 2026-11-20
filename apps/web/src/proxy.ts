@@ -13,7 +13,7 @@
  */
 import { getSessionCookie } from 'better-auth/cookies';
 import { type NextRequest, NextResponse } from 'next/server';
-import { buildCsp, classifyPath, clientAddress, EDGE_LIMITS, makeNonce, RateLimiter } from '@rental/core/edge';
+import { buildCsp, classifyPath, clientAddress, clientIpOf, EDGE_LIMITS, makeNonce, RateLimiter } from '@rental/core/edge';
 
 const limiter = new RateLimiter();
 const dev = process.env.NODE_ENV !== 'production';
@@ -118,7 +118,10 @@ export function proxy(request: NextRequest) {
   const requestId = crypto.randomUUID();
   requestHeaders.set('x-request-id', requestId);
   // The one client address everyone downstream uses (auth limits, audit). Overwrites anything the client sent.
-  requestHeaders.set('x-rh-client-ip', ip);
+  // A real address (better-auth stores it on sessions); limits downstream group IPv6 themselves.
+  const realIp = clientIpOf(request.headers);
+  if (realIp) requestHeaders.set('x-rh-client-ip', realIp);
+  else requestHeaders.delete('x-rh-client-ip');
   requestHeaders.set('x-nonce', nonce);
   requestHeaders.set('content-security-policy', csp);
   const response = NextResponse.next({ request: { headers: requestHeaders } });

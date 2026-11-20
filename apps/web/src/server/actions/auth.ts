@@ -8,7 +8,7 @@ import { createLocation, createWorkspace, freeSlugFor, isSlugAvailable, OrgError
 import { invalid, type ActionResult } from '@/lib/result';
 import { auth } from '../auth';
 import { authUserByEmail } from '../auth-users';
-import { clientIp, forgetNoAccess, getSession } from '../context';
+import { clientIp, clientKey, forgetNoAccess, getSession } from '../context';
 import { db } from '../db';
 import { landingFor } from '../landing';
 import { platformEmail, sendPlatformEmail } from '../mailer';
@@ -42,8 +42,7 @@ export async function registerStartAction(input: unknown): Promise<ActionResult<
     const next = `/verify-email?email=${encodeURIComponent(v.email)}&rents=${v.rents}`;
     if (v.website) return { ok: true, data: { href: next } }; // a bot: looks the same, does nothing
 
-    const ip = (await clientIp()) ?? 'unknown';
-    const wait = await throttleHit(db, `signup:${ip}`, THROTTLE.signupAddress);
+    const wait = await throttleHit(db, `signup:${await clientKey()}`, THROTTLE.signupAddress);
     if (wait) return { ok: false, error: `Too many new accounts from this network. Try again in ${Math.ceil(wait / 60)} minutes.` };
 
     const existing = await authUserByEmail(v.email);

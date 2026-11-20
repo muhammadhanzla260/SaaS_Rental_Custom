@@ -1,5 +1,5 @@
 import 'server-only';
-import { clientAddress } from '@rental/core/edge';
+import { clientAddress, clientIpOf } from '@rental/core/edge';
 import { headers } from 'next/headers';
 import { notFound, redirect } from 'next/navigation';
 import { cache } from 'react';
@@ -93,9 +93,15 @@ export const getTenantContext = cache(async (slug: string) => {
 export type TenantContext = Awaited<ReturnType<typeof getTenantContext>>;
 
 export async function clientIp(): Promise<string | null> {
-  // Same trust rule as the proxy: only the hop our own proxy appended (QA JG-05).
-  const ip = clientAddress(await headers());
-  return ip === 'unknown' ? null : ip;
+  // Same trust rule as the proxy (only the hop our own proxy appended: QA JG-05), and a real address,
+  // because it is stored in audit rows (an inet column).
+  return clientIpOf(await headers());
+}
+
+/** The rate-limit key for this request's client (IPv6 grouped by /64). */
+export async function clientKey(): Promise<string> {
+  const h = await headers();
+  return h.get('x-rh-client-ip') ? clientAddress(h, { header: 'x-rh-client-ip' }) : clientAddress(h);
 }
 
 export class ActionError extends Error {}

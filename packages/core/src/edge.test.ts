@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { addressTrustFromEnv, buildCsp, classifyPath, clientAddress, EDGE_LIMITS, makeNonce, RateLimiter } from './edge';
+import { addressTrustFromEnv, buildCsp, classifyPath, clientAddress, clientIpOf, EDGE_LIMITS, makeNonce, RateLimiter } from './edge';
 import { slugSchema } from './settings';
 
 describe('classifyPath', () => {
@@ -72,6 +72,16 @@ describe('clientAddress', () => {
     expect(clientAddress(h({ 'x-forwarded-for': '2001:db8:1:2:3:4:5:6' }), { hops: 1 })).toBe('2001:db8:1:2::/64');
     expect(clientAddress(h({ 'x-forwarded-for': '<script>' }), { hops: 1 })).toBe('unknown');
     expect(clientAddress(h({}), { hops: 1 })).toBe('unknown');
+    // Compressed IPv6 groups correctly (QA follow-up: '::1' became '::1::/64').
+    expect(clientAddress(h({ 'x-forwarded-for': '::1' }), { hops: 1 })).toBe('0:0:0:0::/64');
+    expect(clientAddress(h({ 'x-forwarded-for': '2001:db8::5' }), { hops: 1 })).toBe('2001:db8:0:0::/64');
+  });
+  it('the stored client IP is a real address (audit rows need a valid inet)', () => {
+    expect(clientIpOf(h({ 'x-forwarded-for': '::1' }), { hops: 1 })).toBe('::1');
+    expect(clientIpOf(h({ 'x-forwarded-for': '203.0.113.5' }), { hops: 1 })).toBe('203.0.113.5');
+    expect(clientIpOf(h({ 'x-forwarded-for': '::ffff:203.0.113.5' }), { hops: 1 })).toBe('::ffff:203.0.113.5');
+    expect(clientIpOf(h({ 'x-forwarded-for': '999.1.1.1' }), { hops: 1 })).toBeNull();
+    expect(clientIpOf(h({ 'x-forwarded-for': '1::2::3' }), { hops: 1 })).toBeNull();
   });
   it('reads the trust settings from the environment', () => {
     expect(addressTrustFromEnv({})).toEqual({ header: null, hops: 1 });

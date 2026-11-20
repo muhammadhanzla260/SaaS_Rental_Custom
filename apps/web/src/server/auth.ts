@@ -7,6 +7,7 @@ import { emailOTP } from 'better-auth/plugins/email-otp';
 import { magicLink } from 'better-auth/plugins/magic-link';
 import { twoFactor } from 'better-auth/plugins/two-factor';
 import { PASSWORD_MIN } from '@rental/core';
+import { clientAddress } from '@rental/core/edge';
 import { schema, THROTTLE, throttleClear, throttleHit, twoFactorEnabledFor } from '@rental/db';
 import { authUserByEmail } from './auth-users';
 import { db } from './db';
@@ -70,7 +71,7 @@ export const auth = betterAuth({
       // Password guessing: per account and per address, checked BEFORE the password is hashed (QA AC-03).
       if (ctx.path === '/sign-in/email') {
         const email = String((ctx.body as { email?: string } | undefined)?.email ?? '').trim().toLowerCase();
-        const ip = ctx.headers?.get('x-rh-client-ip') ?? 'unknown';
+        const ip = ctx.headers ? clientAddress(ctx.headers, { header: 'x-rh-client-ip' }) : 'unknown';
         const wait = Math.max(await throttleHit(db, `login:${email}`, THROTTLE.loginAccount), await throttleHit(db, `login-ip:${ip}`, THROTTLE.loginAddress));
         if (wait) throw new APIError('TOO_MANY_REQUESTS', { message: `Too many attempts. Try again in ${Math.ceil(wait / 60)} minute${wait > 60 ? 's' : ''}, or use Forgot password.` });
       }
