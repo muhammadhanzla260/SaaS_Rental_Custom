@@ -137,6 +137,16 @@ export const EDGE_LIMITS = {
   /** Requests for paths that cannot exist; past this the address is blocked. */
   notFound: { limit: 20, windowMs: 60_000 },
   notFoundBlockMs: 10 * 60_000,
+  /** Writes by a signed-in person, counted per session: an office behind one address is not one person (QA AC-10). */
+  sessionWrite: { limit: 240, windowMs: 60_000 },
+  /** Customer links (/q/...): a person opens a handful; a guesser is cut early (QA AC-05). */
+  customerLink: { limit: 60, windowMs: 60_000 },
+  /** Workspace-shaped addresses opened without a session (each redirects to sign-in): past this, blocked (QA AC-11). */
+  anonWorkspace: { limit: 60, windowMs: 60_000 },
+  /** Largest request body accepted at all; uploads are 10 MB at most (QA AC-08). */
+  maxBodyBytes: 12 * 1024 * 1024,
+  /** Largest body for anything that is not an upload route. */
+  maxSmallBodyBytes: 1024 * 1024,
 } as const;
 
 /** The client's address as the hosting edge reports it (first hop of x-forwarded-for). */

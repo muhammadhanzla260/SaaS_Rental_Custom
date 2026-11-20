@@ -17,6 +17,8 @@ export async function POST(request: Request, { params }: { params: Promise<{ pro
   if (!PROVIDERS.has(provider)) return new Response('Unknown provider', { status: 404 });
   const secret = process.env[`WEBHOOK_SECRET_${provider.toUpperCase()}`];
   if (!secret) return new Response('Webhook not configured', { status: 503 });
+  // Refuse by the declared size before reading anything (QA AC-08); the read below is still capped.
+  if (Number(request.headers.get('content-length') ?? '0') > MAX_BODY) return new Response('Too large', { status: 413 });
   const raw = await request.text();
   if (raw.length > MAX_BODY) return new Response('Too large', { status: 413 });
   const headers = Object.fromEntries(request.headers.entries());

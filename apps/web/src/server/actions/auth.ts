@@ -8,7 +8,7 @@ import { createLocation, createWorkspace, freeSlugFor, isSlugAvailable, OrgError
 import { invalid, type ActionResult } from '@/lib/result';
 import { auth } from '../auth';
 import { authUserByEmail } from '../auth-users';
-import { clientIp, getSession } from '../context';
+import { clientIp, forgetNoAccess, getSession } from '../context';
 import { db } from '../db';
 import { landingFor } from '../landing';
 import { platformEmail, sendPlatformEmail } from '../mailer';
@@ -142,6 +142,7 @@ export async function registerBusinessAction(input: unknown): Promise<ActionResu
           }), 0);
         }
       }
+      forgetNoAccess(session.user.id);
       return { ok: true, data: { href: `/onboarding/${t.slug}` } };
     } catch (e) {
       if (e instanceof OrgError) return { ok: false, error: e.message, fieldErrors: { slug: e.message } };

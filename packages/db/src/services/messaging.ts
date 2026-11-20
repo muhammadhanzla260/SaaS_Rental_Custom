@@ -101,11 +101,22 @@ export async function ensureOrderToken(tx: Tx, tenantId: string, orderId: string
 /** Days after the event that a fully paid order's link keeps working (tips, receipts, the survey). */
 const LINK_DAYS_AFTER_EVENT = 60;
 
+/** Links known not to exist, for a minute: a guesser repeating made-up links costs no database work (QA AC-05). */
+const UNKNOWN_LINK_MS = 60_000;
+const unknownLinks = new Map<string, number>();
+
 export async function resolveOrderToken(db: Db, token: string): Promise<{ tenantId: string; orderId: string } | null> {
   if (!/^[A-Za-z0-9_-]{20,64}$/.test(token)) return null;
-  const rows = await db.execute<{ tenant_id: string; order_id: string }>(sql`select * from app_order_by_token(${sha256Hex(token)})`);
+  const hash = sha256Hex(token);
+  const until = unknownLinks.get(hash);
+  if (until && until > Date.now()) return null;
+  const rows = await db.execute<{ tenant_id: string; order_id: string }>(sql`select * from app_order_by_token(${hash})`);
   const r = [...rows][0];
-  if (!r) return null;
+  if (!r) {
+    if (unknownLinks.size > 20_000) unknownLinks.clear();
+    unknownLinks.set(hash, Date.now() + UNKNOWN_LINK_MS);
+    return null;
+  }
   // Long after the event, with nothing left to pay, the link no longer shows the address and phone numbers.
   const [o] = await withTenant(db, r.tenant_id, (tx) =>
     tx.select({ ends: orders.eventEndsAt, total: orders.totalCents, paid: orders.paidCents }).from(orders)

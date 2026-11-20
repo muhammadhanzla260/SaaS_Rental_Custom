@@ -114,7 +114,7 @@ export function backfillInvoices(db: Db, tenantId: string) {
 
 export type InvoiceFilter = 'all' | 'open' | 'overdue' | 'paid';
 
-export function listInvoices(db: Db, tenantId: string, opts: { filter?: InvoiceFilter; search?: string; limit?: number } = {}) {
+export function listInvoices(db: Db, tenantId: string, opts: { filter?: InvoiceFilter; search?: string; limit?: number; offset?: number } = {}) {
   return withTenant(db, tenantId, async (tx) => {
     const f = opts.filter ?? 'all';
     const conds: (SQL | undefined)[] = [
@@ -130,7 +130,8 @@ export function listInvoices(db: Db, tenantId: string, opts: { filter?: InvoiceF
       .innerJoin(customers, and(eq(customers.tenantId, orders.tenantId), eq(customers.id, orders.customerId)))
       .where(and(...conds))
       .orderBy(desc(invoices.createdAt))
-      .limit(opts.limit ?? 300);
+      .limit(opts.limit ?? 300)
+      .offset(opts.offset ?? 0);
     const [counts] = await tx
       .select({
         all: sql<number>`(count(*) filter (where ${invoices.status} <> 'void'))::int`,

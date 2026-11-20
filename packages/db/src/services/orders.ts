@@ -1146,6 +1146,8 @@ export type OrderListFilters = {
   locationId?: string;
   unpaid?: boolean;
   limit?: number;
+  /** Rows to skip (page-by-page lists: QA AC-07). */
+  offset?: number;
 };
 
 export function listOrders(db: Db, tenantId: string, f: OrderListFilters = {}) {
@@ -1188,7 +1190,8 @@ export function listOrders(db: Db, tenantId: string, f: OrderListFilters = {}) {
       .innerJoin(locations, and(eq(locations.tenantId, orders.tenantId), eq(locations.id, orders.locationId)))
       .where(and(...conds))
       .orderBy(f.from ? asc(orders.eventStartsAt) : desc(orders.eventStartsAt))
-      .limit(f.limit ?? 200);
+      .limit(f.limit ?? 200)
+      .offset(f.offset ?? 0);
     return rows.map((r) => ({
       ...r.order,
       customerName: r.customerName ?? '',

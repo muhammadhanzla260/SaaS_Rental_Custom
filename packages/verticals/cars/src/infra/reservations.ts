@@ -69,6 +69,10 @@ export async function holdReservation(db: Db, tenantId: string, actor: Actor, ra
     const [loc] = await tx.select({ code: schema.locations.code }).from(schema.locations).where(eq(schema.locations.id, v.locationId)).limit(1);
     if (!loc) throw new OrgError('Branch not found.', 'not_found');
     const prefix = `R-${loc.code ?? 'CAR'}-`;
+    // Take the class lock (the one cars.place_hold uses; re-entrant in this transaction) BEFORE the booking
+    // number: the number's row lock is then held only for the inserts, so bookings in other classes do
+    // not queue behind a busy class (QA AC-09).
+    await tx.execute(sql`select pg_advisory_xact_lock(hashtextextended(${tenantId}::text || ':' || ${v.classId}::text, 0))`);
     const [{ number }] = (await tx.execute(sql`select app_next_number(${`cars_reservation:${prefix}`}, ${prefix}, 5) as number`)) as unknown as [{ number: string }];
     const id = crypto.randomUUID();
     const holdExpiresAt = new Date(Date.now() + v.holdMinutes * 60_000);

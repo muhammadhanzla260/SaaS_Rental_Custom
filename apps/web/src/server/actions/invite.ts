@@ -7,7 +7,7 @@ import { acceptInvitation, findInvitation } from '@rental/db';
 import { invalid, type ActionResult } from '@/lib/result';
 import { auth } from '../auth';
 import { authUserByEmail } from '../auth-users';
-import { getSession } from '../context';
+import { forgetNoAccess, getSession } from '../context';
 import { db } from '../db';
 import { run } from './run';
 
@@ -26,6 +26,7 @@ export async function acceptInviteAction(token: string): Promise<ActionResult<{ 
   if (!session) return { ok: false, error: 'Sign in first.' };
   return run<{ href: string }>(async () => {
     const inv = await acceptInvitation(db, token, { id: session.user.id, email: session.user.email });
+    forgetNoAccess(session.user.id);
     return { ok: true, data: { href: landingAfterAccept(inv, await onboarded(inv.tenantSlug)) } };
   });
 }
@@ -60,6 +61,7 @@ export async function createAccountAndAcceptAction(token: string, input: unknown
     }
     await auth.api.signInEmail({ body: { email: inv.email, password: parsed.data.password }, headers: await headers() });
     const accepted = await acceptInvitation(db, token, { id: userId, email: inv.email });
+    forgetNoAccess(userId);
     return { ok: true, data: { href: landingAfterAccept(accepted, await onboarded(accepted.tenantSlug)) } };
   });
 }

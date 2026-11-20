@@ -45,6 +45,10 @@ function tooMany(retryAfterSec: number): NextResponse {
   });
 }
 
+function tooLarge(): NextResponse {
+  return new NextResponse('That upload is too large. Files must be 10 MB or smaller.', { status: 413, headers: { 'cache-control': 'no-store', 'content-type': 'text/plain; charset=utf-8' } });
+}
+
 export function proxy(request: NextRequest) {
   const ip = clientAddress(request.headers);
   const { pathname, search } = request.nextUrl;
@@ -60,14 +64,45 @@ export function proxy(request: NextRequest) {
     return notFound();
   }
 
+  // Bodies too big are refused before anything reads them (QA AC-08). Server actions carry uploads.
+  const length = Number(request.headers.get('content-length') ?? '0');
+  if (length > EDGE_LIMITS.maxBodyBytes) return tooLarge();
+
+  // Customer links: a tighter limit than the rest, before any database lookup (QA AC-05).
+  if (cls.kind === 'app' && cls.segment === 'q') {
+    const q = limiter.hit(`q:${ip}`, EDGE_LIMITS.customerLink);
+    if (!q.ok) return tooMany(q.retryAfterSec);
+  }
+
+  const session = getSessionCookie(request);
   if (!READS.has(request.method)) {
     const auth = pathname.startsWith('/api/auth/');
-    const w = limiter.hit(`${auth ? 'auth' : 'write'}:${ip}`, auth ? EDGE_LIMITS.auth : EDGE_LIMITS.write);
+    if (auth && length > EDGE_LIMITS.maxSmallBodyBytes) return tooLarge();
+    // Signed-in staff are counted per session (an office shares one address); others per address (QA AC-10).
+    const w = auth
+      ? limiter.hit(`auth:${ip}`, EDGE_LIMITS.auth)
+      : session
+        ? limiter.hit(`write-s:${session.slice(0, 32)}`, EDGE_LIMITS.sessionWrite)
+        : limiter.hit(`write:${ip}`, EDGE_LIMITS.write);
     if (!w.ok) return tooMany(w.retryAfterSec);
+    // One address cannot spend more than the per-address write budget times 8, however many sessions it holds.
+    if (session && !auth) {
+      const all = limiter.hit(`write-ip:${ip}`, { limit: EDGE_LIMITS.write.limit * 8, windowMs: EDGE_LIMITS.write.windowMs });
+      if (!all.ok) return tooMany(all.retryAfterSec);
+    }
   }
 
   const needsSession = cls.kind === 'workspace' || (cls.kind === 'app' && !cls.public);
-  if (needsSession && READS.has(request.method) && !getSessionCookie(request)) {
+  if (needsSession && READS.has(request.method) && !session) {
+    // Guessing workspace addresses without a session: each costs only a redirect, but past a limit the
+    // address is blocked like any other prober (QA AC-11).
+    if (cls.kind === 'workspace') {
+      const a = limiter.hit(`anon-ws:${ip}`, EDGE_LIMITS.anonWorkspace);
+      if (!a.ok) {
+        limiter.block(`nf:${ip}`, EDGE_LIMITS.notFoundBlockMs);
+        return tooMany(Math.ceil(EDGE_LIMITS.notFoundBlockMs / 1000));
+      }
+    }
     const url = request.nextUrl.clone();
     url.pathname = '/sign-in';
     url.search = `?next=${encodeURIComponent(pathname + search)}`;

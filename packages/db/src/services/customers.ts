@@ -63,7 +63,7 @@ function searchWhere(search: string): SQL | undefined {
 }
 
 /** Search by name, company, email or phone digits; filter chips with counts. */
-export function listCustomers(db: Db, tenantId: string, opts: { search?: string; filter?: CustomerFilter; limit?: number; verticals?: VerticalScope } = {}) {
+export function listCustomers(db: Db, tenantId: string, opts: { search?: string; filter?: CustomerFilter; limit?: number; offset?: number; verticals?: VerticalScope } = {}) {
   return withTenant(db, tenantId, async (tx) => {
     const base = and(eq(customers.tenantId, tenantId), searchWhere(opts.search ?? ''));
     const filterWhere: Record<CustomerFilter, SQL | undefined> = {
@@ -77,7 +77,8 @@ export function listCustomers(db: Db, tenantId: string, opts: { search?: string;
       .from(customers)
       .where(and(base, filterWhere[opts.filter ?? 'all']))
       .orderBy(desc(customers.updatedAt))
-      .limit(opts.limit ?? 100);
+      .limit(opts.limit ?? 100)
+      .offset(opts.offset ?? 0);
     const [counts] = await tx
       .select({
         all: sql<number>`count(*)::int`,
