@@ -317,3 +317,6 @@ h1, h2, h3 {
     transition: none !important;
   }
 }
+
+/* A focused field never hides under a fixed action bar (DR-31). */
+html:has([data-action-bar]) { scroll-padding-bottom: 7rem; }

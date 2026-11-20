@@ -136,7 +136,7 @@ export function CalendarView({
       <div className="overflow-hidden rounded-[var(--radius-panel)] border border-subtle bg-surface shadow-[var(--shadow-float)]">
         <div className={cx('p-5', k === 'quote' ? 'bg-accent-soft text-fg' : k === 'live' ? 'bg-night text-white' : 'bg-accent text-on-accent')}>
           <div className="flex items-center justify-between gap-2">
-            <span className="mono text-[13px] opacity-80">{o.number}</span>
+            <span className="mono text-[13px] opacity-95">{o.number}</span>
             <span className="rounded-md bg-white/20 px-2 py-0.5 text-[11px] font-bold">{k === 'quote' ? 'Quote · holds nothing' : k === 'live' ? 'In progress' : k === 'done' ? 'Completed' : 'Booked'}</span>
           </div>
           <p className="mt-1 font-display text-xl font-bold">{o.customerName}</p>

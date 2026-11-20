@@ -225,6 +225,7 @@ export function OnboardingWizard({ slug, initial, startStep, logoUrl, ownerEmail
                     disabled={!reachable || pending}
                     onClick={() => go(i)}
                     aria-current={on ? 'step' : undefined}
+                    aria-label={`Step ${i + 1}: ${s.title}${isDone ? ' (done)' : on ? ' (current)' : ''}`}
                     className={cx(
                       'flex w-full items-center gap-3 rounded-[14px] px-3 py-2.5 text-start transition-colors',
                       on ? 'bg-surface shadow-[0_1px_3px_rgb(16_19_26/0.08)]' : reachable ? 'hover:bg-surface/60' : 'opacity-60',
@@ -250,7 +251,7 @@ export function OnboardingWizard({ slug, initial, startStep, logoUrl, ownerEmail
           </ol>
         </nav>
 
-        <main id="main" className="min-w-0 px-[var(--gutter)] pb-28 pt-6 lg:pt-12">
+        <main id="main" className="min-w-0 px-[var(--gutter)] pb-40 pt-6 lg:pt-12">
           <div key={step} className="anim-rise mx-auto max-w-[760px]">
             {form.status?.kind === 'error' && <Notice kind="danger" className="mb-5">{form.status.text}</Notice>}
             {step === 0 && <StepProfile form={form} />}
@@ -277,7 +278,7 @@ export function OnboardingWizard({ slug, initial, startStep, logoUrl, ownerEmail
         </aside>
       </div>
 
-      <footer className="fixed inset-x-0 bottom-0 z-30 border-t border-subtle bg-surface/95 backdrop-blur-md lg:start-[240px] xl:start-[260px] xl:end-[400px]">
+      <footer data-action-bar className="fixed inset-x-0 bottom-0 z-30 border-t border-subtle bg-surface/95 backdrop-blur-md lg:start-[240px] xl:start-[260px] xl:end-[400px]">
         <div className="mx-auto flex max-w-[760px] items-center gap-3 px-[var(--gutter)] py-3 pb-[max(0.75rem,env(safe-area-inset-bottom))]">
           <Button variant="ghost" onClick={() => go(step - 1)} disabled={step === 0 || pending} className={cx(step === 0 && 'invisible')}>
             <ArrowLeft className="size-4" /> Back
@@ -584,7 +585,7 @@ function StepLaunch({ form, logo, go, connected }: { form: Form; logo: boolean; 
               <p className="text-sm font-bold text-fg">{m.title}</p>
               <p className="mt-1 text-[13px] text-fg-2">{m.body}</p>
             </div>
-            {m.step >= 0 && <button type="button" onClick={() => go(m.step)} className="shrink-0 text-[13px] font-semibold text-accent-text hover:underline">Edit</button>}
+            {m.step >= 0 && <button type="button" onClick={() => go(m.step)} className="inline-flex min-h-11 shrink-0 items-center px-2 text-[13px] font-semibold text-accent-text hover:underline">Edit</button>}
           </li>
         ))}
       </ul>
@@ -657,7 +658,7 @@ function LivePreview({ v, logoSrc }: { v: Draft; logoSrc: string | null }) {
           <PreviewMark src={logoSrc} adjust={v.brand.logo.onDark} name={v.profile.name} accent={v.brand.emailHeader === 'white' ? accent : 'rgba(255,255,255,0.2)'} size={34} />
           <div className="min-w-0">
             <p className="font-display text-[17px] font-bold">Your quote is ready</p>
-            <p className="mono text-xs opacity-80">Q-{code}-01001</p>
+            <p className="mono text-xs opacity-95">Q-{code}-01001</p>
           </div>
         </div>
         <div className="flex flex-col gap-2 p-4 text-[13px]">

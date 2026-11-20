@@ -289,9 +289,9 @@ export function RainCheckModal({
               <div className="anim-rise flex items-center gap-4 rounded-[var(--radius-card)] bg-gradient-to-br from-[#0B2A4A] to-[#1D5FC4] p-4 text-white shadow-[var(--shadow-lift)]" aria-label="Rain check preview">
                 <CloudRain className="size-9 shrink-0 opacity-90" aria-hidden />
                 <span className="min-w-0 flex-1">
-                  <span className="mono block text-[11px] font-bold tracking-[0.14em] opacity-80">RAIN CHECK · RC-····</span>
+                  <span className="mono block text-[11px] font-bold tracking-[0.14em] opacity-95">RAIN CHECK · RC-····</span>
                   <span className="mono block text-2xl font-bold">{money(credit)}</span>
-                  <span className="block text-[12px] opacity-80">For {firstName} · valid until {longDate(validUntil || today)}</span>
+                  <span className="block text-[12px] opacity-95">For {firstName} · valid until {longDate(validUntil || today)}</span>
                 </span>
                 {cents(goodwill) > 0 && <Gift className="size-5 opacity-80" aria-label="Includes goodwill" />}
               </div>

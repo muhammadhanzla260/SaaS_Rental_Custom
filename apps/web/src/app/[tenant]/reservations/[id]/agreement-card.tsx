@@ -1,5 +1,6 @@
 'use client';
 
+import { ShareLink } from '@/components/share-link';
 import { useRouter } from 'next/navigation';
 import { useState, useTransition } from 'react';
 import { Button, Card, CardHeader, Field, Input, Modal, Notice, Pill, useToast } from '@/components/kit';
@@ -31,7 +32,7 @@ export function AgreementCard({ slug, reservationId, view, canAct, locale }: { s
       if (!r.ok) return toast(r.error, 'error');
       setLink(r.data!.url);
       await navigator.clipboard?.writeText(r.data!.url).catch(() => {});
-      toast('Customer link copied');
+      toast('Customer link ready below');
     });
 
   return (
@@ -43,7 +44,7 @@ export function AgreementCard({ slug, reservationId, view, canAct, locale }: { s
           canAct ? (
             <div className="flex flex-wrap gap-2">
               {view.signable && !view.signed && <Button size="sm" onClick={() => { setSig(null); setSigning(true); }}>Sign at the counter</Button>}
-              <Button size="sm" variant="secondary" pending={pending && !signing} onClick={copyLink}>Copy customer link</Button>
+              <Button size="sm" variant="secondary" pending={pending && !signing} onClick={copyLink}>Customer link</Button>
             </div>
           ) : undefined
         }
@@ -61,7 +62,7 @@ export function AgreementCard({ slug, reservationId, view, canAct, locale }: { s
       ) : (
         <p className="text-sm text-fg-2">The agreement can be signed once the booking is confirmed.</p>
       )}
-      {link && <p className="break-all text-[12px] text-fg-2" data-testid="customer-link">{link}</p>}
+      {link && <ShareLink url={link} message="Your car booking: upload your documents and sign the rental agreement here:" />}
 
       <Modal
         open={signing}

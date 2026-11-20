@@ -72,9 +72,9 @@ await clickIn(page, 'main', 'Open booking');
 await page.waitForSelector('[data-testid=agreement-card]', { timeout: 20000 });
 const bookingUrl = page.url();
 check(/Not signed/.test(await text(page, '[data-testid=agreement-card]')), 'staff: agreement not signed yet');
-await clickIn(page, '[data-testid=agreement-card]', 'Copy customer link');
+await clickIn(page, '[data-testid=agreement-card]', 'Customer link');
 await page.waitForSelector('[data-testid=customer-link]', { timeout: 15000 });
-const link = (await text(page, '[data-testid=customer-link]')).trim();
+const link = (await page.$eval('[data-testid=customer-link]', (e) => e.value)).trim();
 check(/\/q\/[A-Za-z0-9_-]+\/booking$/.test(link), `customer link: ${link.replace(/\/q\/.{6}/, '/q/…')}`);
 
 // Customer, signed out.

@@ -70,7 +70,7 @@ export function QuoteFlow({ view }: { view: QuoteView }) {
           )}
           <div className="min-w-0 flex-1">
             <p className="truncate text-lg font-bold sm:text-xl">{v.brand.name}</p>
-            <p className="truncate text-[13px] opacity-80">{[v.brand.location, v.brand.phone].filter(Boolean).join(' · ')}</p>
+            <p className="truncate text-[13px] opacity-95">{[v.brand.location, v.brand.phone].filter(Boolean).join(' · ')}</p>
           </div>
           <p className="mono hidden text-sm opacity-90 sm:block">Quote {v.order.number}</p>
         </div>

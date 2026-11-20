@@ -162,7 +162,7 @@ export function Checkbox({ checked, onChange, children, id, invalid }: { checked
   const auto = useId();
   const cid = id ?? auto;
   return (
-    <label htmlFor={cid} className="flex cursor-pointer items-start gap-2.5 text-sm text-fg-2">
+    <label htmlFor={cid} className="flex min-h-11 cursor-pointer items-start gap-2.5 py-2.5 text-sm text-fg-2">
       <span className="relative mt-0.5 grid size-[18px] shrink-0 place-items-center">
         <input
           id={cid}
@@ -280,11 +280,11 @@ export function FilterChips<T extends string>({
         const inner = (
           <>
             {c.label}
-            {c.count !== undefined && <span className="mono text-[11px] opacity-70">{c.count}</span>}
+            {c.count !== undefined && <span className="mono text-[11px] opacity-90">{c.count}</span>}
           </>
         );
         return c.href ? (
-          <Link key={c.value} href={c.href} aria-pressed={on} className={cls} scroll={false}>{inner}</Link>
+          <Link key={c.value} href={c.href} aria-current={on ? "page" : undefined} className={cls} scroll={false}>{inner}</Link>
         ) : (
           <button key={c.value} type="button" aria-pressed={on} onClick={() => onChange?.(c.value)} className={cls}>{inner}</button>
         );

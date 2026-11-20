@@ -6,6 +6,7 @@
  */
 import { config } from 'dotenv';
 import { resolve } from 'node:path';
+import { startCarRental } from '@rental/cars/server';
 import { createDb, setupOrganization } from '@rental/db';
 
 config({ path: resolve(import.meta.dirname, '../../../.env'), quiet: true });
@@ -22,7 +23,9 @@ const t = await setupOrganization(app.db, { userId: user.id }, {
   slug: SLUG, name: 'Doha Drive (onboarding)', country: 'QA',
   location: { name: 'West Bay', code: 'WB', address: { line1: 'Diplomatic Street, West Bay', city: 'Doha', country: 'QA', lat: 25.3214, lng: 51.5317 } },
 });
-// Back to the start of the wizard, as a brand-new sign-up would be.
+// As a car business that just signed up: car rental on with the Doha preset (QAR), not launched yet.
+await startCarRental(app.db, t.id, { type: 'user', userId: user.id, role: 'owner' });
+// Back to the start of setup, as a brand-new sign-up would be.
 await owner.client`update tenants set onboarded_at = null, status = 'trial', settings = settings - 'onboarding' where id = ${t.id}`;
 console.log(`Doha Drive (onboarding) ready → /onboarding/${SLUG} (sign in as jordan@demo.tentpole.test)`);
 await owner.client.end();

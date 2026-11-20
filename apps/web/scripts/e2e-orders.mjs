@@ -1,5 +1,5 @@
 /**
- * Phase 1 end-to-end in a real browser: catalog -> customer -> order -> book ->
+ * Phase 1 end-to-end in a real browser on the seeded event demo: catalog -> customer -> order -> book ->
  * double-booking refused -> calendar and dashboard. Needs a running app and the
  * Mapbox token (party address search and travel fee). Screenshots to .screenshots/.
  *
@@ -58,35 +58,17 @@ async function makePhoto(label, colors) {
 }
 
 try {
-  // --- account + quick onboarding -------------------------------------------------------
+  // --- sign in to the seeded event workspace (the old self-serve setup flow was replaced: QA AM-08) ---
   await page.setViewport(desktop);
-  await page.goto(`${BASE}/sign-up`, { waitUntil: 'networkidle0' });
-  await type('#name', 'Order Tester');
-  await type('#email', `orders-${run}@example.test`);
-  await type('#password', 'correct-horse-battery');
-  await clickText('Create account');
-  await hydrated('#profile-name');
-  await type('#profile-name', `Party Rentals ${run}`);
-  await type('#profile-phone', '5125550199');
-  await type('#profile-address-line1', '700 Congress Ave');
-  await page.keyboard.press('Escape');
-  await type('#profile-address-city', 'Austin');
-  await type('#profile-address-region', 'TX');
-  await page.click('#profile-legalName');
-  await page.waitForFunction(() => document.body.innerText.includes('Available'), { timeout: 10000 });
-  await clickText('Continue');
-  await page.waitForSelector('#logo');
-  await clickText('Continue');
-  await page.waitForSelector('#location-name');
-  if (!(await page.evaluate(() => document.body.innerText.includes('Pinned at')))) {
-    if (!(await page.$('#location-address-lat'))) await (await byText('Enter coordinates by hand', 'button')).click();
-    await type('#location-address-lat', '30.2692');
-    await type('#location-address-lng', '-97.7428');
-  }
-  await clickText('Create my organization');
-  await page.waitForFunction(() => /^\/party-rentals-/.test(location.pathname), { timeout: 20000 });
-  const slug = new URL(page.url()).pathname.slice(1);
-  check(true, `organization ready (/${slug})`);
+  await page.goto(`${BASE}/sign-in`, { waitUntil: 'networkidle0' });
+  await type('#si-email', 'jordan@demo.tentpole.test');
+  await page.keyboard.press('Enter');
+  await page.waitForSelector('#si-pass', { visible: true });
+  await type('#si-pass', 'Tentpole-2026!');
+  await page.keyboard.press('Enter');
+  await page.waitForFunction(() => !location.pathname.startsWith('/sign-in'), { timeout: 20000 });
+  const slug = 'freedom-fun-demo';
+  check(true, `signed in (/${slug})`);
 
   // --- catalog ------------------------------------------------------------------------------
   const photo1 = await makePhoto('Castle Bounce', ['#ff6b6b', '#ffd93d']);

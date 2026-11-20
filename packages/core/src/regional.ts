@@ -109,7 +109,8 @@ const COUNTRY_CURRENCY: Record<string, string> = Object.fromEntries(
 
 const MILES = new Set(['US', 'GB', 'LR', 'MM', 'PR', 'VI', 'GU', 'AS', 'MP']);
 const MONTH_FIRST = new Set(['US', 'PR', 'VI', 'GU', 'AS', 'MP', 'UM', 'PH', 'FM', 'MH', 'PW']);
-const SUNDAY_FIRST = new Set(['US', 'CA', 'MX', 'BR', 'JP', 'PH', 'IL', 'SA', 'AE', 'PK', 'IN', 'KR', 'TW', 'HK', 'ZA', 'PR', 'GU', 'QA', 'OM']);
+// UAE: Monday-Friday working week since 2022, so its week starts on Monday (DR-23).
+const SUNDAY_FIRST = new Set(['US', 'CA', 'MX', 'BR', 'JP', 'PH', 'IL', 'SA', 'PK', 'IN', 'KR', 'TW', 'HK', 'ZA', 'PR', 'GU', 'QA', 'OM']);
 
 export function currencyForCountry(country: string): string {
   return COUNTRY_CURRENCY[country.toUpperCase()] ?? 'USD';

@@ -103,7 +103,7 @@ export function FleetView({
         <ul className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
           {classes.map((c) => (
             <li key={c.id}>
-              <Link href={href({ class: filters.classId === c.id ? '' : c.id, after: '' })} aria-pressed={filters.classId === c.id} className={`lift flex h-full flex-col gap-1 rounded-[var(--radius-card)] border bg-surface p-4 ${filters.classId === c.id ? 'border-accent' : 'border-subtle'}`}>
+              <Link href={href({ class: filters.classId === c.id ? '' : c.id, after: '' })} aria-current={filters.classId === c.id ? 'page' : undefined} className={`lift flex h-full flex-col gap-1 rounded-[var(--radius-card)] border bg-surface p-4 ${filters.classId === c.id ? 'border-accent' : 'border-subtle'}`}>
                 <span className="flex items-center justify-between gap-2">
                   <span className="font-semibold text-fg">{c.name}</span>
                   <span className="mono text-[12px] text-fg-3">{c.code}</span>

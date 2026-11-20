@@ -200,7 +200,7 @@ function QuotePreview({ name, src, brand, accent, corners }: { name: string; src
             <img src={src} alt="" className="size-full object-contain" style={logoImgStyle(band ? a : brand.logo.main)} />
           </span>
         ) : <span className="text-lg font-bold" style={{ fontFamily: head }}>{name}</span>}
-        <span className="mono text-xs opacity-80">Q-ABC-01001</span>
+        <span className="mono text-xs opacity-95">Q-ABC-01001</span>
       </div>
       <div className="flex flex-col gap-4 p-5">
         <h3 className="text-[26px] font-bold leading-tight tracking-tight" style={{ fontFamily: head }}>Your Saturday party is almost booked</h3>

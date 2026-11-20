@@ -83,7 +83,7 @@ function Sidebar({ base, groups, header, user, sidebar = 'dark', product = false
       <button type="button" onClick={onSearch} className={cx('flex h-[38px] shrink-0 items-center gap-2.5 rounded-[10px] border px-2.5 text-[13px] transition-colors', s.search)}>
         <Search className="size-[15px]" aria-hidden="true" />
         <span className="flex-1 text-start">Search or jump to…</span>
-        <kbd className="mono rounded-md border border-current/25 px-1.5 py-0.5 text-[11px] opacity-80">⌘K</kbd>
+        <kbd className="mono rounded-md border border-current/25 px-1.5 py-0.5 text-[11px]">⌘K</kbd>
       </button>
 
       <div className="flex flex-1 flex-col gap-4">

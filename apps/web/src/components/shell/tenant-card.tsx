@@ -13,7 +13,7 @@ export function TenantCard({
       <LogoMark name={name} url={logoUrl} adjust={logoAdjust} size={32} brandColor={brandColor} fallbackColor={sidebar === 'dark' ? '#D4FF3A' : brandColor} />
       <span className="flex min-w-0 flex-1 flex-col gap-0.5">
         <span className="truncate text-sm font-semibold">{name}</span>
-        <span className={cx('truncate text-xs', sidebar === 'light' ? 'text-fg-2' : 'opacity-70')}>{sub}</span>
+        <span className={cx('truncate text-xs', sidebar === 'light' ? 'text-fg-2' : 'opacity-90')}>{sub}</span>
       </span>
       {switchHref && <ChevronsUpDown className="size-4 shrink-0 opacity-60" aria-hidden="true" />}
     </>
