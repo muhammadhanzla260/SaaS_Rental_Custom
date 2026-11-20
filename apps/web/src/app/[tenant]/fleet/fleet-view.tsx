@@ -178,7 +178,7 @@ export function FleetView({
 
       <Drawer open={drawer === 'vehicle'} onClose={() => setDrawer(null)} title="Add a car" width={640} footer={<Button type="submit" form="add-vehicle" pending={pending}>Add car</Button>}>
         <form id="add-vehicle" onSubmit={addVehicle}>
-          <VehicleFields v={v} set={(patch) => setV((x) => ({ ...x, ...patch }))} classes={classes.map((c) => ({ id: c.id, label: c.name }))} locations={locations} currency={currency} />
+          <VehicleFields v={v} set={(patch) => setV((x) => ({ ...x, ...patch }))} classes={classes.map((c) => ({ id: c.id, label: c.name, code: c.code }))} locations={locations} currency={currency} />
         </form>
       </Drawer>
     </main>

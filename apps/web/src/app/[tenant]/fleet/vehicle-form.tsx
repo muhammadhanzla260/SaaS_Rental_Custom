@@ -1,5 +1,6 @@
 'use client';
 
+import { catalogClass, CATALOG_MAKES, findCatalogModel, modelsOf } from '@rental/cars';
 import type { ReactNode } from 'react';
 import { Field, Input, Select, Textarea } from '@/components/kit';
 
@@ -51,7 +52,6 @@ const BODY_TYPES: [string, string][] = [
   ['pickup', 'Pickup'], ['van', 'Van'], ['minivan', 'Minivan'], ['wagon', 'Estate / wagon'], ['bus', 'Bus'], ['truck', 'Truck'], ['other', 'Other'],
 ];
 const EMIRATES = ['Dubai', 'Abu Dhabi', 'Sharjah', 'Ajman', 'Umm Al Quwain', 'Ras Al Khaimah', 'Fujairah'];
-const MAKES = ['Toyota', 'Nissan', 'Hyundai', 'Kia', 'Mitsubishi', 'Honda', 'Chevrolet', 'Ford', 'Lexus', 'Mercedes-Benz', 'BMW', 'Audi', 'Volkswagen', 'Land Rover', 'Range Rover', 'Porsche', 'Lamborghini', 'Ferrari', 'Rolls-Royce', 'Bentley', 'Maserati', 'GMC', 'Jeep', 'Mazda', 'MG', 'Geely', 'Chery', 'Tesla'];
 
 function Section({ title, children }: { title: string; children: ReactNode }) {
   return (
@@ -67,7 +67,7 @@ export function VehicleFields({
 }: {
   v: VehicleFormValues;
   set: (patch: Partial<VehicleFormValues>) => void;
-  classes: { id: string; label: string }[];
+  classes: { id: string; label: string; code?: string }[];
   locations: { id: string; label: string }[];
   currency: string;
   idPrefix?: string;
@@ -90,10 +90,19 @@ export function VehicleFields({
     <div className="flex flex-col gap-4">
       {/* The essentials first (DR-30): enough to rent the car out. Everything else is under "More details". */}
       <Section title="The car">
-        <datalist id={id('makes')}>{MAKES.map((m) => <option key={m} value={m} />)}</datalist>
+        <datalist id={id('makes')}>{CATALOG_MAKES.map((m) => <option key={m} value={m} />)}</datalist>
+        <datalist id={id('models')}>{modelsOf(v.make).map((m) => <option key={m.model} value={m.model}>{catalogClass(m.classCode)?.name}</option>)}</datalist>
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-          {text('make', 'Make (company)', { list: id('makes') })}
-          {text('model', 'Model')}
+          {text('make', 'Make (company)', { list: id('makes'), hint: 'Pick from the list or type any make' })}
+          <Field label="Model" htmlFor={id('model')} hint={v.make && modelsOf(v.make).length ? `${modelsOf(v.make).length} ${v.make} models listed` : undefined}>
+            <Input id={id('model')} value={v.model} list={id('models')} onChange={(e) => {
+              const model = e.target.value;
+              // A catalog model fills its class, body, seats and fuel (still editable).
+              const hit = findCatalogModel(v.make, model);
+              const cls = hit ? classes.find((c) => c.code === hit.classCode) : undefined;
+              set({ model, ...(hit ? { bodyType: hit.body, seats: String(hit.seats), fuel: hit.fuel, ...(cls ? { classId: cls.id } : {}) } : {}) });
+            }} />
+          </Field>
           {select('classId', 'Rental class', classes.map((c) => [c.id, c.label]))}
           {select('homeLocationId', 'Home branch', locations.map((l) => [l.id, l.label]))}
         </div>

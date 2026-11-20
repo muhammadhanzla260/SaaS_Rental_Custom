@@ -2,6 +2,7 @@ export * from './domain/pricing';
 export * from './domain/period';
 export * from './domain/settings';
 export * from './domain/presets';
+export * from './domain/catalog';
 export * from './domain/booking-quote';
 export * from './domain/reservation';
 export * from './domain/risk';

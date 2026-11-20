@@ -9,7 +9,7 @@ import { fill, type AuthCopy } from '@/lib/auth-copy';
 import { authClient } from '@/lib/auth-client';
 import { registerBusinessAction } from '@/server/actions/auth';
 
-const CAR_COUNTRIES = ['AE', 'QA', 'OM'];
+const CAR_COUNTRIES = ['AE', 'QA', 'OM', 'US'];
 const PHONE_HINT: Record<string, string> = { AE: '+971 50 123 4567', QA: '+974 3312 3456', OM: '+968 9123 4567', US: '+1 512 555 0100', GB: '+44 20 7946 0000', CA: '+1 416 555 0100' };
 const TZ_COUNTRY: Record<string, string> = {
   'Asia/Dubai': 'AE', 'Asia/Qatar': 'QA', 'Asia/Muscat': 'OM', 'Europe/London': 'GB', 'America/Toronto': 'CA', 'America/Vancouver': 'CA',
@@ -19,7 +19,7 @@ const TZ_COUNTRY: Record<string, string> = {
 export function BusinessForm({ copy, domain, vertical, signedIn }: { copy: AuthCopy; domain: string; vertical: 'cars' | 'events'; signedIn: { name: string; email: string } }) {
   const router = useRouter();
   const countries = vertical === 'cars' ? SIGNUP_COUNTRIES.filter((c) => CAR_COUNTRIES.includes(c.code)) : SIGNUP_COUNTRIES;
-  const [v, setV] = useState({ businessName: '', ownerName: signedIn.name.includes('@') || /^[a-z0-9._-]+$/.test(signedIn.name) ? '' : signedIn.name, phone: '', country: vertical === 'cars' ? 'AE' : 'US', slug: '' });
+  const [v, setV] = useState({ businessName: '', ownerName: signedIn.name.includes('@') || /^[a-z0-9._-]+$/.test(signedIn.name) ? '' : signedIn.name, phone: '', country: vertical === 'cars' ? 'AE' : 'US', slug: '', city: '' });
   const [editSlug, setEditSlug] = useState(false);
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [error, setError] = useState<string | null>(null);
@@ -83,6 +83,11 @@ export function BusinessForm({ copy, domain, vertical, signedIn }: { copy: AuthC
             <Input id="b-phone" type="tel" inputMode="tel" autoComplete="tel" dir="ltr" placeholder={PHONE_HINT[v.country] ?? '+'} value={v.phone} onChange={(e) => set('phone', e.target.value)} invalid={!!errors.phone} className="h-12 text-base" />
           </Field>
         </div>
+        {vertical === 'cars' && v.country === 'US' && (
+          <Field label="City of your first branch" htmlFor="b-city" error={errors.city} hint="Where customers pick up cars. Add the street later in Settings.">
+            <Input id="b-city" autoComplete="address-level2" placeholder="Los Angeles" value={v.city} onChange={(e) => set('city', e.target.value)} invalid={!!errors.city} className="h-12 text-base" />
+          </Field>
+        )}
         {editSlug ? (
           <Field label={copy.yourPage} htmlFor="b-slug" error={errors.slug} hint="Lowercase letters, numbers and dashes.">
             <div dir="ltr">

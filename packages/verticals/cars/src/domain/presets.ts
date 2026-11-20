@@ -6,6 +6,7 @@
 import type { Rule } from '@rental/kernel';
 import type { CountryCode } from './settings';
 import type { Extra, Protection, RatePlan } from './pricing';
+import { RENTAL_CLASSES } from './catalog';
 
 export type PresetClass = {
   code: string;
@@ -113,7 +114,79 @@ const uaeExtras: Extra[] = [
   { code: 'OMAN_COVER', label: 'Driving into Oman: insurance and NOC', price: 30000, per: 'rental' },
 ];
 
+/**
+ * United States: every standard rental class with USD rates (unlimited miles on everyday classes, a daily
+ * allowance on specialty cars), ages 21+ (25+ for luxury, sports, exotic and ultra-luxury), a young driver
+ * fee under 25. Sales tax and airport surcharges vary by state and city: set VAT (sales tax) per workspace.
+ * Starting points to edit, not market facts.
+ */
+const US_RATES: Record<string, { daily: number; weekly?: number; monthly?: number; deposit: number; minAge: number; kmPerDay?: number; excessPerKm?: number }> = {
+  ECON: { daily: 4500, weekly: 25900, monthly: 89900, deposit: 20000, minAge: 21 },
+  COMP: { daily: 4900, weekly: 27900, monthly: 94900, deposit: 20000, minAge: 21 },
+  MID: { daily: 5500, weekly: 31900, monthly: 104900, deposit: 20000, minAge: 21 },
+  STD: { daily: 5900, weekly: 34900, monthly: 114900, deposit: 20000, minAge: 21 },
+  FULL: { daily: 6500, weekly: 37900, monthly: 124900, deposit: 25000, minAge: 21 },
+  PREM: { daily: 8500, weekly: 49900, monthly: 164900, deposit: 30000, minAge: 21 },
+  LUX: { daily: 14900, weekly: 89900, monthly: 289900, deposit: 50000, minAge: 25 },
+  CSUV: { daily: 6900, weekly: 39900, monthly: 134900, deposit: 25000, minAge: 21 },
+  MSUV: { daily: 8500, weekly: 49900, monthly: 164900, deposit: 30000, minAge: 21 },
+  FSUV: { daily: 12900, weekly: 77900, monthly: 249900, deposit: 40000, minAge: 21 },
+  PSUV: { daily: 15900, weekly: 95900, monthly: 309900, deposit: 50000, minAge: 25 },
+  LSUV: { daily: 27900, weekly: 167900, deposit: 100000, minAge: 25, kmPerDay: 320, excessPerKm: 75 },
+  MINI: { daily: 9900, weekly: 59900, monthly: 189900, deposit: 30000, minAge: 21 },
+  VAN: { daily: 15900, weekly: 95900, deposit: 50000, minAge: 25 },
+  PICK: { daily: 9900, weekly: 59900, monthly: 189900, deposit: 30000, minAge: 21 },
+  EV: { daily: 9900, weekly: 59900, monthly: 189900, deposit: 30000, minAge: 21 },
+  CONV: { daily: 11900, weekly: 71900, deposit: 40000, minAge: 25 },
+  SPORT: { daily: 39900, weekly: 239900, deposit: 250000, minAge: 25, kmPerDay: 160, excessPerKm: 190 },
+  EXOTIC: { daily: 129900, weekly: 779900, deposit: 750000, minAge: 25, kmPerDay: 160, excessPerKm: 500 },
+  ULUX: { daily: 149900, weekly: 899900, deposit: 1000000, minAge: 25, kmPerDay: 160, excessPerKm: 500 },
+};
+
+const usUnder25Rule: Rule = {
+  id: 'us-under25-premium',
+  code: 'UNDER25_PREMIUM',
+  name: 'Under 25 in a luxury, sports, exotic or ultra-luxury car needs manager approval',
+  scope: 'each_driver',
+  stages: ['confirm', 'handover'],
+  when: { all: [{ fact: 'driver.age', op: 'lt', value: 25 }, { fact: 'vehicle.class', op: 'in', value: ['LUX', 'PSUV', 'LSUV', 'CONV', 'SPORT', 'EXOTIC', 'ULUX', 'VAN'] }] },
+  effects: [{ type: 'require_approval', reason: 'Driver under 25 in a premium car', role: 'manager' }],
+};
+
 export const PRESETS: Record<string, Preset> = {
+  united_states: {
+    code: 'united_states', name: 'United States', country: 'US', currency: 'USD',
+    description: 'All 20 standard classes from Economy to Exotic and Ultra-luxury, USD rates, unlimited miles on everyday classes, 21+ (25+ premium), young driver fee under 25.',
+    settings: {
+      'cars.km_per_day': null, 'cars.km_per_month': null, 'cars.deposit_amount': 20000, 'cars.deposit_strategy': 'card_hold', 'cars.deposit_release_days': 7,
+      'cars.min_driver_age': 21, 'cars.young_driver_age': 25, 'cars.young_driver_fee_per_day': 2500, 'cars.additional_driver_fee_per_day': 1300,
+      'cars.vat_bp': 0, 'cars.prices_include_vat': false, 'cars.grace_minutes': 29, 'cars.late_hours_max': 3, 'cars.fuel_per_eighth': 1000,
+      'cars.toll_admin_fee': 595, 'cars.fine_admin_fee': 2500,
+    },
+    classes: RENTAL_CLASSES.map((c) => {
+      const r = US_RATES[c.code]!;
+      return {
+        code: c.code, name: c.name, example: c.example, bookedAs: c.bookedAs,
+        ratePlan: { code: `${c.code}-US`, daily: r.daily, ...(r.weekly ? { weekly: r.weekly } : {}), ...(r.monthly ? { monthly: r.monthly } : {}), ...(r.kmPerDay ? { kmPerDay: r.kmPerDay, excessPerKm: r.excessPerKm } : {}) },
+        settings: { 'cars.deposit_amount': r.deposit, 'cars.min_driver_age': r.minAge },
+      };
+    }),
+    extras: [
+      { code: 'CHILD_SEAT', label: 'Child seat', price: 1400, per: 'day', capPerUnit: 9800 },
+      { code: 'BOOSTER', label: 'Booster seat', price: 1200, per: 'day', capPerUnit: 8400 },
+      { code: 'GPS', label: 'Navigation', price: 1500, per: 'day', capPerUnit: 10500 },
+      { code: 'TOLL_PASS', label: 'Unlimited toll pass', price: 1199, per: 'day', capPerUnit: 6000 },
+      { code: 'ROADSIDE', label: 'Roadside assistance plus', price: 799, per: 'day', capPerUnit: 5600 },
+      { code: 'PREPAID_FUEL', label: 'Prepaid fuel (return at any level)', price: 7500, per: 'rental' },
+    ],
+    protection: [
+      { code: 'LDW', label: 'Loss damage waiver', perDay: 3299 },
+      { code: 'SLI', label: 'Supplemental liability insurance', perDay: 1795 },
+      { code: 'PAI', label: 'Personal accident insurance', perDay: 795 },
+    ],
+    rules: [tooYoungRule, youngDriverFee(2500), additionalDriverFee(1300), usUnder25Rule],
+  },
+
   dubai_standard: {
     code: 'dubai_standard', name: 'Dubai standard', country: 'AE', currency: 'AED',
     description: 'Economy to SUV, daily and weekly, 250 km a day, VAT-inclusive prices, Salik at cost + AED 1.',

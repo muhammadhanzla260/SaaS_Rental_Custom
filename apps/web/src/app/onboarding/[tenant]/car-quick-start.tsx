@@ -1,12 +1,13 @@
 'use client';
 
+import { CATALOG_MAKES, findCatalogModel, modelsOf } from '@rental/cars';
 import { useRouter } from 'next/navigation';
 import { ArrowRight, Car, CreditCard, Store } from 'lucide-react';
 import { useState, useTransition, type FormEvent } from 'react';
 import { BrandMark, Button, cx, Field, Input, Notice, PRODUCT_NAME, Select } from '@/components/kit';
 import { carQuickStartAction } from '@/server/actions/onboarding';
 
-type ClassOption = { id: string; name: string; example: string | null };
+type ClassOption = { id: string; name: string; example: string | null; code?: string };
 
 /**
  * Car Quick start: replaces the event-era wizard for a car business (DR-17 to DR-26). Everything is
@@ -62,11 +63,18 @@ export function CarQuickStart({ slug, business, branch, classes }: { slug: strin
                     {classes.map((c) => <option key={c.id} value={c.id}>{c.name}{c.example ? ` · e.g. ${c.example}` : ''}</option>)}
                   </Select>
                 </Field>
+                <datalist id="qs-makes">{CATALOG_MAKES.map((m) => <option key={m} value={m} />)}</datalist>
+                <datalist id="qs-models">{modelsOf(car.make).map((m) => <option key={m.model} value={m.model} />)}</datalist>
                 <Field label="Make" htmlFor="qs-make" error={errors.make}>
-                  <Input id="qs-make" placeholder="Nissan" value={car.make} onChange={(e) => setCar({ ...car, make: e.target.value })} invalid={!!errors.make} className="h-12" />
+                  <Input id="qs-make" list="qs-makes" placeholder="Toyota" value={car.make} onChange={(e) => setCar({ ...car, make: e.target.value })} invalid={!!errors.make} className="h-12" />
                 </Field>
                 <Field label="Model" htmlFor="qs-model" error={errors.model}>
-                  <Input id="qs-model" placeholder="Sunny" value={car.model} onChange={(e) => setCar({ ...car, model: e.target.value })} invalid={!!errors.model} className="h-12" />
+                  <Input id="qs-model" list="qs-models" placeholder="Corolla" value={car.model} invalid={!!errors.model} className="h-12" onChange={(e) => {
+                    // A catalog model picks its usual class (still editable above).
+                    const hit = findCatalogModel(car.make, e.target.value);
+                    const cls = hit ? classes.find((c) => c.code === hit.classCode) : undefined;
+                    setCar({ ...car, model: e.target.value, ...(cls ? { classId: cls.id } : {}) });
+                  }} />
                 </Field>
                 <Field label="Plate number" htmlFor="qs-plate" error={errors.plate} className="sm:col-span-2">
                   <Input id="qs-plate" dir="ltr" placeholder="D 48213" value={car.plate} onChange={(e) => setCar({ ...car, plate: e.target.value.toUpperCase() })} invalid={!!errors.plate} className="h-12" />

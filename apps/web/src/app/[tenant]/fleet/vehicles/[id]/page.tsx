@@ -51,7 +51,7 @@ export default async function VehiclePage({ params }: { params: Promise<{ tenant
         id={car.id}
         initial={values}
         canEdit={ctx.can('catalog.manage') && !ctx.readOnly}
-        classes={classes.map((c) => ({ id: c.id, label: c.name }))}
+        classes={classes.map((c) => ({ id: c.id, label: c.name, code: c.code }))}
         locations={locations.filter((l) => l.isActive).map((l) => ({ id: l.id, label: l.name }))}
         currency={cur}
       />

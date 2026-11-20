@@ -66,14 +66,20 @@ describe('start car rental from onboarding', () => {
     expect((await listClasses(db, id)).length).toBe(classes.length);
   });
 
-  it('a country without a preset just switches car rental on', async () => {
+  it('a US workspace starts with the United States preset', async () => {
     const id = await workspace('US', 'USD', 'us');
+    expect((await startCarRental(db, id, actor)).preset).toBe('United States');
+    expect((await listClasses(db, id)).length).toBe(20);
+  });
+
+  it('a country without a preset just switches car rental on', async () => {
+    const id = await workspace('GB', 'GBP', 'gb');
     expect((await startCarRental(db, id, actor)).preset).toBeNull();
     expect(await verticals(id)).toEqual(['cars']);
   });
 
   it('only owners and admins can do it', async () => {
-    const id = await workspace('US', 'USD', 'us2');
+    const id = await workspace('GB', 'GBP', 'gb2');
     await expect(startCarRental(db, id, { ...actor, role: 'sales' })).rejects.toThrow(/owners and admins/);
   });
 });

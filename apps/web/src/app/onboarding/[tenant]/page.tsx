@@ -27,7 +27,7 @@ export default async function OnboardingPage({ params, searchParams }: { params:
     return (
       <>
         <style dangerouslySetInnerHTML={{ __html: themeCss(tenant.brandColor, tenant.radius as Corners) }} />
-        <CarQuickStart slug={slug} business={tenant.name} branch={main ? `${main.name}, ${main.city ?? ''}`.replace(/, $/, '') : null} classes={classes.map((c) => ({ id: c.id, name: c.name, example: (c as { example?: string | null }).example ?? null }))} />
+        <CarQuickStart slug={slug} business={tenant.name} branch={main ? `${main.name}, ${main.city ?? ''}`.replace(/, $/, '') : null} classes={classes.map((c) => ({ id: c.id, name: c.name, code: c.code, example: (c as { example?: string | null }).example ?? null }))} />
       </>
     );
   }

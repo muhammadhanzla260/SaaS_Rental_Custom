@@ -98,6 +98,8 @@ const businessSchema = z.object({
   slug: z.union([slugSchema, z.literal('')]).optional(),
   rents: z.enum(['events', 'cars']).default('cars'),
   deviceTimezone: z.string().max(64).optional(),
+  /** US car businesses: the city of the first branch (the Gulf countries use their main city). */
+  city: z.string().trim().max(80).optional(),
 });
 
 /**
@@ -112,6 +114,7 @@ export async function registerBusinessAction(input: unknown): Promise<ActionResu
     const parsed = businessSchema.safeParse(input);
     if (!parsed.success) return invalid(parsed.error);
     const v = parsed.data;
+    if (v.rents === 'cars' && v.country === 'US' && (!v.city || v.city.length < 2)) return { ok: false, error: 'Enter the city of your first branch.', fieldErrors: { city: 'Enter the city, like Los Angeles.' } };
     let phone: string | null = null;
     if (v.phone) {
       phone = normalizePhone(v.phone, v.country);
@@ -133,7 +136,10 @@ export async function registerBusinessAction(input: unknown): Promise<ActionResu
       if (v.rents === 'cars') {
         await startCarRental(db, t.id, actor);
         // A car business can take a booking straight away: one pick-up branch in its main city (DR-21).
-        const city = MAIN_CITY[v.country];
+        const usCity = v.country === 'US' && v.city && v.city.length >= 2
+          ? { name: v.city, code: (v.city.replace(/[^A-Za-z]/g, '').slice(0, 3).toUpperCase() || 'HQ').padEnd(2, 'X'), tz: v.deviceTimezone?.startsWith('America/') || v.deviceTimezone?.startsWith('Pacific/Honolulu') ? v.deviceTimezone : 'America/New_York' }
+          : null;
+        const city = MAIN_CITY[v.country] ?? usCity;
         if (city) {
           await createLocation(db, t.id, actor, locationSchema.parse({
             name: 'Main branch', code: city.code, timezone: city.tz, phone: phone ?? '', isPrimary: true,
