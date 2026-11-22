@@ -210,8 +210,8 @@ Built behind replaceable ports with test implementations, so nothing waits on th
 | SMS provider for the GCC (Twilio / Quo today; local sender IDs need registration) | Twilio / Quo adapters | `packages/messaging/src/transport.ts` |
 | Live updates at scale (Postgres channel today; Redis per region later) | Postgres LISTEN/NOTIFY | `apps/web/src/server/live.ts` |
 | Delete the old local WIN1252 database copy `rental_win1252` | kept | local only |
-| Captcha on sign-up (Cloudflare Turnstile, hCaptcha) (QA AC-02) | honeypot field + 5 sign-ups per address per hour + 5 codes per mailbox per hour | `registerStartAction` |
-| CDN / firewall in front of the app and a shared rate-limit store (Redis) (QA AC-01) | per-process limits in `proxy.ts` + database throttle for auth; client address from `CLIENT_IP_HEADER` / `TRUSTED_PROXY_HOPS` (x-real-ip on Vercel) | `proxy.ts`, `@rental/core/edge` |
+| Captcha on sign-up, sign-in after failures, reset and /book (Cloudflare Turnstile recommended; Vercel BotID, hCaptcha) (QA AC-02). Owner: decide at launch (22 Nov 2026) | honeypot field + 5 sign-ups per address per hour + 5 codes per mailbox per hour | `registerStartAction` |
+| Hosting is Vercel (owner, 22 Nov 2026). Vercel Firewall rules + a shared rate-limit store (Upstash Redis recommended) (QA AC-01). Owner: set up at launch | per-process limits in `proxy.ts` + database throttle for auth; client address from `CLIENT_IP_HEADER` / `TRUSTED_PROXY_HOPS` (x-real-ip on Vercel) | `proxy.ts`, `@rental/core/edge` |
 | Car reports (revenue per class, utilisation, deposits) for workspaces running cars | car invoices & receipts list; event reports exclude car-only customers | `/documents` |
 
 ## C5 checklist
