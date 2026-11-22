@@ -143,7 +143,7 @@ async function signInPassword(page, email, password) {
   await page.waitForSelector('[data-testid=car-checklist]', { timeout: 15000 }).catch(() => {});
   t = await text(page);
   check(/Get ready to take bookings/.test(t), 'Home shows the "Get ready" checklist');
-  check(/1 of 7 done|2 of 7 done/.test(t), 'first car ticks "Add your cars"');
+  check(/1 of 8 done|2 of 8 done/.test(t), 'first car ticks "Add your cars"');
   check(!/turn on two-step verification for your account/i.test(await text(page, 'body > div')), 'no two-step banner on every page for a new workspace');
   await page.goto(`${BASE}/${slug}/fleet`, { waitUntil: 'networkidle2' });
   check(/D 48213/.test(await text(page, 'main')), 'the first car is in the fleet');

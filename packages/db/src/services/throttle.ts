@@ -27,6 +27,8 @@ export const THROTTLE = {
   loginAddress: { limit: 30, windowSec: 900, blockSec: 900 },
   /** New accounts from one address. */
   signupAddress: { limit: 5, windowSec: 3600, blockSec: 3600 },
+  /** Online bookings from one address (the public booking page). */
+  onlineBooking: { limit: 10, windowSec: 3600, blockSec: 3600 },
   /** Codes and links mailed to one address (sign-up, verify, sign-in link, reset). */
   mailRecipient: { limit: 5, windowSec: 3600, blockSec: 3600 },
 } as const;

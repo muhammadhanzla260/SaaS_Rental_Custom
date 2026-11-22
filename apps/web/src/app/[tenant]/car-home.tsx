@@ -1,7 +1,7 @@
 import Link from 'next/link';
 import { ArrowRight, Plus } from 'lucide-react';
 import { label as statusLabel } from '@rental/cars';
-import { carsDashboard, type DashboardMove } from '@rental/cars/server';
+import { carsDashboard, onlineBranches, type DashboardMove } from '@rental/cars/server';
 import { format, money } from '@rental/kernel';
 import { Card, CardHeader, Kpi, LinkButton, Pill } from '@/components/kit';
 import { PageBody, Topbar } from '@/components/shell/app-shell';
@@ -19,7 +19,7 @@ export async function CarHome({ slug, ctx, switcher = false }: { slug: string; c
   const d = await carsDashboard(db, tenant.id, { timezone: tenant.timezone, currency: tenant.currency });
   const fm = (n: number) => format(money(n, d.currency), tenant.locale);
   const time = (at: Date) => at.toLocaleTimeString(tenant.locale, { timeZone: tenant.timezone, hour: '2-digit', minute: '2-digit' });
-  const [team, integrations, mfaOn] = await Promise.all([listTeam(db, tenant.id), getIntegrations(db, tenant.id), twoFactorEnabledFor(db, { userId: user.id })]);
+  const [team, integrations, mfaOn, online] = await Promise.all([listTeam(db, tenant.id), getIntegrations(db, tenant.id), twoFactorEnabledFor(db, { userId: user.id }), onlineBranches(db, tenant.id)]);
   const manual = new Set(ctx.prefs.setupDone);
   const cars = d.fleet.available + d.fleet.offRoad;
   // "Get ready to take bookings" (DR-27): each row says what to do, links there, and ticks itself when it can.
@@ -30,6 +30,7 @@ export async function CarHome({ slug, ctx, switcher = false }: { slug: string; c
     { id: 'cars.team', title: 'Invite your staff', text: 'Counter staff, a manager and an accountant, each with their own login.', auto: team.members.length > 1 || team.invites.length > 0, cta: 'Invite', href: `/${slug}/settings/team` },
     { id: 'cars.payments', title: 'Connect card payments and email', text: 'Take card deposits online and send emails from your own address. Optional.', auto: !!integrations.orgPayments?.hasSecret, cta: 'Connect', href: `/${slug}/settings/messaging` },
     { id: 'cars.mfa', title: 'Turn on two-step verification', text: 'A code from your phone when you sign in. Protects bookings, money and customer IDs.', auto: mfaOn, cta: 'Turn on', href: `/account/security?next=${encodeURIComponent(`/${slug}`)}` },
+    { id: 'cars.online', title: 'Open your online booking page', text: 'Customers pick dates and a car and book themselves. Share the link on your website and WhatsApp.', auto: online.length > 0, cta: 'Set up', href: `/${slug}/settings/cars` },
     { id: 'cars.first', title: 'Take a test booking', text: 'Try the counter: a customer, a car, a deposit. Cancel it afterwards.', auto: false, cta: 'New booking', href: `/${slug}/reservations/new` },
   ].map((i) => ({ ...i, done: i.auto || manual.has(i.id) }));
   const ready = checklist.filter((i) => i.done).length;

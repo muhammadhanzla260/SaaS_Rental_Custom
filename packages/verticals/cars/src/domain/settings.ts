@@ -93,6 +93,14 @@ export const S = {
     key: 'cars.overbooking_pct', context: 'cars', label: 'Overbooking allowance %', description: 'Off by default; never applies to a specific vehicle.',
     schema: z.number().int().min(0).max(20), default: 0, levels: ['workspace', 'branch', 'vehicle_class'], editRoles: EDITORS, locksAtConfirm: false,
   }),
+  onlineBooking: carsSettings.define({
+    key: 'cars.online_booking', context: 'cars', label: 'Online booking', description: 'Your public booking page: off, requests the office confirms, or confirmed instantly when the rules allow.',
+    schema: z.enum(['off', 'request', 'instant']), default: 'off', levels: ['workspace', 'branch'], editRoles: EDITORS, locksAtConfirm: false,
+  }),
+  onlineLeadHours: carsSettings.define({
+    key: 'cars.online_lead_hours', context: 'cars', label: 'Online booking notice (hours)', description: 'The earliest pick-up an online booking may ask for, counted from now.',
+    schema: z.number().int().min(0).max(168), default: 2, levels: ['workspace', 'branch'], editRoles: EDITORS, locksAtConfirm: false,
+  }),
   bookedAs: carsSettings.define({
     key: 'cars.booked_as', context: 'cars', label: 'What is booked', description: 'Class ("or similar"), a guaranteed model, or a specific vehicle.',
     schema: z.enum(['class', 'model', 'vehicle']), default: 'class', levels: ['workspace', 'vehicle_class'], editRoles: EDITORS, locksAtConfirm: true,
@@ -163,6 +171,8 @@ export const SETTING_UNITS: Readonly<Record<string, 'money' | 'percent_bp' | 'km
   'cars.fine_admin_fee': 'money',
   'cars.overbooking_pct': 'percent',
   'cars.booked_as': 'choice',
+  'cars.online_booking': 'choice',
+  'cars.online_lead_hours': 'hours',
 };
 
 export const CHOICE_LABELS: Readonly<Record<string, string>> = {
@@ -173,4 +183,7 @@ export const CHOICE_LABELS: Readonly<Record<string, string>> = {
   class: 'Class (“or similar”)',
   model: 'Guaranteed model',
   vehicle: 'Specific car',
+  off: 'Off',
+  request: 'Requests the office confirms',
+  instant: 'Confirmed instantly when the rules allow',
 };
