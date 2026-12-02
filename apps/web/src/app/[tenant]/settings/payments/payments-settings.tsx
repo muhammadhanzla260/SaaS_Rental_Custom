@@ -7,7 +7,9 @@ import { useState, useTransition } from 'react';
 import { kindInfo, PAYMENT_KINDS, PAYMENT_PRESETS, type PaymentExtras, type PaymentKind } from '@rental/core';
 import { Button, Card, cx, Field, Input, Notice, PageTitle, Pill, Select, Textarea, Toggle, useToast } from '@/components/kit';
 import { PageBody, Topbar } from '@/components/shell/app-shell';
-import { applyPaymentPresetAction, deletePaymentOptionAction, reorderPaymentOptionsAction, savePaymentExtrasAction, savePaymentOptionAction } from '@/server/actions/payment-options';
+import {
+  applyPaymentPresetAction, deletePaymentOptionAction, disconnectStripeAction, reorderPaymentOptionsAction, savePaymentExtrasAction, savePaymentOptionAction, startStripeConnectAction,
+} from '@/server/actions/payment-options';
 
 export type OptionRow = {
   id: string; kind: PaymentKind; label: string; instructions: string; enabled: boolean;
@@ -15,8 +17,9 @@ export type OptionRow = {
 };
 export type CheckItem = { tone: 'ok' | 'info' | 'warning'; text: string; fix?: { label: string; href: string } };
 
-export function PaymentsSettings({ slug, rows, cardState, checks, extras, readOnly }: {
-  slug: string; rows: OptionRow[]; cardState: 'none' | 'test' | 'live'; checks: CheckItem[]; extras: PaymentExtras; readOnly: boolean;
+export function PaymentsSettings({ slug, rows, cardState, checks, extras, connect, result, readOnly }: {
+  slug: string; rows: OptionRow[]; cardState: 'none' | 'test' | 'live'; checks: CheckItem[]; extras: PaymentExtras;
+  connect: { ready: boolean; connected: boolean; account: string | null }; result: { kind: 'success' | 'warning' | 'danger'; text: string } | null; readOnly: boolean;
 }) {
   const toast = useToast();
   const router = useRouter();
@@ -41,6 +44,7 @@ export function PaymentsSettings({ slug, rows, cardState, checks, extras, readOn
       <Topbar crumbs={[{ label: 'Settings', href: `/${slug}/settings` }, { label: 'Payments' }]} />
       <PageBody wide>
         <PageTitle title="How do you get paid?" sub="Pick what suits you. You can change it any time, and customers only ever see what is switched on." />
+        {result && <Notice kind={result.kind} className="mb-6">{result.text}</Notice>}
 
         <section aria-labelledby="pp" className="mb-8">
           <h2 id="pp" className="mb-3 text-[13px] font-bold uppercase tracking-[0.08em] text-fg-2">Start with a ready-made choice</h2>
@@ -75,12 +79,21 @@ export function PaymentsSettings({ slug, rows, cardState, checks, extras, readOn
                 <div className="text-[13px] text-fg-2">Pay on the quote page, save the card, charge the balance on event day.</div>
               </div>
             </div>
-            <div className="flex items-center gap-3">
+            <div className="flex flex-wrap items-center gap-3">
               <Pill tone={cardState === 'live' ? 'success' : cardState === 'test' ? 'warning' : 'neutral'}>{cardState === 'live' ? 'Connected' : cardState === 'test' ? 'Test mode' : 'Not connected'}</Pill>
+              {connect.connected ? (
+                !readOnly && <Button size="sm" variant="secondary" disabled={pending} onClick={() => start(async () => done(await disconnectStripeAction(slug)))}>Disconnect Stripe</Button>
+              ) : connect.ready && !readOnly ? (
+                <Button size="sm" disabled={pending} onClick={() => start(async () => {
+                  const r = await startStripeConnectAction(slug);
+                  if (r.ok && r.data) window.location.assign(r.data.url); else done(r);
+                })}>Connect with Stripe</Button>
+              ) : null}
               <Link href={`/${slug}/settings/workspace?tab=payments`} className="press inline-flex h-9 items-center rounded-[var(--radius-control)] border border-control bg-surface px-3 text-sm font-semibold text-fg hover:bg-hover">
-                {cardState === 'none' ? 'Connect cards' : 'Card settings'}
+                {connect.ready && !connect.connected ? 'Advanced: use API keys' : cardState === 'none' ? 'Connect cards' : 'Card settings'}
               </Link>
             </div>
+            {connect.connected && <p className="w-full text-[13px] text-fg-2">Linked with Connect with Stripe ({connect.account}). Rent Hatch never sees your Stripe password or secret key; you can remove its access here or in your Stripe dashboard.</p>}
           </Card>
 
           <CardExtras slug={slug} initial={extras} connected={cardState !== 'none'} readOnly={readOnly} onDone={done} />

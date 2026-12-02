@@ -1,13 +1,23 @@
 import { getIntegrations, listPaymentOptions } from '@rental/db';
 import { kindInfo } from '@rental/core';
+import { connectConfigured } from '@rental/payments';
 import { pageContext } from '@/server/guards';
 import { db } from '@/server/db';
 import { PaymentsSettings, type CheckItem, type OptionRow } from './payments-settings';
 
 export const metadata = { title: 'Payments' };
 
-export default async function PaymentsPage({ params }: { params: Promise<{ tenant: string }> }) {
+const STRIPE_RESULT: Record<string, { kind: 'success' | 'warning' | 'danger'; text: string }> = {
+  connected: { kind: 'success', text: 'Stripe is connected. Customers can pay by card on the quote page.' },
+  'connected-pending': { kind: 'warning', text: 'Stripe is connected, but Stripe still needs a few details from you before cards can be charged. Finish them in your Stripe dashboard.' },
+  cancelled: { kind: 'warning', text: 'You cancelled on the Stripe page. Nothing changed.' },
+  expired: { kind: 'warning', text: 'That Stripe link expired or was already used. Press Connect with Stripe again.' },
+  failed: { kind: 'danger', text: 'Stripe could not be connected. Try again, or use your own API keys under Card settings.' },
+};
+
+export default async function PaymentsPage({ params, searchParams }: { params: Promise<{ tenant: string }>; searchParams: Promise<{ stripe?: string }> }) {
   const { tenant: slug } = await params;
+  const sp = await searchParams;
   const ctx = await pageContext(slug, 'settings.manage');
   const [options, integrations] = await Promise.all([listPaymentOptions(db, ctx.tenant.id), getIntegrations(db, ctx.tenant.id)]);
   const card = integrations.orgPayments;
@@ -38,5 +48,11 @@ export default async function PaymentsPage({ params }: { params: Promise<{ tenan
     checks.push({ tone: 'info', text: '"Pay the driver" works best when your crew records what they collect on the order.' });
   }
 
-  return <PaymentsSettings slug={slug} rows={rows} cardState={cardState} checks={checks} extras={ctx.prefs.payments} readOnly={ctx.readOnly} />;
+  const connect = { ready: connectConfigured(), connected: card?.connectionMode === 'connect' && !!card.stripeAccountId, account: card?.stripeAccountId ?? null };
+  return (
+    <PaymentsSettings
+      slug={slug} rows={rows} cardState={connect.connected ? (card?.keyMode === 'live' ? 'live' : 'test') : cardState} checks={checks} extras={ctx.prefs.payments}
+      connect={connect} result={STRIPE_RESULT[sp.stripe ?? ''] ?? null} readOnly={ctx.readOnly}
+    />
+  );
 }

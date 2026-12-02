@@ -2,7 +2,8 @@
 
 import { revalidatePath } from 'next/cache';
 import { PAYMENT_PRESETS, paymentExtrasSchema, paymentOptionSchema, type PaymentPresetKey } from '@rental/core';
-import { applyPaymentPreset, deletePaymentOption, reorderPaymentOptions, savePaymentOption, updatePreferences } from '@rental/db';
+import { applyPaymentPreset, deletePaymentOption, disconnectStripeAccount, getIntegrations, reorderPaymentOptions, savePaymentOption, updatePreferences } from '@rental/db';
+import { connectAuthorizeUrl, connectConfigured, revokeConnect, signConnectState } from '@rental/payments';
 import { invalid, type ActionResult } from '@/lib/result';
 import { requireSettingsAccess } from '../context';
 import { db } from '../db';
@@ -66,5 +67,30 @@ export async function savePaymentExtrasAction(slug: string, input: unknown): Pro
     await updatePreferences(db, ctx.tenant.id, ctx.actor, 'payments', parsed.data);
     refresh(slug);
     return { ok: true, message: 'Saved. Customers see the change on their next payment.' };
+  });
+}
+
+/** "Connect with Stripe": a signed, 10-minute link to Stripe's own sign-in and approve page. */
+export async function startStripeConnectAction(slug: string): Promise<ActionResult<{ url: string }>> {
+  return run<{ url: string }>(async () => {
+    const ctx = await requireSettingsAccess(slug);
+    if (!connectConfigured()) return { ok: false, error: 'Connect with Stripe is not set up on this server yet. Use your own API keys for now.' };
+    const base = process.env.APP_URL || process.env.BETTER_AUTH_URL || '';
+    const state = signConnectState({ tenantId: ctx.tenant.id, slug, userId: ctx.user.id });
+    return { ok: true, data: { url: connectAuthorizeUrl(state, `${base}/api/stripe/connect/callback`, ctx.tenant.email ?? ctx.user.email) } };
+  });
+}
+
+/** Stop using the connected Stripe account (Stripe also removes Rent Hatch's access to it). */
+export async function disconnectStripeAction(slug: string): Promise<ActionResult> {
+  return run(async () => {
+    const ctx = await requireSettingsAccess(slug);
+    const acc = (await getIntegrations(db, ctx.tenant.id)).orgPayments;
+    if (!acc || acc.connectionMode !== 'connect' || !acc.stripeAccountId) return { ok: false, error: 'No Stripe account is connected.' };
+    // Unlink here even if Stripe is unreachable; Stripe's own record is cleaned up when it answers.
+    await revokeConnect(acc.stripeAccountId).catch((e) => console.error('[stripe deauthorize]', (e as Error).message));
+    await disconnectStripeAccount(db, ctx.tenant.id, ctx.actor, acc.id, 'owner');
+    refresh(slug);
+    return { ok: true, message: 'Stripe is disconnected. Customers can still pay the other ways you offer.' };
   });
 }

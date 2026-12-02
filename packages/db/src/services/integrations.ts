@@ -169,11 +169,25 @@ export function saveConnectStep(db: Db, tenantId: string, actor: Actor, input: {
  * Card gateway for a sale at a location: the location's own account if it has
  * one, else the workspace's. The secret is decrypted for server use only.
  */
-/** Every Stripe secret a workspace has connected (one per account), for the payment reconciler. */
+/** The platform key used for accounts linked with Connect with Stripe (payment plan, release 2). */
+const platformSecret = () => process.env.STRIPE_PLATFORM_SECRET_KEY?.trim() || null;
+const platformPublishable = () => process.env.STRIPE_PLATFORM_PUBLISHABLE_KEY?.trim() || null;
+
+/**
+ * Every Stripe account a workspace has (one per account), for the payment reconciler: pasted keys use their own
+ * secret; Connect accounts use the platform key acting on the owner's account.
+ */
 export function stripeSecrets(db: Db, tenantId: string) {
   return withTenant(db, tenantId, async (tx) => {
-    const rows = await tx.select({ secret: paymentAccounts.secretEnc }).from(paymentAccounts).where(and(eq(paymentAccounts.tenantId, tenantId), eq(paymentAccounts.provider, 'stripe')));
-    return [...new Set(rows.filter((r) => r.secret).map((r) => decryptSecret(r.secret!)))];
+    const rows = await tx.select().from(paymentAccounts).where(and(eq(paymentAccounts.tenantId, tenantId), eq(paymentAccounts.provider, 'stripe')));
+    const out = new Map<string, { secret: string; account: string | null }>();
+    for (const r of rows) {
+      const t = r.connectionMode === 'connect'
+        ? (platformSecret() && r.stripeAccountId ? { secret: platformSecret()!, account: r.stripeAccountId } : null)
+        : r.secretEnc ? { secret: decryptSecret(r.secretEnc), account: null } : null;
+      if (t) out.set(`${t.secret}|${t.account ?? ''}`, t);
+    }
+    return [...out.values()];
   });
 }
 
@@ -185,9 +199,13 @@ export function getPaymentCredentials(db: Db, tenantId: string, locationId: stri
     const org = (await tx.select().from(paymentAccounts).where(and(eq(paymentAccounts.tenantId, tenantId), isNull(paymentAccounts.locationId))).limit(1))[0];
     const acc = own && own.provider !== 'manual' ? own : org;
     if (!acc || acc.provider === 'manual') return null;
+    // Connect: the platform's keys act on the owner's account. The browser gets "pk_…#acct_…" and splits it.
+    const connect = acc.connectionMode === 'connect' && !!acc.stripeAccountId;
     return {
-      id: acc.id, provider: acc.provider as 'stripe' | 'ipos', publishableKey: acc.publishableKey, merchantId: acc.merchantId, keyMode: acc.keyMode,
-      secret: acc.secretEnc ? decryptSecret(acc.secretEnc) : null,
+      id: acc.id, provider: acc.provider as 'stripe' | 'ipos', merchantId: acc.merchantId, keyMode: acc.keyMode,
+      mode: (connect ? 'connect' : 'keys') as 'connect' | 'keys', stripeAccountId: connect ? acc.stripeAccountId : null,
+      publishableKey: connect ? (platformPublishable() ? `${platformPublishable()}#${acc.stripeAccountId}` : null) : acc.publishableKey,
+      secret: connect ? platformSecret() : acc.secretEnc ? decryptSecret(acc.secretEnc) : null,
     };
   });
 }
@@ -223,4 +241,32 @@ export function stripeAccountSecrets(db: Db, tenantId: string, accountId: string
 /** Remember when Stripe last reached this account, so the owner can see the link works. */
 export function touchStripeAccount(db: Db, tenantId: string, accountId: string) {
   return withTenant(db, tenantId, (tx) => tx.update(paymentAccounts).set({ lastEventAt: new Date() }).where(and(eq(paymentAccounts.tenantId, tenantId), eq(paymentAccounts.id, accountId))));
+}
+
+// ---- Connect with Stripe (payment plan, release 2) -----------------------------------------------------------
+
+/** Link the workspace's card payments to a Stripe account the owner approved on Stripe's own page. */
+export function saveConnectedStripeAccount(db: Db, tenantId: string, actor: Actor, p: { stripeAccountId: string; livemode: boolean; name: string | null }) {
+  return withTenant(db, tenantId, async (tx) => {
+    const [existing] = await tx.select().from(paymentAccounts).where(and(eq(paymentAccounts.tenantId, tenantId), isNull(paymentAccounts.locationId))).limit(1);
+    const values = {
+      provider: 'stripe', connectionMode: 'connect', stripeAccountId: p.stripeAccountId, keyMode: p.livemode ? 'live' : 'test', status: 'active',
+      publishableKey: null, secretEnc: null, merchantId: null, webhookToken: existing?.webhookToken ?? randomUUID().replaceAll('-', ''), webhookSecretEnc: null,
+    };
+    const [row] = existing
+      ? await tx.update(paymentAccounts).set(values).where(eq(paymentAccounts.id, existing.id)).returning()
+      : await tx.insert(paymentAccounts).values({ tenantId, locationId: null, ...values }).returning();
+    await audit(tx, tenantId, actor, { type: 'payment_account', id: row!.id }, 'integrations.stripe_connected', { account: p.stripeAccountId, mode: values.keyMode, name: p.name });
+    return stripPayment(row!);
+  });
+}
+
+/** Unlink a Connect account (the owner pressed Disconnect, or removed Rent Hatch in their Stripe dashboard). */
+export function disconnectStripeAccount(db: Db, tenantId: string, actor: Actor, accountId: string, why: 'owner' | 'stripe') {
+  return withTenant(db, tenantId, async (tx) => {
+    const [row] = await tx.update(paymentAccounts).set({ provider: 'manual', connectionMode: 'keys', stripeAccountId: null, status: 'disconnected', keyMode: null })
+      .where(and(eq(paymentAccounts.tenantId, tenantId), eq(paymentAccounts.id, accountId))).returning();
+    if (row) await audit(tx, tenantId, actor, { type: 'payment_account', id: row.id }, 'integrations.stripe_disconnected', { why });
+    return row ? stripPayment(row) : null;
+  });
 }

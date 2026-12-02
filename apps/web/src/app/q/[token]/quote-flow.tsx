@@ -44,7 +44,9 @@ const STEPS: { key: Step; label: string }[] = [
 
 const stripeCache = new Map<string, Promise<Stripe | null>>();
 const stripeFor = (key: string) => {
-  if (!stripeCache.has(key)) stripeCache.set(key, loadStripe(key));
+  // Connect with Stripe: "pk_…#acct_…" means the platform's key acting on the owner's account.
+  const [pk, account] = key.split('#');
+  if (!stripeCache.has(key)) stripeCache.set(key, loadStripe(pk!, account ? { stripeAccount: account } : undefined));
   return stripeCache.get(key)!;
 };
 

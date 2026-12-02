@@ -77,7 +77,7 @@ async function refundCancelled(db: Db, q: QuoteContext, stripe: ReturnType<typeo
 async function stripeFor(db: Db, q: QuoteContext) {
   const creds = await getPaymentCredentials(db, q.tenant.id, q.order.locationId);
   if (!creds || creds.provider !== 'stripe' || !creds.secret || !creds.publishableKey) return null;
-  return { creds, stripe: stripeClient(creds.secret) };
+  return { creds, stripe: stripeClient(creds.secret, creds.stripeAccountId) };
 }
 
 /** Is card payment possible for this order (what the quote page offers). */
@@ -261,8 +261,8 @@ export async function syncOrderPayments(db: Db, tenantId: string, orderId: strin
 export async function reconcileStripe(db: Db, tenantId: string, sinceHours = 72) {
   const since = Math.floor(Date.now() / 1000) - sinceHours * 3600;
   const out = { payments: 0, refunds: 0, disputes: 0, errors: [] as string[] };
-  for (const secret of await stripeSecrets(db, tenantId)) {
-    const stripe = stripeClient(secret);
+  for (const target of await stripeSecrets(db, tenantId)) {
+    const stripe = stripeClient(target.secret, target.account);
     for await (const i of stripe.paymentIntents.list({ created: { gte: since }, limit: 100 })) {
       const orderId = i.metadata?.order_id;
       if (i.metadata?.tenant_id !== tenantId || !orderId || i.status !== 'succeeded') continue;
@@ -470,7 +470,7 @@ export async function refundToCards(db: Db, tenantId: string, actor: Actor, orde
   const rows = await prepareCardRefunds(db, tenantId, actor, orderId, amountCents, reason);
   if (!rows.length) return [];
   if (!creds || creds.provider !== 'stripe' || !creds.secret) throw new OrgError('Card payments are not connected, so the card refund cannot be made. Choose wallet credit or a rain check instead.', 'invalid');
-  const stripe = stripeClient(creds.secret);
+  const stripe = stripeClient(creds.secret, creds.stripeAccountId);
   const done: { paymentId: string | null; cents: number; gateway: string; method: string; ref: string; refundId: string }[] = [];
   for (const r of rows) {
     const ref = r.gatewayRef ?? (await refundForRow(stripe, r.intentRef, r.id)) ?? (await refundIntent(stripe, r.intentRef, reason, r.cents, r.id));
@@ -490,7 +490,7 @@ export async function refundOwed(db: Db, tenantId: string, actor: Actor, orderId
     const order = await getOrder(db, tenantId, orderId);
     const creds = await getPaymentCredentials(db, tenantId, order!.locationId);
     if (!creds || creds.provider !== 'stripe' || !creds.secret) throw new OrgError('Card payments are not connected, so the card refund cannot be made.', 'invalid');
-    const stripe = stripeClient(creds.secret);
+    const stripe = stripeClient(creds.secret, creds.stripeAccountId);
     const ref = (await refundForRow(stripe, owed.intentRef, r.id)) ?? (await refundIntent(stripe, owed.intentRef, r.reason ?? 'Overpayment', r.amountCents, r.id));
     await settleOwedRefund(db, tenantId, actor, r.id, ref);
     return { cents: r.amountCents, to: owed.last4 ? `the card ending ${owed.last4}` : 'the card', number: r.number };

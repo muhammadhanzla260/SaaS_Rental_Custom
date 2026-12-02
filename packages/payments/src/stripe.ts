@@ -7,11 +7,13 @@ import Stripe from 'stripe';
 
 const clients = new Map<string, Stripe>();
 
-export function stripeClient(secret: string) {
-  let c = clients.get(secret);
+/** A client for one account: pasted keys, or the platform key acting on a Connect account (`account` = acct_…). */
+export function stripeClient(secret: string, account?: string | null) {
+  const key = `${secret}|${account ?? ''}`;
+  let c = clients.get(key);
   if (!c) {
-    c = new Stripe(secret, { maxNetworkRetries: 2, timeout: 20_000, appInfo: { name: 'Rent Hatch' } });
-    clients.set(secret, c);
+    c = new Stripe(secret, { maxNetworkRetries: 2, timeout: 20_000, appInfo: { name: 'Rent Hatch' }, ...(account ? { stripeAccount: account } : {}) });
+    clients.set(key, c);
   }
   return c;
 }
