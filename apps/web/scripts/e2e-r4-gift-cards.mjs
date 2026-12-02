@@ -76,7 +76,7 @@ try {
   await o.setValue('#gc-name', 'Quinn Tester');
   await o.click('Issue gift card', 'button');
   await o.waitText('Give it to the customer');
-  const code = (await o.text()).match(/GC-[A-Z0-9]{4}-[A-Z0-9]{4}/)?.[0];
+  const code = (await o.text()).match(/Code (GC-[A-Z0-9]{4}-[A-Z0-9]{4})/)?.[1];
   check(!!code, `issued a readable code: ${code}`);
   await o.shot('01-issued');
 
