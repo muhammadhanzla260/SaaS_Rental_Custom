@@ -8,10 +8,10 @@ import {
   coachPhase, formatMoney, formatPhone, phaseItems, type CoachPhaseKey, type CoachPhotoKind, type OrderSummary, type PhaseStatus,
 } from '@rental/core';
 import type { coachOrderDetail } from '@rental/db';
-import { Button, Card, cx, Notice, Sheet, Textarea, useToast } from '@/components/kit';
+import { Button, Card, cx, Field, Input, Notice, Segmented, Sheet, Textarea, useToast } from '@/components/kit';
 import type { ActionResult } from '@/lib/result';
 import {
-  arrivedAction, enRouteAction, eventStartAction, removePhotoAction, savePhaseAction, trackingAction, uploadPhotoAction,
+  arrivedAction, collectPaymentAction, enRouteAction, eventStartAction, removePhotoAction, savePhaseAction, trackingAction, uploadPhotoAction,
 } from '@/server/actions/coach';
 import { getFix } from '../../gps';
 import { useTracking } from '../../portal-chrome';
@@ -172,6 +172,8 @@ export function OrderView({ slug, tz, currency, readOnly, setupMapUrl, detail, p
           )}
         </div>
       </Card>
+
+      {order.totals.dueCents > 0 && !readOnly && <CollectPayment slug={slug} orderId={id} dueCents={order.totals.dueCents} money={money} />}
 
       {/* Order sections */}
       <Card className="divide-y divide-subtle">
@@ -357,7 +359,7 @@ function PhaseSheet({ phase, slug, orderId, tz, detail, editable, dueCents, mone
                     </p>
                   )}
                   {phase === 'arrival' && it.key === 'arrival_payment' && (
-                    <p className="ms-12 mt-1 text-[12px] text-fg-2">{dueCents > 0 ? <><span className="font-semibold text-danger">Due {money(dueCents)}</span> · the portal takes no payment</> : <span className="font-semibold text-success">Paid in full</span>}</p>
+                    <p className="ms-12 mt-1 text-[12px] text-fg-2">{dueCents > 0 ? <><span className="font-semibold text-danger">Due {money(dueCents)}</span> · record it with Collect payment</> : <span className="font-semibold text-success">Paid in full</span>}</p>
                   )}
                 </li>
               );
@@ -469,5 +471,41 @@ function PhotoBlock({ kind, label, required, slug, orderId, photos, canEdit, pho
         onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ''; if (f) void upload(f); }}
       />
     </div>
+  );
+}
+
+/** Pay the driver: record the cash or check collected on site. */
+function CollectPayment({ slug, orderId, dueCents, money }: { slug: string; orderId: string; dueCents: number; money: (c: number) => string }) {
+  const router = useRouter();
+  const toast = useToast();
+  const [method, setMethod] = useState<'cash' | 'check'>('cash');
+  const [amount, setAmount] = useState((dueCents / 100).toFixed(2));
+  const [ref, setRef] = useState('');
+  const [busy, setBusy] = useState(false);
+  async function save() {
+    setBusy(true);
+    const r = await collectPaymentAction(slug, orderId, { method, amount, reference: ref });
+    setBusy(false);
+    if (!r.ok) { toast(r.error, 'error'); return; }
+    toast(`Recorded ${r.data?.number ?? ''}. The customer gets a receipt.`);
+    router.refresh();
+  }
+  return (
+    <Card className="flex flex-col gap-3 p-4">
+      <div>
+        <h2 className="font-display text-base font-bold text-fg">Collect payment</h2>
+        <p className="text-[13px] text-fg-2"><span className="font-semibold text-danger">{money(dueCents)} due.</span> Took cash or a check from the customer? Record it here.</p>
+      </div>
+      <Segmented label="How they paid" value={method} onChange={(v) => setMethod(v as 'cash' | 'check')} options={[{ value: 'cash', label: 'Cash' }, { value: 'check', label: 'Check' }]} />
+      <Field label="Amount collected" htmlFor="collect-amount">
+        <Input id="collect-amount" inputMode="decimal" value={amount} onChange={(e) => setAmount(e.target.value)} />
+      </Field>
+      {method === 'check' && (
+        <Field label="Check number" htmlFor="collect-ref" optional>
+          <Input id="collect-ref" value={ref} maxLength={80} onChange={(e) => setRef(e.target.value)} />
+        </Field>
+      )}
+      <Button size="lg" className="w-full" pending={busy} onClick={save}>Record {method === 'cash' ? 'cash' : 'check'}</Button>
+    </Card>
   );
 }

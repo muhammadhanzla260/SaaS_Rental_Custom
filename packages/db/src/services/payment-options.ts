@@ -133,7 +133,7 @@ export function promisePayment(
     const [row] = await tx.insert(paymentPromises).values({ tenantId, orderId, kind: method.kind, label: method.label, plan: p.plan, amountCents: p.amountCents }).returning();
     await audit(tx, tenantId, actor, { type: 'order', id: orderId }, 'order.payment_promised', { method: method.kind, plan: p.plan, cents: p.amountCents });
     const { enqueueOfficeAlert } = await import('./messaging');
-    await enqueueOfficeAlert(tx, tenantId, 'payment_alert', `${orderId}:payment_promise:${row!.id}`, orderId, {
+    await enqueueOfficeAlert(tx, tenantId, 'payment_alert', `${orderId}:payment_promise:${Math.floor(Date.now() / 600_000)}`, orderId, {
       reason: `The customer chose to pay ${p.plan === 'full' ? 'in full' : p.plan === 'balance' ? 'the balance' : 'the deposit'} by ${method.label}. Record the payment when it arrives.`,
     });
     return row!;

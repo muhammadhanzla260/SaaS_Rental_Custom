@@ -472,6 +472,11 @@ export function OrderBuilder({ data, coach = null }: { data: BuilderData; coach?
         {booked && data.order?.unpaidReason && meta.paidCents === 0 && (
           <Notice kind="warning" className="mb-4">Booked without payment · {data.order.unpaidReason}{data.order.expectedPaymentOn ? ` · expected ${data.order.expectedPaymentOn}` : ''}{data.order.followUpNotes ? ` · ${data.order.followUpNotes}` : ''}</Notice>
         )}
+        {data.promise && !cancelled && (
+          <Notice kind="info" className="mb-4">
+            The customer chose to pay {formatMoney(data.promise.amountCents, data.currency)} by {data.promise.label} ({data.promise.plan === 'full' ? 'in full' : data.promise.plan === 'balance' ? 'the balance' : 'the deposit'}). Record the payment when it arrives and this note clears itself.
+          </Notice>
+        )}
         {loc?.paused && !booked && <Notice kind="warning" className="mb-4">{loc.name} is paused for new orders. You can still save drafts.</Notice>}
         {sameTime && (
           <Notice kind="warning" className="mb-4">

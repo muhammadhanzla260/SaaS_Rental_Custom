@@ -11,10 +11,10 @@ import { after } from 'next/server';
 import { z } from 'zod';
 import { parsePreferences, signSchema, utcToWallTime } from '@rental/core';
 import {
-  enqueueOfficeAlert, getOrder, orderInputFrom, quoteContext, resolveOrderToken, signAgreement, transitionOrder, updateOrder, withTenant,
+  enqueueOfficeAlert, getOrder, orderInputFrom, promisePayment, quoteContext, resolveOrderToken, signAgreement, transitionOrder, updateOrder, withTenant,
 } from '@rental/db';
 import { dispatchMessage, dispatchOrder } from '@rental/messaging';
-import { finishCardPayment, startCardPayment } from '@rental/payments';
+import { amountDue, finishCardPayment, startCardPayment } from '@rental/payments';
 import { invalid, type ActionResult } from '@/lib/result';
 import { db } from '../db';
 import { run } from './run';
@@ -102,5 +102,27 @@ export async function quoteBookAction(token: string): Promise<ActionResult> {
     await transitionOrder(db, q.tenant.id, { type: 'customer' }, q.order.id, 'book', parsePreferences(q.tenant.settings));
     after(() => dispatchOrder(db, q.tenant.id, q.order.id).catch((e) => console.error('[dispatch]', e)));
     return { ok: true, message: 'Booked!' };
+  });
+}
+
+/**
+ * The customer picks a manual way to pay (Zelle, cash, pay the driver...). Nothing is booked or marked paid:
+ * the office is told and records the money when it arrives. Choosing again replaces the earlier choice.
+ */
+export async function quotePromisePaymentAction(token: string, optionId: string, plan: string): Promise<ActionResult> {
+  return safe(async () => {
+    const q = await load(token);
+    if (expired(q)) return { ok: false, error: 'This quote has expired. Ask for a new one.' };
+    if (open(q) && !q.signature) return { ok: false, error: 'Please sign the agreement first.' };
+    const id = z.uuid().safeParse(optionId);
+    const p = z.enum(['deposit', 'full']).safeParse(plan);
+    if (!id.success || !p.success) return { ok: false, error: 'Choose how you would like to pay.' };
+    const left = Math.max(0, q.order.totalCents - q.order.paidCents);
+    const stage = open(q) ? p.data : 'balance';
+    const cents = stage === 'full' ? left : amountDue(q).amountCents;
+    if (cents <= 0) return { ok: false, error: 'There is nothing to pay right now.' };
+    await promisePayment(db, q.tenant.id, { type: 'customer' }, q.order.id, { methodId: id.data, plan: stage, amountCents: cents });
+    after(() => dispatchOrder(db, q.tenant.id, q.order.id).catch((e) => console.error('[dispatch]', e)));
+    return { ok: true, message: `Thanks! ${q.tenant.name} will confirm when your payment arrives.` };
   });
 }

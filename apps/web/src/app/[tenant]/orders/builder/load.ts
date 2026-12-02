@@ -4,6 +4,7 @@ import { policyText, parseLocationSettings, resolveAgreement, type ServiceMode }
 import {
   getCustomer, getFile, getOrder, getPaymentCredentials, latestSignature, listCategories, refundablePayments, listLocations, listProducts, listSalespeople, orderInvoices, pricingOf,
   pricingLocksOf, savedCard, travelRules, usableCredits,
+  pendingPromise,
 } from '@rental/db';
 import { fileUrl } from '@/lib/urls';
 import { pageContext } from '@/server/guards';
@@ -45,13 +46,14 @@ export async function loadBuilder(slug: string, orderId: string | null, opts: { 
     ? await Promise.all([customerFor(ctx.tenant.id, customerId), usableCredits(db, ctx.tenant.id, customerId, order?.id ?? null)])
     : [null, []];
   const prefs = ctx.prefs;
-  const [map, signature, refundable, card, gateways] = await Promise.all([
+  const [map, signature, refundable, card, gateways, promise] = await Promise.all([
     order?.setupMapFileId ? getFile(db, ctx.tenant.id, order.setupMapFileId) : Promise.resolve(null),
     order ? latestSignature(db, ctx.tenant.id, order.id) : Promise.resolve(null),
     order && order.paidCents > 0 ? refundablePayments(db, ctx.tenant.id, order.id) : Promise.resolve([]),
     customerId ? savedCard(db, ctx.tenant.id, customerId, 'stripe') : Promise.resolve(null),
     // Which locations can take cards (each may have its own Stripe account). Only the mode and the public key leave the server.
     Promise.all(locations.map(async (l) => [l.id, await getPaymentCredentials(db, ctx.tenant.id, l.id)] as const)),
+    order ? pendingPromise(db, ctx.tenant.id, order.id) : Promise.resolve(null),
   ]);
   const agreement = resolveAgreement(prefs.agreement);
   // A copy's first version holds its date and time as copied, and which order it came from.
@@ -61,6 +63,7 @@ export async function loadBuilder(slug: string, orderId: string | null, opts: { 
 
   return {
     slug,
+    promise: promise ? { label: promise.label, amountCents: promise.amountCents, plan: promise.plan, at: promise.createdAt.toISOString() } : null,
     currency: ctx.tenant.currency,
     country: ctx.tenant.country,
     orgTimezone: ctx.tenant.timezone,

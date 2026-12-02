@@ -130,6 +130,8 @@ function OptionCard({ slug, row, readOnly, first, last, onMove, onDone }: {
   const info = kindInfo(row.kind)!;
   const [v, setV] = useState(row);
   const [more, setMore] = useState(false);
+  // Closed by default so the page stays short; a method still waiting for the owner's details opens itself.
+  const [open, setOpen] = useState(info.needsDetails && !row.enabled);
   const [errs, setErrs] = useState<Record<string, string>>({});
   const [pending, start] = useTransition();
   const dirty = JSON.stringify(v) !== JSON.stringify(row);
@@ -162,6 +164,14 @@ function OptionCard({ slug, row, readOnly, first, last, onMove, onDone }: {
         </div>
       </div>
 
+      {!open && (
+        <div className="flex flex-wrap items-start justify-between gap-3">
+          <p className="min-w-0 flex-1 whitespace-pre-line text-[13px] text-fg-2">{v.label !== info.label ? <><span className="font-semibold text-fg">{v.label}</span> · </> : null}{v.instructions || 'No instructions yet.'}</p>
+          {!readOnly && <Button size="sm" variant="secondary" onClick={() => setOpen(true)}>Edit</Button>}
+        </div>
+      )}
+
+      {open && <>
       <fieldset disabled={readOnly} className="grid min-w-0 gap-4">
         <Field label="Name customers see" htmlFor={`${id}-label`} error={errs.label}>
           <Input id={`${id}-label`} value={v.label} invalid={!!errs.label} maxLength={40} onChange={(e) => set('label', e.target.value)} />
@@ -173,10 +183,10 @@ function OptionCard({ slug, row, readOnly, first, last, onMove, onDone }: {
           <Textarea id={`${id}-text`} rows={3} value={v.instructions} invalid={!!errs.instructions} maxLength={600} onChange={(e) => set('instructions', e.target.value)} />
         </Field>
         {v.instructions !== info.suggested && (
-          <button type="button" className="self-start text-[13px] font-semibold text-accent hover:underline" onClick={() => set('instructions', info.suggested)}>Use the suggested wording</button>
+          <button type="button" className="justify-self-start text-[13px] font-semibold text-accent hover:underline" onClick={() => set('instructions', info.suggested)}>Use the suggested wording</button>
         )}
 
-        <button type="button" aria-expanded={more} onClick={() => setMore((m) => !m)} className="self-start text-[13px] font-semibold text-fg-2 hover:text-fg">{more ? 'Hide extra options' : 'Extra options: when to offer it'}</button>
+        <button type="button" aria-expanded={more} onClick={() => setMore((m) => !m)} className="justify-self-start text-[13px] font-semibold text-fg-2 hover:text-fg">{more ? 'Hide extra options' : 'Extra options: when to offer it'}</button>
         {more && (
           <div className="grid gap-4 sm:grid-cols-3">
             <Field label="Offer it for" htmlFor={`${id}-applies`}>
@@ -199,11 +209,12 @@ function OptionCard({ slug, row, readOnly, first, last, onMove, onDone }: {
       {!readOnly && (
         <div className="flex flex-wrap items-center gap-3">
           <Button size="sm" pending={pending} disabled={!dirty} onClick={() => save()}>Save</Button>
-          {dirty && <button type="button" className="text-[13px] font-semibold text-fg-2 hover:text-fg" onClick={() => { setV(row); setErrs({}); }}>Discard changes</button>}
+          <button type="button" className="text-[13px] font-semibold text-fg-2 hover:text-fg" onClick={() => { setV(row); setErrs({}); setOpen(false); }}>Close</button>
           <button type="button" aria-label={`Remove ${info.label}`} className="press ms-auto inline-flex items-center gap-1.5 text-[13px] font-semibold text-danger hover:underline" disabled={pending}
             onClick={() => start(async () => onDone(await deletePaymentOptionAction(slug, row.id)))}><Trash2 className="size-4" /> Remove</button>
         </div>
       )}
+      </>}
     </Card>
   );
 }
