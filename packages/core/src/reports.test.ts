@@ -17,9 +17,9 @@ describe('report periods', () => {
     expect(periodLabel('2026-09-15', '2026-10-02')).toBe('Sep 15 – Oct 2, 2026');
   });
 
-  it('has the 32 starred reports in six groups', () => {
-    expect(REPORTS).toHaveLength(32);
-    expect(new Set(REPORTS.map((r) => r.key)).size).toBe(32);
+  it('has the 32 starred reports plus Gift Cards, in six groups', () => {
+    expect(REPORTS).toHaveLength(33);
+    expect(new Set(REPORTS.map((r) => r.key)).size).toBe(33);
   });
 
   it('exports CSV with money as decimals, quoting, and a totals row', () => {

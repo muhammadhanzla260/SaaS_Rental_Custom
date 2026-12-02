@@ -95,7 +95,7 @@ describe('reports', () => {
     expect(cancelled.rows.find((x) => x.number === o.number)).toMatchObject({ outcome: 'Rain check', credited: issued });
   });
 
-  it('all 32 reports run; totals match their rows', async () => {
+  it('all 33 reports run; totals match their rows', async () => {
     for (const def of REPORTS) {
       const r = await runReport(db, tenantId, def.key, filters(addDays(today, -1), monthEnd, today));
       expect(r.columns.length, def.key).toBeGreaterThan(0);
