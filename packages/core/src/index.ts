@@ -23,3 +23,4 @@ export * from './safety';
 export * from './security-policy';
 export * from './i18n';
 export * from './observability';
+export * from './payment-options';

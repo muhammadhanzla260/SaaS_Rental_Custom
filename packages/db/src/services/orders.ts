@@ -14,6 +14,7 @@ import { pricingOf, type LocationPrice } from './catalog';
 import { usableCreditsTx } from './customers';
 import { localToday } from './clock';
 import { OrgError } from './errors';
+import { settlePromiseTx } from './payment-options';
 import { enqueueOfficeAlert, enqueueOrderMessage, enqueuePaymentConfirmation, ensureOrderToken, planOrderMessages } from './messaging';
 import { billingOrder, rainCheckUntil, syncInvoices } from './money';
 
@@ -1016,6 +1017,7 @@ export function recordPayment(
       .set({ paidCents: order.paidCents + cents, version: order.version + 1 })
       .where(and(eq(orders.tenantId, tenantId), eq(orders.id, id)))
       .returning();
+    await settlePromiseTx(tx, tenantId, id, pay.id, cents);
     await recordVersion(tx, tenantId, actor, after!, 'payment', { Payment: { from: '', to: `${pay.number} · ${pay.method} · ${money(cents)}` } });
     await audit(tx, tenantId, actor, { type: 'order', id }, 'order.payment', { number: order.number, payment: pay.number, cents });
     // Staff ticking "Send receipt" always sends; otherwise the automation decides.

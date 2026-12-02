@@ -292,6 +292,7 @@ export const MANUAL_METHODS = [
   { value: 'check', label: 'Check' },
   { value: 'zelle', label: 'Zelle' },
   { value: 'venmo', label: 'Venmo' },
+  { value: 'cash_app', label: 'Cash App' },
   { value: 'ach', label: 'ACH / bank transfer' },
   { value: 'other', label: 'Other' },
 ] as const;
@@ -305,7 +306,7 @@ const policyAcks = z.record(z.string().regex(/^[a-z_]{2,30}$/), z.boolean()).def
 export const bookingSchema = z.discriminatedUnion('method', [
   z.object({
     method: z.literal('manual'),
-    payMethod: z.enum(['cash', 'check', 'zelle', 'venmo', 'ach', 'other']),
+    payMethod: z.enum(['cash', 'check', 'zelle', 'venmo', 'cash_app', 'ach', 'other']),
     amount: money.refine((v) => v > 0, 'Enter the amount received.'),
     /** Tip for the party coach, on top of the amount. */
     tip: money.default(0),

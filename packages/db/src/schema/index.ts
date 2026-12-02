@@ -8,3 +8,4 @@ export * from './messaging';
 export * from './coach';
 export * from './foundations';
 export * from './money';
+export * from './payment-options';
