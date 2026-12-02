@@ -96,3 +96,20 @@ export function stripeMethodTypes(x: PaymentExtras): string[] {
 export function cardFeeCents(amountCents: number, percent: number) {
   return percent > 0 ? Math.round((amountCents * percent) / 100) : 0;
 }
+
+// ---- gift cards (payment plan, release 4) ---------------------------------------------------------------------
+
+export const GIFT_CARD_PAID_BY = [
+  { value: 'cash', label: 'Cash' }, { value: 'card', label: 'Card' }, { value: 'check', label: 'Check' }, { value: 'zelle', label: 'Zelle' },
+  { value: 'venmo', label: 'Venmo' }, { value: 'cash_app', label: 'Cash App' }, { value: 'ach', label: 'Bank transfer' }, { value: 'free', label: 'Free (giveaway or goodwill)' },
+] as const;
+
+export const giftCardSchema = z.object({
+  amount: z.coerce.number().positive('Enter the gift card amount.').max(10_000, 'Keep a gift card at $10,000 or less.'),
+  recipientName: z.string().trim().max(120).optional().transform((v) => v || undefined),
+  recipientEmail: z.union([z.literal(''), z.email('Enter a valid email.')]).optional().transform((v) => v || undefined),
+  note: z.string().trim().max(300).optional().transform((v) => v || undefined),
+  paidBy: z.enum(['cash', 'card', 'check', 'zelle', 'venmo', 'cash_app', 'ach', 'free']).default('cash'),
+  validUntil: z.union([z.literal(''), z.null(), z.iso.date()]).optional().transform((v) => v || null),
+});
+export type GiftCardInput = z.input<typeof giftCardSchema>;

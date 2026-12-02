@@ -991,13 +991,20 @@ export async function rescheduleOrder(db: Db, tenantId: string, actor: Actor, id
 /** Record money received outside a gateway (cash, check, Zelle...). */
 export function recordPayment(
   db: Db, tenantId: string, actor: Actor, id: string, prefs: TenantPreferences,
-  p: {
+  p: RecordPaymentInput,
+) {
+  return withTenant(db, tenantId, (tx) => recordPaymentInTx(tx, tenantId, actor, id, prefs, p));
+}
+
+export type RecordPaymentInput = {
     method: string; amount: number; tip?: number; invoiceId?: string | null; reference?: string | null; note?: string | null; receipt?: boolean;
     /** One per payment form: a second submit of the same form returns the first payment instead of recording it again. */
     requestKey?: string | null;
-  },
-) {
-  return withTenant(db, tenantId, async (tx) => {
+};
+
+/** recordPayment inside a transaction the caller already holds (gift cards lock the card and the order together). */
+export async function recordPaymentInTx(tx: Tx, tenantId: string, actor: Actor, id: string, prefs: TenantPreferences, p: RecordPaymentInput) {
+  {
     const [order] = await tx.select().from(orders).where(and(eq(orders.tenantId, tenantId), eq(orders.id, id))).for('update').limit(1);
     if (!order) throw new OrgError('Order not found.', 'not_found');
     if (p.requestKey) {
@@ -1024,7 +1031,7 @@ export function recordPayment(
     if (p.receipt !== false) await enqueuePaymentConfirmation(tx, tenantId, after!, pay.id, p.receipt !== true);
     await syncInvoices(tx, tenantId, id);
     return { order: after!, payment: pay };
-  });
+  }
 }
 
 /**

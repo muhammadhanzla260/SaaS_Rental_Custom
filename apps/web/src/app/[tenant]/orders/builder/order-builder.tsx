@@ -6,7 +6,8 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { bookingRequirements, formatEventTime, formatMoney, ORDER_STATUS, SERVICE_MODES, type OrderStatus } from '@rental/core';
 import type { Availability } from '@rental/db';
 import { CustomerFormDrawer } from '@/components/customers/customer-form';
-import { Button, cx, Notice, Pill, SaveBar, Select, useToast } from '@/components/kit';
+import { Button, cx, Input, Notice, Pill, SaveBar, Select, useToast } from '@/components/kit';
+import { redeemGiftCardAction } from '@/server/actions/gift-cards';
 import { PageBody, Topbar } from '@/components/shell/app-shell';
 import {
   availabilityAction, duplicateOrderAction, getCustomerAction, resolveOverpaymentAction, saveCustomerAddressAction, saveOrderAction,
@@ -477,6 +478,7 @@ export function OrderBuilder({ data, coach = null }: { data: BuilderData; coach?
             The customer chose to pay {formatMoney(data.promise.amountCents, data.currency)} by {data.promise.label} ({data.promise.plan === 'full' ? 'in full' : data.promise.plan === 'balance' ? 'the balance' : 'the deposit'}). Record the payment when it arrives and this note clears itself.
           </Notice>
         )}
+        {data.order && !cancelled && data.perms.recordPayment && !data.readOnly && meta.paidCents < (data.order.totalCents ?? 0) && <GiftCardRedeem slug={data.slug} orderId={data.order.id} />}
         {loc?.paused && !booked && <Notice kind="warning" className="mb-4">{loc.name} is paused for new orders. You can still save drafts.</Notice>}
         {sameTime && (
           <Notice kind="warning" className="mb-4">
@@ -618,5 +620,28 @@ export function OrderBuilder({ data, coach = null }: { data: BuilderData; coach?
       />
       <div className={cx('sr-only')} aria-live="polite">{availLoading ? 'Checking availability' : ''}</div>
     </>
+  );
+}
+
+/** Use a gift card on this order: it pays as much as the order still owes. */
+function GiftCardRedeem({ slug, orderId }: { slug: string; orderId: string }) {
+  const toast = useToast();
+  const [code, setCode] = useState('');
+  const [open, setOpen] = useState(false);
+  const [busy, setBusy] = useState(false);
+  if (!open) return <button type="button" className="mb-4 text-[13px] font-semibold text-accent hover:underline" onClick={() => setOpen(true)}>Use a gift card on this order</button>;
+  return (
+    <div className="mb-4 flex flex-wrap items-center gap-2 rounded-[var(--radius-card)] border border-subtle bg-surface p-3">
+      <Input aria-label="Gift card code" className="max-w-[220px]" value={code} placeholder="GC-ABCD-2345" onChange={(e) => setCode(e.target.value)} />
+      <Button size="sm" pending={busy} disabled={code.trim().length < 8} onClick={async () => {
+        setBusy(true);
+        const r = await redeemGiftCardAction(slug, orderId, code);
+        setBusy(false);
+        if (!r.ok) { toast(r.error, 'error'); return; }
+        toast(r.message ?? 'Gift card used.');
+        window.location.reload();
+      }}>Use gift card</Button>
+      <button type="button" className="text-[13px] font-semibold text-fg-2 hover:text-fg" onClick={() => setOpen(false)}>Cancel</button>
+    </div>
   );
 }

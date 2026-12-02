@@ -11,11 +11,12 @@ import { after } from 'next/server';
 import { z } from 'zod';
 import { parsePreferences, signSchema, utcToWallTime } from '@rental/core';
 import {
-  enqueueOfficeAlert, getOrder, orderInputFrom, promisePayment, quoteContext, resolveOrderToken, signAgreement, transitionOrder, updateOrder, withTenant,
+  enqueueOfficeAlert, getOrder, orderInputFrom, promisePayment, quoteContext, redeemGiftCard, resolveOrderToken, signAgreement, THROTTLE, throttleHit, transitionOrder, updateOrder, withTenant,
 } from '@rental/db';
 import { dispatchMessage, dispatchOrder } from '@rental/messaging';
 import { amountDue, finishCardPayment, startCardPayment } from '@rental/payments';
 import { invalid, type ActionResult } from '@/lib/result';
+import { clientKey } from '../context';
 import { db } from '../db';
 import { run } from './run';
 
@@ -124,5 +125,27 @@ export async function quotePromisePaymentAction(token: string, optionId: string,
     await promisePayment(db, q.tenant.id, { type: 'customer' }, q.order.id, { methodId: id.data, plan: stage, amountCents: cents });
     after(() => dispatchOrder(db, q.tenant.id, q.order.id).catch((e) => console.error('[dispatch]', e)));
     return { ok: true, message: `Thanks! ${q.tenant.name} will confirm when your payment arrives.` };
+  });
+}
+
+/**
+ * The customer uses a gift card on the quote page. It pays as much as the order owes; once the deposit is covered
+ * on a signed quote, the order is booked. Ten tries per address per hour, so codes cannot be guessed.
+ */
+export async function quoteRedeemGiftCardAction(token: string, code: string): Promise<ActionResult> {
+  return safe(async () => {
+    const q = await load(token);
+    if (expired(q)) return { ok: false, error: 'This quote has expired. Ask for a new one.' };
+    if (open(q) && !q.signature) return { ok: false, error: 'Please sign the agreement first.' };
+    const wait = await throttleHit(db, `giftcard:${q.tenant.id}:${await clientKey()}`, THROTTLE.onlineBooking);
+    if (wait) return { ok: false, error: `Too many tries. Try again in ${Math.ceil(wait / 60)} minutes, or call ${q.tenant.name}.` };
+    const prefs = parsePreferences(q.tenant.settings);
+    const r = await redeemGiftCard(db, q.tenant.id, { type: 'customer' }, q.order.id, prefs, { code: String(code ?? '') });
+    if (open(q) && r.order.paidCents >= q.order.depositDueCents) {
+      await transitionOrder(db, q.tenant.id, { type: 'customer' }, q.order.id, 'book', prefs).catch((e) => console.error('[gift card book]', (e as Error).message));
+    }
+    after(() => dispatchOrder(db, q.tenant.id, q.order.id).catch((e) => console.error('[dispatch]', e)));
+    const money = (c: number) => `$${(c / 100).toFixed(2)}`;
+    return { ok: true, message: `Your gift card paid ${money(r.usedCents)}.${r.balanceCents > 0 ? ` ${money(r.balanceCents)} is left on it for next time.` : ''}` };
   });
 }

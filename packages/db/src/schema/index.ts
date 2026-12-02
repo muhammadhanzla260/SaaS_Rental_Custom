@@ -9,3 +9,4 @@ export * from './coach';
 export * from './foundations';
 export * from './money';
 export * from './payment-options';
+export * from './gift-cards';

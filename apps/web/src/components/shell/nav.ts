@@ -18,6 +18,7 @@ export const ICONS = {
   team: 'M12 3 4 6v6c0 5 3.5 8 8 9 4.5-1 8-4 8-9V6zM9 12l2 2 4-4',
   messaging: 'M4 5h16v12H8l-4 4z',
   payments: 'M3 6h18v12H3zM3 10h18M7 15h3',
+  gift: 'M3 8h18v4H3zM5 12v9h14v-9M12 8v13M12 8S10 3 7.5 4.5 9 8 12 8zM12 8s2-5 4.5-3.5S15 8 12 8z',
   workspace: 'M12 3a9 9 0 1 0 0 18c1 0 1.5-.7 1.5-1.5 0-.4-.2-.8-.4-1.1-.3-.3-.4-.6-.4-1 0-.8.7-1.4 1.5-1.4H16a5 5 0 0 0 5-5c0-4.4-4-8-9-8zM7.5 12.5h.01M9.5 8.5h.01M14.5 8.5h.01',
   activity: 'M3 12h4l3-8 4 16 3-8h4',
   overview: 'M4 4h7v9H4zM13 4h7v5h-7zM13 11h7v9h-7zM4 15h7v5H4z',
@@ -73,6 +74,7 @@ export const ORG_NAV: NavGroup[] = [
     label: 'Money',
     items: [
       { id: 'invoices', label: 'Invoices & payments', icon: 'invoices', href: '/invoices', permission: 'orders.view', vertical: 'events' },
+      { id: 'gift-cards', label: 'Gift cards', icon: 'gift', href: '/gift-cards', permission: 'orders.view', vertical: 'events' },
       { id: 'reports', label: 'Reports', icon: 'reports', href: '/reports', permission: 'reports.view', vertical: 'events' },
     ],
   },

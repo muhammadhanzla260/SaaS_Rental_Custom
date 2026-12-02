@@ -9,7 +9,7 @@ import { renderInstructions } from '@rental/core';
 import { ProductArt } from '@/components/catalog/product-art';
 import { Button, Checkbox, cx, Field, Input, Modal, Notice, Spinner, Textarea, useToast } from '@/components/kit';
 import {
-  quoteBookAction, quoteFinishPaymentAction, quotePromisePaymentAction, quoteRequestChangesAction, quoteSignAction, quoteStartPaymentAction, type StartPayment,
+  quoteBookAction, quoteFinishPaymentAction, quotePromisePaymentAction, quoteRedeemGiftCardAction, quoteRequestChangesAction, quoteSignAction, quoteStartPaymentAction, type StartPayment,
 } from '@/server/actions/quote';
 
 export type QuoteView = {
@@ -375,6 +375,7 @@ function Pay({ view: v, onPaid }: { view: QuoteView; onPaid: (p: { number: strin
       {(!v.promise || changing) && v.options.length > 0 && !intent && (
         <OtherWays view={v} plan={booked ? 'deposit' : plan} hasCard={!!v.gateway} amount={booked ? v.due.amount : full || v.order.depositCents <= 0 ? v.order.full : v.order.deposit} />
       )}
+      {!intent && <GiftCardBox view={v} />}
       {!!v.gateway?.cardFeePercent && !intent && <p className="mt-4 text-[13px] text-fg-2">A {v.gateway.cardFeePercent}% card fee is added when you pay online. The other ways to pay have no fee.</p>}
       {v.gateway?.testMode && <p className="mt-4 text-[12px] text-fg-3">Test mode: use card 4242 4242 4242 4242, any future date and any CVC. No real money moves.</p>}
       {v.gateway && <p className="mt-6 flex items-center gap-1.5 text-[12px] text-fg-3"><ShieldCheck className="size-4" /> Card details go straight to the payment processor. {v.brand.name} never sees your card number.</p>}
@@ -518,6 +519,27 @@ function PromiseCard({ view: v, onChange }: { view: QuoteView; onChange: () => v
       {p.instructions && <p className="mt-2 whitespace-pre-line text-sm text-fg-2">{renderInstructions(p.instructions, { order: v.order.number, amount: p.amount })}</p>}
       <p className="mt-2 text-[13px] text-fg-3">{v.brand.name} will confirm your booking when the payment arrives.</p>
       <button type="button" className="mt-3 text-sm font-semibold text-fg underline" onClick={onChange}>Pay a different way</button>
+    </div>
+  );
+}
+
+function GiftCardBox({ view: v }: { view: QuoteView }) {
+  const router = useRouter();
+  const toast = useToast();
+  const [open, setOpen] = useState(false);
+  const [code, setCode] = useState('');
+  const [busy, start] = useTransition();
+  if (!open) return <button type="button" className="mt-5 self-start text-sm font-semibold text-fg underline" onClick={() => setOpen(true)}>Have a gift card?</button>;
+  return (
+    <div className="mt-5 flex flex-col gap-2">
+      <Field label="Gift card code" htmlFor="q-gift"><Input id="q-gift" value={code} placeholder="GC-ABCD-2345" autoComplete="off" onChange={(e) => setCode(e.target.value)} /></Field>
+      <Button className="self-start" variant="secondary" pending={busy} disabled={code.trim().length < 8}
+        onClick={() => start(async () => {
+          const r = await quoteRedeemGiftCardAction(v.token, code);
+          if (!r.ok) { toast(r.error, 'error'); return; }
+          toast(r.message ?? 'Gift card used.');
+          router.refresh();
+        })}>Use gift card</Button>
     </div>
   );
 }

@@ -295,6 +295,8 @@ export const MANUAL_METHODS = [
   { value: 'cash_app', label: 'Cash App' },
   { value: 'ach', label: 'ACH / bank transfer' },
   { value: 'other', label: 'Other' },
+  /** Recorded only by redeeming a gift card code, never picked in the payment list. */
+  { value: 'gift_card', label: 'Gift card' },
 ] as const;
 
 export const UNPAID_REASONS = ['Mailed check expected', 'External invoice sent', 'Purchase order pending', 'Management approval', 'Other'] as const;

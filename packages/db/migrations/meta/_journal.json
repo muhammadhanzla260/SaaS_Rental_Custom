@@ -463,6 +463,13 @@
       "when": 1795070256183,
       "tag": "0066_payment_fee",
       "breakpoints": true
+    },
+    {
+      "idx": 67,
+      "version": "7",
+      "when": 1795070257183,
+      "tag": "0067_gift_cards",
+      "breakpoints": true
     }
   ]
 }

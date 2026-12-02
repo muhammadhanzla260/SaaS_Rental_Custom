@@ -311,7 +311,7 @@ function Body(props: Props & { setLocked: (x: boolean) => void }) {
     <Field label="Payment method" htmlFor="po-method" hint={card ? 'Typed into Stripe’s secure field. The card number never reaches this app.' : undefined}>
       <Select id="po-method" value={method} onChange={(e) => { setMethod(e.target.value); setDeclined(null); }}>
         <option value="card" disabled={!cards.available}>Credit Card{cards.available ? '' : ' (connect Stripe first)'}</option>
-        {MANUAL_METHODS.filter((m) => m.value !== 'other').map((m) => <option key={m.value} value={m.value}>{m.label}</option>)}
+        {MANUAL_METHODS.filter((m) => m.value !== 'other' && m.value !== 'gift_card').map((m) => <option key={m.value} value={m.value}>{m.label}</option>)}
       </Select>
     </Field>
   );
