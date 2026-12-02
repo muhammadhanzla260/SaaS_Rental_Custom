@@ -1,4 +1,5 @@
-import { and, eq, isNull } from 'drizzle-orm';
+import { randomUUID } from 'node:crypto';
+import { and, eq, isNull, sql } from 'drizzle-orm';
 import type { MailAccountInput, PaymentAccountInput, SmsAccountInput } from '@rental/core';
 import { withTenant, type Db, type Tx } from '../client';
 import { decryptSecret, encryptSecret } from '../crypto';
@@ -10,7 +11,13 @@ export type MailAccount = typeof mailAccounts.$inferSelect;
 /** What screens may see: everything except the secret itself. */
 export type MailAccountView = Omit<MailAccount, 'secretEnc'> & { hasSecret: boolean };
 export type SmsAccountView = Omit<typeof smsAccounts.$inferSelect, 'secretEnc'> & { hasSecret: boolean };
-export type PaymentAccountView = Omit<typeof paymentAccounts.$inferSelect, 'secretEnc'> & { hasSecret: boolean };
+export type PaymentAccountView = Omit<typeof paymentAccounts.$inferSelect, 'secretEnc' | 'webhookSecretEnc'> & { hasSecret: boolean; hasWebhookSecret: boolean };
+
+/** Payment accounts leave the server without either secret. */
+function stripPayment(row: typeof paymentAccounts.$inferSelect): PaymentAccountView {
+  const { secretEnc, webhookSecretEnc, ...rest } = row;
+  return { ...rest, hasSecret: !!secretEnc, hasWebhookSecret: !!webhookSecretEnc };
+}
 
 function strip<T extends { secretEnc: string | null }>(row: T): Omit<T, 'secretEnc'> & { hasSecret: boolean } {
   const { secretEnc, ...rest } = row;
@@ -29,8 +36,8 @@ export function getIntegrations(db: Db, tenantId: string) {
       mail: mail.map(strip),
       orgMail: mail.find((m) => !m.locationId) ? strip(mail.find((m) => !m.locationId)!) : null,
       sms: sms ? strip(sms) : null,
-      payments: pay.map(strip),
-      orgPayments: pay.find((p) => !p.locationId) ? strip(pay.find((p) => !p.locationId)!) : null,
+      payments: pay.map(stripPayment),
+      orgPayments: pay.find((p) => !p.locationId) ? stripPayment(pay.find((p) => !p.locationId)!) : null,
     };
   });
 }
@@ -125,14 +132,17 @@ async function upsertPaymentTx(tx: Tx, tenantId: string, actor: Actor, locationI
     keyMode: input.provider !== 'stripe'
       ? null
       : key ? (key.includes('_live_') ? 'live' : 'test') : existing?.keyMode ?? ((input.publishableKey ?? '').includes('_live_') ? 'live' : 'test'),
+    // Every Stripe account gets its own private webhook address; the signing secret is write-only.
+    webhookToken: input.provider === 'stripe' ? existing?.webhookToken ?? randomUUID().replaceAll('-', '') : existing?.webhookToken ?? null,
+    webhookSecretEnc: input.provider !== 'stripe' ? null : input.webhookSecret ? encryptSecret(input.webhookSecret) : existing?.webhookSecretEnc ?? null,
   };
   const [row] = existing
     ? await tx.update(paymentAccounts).set(values).where(eq(paymentAccounts.id, existing.id)).returning()
     : await tx.insert(paymentAccounts).values({ tenantId, locationId, ...values }).returning();
   await audit(tx, tenantId, actor, { type: 'payment_account', id: row!.id }, 'integrations.payments_saved', {
-    provider: input.provider, mode: values.keyMode, location: locationId ?? 'org', keyChanged: !!key,
+    provider: input.provider, mode: values.keyMode, location: locationId ?? 'org', keyChanged: !!key, webhookSecretChanged: !!input.webhookSecret,
   });
-  return strip(row!);
+  return stripPayment(row!);
 }
 
 export function savePaymentAccount(db: Db, tenantId: string, actor: Actor, locationId: string | null, input: PaymentAccountInput) {
@@ -180,4 +190,37 @@ export function getPaymentCredentials(db: Db, tenantId: string, locationId: stri
       secret: acc.secretEnc ? decryptSecret(acc.secretEnc) : null,
     };
   });
+}
+
+// ---- Stripe webhooks (payment plan, release 2) ------------------------------------------------------------------
+
+/** Which workspace and account a webhook address belongs to (webhooks arrive without a workspace). */
+export async function stripeWebhookTarget(db: Db, token: string): Promise<{ tenantId: string; accountId: string } | null> {
+  if (!/^[a-f0-9]{24,64}$/.test(token)) return null;
+  const rows = (await db.execute(sql`select tenant_id, account_id from app_stripe_account_by_token(${token})`)) as unknown as { tenant_id: string; account_id: string }[];
+  return rows[0] ? { tenantId: rows[0].tenant_id, accountId: rows[0].account_id } : null;
+}
+
+/** Which workspace a Connect account (acct_…) belongs to. */
+export async function stripeConnectTarget(db: Db, acct: string): Promise<{ tenantId: string; accountId: string } | null> {
+  if (!/^acct_[A-Za-z0-9]+$/.test(acct)) return null;
+  const rows = (await db.execute(sql`select tenant_id, account_id from app_stripe_account_by_acct(${acct})`)) as unknown as { tenant_id: string; account_id: string }[];
+  return rows[0] ? { tenantId: rows[0].tenant_id, accountId: rows[0].account_id } : null;
+}
+
+/** The secrets for one account, decrypted for server use only. */
+export function stripeAccountSecrets(db: Db, tenantId: string, accountId: string) {
+  return withTenant(db, tenantId, async (tx) => {
+    const [a] = await tx.select().from(paymentAccounts).where(and(eq(paymentAccounts.tenantId, tenantId), eq(paymentAccounts.id, accountId))).limit(1);
+    if (!a) return null;
+    return {
+      mode: a.connectionMode as 'keys' | 'connect', stripeAccountId: a.stripeAccountId,
+      apiSecret: a.secretEnc ? decryptSecret(a.secretEnc) : null, webhookSecret: a.webhookSecretEnc ? decryptSecret(a.webhookSecretEnc) : null,
+    };
+  });
+}
+
+/** Remember when Stripe last reached this account, so the owner can see the link works. */
+export function touchStripeAccount(db: Db, tenantId: string, accountId: string) {
+  return withTenant(db, tenantId, (tx) => tx.update(paymentAccounts).set({ lastEventAt: new Date() }).where(and(eq(paymentAccounts.tenantId, tenantId), eq(paymentAccounts.id, accountId))));
 }

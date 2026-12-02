@@ -310,7 +310,7 @@ function PaymentsTab({ slug, initial, readOnly }: Props) {
   const form = useForm({ payments: initial.payments });
   const save = () => {
     // A blank secret keeps the saved one.
-    const body = { payments: { ...form.values.payments, secretKey: form.values.payments.secretKey || undefined } };
+    const body = { payments: { ...form.values.payments, secretKey: form.values.payments.secretKey || undefined, webhookSecret: form.values.payments.webhookSecret || undefined } };
     const p = z.object({ payments: paymentAccountSchema }).safeParse(body);
     if (!p.success) { form.setErrors(zodFieldErrors(p.error)); form.setStatus({ kind: 'error', text: 'A few fields need attention.' }); return; }
     form.submit(() => savePaymentsAction(slug, body), (r) => saved(r.message));

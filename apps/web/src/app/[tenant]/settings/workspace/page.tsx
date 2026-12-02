@@ -46,6 +46,8 @@ export default async function WorkspacePage({ params, searchParams }: { params: 
     payments: {
       provider: (pay?.provider as 'manual') ?? 'manual', publishableKey: pay?.publishableKey ?? '', secretKey: '', merchantId: pay?.merchantId ?? '',
       hasSecret: !!pay?.hasSecret, keyMode: pay?.keyMode ?? null,
+      webhookUrl: pay?.provider === 'stripe' && pay.webhookToken ? `${process.env.APP_URL || process.env.BETTER_AUTH_URL || ''}/api/webhooks/stripe/${pay.webhookToken}` : null,
+      webhookSecret: '', hasWebhookSecret: !!pay?.hasWebhookSecret, lastEventAt: pay?.lastEventAt?.toISOString() ?? null,
     },
     mailReady: mail?.mode === 'smtp' ? (mail.verifiedAt ? 'verified' : 'untested') : 'platform',
     smsReady: !!sms && sms.provider !== 'none',

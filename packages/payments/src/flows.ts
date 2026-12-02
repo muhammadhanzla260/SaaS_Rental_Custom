@@ -222,7 +222,7 @@ async function closeOpenPayForms(stripe: ReturnType<typeof stripeClient>, orderI
  * closed, the phone lost signal, a 3-D Secure return that never came back). Same steps as the
  * page would have taken: book the order when that was the point, record the payment once.
  */
-async function settleIntent(db: Db, tenantId: string, orderId: string, intentId: string, purpose: string) {
+export async function settleIntent(db: Db, tenantId: string, orderId: string, intentId: string, purpose: string) {
   if (purpose.startsWith('staff_')) return finishStaffCardPayment(db, tenantId, orderId, { type: 'system' }, intentId);
   const { quoteContext } = await import('@rental/db');
   const q = await quoteContext(db, tenantId, orderId);

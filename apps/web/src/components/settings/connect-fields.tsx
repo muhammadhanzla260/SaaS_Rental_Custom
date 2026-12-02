@@ -7,7 +7,11 @@ import { fid, type Scope } from '@/components/fields/scope';
 export type ConnectDraft = {
   mail: { mode: 'platform' | 'smtp'; provider: 'google' | 'microsoft' | 'zoho' | 'other'; host: string; port: number; security: 'starttls' | 'ssl' | 'none'; username: string; password: string; fromName: string; fromEmail: string; hasSecret: boolean; verifiedAt?: string | null };
   sms: { provider: 'none' | 'twilio' | 'quo'; sendingNumber: string; accountId: string; apiKey: string; hasSecret: boolean };
-  payments: { provider: 'manual' | 'stripe' | 'ipos'; publishableKey: string; secretKey: string; merchantId: string; hasSecret: boolean; keyMode?: string | null };
+  payments: {
+    provider: 'manual' | 'stripe' | 'ipos'; publishableKey: string; secretKey: string; merchantId: string; hasSecret: boolean; keyMode?: string | null;
+    /** Stripe webhooks (release 2): this account's private address, the write-only signing secret, and when Stripe last called. */
+    webhookUrl?: string | null; webhookSecret?: string; hasWebhookSecret?: boolean; lastEventAt?: string | null;
+  };
 };
 
 /** Payload for connectStepSchema: empty secrets mean "keep the saved one". */
@@ -15,7 +19,7 @@ export function connectPayload(c: ConnectDraft) {
   return {
     mail: { ...c.mail, password: c.mail.password || undefined },
     sms: { ...c.sms, apiKey: c.sms.apiKey || undefined },
-    payments: { ...c.payments, secretKey: c.payments.secretKey || undefined },
+    payments: { ...c.payments, secretKey: c.payments.secretKey || undefined, webhookSecret: c.payments.webhookSecret || undefined },
   };
 }
 
@@ -115,6 +119,17 @@ export function PaymentFields({ s }: { s: Scope }) {
           <T s={s} name="publishableKey" label="Publishable key" mono placeholder="pk_test_…" />
           <Secret s={s} name="secretKey" label="Secret key" saved={m.hasSecret} hint="Use a test key (sk_test_) until you go live." placeholder="sk_test_…" />
           {m.keyMode && <p className="text-[13px] text-fg-2 sm:col-span-2">Saved key is in <strong className="text-fg">{m.keyMode}</strong> mode.</p>}
+          {m.webhookUrl && (
+            <div className="flex flex-col gap-3 rounded-[var(--radius-card)] border border-subtle bg-sunken p-4 sm:col-span-2">
+              <div>
+                <p className="text-sm font-semibold text-fg">Let Stripe tell us about payments, refunds and disputes</p>
+                <p className="mt-1 text-[13px] text-fg-2">In Stripe → Developers → Webhooks, add this address and pick the events <span className="mono">payment_intent.succeeded</span>, <span className="mono">charge.refunded</span> and <span className="mono">charge.dispute.*</span>. Then paste the signing secret Stripe shows below. Optional, but disputes reach you within seconds instead of within 15 minutes.</p>
+              </div>
+              <Input readOnly mono value={m.webhookUrl} aria-label="Webhook address for Stripe" onFocus={(e) => e.currentTarget.select()} />
+              <Secret s={s} name="webhookSecret" label="Signing secret" saved={!!m.hasWebhookSecret} hint="Starts with whsec_. Encrypted, never shown again." placeholder="whsec_…" />
+              <p className="text-[13px] text-fg-2">{m.lastEventAt ? `Last message from Stripe: ${new Date(m.lastEventAt).toLocaleString()}.` : m.hasWebhookSecret ? 'No message from Stripe yet. Use "Send test event" in Stripe to check.' : 'Not set up yet.'}</p>
+            </div>
+          )}
         </div>
       )}
       {m.provider === 'ipos' && (

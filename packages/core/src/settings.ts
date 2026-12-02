@@ -537,7 +537,12 @@ export const paymentAccountSchema = z.object({
     .trim()
     .max(512)
     .optional(),
+  /** Write-only: the signing secret Stripe shows for this account's webhook address. */
+  webhookSecret: z.string().trim().max(200).optional(),
 }).superRefine((v, ctx) => {
+  if (v.provider === 'stripe' && v.webhookSecret && !/^whsec_[A-Za-z0-9]+$/.test(v.webhookSecret)) {
+    ctx.addIssue({ code: 'custom', path: ['webhookSecret'], message: 'A Stripe signing secret starts with whsec_. Copy it from Stripe → Developers → Webhooks.' });
+  }
   if (v.provider === 'stripe' && v.secretKey && !/^(sk|rk)_(test|live)_[A-Za-z0-9]+$/.test(v.secretKey)) {
     ctx.addIssue({ code: 'custom', path: ['secretKey'], message: 'A Stripe secret key starts with sk_test_ or sk_live_.' });
   }

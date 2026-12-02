@@ -72,6 +72,14 @@ export const paymentAccounts = pgTable(
     secretEnc: text('secret_enc'),
     /** 'test' or 'live', read from the key prefix. */
     keyMode: text('key_mode'),
+    /** keys: the owner pasted API keys; connect: linked with Connect with Stripe. */
+    connectionMode: text('connection_mode').notNull().default('keys'),
+    stripeAccountId: text('stripe_account_id'),
+    /** Private part of this account's webhook address (/api/webhooks/stripe/<token>). */
+    webhookToken: text('webhook_token'),
+    webhookSecretEnc: text('webhook_secret_enc'),
+    lastEventAt: timestamp('last_event_at', { withTimezone: true }),
+    status: text('status').notNull().default('active'),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
   },
