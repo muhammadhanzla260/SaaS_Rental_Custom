@@ -65,3 +65,34 @@ export type PaymentOptionInput = z.input<typeof paymentOptionSchema>;
 export function renderInstructions(text: string, vars: { order: string; amount: string }) {
   return text.replaceAll('{order}', vars.order).replaceAll('{amount}', vars.amount);
 }
+
+// ---- card extras (payment plan, release 2) -------------------------------------------------------------------
+
+/** What the connected card provider may offer beyond cards. Stripe shows each customer only what fits the payment. */
+export const paymentExtrasSchema = z.object({
+  /** Apple Pay and Google Pay on phones and browsers that have them. */
+  wallets: z.boolean().default(true),
+  /** US bank account (ACH). Lower fees; the money takes a few business days to clear. */
+  bankDebit: z.boolean().default(false),
+  /** Affirm, Afterpay and Klarna: the customer pays in instalments, you are paid in full. */
+  payLater: z.boolean().default(false),
+  cashAppPay: z.boolean().default(false),
+  /** Percent added to online card payments. Off by default: some states and card rules restrict it. */
+  cardFeePercent: z.coerce.number().min(0, 'Use 0 or more.').max(4, 'Keep the card fee at 4% or less.').default(0)
+    .transform((v) => Math.round(v * 100) / 100),
+});
+export type PaymentExtras = z.infer<typeof paymentExtrasSchema>;
+
+/** The payment types to allow on a Stripe payment; Stripe drops the ones that do not fit (amount, saving the card). */
+export function stripeMethodTypes(x: PaymentExtras): string[] {
+  const t = ['card'];
+  if (x.bankDebit) t.push('us_bank_account');
+  if (x.payLater) t.push('affirm', 'afterpay_clearpay', 'klarna');
+  if (x.cashAppPay) t.push('cashapp');
+  return t;
+}
+
+/** The card fee on an amount, in cents. */
+export function cardFeeCents(amountCents: number, percent: number) {
+  return percent > 0 ? Math.round((amountCents * percent) / 100) : 0;
+}

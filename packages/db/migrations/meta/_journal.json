@@ -456,6 +456,13 @@
       "when": 1795070255183,
       "tag": "0065_stripe_webhooks",
       "breakpoints": true
+    },
+    {
+      "idx": 66,
+      "version": "7",
+      "when": 1795070256183,
+      "tag": "0066_payment_fee",
+      "breakpoints": true
     }
   ]
 }

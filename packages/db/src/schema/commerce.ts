@@ -531,6 +531,8 @@ export const payments = pgTable(
     amountCents: bigint('amount_cents', { mode: 'number' }).notNull(),
     /** Tip on top of the amount (not part of the order total). */
     tipCents: bigint('tip_cents', { mode: 'number' }).notNull().default(0),
+    /** Card fee the customer paid on top (payment plan, release 2); not part of the order total. */
+    feeCents: bigint('fee_cents', { mode: 'number' }).notNull().default(0),
     invoiceId: uuid('invoice_id'),
     /** manual, stripe or ipos; gatewayRef is the PaymentIntent / transaction id (unique per workspace). */
     gateway: text('gateway').notNull().default('manual'),

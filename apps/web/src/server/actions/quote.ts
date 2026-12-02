@@ -69,7 +69,7 @@ export async function quoteSignAction(token: string, input: unknown): Promise<Ac
   });
 }
 
-export type StartPayment = { clientSecret: string; intentId: string; publishableKey: string; amountCents: number };
+export type StartPayment = { clientSecret: string; intentId: string; publishableKey: string; amountCents: number; feeCents: number };
 
 export async function quoteStartPaymentAction(token: string, saveCard: boolean, payFull = false): Promise<ActionResult<StartPayment>> {
   return safe<StartPayment>(async () => {
@@ -77,7 +77,7 @@ export async function quoteStartPaymentAction(token: string, saveCard: boolean, 
     if (expired(q)) return { ok: false, error: 'This quote has expired. Ask for a new one.' };
     if (open(q) && !q.signature) return { ok: false, error: 'Please sign the agreement first.' };
     const r = await startCardPayment(db, q, { saveCard, payFull: payFull === true });
-    return { ok: true, data: { clientSecret: r.clientSecret, intentId: r.intentId, publishableKey: r.publishableKey, amountCents: r.amountCents } };
+    return { ok: true, data: { clientSecret: r.clientSecret, intentId: r.intentId, publishableKey: r.publishableKey, amountCents: r.amountCents, feeCents: r.feeCents } };
   });
 }
 

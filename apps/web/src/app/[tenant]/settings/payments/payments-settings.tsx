@@ -4,10 +4,10 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { AlertTriangle, ArrowDown, ArrowUp, Check, CreditCard, Info, Plus, Trash2 } from 'lucide-react';
 import { useState, useTransition } from 'react';
-import { kindInfo, PAYMENT_KINDS, PAYMENT_PRESETS, type PaymentKind } from '@rental/core';
+import { kindInfo, PAYMENT_KINDS, PAYMENT_PRESETS, type PaymentExtras, type PaymentKind } from '@rental/core';
 import { Button, Card, cx, Field, Input, Notice, PageTitle, Pill, Select, Textarea, Toggle, useToast } from '@/components/kit';
 import { PageBody, Topbar } from '@/components/shell/app-shell';
-import { applyPaymentPresetAction, deletePaymentOptionAction, reorderPaymentOptionsAction, savePaymentOptionAction } from '@/server/actions/payment-options';
+import { applyPaymentPresetAction, deletePaymentOptionAction, reorderPaymentOptionsAction, savePaymentExtrasAction, savePaymentOptionAction } from '@/server/actions/payment-options';
 
 export type OptionRow = {
   id: string; kind: PaymentKind; label: string; instructions: string; enabled: boolean;
@@ -15,8 +15,8 @@ export type OptionRow = {
 };
 export type CheckItem = { tone: 'ok' | 'info' | 'warning'; text: string; fix?: { label: string; href: string } };
 
-export function PaymentsSettings({ slug, rows, cardState, checks, readOnly }: {
-  slug: string; rows: OptionRow[]; cardState: 'none' | 'test' | 'live'; checks: CheckItem[]; readOnly: boolean;
+export function PaymentsSettings({ slug, rows, cardState, checks, extras, readOnly }: {
+  slug: string; rows: OptionRow[]; cardState: 'none' | 'test' | 'live'; checks: CheckItem[]; extras: PaymentExtras; readOnly: boolean;
 }) {
   const toast = useToast();
   const router = useRouter();
@@ -82,6 +82,8 @@ export function PaymentsSettings({ slug, rows, cardState, checks, readOnly }: {
               </Link>
             </div>
           </Card>
+
+          <CardExtras slug={slug} initial={extras} connected={cardState !== 'none'} readOnly={readOnly} onDone={done} />
 
           {rows.map((r, i) => (
             <OptionCard key={r.id + r.label + r.enabled + r.instructions} slug={slug} row={r} readOnly={readOnly} first={i === 0} last={i === rows.length - 1} onMove={(d) => move(i, d)} onDone={done} />
@@ -215,6 +217,46 @@ function OptionCard({ slug, row, readOnly, first, last, onMove, onDone }: {
         </div>
       )}
       </>}
+    </Card>
+  );
+}
+
+/** What the card provider may offer beyond cards. Each is one switch; the fee is off unless the owner sets it. */
+function CardExtras({ slug, initial, connected, readOnly, onDone }: {
+  slug: string; initial: PaymentExtras; connected: boolean; readOnly: boolean; onDone: (r: { ok: boolean; message?: string; error?: string }) => void;
+}) {
+  const [v, setV] = useState(initial);
+  const [fee, setFee] = useState(String(initial.cardFeePercent || ''));
+  const [err, setErr] = useState<string | null>(null);
+  const [pending, start] = useTransition();
+  const dirty = JSON.stringify(v) !== JSON.stringify(initial) || Number(fee || 0) !== initial.cardFeePercent;
+  const save = () => start(async () => {
+    const r = await savePaymentExtrasAction(slug, { ...v, cardFeePercent: fee || 0 });
+    setErr(r.ok ? null : r.fieldErrors?.cardFeePercent ?? r.error);
+    if (r.ok) onDone(r);
+  });
+  const rows: { key: keyof Omit<PaymentExtras, 'cardFeePercent'>; title: string; sub: string }[] = [
+    { key: 'wallets', title: 'Apple Pay and Google Pay', sub: 'One tap on phones that have them. Same fees as cards.' },
+    { key: 'bankDebit', title: 'Bank account (ACH)', sub: 'Lower fees, good for big orders. The money takes a few business days to clear; the booking is confirmed when it does.' },
+    { key: 'payLater', title: 'Pay later: Affirm, Afterpay, Klarna', sub: 'The customer pays in instalments; you are paid in full. Shown only where the amount qualifies.' },
+    { key: 'cashAppPay', title: 'Cash App Pay', sub: 'Customers pay from their Cash App balance.' },
+  ];
+  return (
+    <Card className="flex flex-col gap-4 p-4 sm:p-5">
+      <div>
+        <div className="text-sm font-semibold text-fg">More ways to pay through your card provider</div>
+        <div className="text-[13px] text-fg-2">{connected ? 'Switch on what you want customers to see next to the card form.' : 'Connect cards first; these then appear next to the card form.'}</div>
+      </div>
+      <fieldset disabled={readOnly || !connected} className="flex min-w-0 flex-col gap-3 disabled:opacity-60">
+        {rows.map((r) => (
+          <Toggle key={r.key} checked={v[r.key]} label={r.title} sub={r.sub} onChange={(on) => setV((p) => ({ ...p, [r.key]: on }))} />
+        ))}
+        <Field label="Card fee" htmlFor="card-fee" optional error={err ?? undefined}
+          hint="Added on top of online card payments only (0 to 4%). Some states and card rules limit card fees, so check before you switch it on.">
+          <Input id="card-fee" inputMode="decimal" value={fee} placeholder="No fee" onChange={(e) => setFee(e.target.value)} className="max-w-[160px]" />
+        </Field>
+        {!readOnly && connected && <Button size="sm" className="self-start" pending={pending} disabled={!dirty} onClick={save}>Save</Button>}
+      </fieldset>
     </Card>
   );
 }

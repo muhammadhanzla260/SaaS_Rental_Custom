@@ -26,7 +26,7 @@ export type QuoteView = {
   due: { amountCents: number; label: string; amount: string };
   agreement: { title: string; version: string; sections: { heading: string | null; paragraphs: string[] }[]; policies: { key: string; title: string; text: string }[] };
   signature: { name: string; at: string; version: string } | null;
-  gateway: { publishableKey: string; testMode: boolean } | null;
+  gateway: { publishableKey: string; testMode: boolean; wallets: boolean; cardFeePercent: number } | null;
   card: { brand: string | null; last4: string | null } | null;
   payments: { number: string; amount: string; last4: string | null; brand: string | null; method: string; at: string }[];
   returningIntent: string | null;
@@ -375,6 +375,7 @@ function Pay({ view: v, onPaid }: { view: QuoteView; onPaid: (p: { number: strin
       {(!v.promise || changing) && v.options.length > 0 && !intent && (
         <OtherWays view={v} plan={booked ? 'deposit' : plan} hasCard={!!v.gateway} amount={booked ? v.due.amount : full || v.order.depositCents <= 0 ? v.order.full : v.order.deposit} />
       )}
+      {!!v.gateway?.cardFeePercent && !intent && <p className="mt-4 text-[13px] text-fg-2">A {v.gateway.cardFeePercent}% card fee is added when you pay online. The other ways to pay have no fee.</p>}
       {v.gateway?.testMode && <p className="mt-4 text-[12px] text-fg-3">Test mode: use card 4242 4242 4242 4242, any future date and any CVC. No real money moves.</p>}
       {v.gateway && <p className="mt-6 flex items-center gap-1.5 text-[12px] text-fg-3"><ShieldCheck className="size-4" /> Card details go straight to the payment processor. {v.brand.name} never sees your card number.</p>}
     </>
@@ -386,6 +387,7 @@ function CardForm({ view: v, intent, onPaid, onError }: { view: QuoteView; inten
   const elements = useElements();
   const [busy, setBusy] = useState(false);
   const [ready, setReady] = useState(false);
+  const money = (c: number) => new Intl.NumberFormat('en-US', { style: 'currency', currency: v.currency }).format(c / 100);
   async function pay() {
     if (!stripe || !elements) return;
     setBusy(true);
@@ -401,9 +403,10 @@ function CardForm({ view: v, intent, onPaid, onError }: { view: QuoteView; inten
   }
   return (
     <div className="mt-6 flex flex-col gap-5">
-      <PaymentElement onReady={() => setReady(true)} options={{ layout: 'tabs' }} />
+      <PaymentElement onReady={() => setReady(true)} options={{ layout: 'tabs', wallets: { applePay: v.gateway?.wallets ? 'auto' : 'never', googlePay: v.gateway?.wallets ? 'auto' : 'never' } }} />
+      {intent.feeCents > 0 && <p className="text-[13px] text-fg-2">Includes a {money(intent.feeCents)} card fee.</p>}
       <Button size="lg" icon={<Lock className="size-4" />} className="!bg-[var(--qb)] !text-[var(--qon)]" disabled={!ready || !stripe} pending={busy} onClick={pay}>
-        Pay {new Intl.NumberFormat('en-US', { style: 'currency', currency: v.currency }).format(intent.amountCents / 100)}
+        Pay {money(intent.amountCents + intent.feeCents)}
       </Button>
     </div>
   );

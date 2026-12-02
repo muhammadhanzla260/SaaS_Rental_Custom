@@ -2,7 +2,7 @@
  * Money flows shared by the quote page (web) and the event-day charge (worker).
  * Gateway-agnostic on the outside; Stripe today, iPOS Pay next (same shape).
  */
-import { parsePreferences, utcToWallTime } from '@rental/core';
+import { cardFeeCents, parsePreferences, stripeMethodTypes, utcToWallTime } from '@rental/core';
 import {
   alertPayment, chargeInProgress, claimChargeLock, currentOrderStatus, findGatewayPayment, getPaymentCredentials, OrgError, productAvailability,
   recordChargeFailure, recordGatewayPayment, recordGatewayRefund, releaseChargeLock, saveCardTx, settleStalePendingRefund, stalePendingRefunds, stripeSecrets,
@@ -83,7 +83,8 @@ async function stripeFor(db: Db, q: QuoteContext) {
 /** Is card payment possible for this order (what the quote page offers). */
 export async function cardGateway(db: Db, q: QuoteContext) {
   const s = await stripeFor(db, q);
-  return s ? { provider: 'stripe' as const, publishableKey: s.creds.publishableKey!, testMode: s.creds.keyMode === 'test' } : null;
+  const x = parsePreferences(q.tenant.settings).payments;
+  return s ? { provider: 'stripe' as const, publishableKey: s.creds.publishableKey!, testMode: s.creds.keyMode === 'test', wallets: x.wallets, cardFeePercent: x.cardFeePercent } : null;
 }
 
 /** Start a card payment: re-check stock, then a PaymentIntent the browser confirms with Stripe. */
@@ -99,21 +100,26 @@ export async function startCardPayment(db: Db, q: QuoteContext, opts: { saveCard
   const customerId = await ensureStripeCustomer(s.stripe, existing, {
     name: q.customer.displayName ?? 'Customer', email: q.customer.email, phone: q.customer.phone, ref: `${q.tenant.id}:${q.customer.id}`,
   });
+  const extras = parsePreferences(q.tenant.settings).payments;
+  // The card fee (if the owner charges one) goes on top; it is recorded apart and never counts toward the order.
+  const feeCents = cardFeeCents(due.amountCents, extras.cardFeePercent);
+  const methods = stripeMethodTypes(extras);
   const intent = await createIntent(s.stripe, {
-    amountCents: due.amountCents,
+    amountCents: due.amountCents + feeCents,
+    methods,
     currency: q.tenant.currency,
     customerId,
     // Paying everything leaves nothing for the event day, so there is no card to keep.
     saveCard: opts.saveCard && due.purpose !== 'full',
     description: `${q.tenant.name} · ${q.order.number} · ${due.purpose}`,
-    metadata: { tenant_id: q.tenant.id, order_id: q.order.id, order_number: q.order.number, purpose: due.purpose },
+    metadata: { tenant_id: q.tenant.id, order_id: q.order.id, order_number: q.order.number, purpose: due.purpose, fee_cents: String(feeCents) },
     // Same order, same amount, same version → the same intent (a double click never makes two).
-    idempotencyKey: `${q.order.id}:${due.purpose}:${due.amountCents}:v${q.order.version}:${opts.saveCard ? 'save' : 'once'}`,
+    idempotencyKey: `${q.order.id}:${due.purpose}:${due.amountCents}:v${q.order.version}:${opts.saveCard ? 'save' : 'once'}:f${feeCents}:${methods.join('.')}`,
   });
-  return { clientSecret: intent.clientSecret, intentId: intent.id, publishableKey: s.creds.publishableKey!, amountCents: due.amountCents, purpose: due.purpose };
+  return { clientSecret: intent.clientSecret, intentId: intent.id, publishableKey: s.creds.publishableKey!, amountCents: due.amountCents, feeCents, purpose: due.purpose };
 }
 
-export type FinishResult = { ok: true; paymentNumber: string; last4: string | null; brand: string | null; booked: boolean } | { ok: false; error: string };
+export type FinishResult = { ok: true; paymentNumber: string; last4: string | null; brand: string | null; booked: boolean } | { ok: false; error: string; pending?: boolean };
 
 /**
  * After the browser says the card went through: read the intent from Stripe,
@@ -125,7 +131,8 @@ export async function finishCardPayment(db: Db, q: QuoteContext, intentId: strin
   if (!s) return { ok: false, error: 'Card payments are not set up.' };
   const i = await readIntent(s.stripe, intentId);
   if (i.metadata.order_id !== q.order.id || i.metadata.tenant_id !== q.tenant.id) return { ok: false, error: 'This payment belongs to another order.' };
-  if (i.status === 'processing') return { ok: false, error: 'Your bank is still processing the payment. Refresh this page in a minute.' };
+  // Bank debit (ACH) takes a few business days: Stripe tells us when it clears (webhook or the 15-minute job), and the booking follows.
+  if (i.status === 'processing') return { ok: false, pending: true, error: `Your bank payment is on its way. Bank payments take a few business days to clear; ${q.tenant.name} confirms your booking as soon as it does.` };
   if (i.status !== 'succeeded') return { ok: false, error: 'The payment did not go through. No money was taken.' };
 
   const actor = { type: 'customer' as const };
@@ -147,8 +154,9 @@ export async function finishCardPayment(db: Db, q: QuoteContext, intentId: strin
     if (b.refused) return { ok: false, error: `Sorry — the equipment was booked by someone else a moment ago. Your card was refunded in full. ${b.refused}` };
     booked = true;
   }
+  const feeCents = Math.max(0, Math.min(i.amountCents, Number(i.metadata.fee_cents ?? 0) || 0));
   const r = await recordGatewayPayment(db, q.tenant.id, actor, q.order.id, {
-    gateway: 'stripe', ref: i.id, amountCents: i.amountCents, brand: i.card.brand, last4: i.card.last4,
+    gateway: 'stripe', ref: i.id, amountCents: i.amountCents - feeCents, feeCents, brand: i.card.brand, last4: i.card.last4,
     steps: { authorizedAt: i.created.toISOString(), capturedAt: new Date().toISOString() },
   });
   if (i.savedForLater && i.paymentMethodId) {

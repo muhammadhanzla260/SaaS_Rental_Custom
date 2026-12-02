@@ -91,7 +91,7 @@ export default async function QuotePage({ params, searchParams }: { params: Prom
       policies: agreement.policies.map((p) => ({ key: p.key, title: p.title, text: policyText(p, agreement) })),
     },
     signature: q.signature ? { name: q.signature.typedName, at: q.signature.signedAt.toISOString(), version: q.signature.agreementVersion } : null,
-    gateway: gateway ? { publishableKey: gateway.publishableKey, testMode: gateway.testMode } : null,
+    gateway: gateway ? { publishableKey: gateway.publishableKey, testMode: gateway.testMode, wallets: gateway.wallets, cardFeePercent: gateway.cardFeePercent } : null,
     card: q.card ? { brand: q.card.brand, last4: q.card.last4 } : null,
     payments: q.payments.map((p) => ({ number: p.number, amount: money(p.amountCents), last4: p.cardLast4, brand: p.cardBrand, method: p.method, at: p.receivedAt.toISOString() })),
     returningIntent: sp.payment_intent ?? null,

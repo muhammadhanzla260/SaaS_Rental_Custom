@@ -38,5 +38,5 @@ export default async function PaymentsPage({ params }: { params: Promise<{ tenan
     checks.push({ tone: 'info', text: '"Pay the driver" works best when your crew records what they collect on the order.' });
   }
 
-  return <PaymentsSettings slug={slug} rows={rows} cardState={cardState} checks={checks} readOnly={ctx.readOnly} />;
+  return <PaymentsSettings slug={slug} rows={rows} cardState={cardState} checks={checks} extras={ctx.prefs.payments} readOnly={ctx.readOnly} />;
 }

@@ -1,8 +1,8 @@
 'use server';
 
 import { revalidatePath } from 'next/cache';
-import { PAYMENT_PRESETS, paymentOptionSchema, type PaymentPresetKey } from '@rental/core';
-import { applyPaymentPreset, deletePaymentOption, reorderPaymentOptions, savePaymentOption } from '@rental/db';
+import { PAYMENT_PRESETS, paymentExtrasSchema, paymentOptionSchema, type PaymentPresetKey } from '@rental/core';
+import { applyPaymentPreset, deletePaymentOption, reorderPaymentOptions, savePaymentOption, updatePreferences } from '@rental/db';
 import { invalid, type ActionResult } from '@/lib/result';
 import { requireSettingsAccess } from '../context';
 import { db } from '../db';
@@ -54,5 +54,17 @@ export async function reorderPaymentOptionsAction(slug: string, ids: string[]): 
     await reorderPaymentOptions(db, ctx.tenant.id, ids);
     refresh(slug);
     return { ok: true };
+  });
+}
+
+/** Card extras: Apple Pay and Google Pay, bank debit, pay later, Cash App Pay and the card fee. */
+export async function savePaymentExtrasAction(slug: string, input: unknown): Promise<ActionResult> {
+  return run(async () => {
+    const ctx = await requireSettingsAccess(slug);
+    const parsed = paymentExtrasSchema.safeParse(input);
+    if (!parsed.success) return invalid(parsed.error);
+    await updatePreferences(db, ctx.tenant.id, ctx.actor, 'payments', parsed.data);
+    refresh(slug);
+    return { ok: true, message: 'Saved. Customers see the change on their next payment.' };
   });
 }

@@ -1,4 +1,5 @@
 import { agreementSchema } from './agreement';
+import { paymentExtrasSchema } from './payment-options';
 import { messagingSettingsSchema } from './messaging';
 import { z } from 'zod';
 import { CORNERS, HEX_RE, checkAccent } from './theme';
@@ -396,6 +397,8 @@ export const tenantPreferencesSchema = z.object({
   messaging: messagingSettingsSchema.default(messagingSettingsSchema.parse({})),
   /** Phase 2b: the rental agreement and quote-page policies. Empty body/policies = the defaults. */
   agreement: agreementSchema.default(agreementSchema.parse({})),
+  /** Payment plan, release 2: wallets, bank debit, pay later, Cash App Pay and the card fee. */
+  payments: paymentExtrasSchema.default(paymentExtrasSchema.parse({})),
 });
 export type TenantPreferences = z.infer<typeof tenantPreferencesSchema>;
 
