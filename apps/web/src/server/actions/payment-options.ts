@@ -16,6 +16,11 @@ export async function applyPaymentPresetAction(slug: string, key: string): Promi
   return run(async () => {
     const ctx = await requireSettingsAccess(slug);
     if (!PAYMENT_PRESETS.some((p) => p.key === key)) return { ok: false, error: 'Choose one of the options on the page.' };
+    if (key === 'cards') {
+      const card = (await getIntegrations(db, ctx.tenant.id)).orgPayments;
+      const on = card?.provider === 'stripe' && (card.hasSecret || card.connectionMode === 'connect');
+      return on ? { ok: true, message: 'Cards are already connected. Customers can pay by card on the quote page.' } : { ok: false, error: 'Cards need a card provider. Use "Connect cards" just below to link Stripe.' };
+    }
     const r = await applyPaymentPreset(db, ctx.tenant.id, ctx.actor, key as PaymentPresetKey);
     refresh(slug);
     const needs = PAYMENT_PRESETS.find((p) => p.key === key)!.methods.filter((m) => r.added.includes(m) && ['zelle', 'venmo'].includes(m));

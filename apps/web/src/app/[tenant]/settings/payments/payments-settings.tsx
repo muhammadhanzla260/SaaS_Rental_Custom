@@ -3,7 +3,7 @@
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { AlertTriangle, ArrowDown, ArrowUp, Check, CreditCard, Info, Plus, Trash2 } from 'lucide-react';
-import { useState, useTransition } from 'react';
+import { useRef, useState, useTransition } from 'react';
 import { kindInfo, PAYMENT_KINDS, PAYMENT_PRESETS, type PaymentExtras, type PaymentKind } from '@rental/core';
 import { Button, Card, cx, Field, Input, Notice, PageTitle, Pill, Select, Textarea, Toggle, useToast } from '@/components/kit';
 import { PageBody, Topbar } from '@/components/shell/app-shell';
@@ -59,7 +59,7 @@ export function PaymentsSettings({ slug, rows, cardState, checks, extras, connec
                 >
                   <span className="flex w-full items-center justify-between gap-2">
                     <span className="text-sm font-semibold text-fg">{p.title}</span>
-                    {covered && <Pill tone="success">Added</Pill>}
+                    {covered ? <Pill tone="success">In use</Pill> : <span className="text-[13px] font-semibold text-accent">Use this →</span>}
                   </span>
                   <span className="text-[13px] text-fg-2">{p.text}</span>
                 </button>
@@ -115,7 +115,7 @@ export function PaymentsSettings({ slug, rows, cardState, checks, extras, connec
               <Button variant="secondary" icon={<Plus className="size-4" />} disabled={!adding || pending}
                 onClick={() => {
                   const info = kindInfo(adding)!;
-                  start(async () => { const r = await savePaymentOptionAction(slug, { kind: info.kind, label: info.label, instructions: info.suggested, enabled: false }); setAdding(''); done(r); });
+                  start(async () => { const r = await savePaymentOptionAction(slug, { kind: info.kind, label: info.label, instructions: info.suggested, enabled: !info.needsDetails }); setAdding(''); done(r); });
                 }}>Add</Button>
             </div>
           )}
@@ -149,21 +149,31 @@ function OptionCard({ slug, row, readOnly, first, last, onMove, onDone }: {
   const [open, setOpen] = useState(info.needsDetails && !row.enabled);
   const [errs, setErrs] = useState<Record<string, string>>({});
   const [pending, start] = useTransition();
+  const busy = useRef(false);
+  const [confirmRemove, setConfirmRemove] = useState(false);
   const dirty = JSON.stringify(v) !== JSON.stringify(row);
   const set = <K extends keyof OptionRow>(k: K, val: OptionRow[K]) => setV((p) => ({ ...p, [k]: val }));
   const body = (enabled = v.enabled) => ({
     id: v.id, kind: v.kind, label: v.label, instructions: v.instructions, enabled, appliesTo: v.appliesTo, minAmount: v.minAmount, maxAmount: v.maxAmount,
   });
-  const save = (enabled = v.enabled) => start(async () => {
-    const r = await savePaymentOptionAction(slug, body(enabled));
-    if (!r.ok) {
-      setErrs(r.fieldErrors ?? {});
-      if (!r.fieldErrors) onDone(r);
-      return;
-    }
-    setErrs({});
-    onDone(r);
-  });
+  const save = (enabled = v.enabled) => {
+    if (busy.current) return;
+    busy.current = true;
+    start(async () => {
+      const r = await savePaymentOptionAction(slug, body(enabled));
+      busy.current = false;
+      if (!r.ok) {
+        // QA AM-A1: the switch shows what is really saved, not what was just refused.
+        setV((p) => ({ ...p, enabled: row.enabled }));
+        setErrs(r.fieldErrors ?? {});
+        if (r.fieldErrors?.instructions) setOpen(true);
+        if (!r.fieldErrors) onDone(r);
+        return;
+      }
+      setErrs({});
+      onDone(r);
+    });
+  };
   const id = `opt-${row.id}`;
   return (
     <Card className="flex flex-col gap-4 p-4 sm:p-5">
@@ -173,15 +183,15 @@ function OptionCard({ slug, row, readOnly, first, last, onMove, onDone }: {
           <div className="text-[13px] text-fg-2">{v.enabled ? 'Customers can choose this.' : info.needsDetails ? 'Off. Add your details, then switch it on.' : 'Off. Customers cannot see it.'}</div>
         </div>
         <div className="flex items-center gap-2">
-          <Toggle checked={v.enabled} disabled={readOnly || pending} label={<span className="sr-only">Offer {info.label}</span>} onChange={(on) => { set('enabled', on); save(on); }} />
-          <button type="button" aria-label={`Move ${info.label} up`} disabled={readOnly || first} onClick={() => onMove(-1)} className="press grid size-9 place-items-center rounded-[var(--radius-control)] border border-control text-fg-2 hover:bg-hover disabled:opacity-40"><ArrowUp className="size-4" /></button>
-          <button type="button" aria-label={`Move ${info.label} down`} disabled={readOnly || last} onClick={() => onMove(1)} className="press grid size-9 place-items-center rounded-[var(--radius-control)] border border-control text-fg-2 hover:bg-hover disabled:opacity-40"><ArrowDown className="size-4" /></button>
+          <Toggle checked={v.enabled} disabled={readOnly || pending} label={<span className="sr-only">Offer {info.label}</span>} onChange={(on) => { if (busy.current) return; set('enabled', on); save(on); }} />
+          <button type="button" aria-label={`Move ${info.label} up`} disabled={readOnly || first} onClick={() => onMove(-1)} className="press grid size-11 place-items-center rounded-[var(--radius-control)] border border-control text-fg-2 hover:bg-hover disabled:opacity-40 sm:size-9"><ArrowUp className="size-4" /></button>
+          <button type="button" aria-label={`Move ${info.label} down`} disabled={readOnly || last} onClick={() => onMove(1)} className="press grid size-11 place-items-center rounded-[var(--radius-control)] border border-control text-fg-2 hover:bg-hover disabled:opacity-40 sm:size-9"><ArrowDown className="size-4" /></button>
         </div>
       </div>
 
       {!open && (
         <div className="flex flex-wrap items-start justify-between gap-3">
-          <p className="min-w-0 flex-1 whitespace-pre-line text-[13px] text-fg-2">{v.label !== info.label ? <><span className="font-semibold text-fg">{v.label}</span> · </> : null}{v.instructions || 'No instructions yet.'}</p>
+          <p className="min-w-0 flex-1 whitespace-pre-line break-words text-[13px] text-fg-2 [overflow-wrap:anywhere]">{v.label !== info.label ? <><span className="font-semibold text-fg">{v.label}</span> · </> : null}{v.instructions || 'No instructions yet.'}</p>
           {!readOnly && <Button size="sm" variant="secondary" onClick={() => setOpen(true)}>Edit</Button>}
         </div>
       )}
@@ -211,8 +221,8 @@ function OptionCard({ slug, row, readOnly, first, last, onMove, onDone }: {
                 <option value="balance">Balance only</option>
               </Select>
             </Field>
-            <Field label="Smallest amount" htmlFor={`${id}-min`} optional error={errs.minAmount}>
-              <Input id={`${id}-min`} inputMode="decimal" value={v.minAmount} placeholder="No minimum" onChange={(e) => set('minAmount', e.target.value)} />
+            <Field label="Smallest amount" htmlFor={`${id}-min`} optional error={errs.minAmount} hint="Dollars, like 50 or 49.99. Leave empty (or 0) for no limit.">
+              <Input id={`${id}-min`} inputMode="decimal" value={v.minAmount} placeholder="No minimum" invalid={!!errs.minAmount} onChange={(e) => set('minAmount', e.target.value)} />
             </Field>
             <Field label="Largest amount" htmlFor={`${id}-max`} optional error={errs.maxAmount}>
               <Input id={`${id}-max`} inputMode="decimal" value={v.maxAmount} placeholder="No limit" invalid={!!errs.maxAmount} onChange={(e) => set('maxAmount', e.target.value)} />
@@ -225,8 +235,16 @@ function OptionCard({ slug, row, readOnly, first, last, onMove, onDone }: {
         <div className="flex flex-wrap items-center gap-3">
           <Button size="sm" pending={pending} disabled={!dirty} onClick={() => save()}>Save</Button>
           <button type="button" className="text-[13px] font-semibold text-fg-2 hover:text-fg" onClick={() => { setV(row); setErrs({}); setOpen(false); }}>Close</button>
-          <button type="button" aria-label={`Remove ${info.label}`} className="press ms-auto inline-flex items-center gap-1.5 text-[13px] font-semibold text-danger hover:underline" disabled={pending}
-            onClick={() => start(async () => onDone(await deletePaymentOptionAction(slug, row.id)))}><Trash2 className="size-4" /> Remove</button>
+          {confirmRemove ? (
+            <span className="ms-auto inline-flex items-center gap-3 text-[13px]">
+              <span className="text-fg-2">Remove {info.label}? Customers stop seeing it.</span>
+              <button type="button" className="font-semibold text-danger hover:underline" disabled={pending} onClick={() => start(async () => onDone(await deletePaymentOptionAction(slug, row.id)))}>Yes, remove</button>
+              <button type="button" className="font-semibold text-fg-2 hover:text-fg" onClick={() => setConfirmRemove(false)}>Keep</button>
+            </span>
+          ) : (
+            <button type="button" aria-label={`Remove ${info.label}`} className="press ms-auto inline-flex items-center gap-1.5 text-[13px] font-semibold text-danger hover:underline" disabled={pending}
+              onClick={() => setConfirmRemove(true)}><Trash2 className="size-4" /> Remove</button>
+          )}
         </div>
       )}
       </>}
@@ -250,8 +268,8 @@ function CardExtras({ slug, initial, connected, readOnly, onDone }: {
   });
   const rows: { key: keyof Omit<PaymentExtras, 'cardFeePercent'>; title: string; sub: string }[] = [
     { key: 'wallets', title: 'Apple Pay and Google Pay', sub: 'One tap on phones that have them. Same fees as cards.' },
-    { key: 'bankDebit', title: 'Bank account (ACH)', sub: 'Lower fees, good for big orders. The money takes a few business days to clear; the booking is confirmed when it does.' },
-    { key: 'payLater', title: 'Pay later: Affirm, Afterpay, Klarna', sub: 'The customer pays in instalments; you are paid in full. Shown only where the amount qualifies.' },
+    { key: 'bankDebit', title: 'Pay from a bank account', sub: 'Lower fees, good for big orders. The money takes a few business days to clear; the booking is confirmed when it does.' },
+    { key: 'payLater', title: 'Pay later: Affirm, Afterpay, Klarna', sub: 'The customer pays in installments; you are paid in full right away. Shown only where the amount qualifies.' },
     { key: 'cashAppPay', title: 'Cash App Pay', sub: 'Customers pay from their Cash App balance.' },
   ];
   return (
@@ -262,7 +280,7 @@ function CardExtras({ slug, initial, connected, readOnly, onDone }: {
       </div>
       <fieldset disabled={readOnly || !connected} className="flex min-w-0 flex-col gap-3 disabled:opacity-60">
         {rows.map((r) => (
-          <Toggle key={r.key} checked={v[r.key]} label={r.title} sub={r.sub} onChange={(on) => setV((p) => ({ ...p, [r.key]: on }))} />
+          <Toggle key={r.key} checked={connected && v[r.key]} label={r.title} sub={r.sub} onChange={(on) => setV((p) => ({ ...p, [r.key]: on }))} />
         ))}
         <Field label="Card fee" htmlFor="card-fee" optional error={err ?? undefined}
           hint="Added on top of online card payments only (0 to 4%). Some states and card rules limit card fees, so check before you switch it on.">

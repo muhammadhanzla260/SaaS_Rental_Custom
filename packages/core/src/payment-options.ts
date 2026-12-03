@@ -32,8 +32,15 @@ export const PAYMENT_PRESETS = [
 ] as const;
 export type PaymentPresetKey = (typeof PAYMENT_PRESETS)[number]['key'];
 
-const amount = z.union([z.literal(''), z.coerce.number().min(0, 'Use a positive amount.').max(1_000_000)]).optional()
-  .transform((v) => (v === '' || v === undefined || v === 0 ? undefined : v));
+const amount = z.preprocess(
+  (v) => (typeof v === 'string' ? v.replace(/[$,\s]/g, '') : v),
+  z.union([
+    z.literal(''),
+    z.coerce.number({ error: 'Enter an amount like 50 or 49.99.' }).refine((n) => Number.isFinite(n), 'Enter an amount like 50 or 49.99.')
+      .min(0, 'Use 0 or more.').max(1_000_000, 'Keep it under $1,000,000.')
+      .refine((n) => Math.abs(n * 100 - Math.round(n * 100)) < 1e-6, 'Use dollars and cents, like 49.99.'),
+  ]).optional(),
+).transform((v) => (v === '' || v === undefined || v === 0 ? undefined : (v as number)));
 
 export const paymentOptionSchema = z
   .object({

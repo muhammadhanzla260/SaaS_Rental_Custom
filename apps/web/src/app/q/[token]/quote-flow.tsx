@@ -498,7 +498,7 @@ function OtherWays({ view: v, plan, hasCard, amount }: { view: QuoteView; plan: 
       </div>
       {chosen && (
         <div className="rounded-[var(--radius-card)] border border-subtle bg-sunken p-4">
-          <p className="whitespace-pre-line text-sm text-fg">{renderInstructions(chosen.instructions || `Pay {amount} by ${chosen.label}.`, { order: v.order.number, amount })}</p>
+          <p className="whitespace-pre-line break-words text-sm text-fg [overflow-wrap:anywhere]">{renderInstructions(chosen.instructions || `Pay {amount} by ${chosen.label}.`, { order: v.order.number, amount })}</p>
           <Button size="lg" className="mt-4 !bg-[var(--qb)] !text-[var(--qon)]" pending={busy}
             onClick={() => start(async () => {
               const r = await quotePromisePaymentAction(v.token, chosen.id, plan);
@@ -518,7 +518,7 @@ function PromiseCard({ view: v, onChange }: { view: QuoteView; onChange: () => v
   return (
     <div className="mt-6 rounded-[var(--radius-card)] border-2 border-[var(--qb)] p-4">
       <p className="font-semibold text-fg">You chose to pay {p.amount} by {p.label}.</p>
-      {p.instructions && <p className="mt-2 whitespace-pre-line text-sm text-fg-2">{renderInstructions(p.instructions, { order: v.order.number, amount: p.amount })}</p>}
+      {p.instructions && <p className="mt-2 whitespace-pre-line break-words text-sm text-fg-2 [overflow-wrap:anywhere]">{renderInstructions(p.instructions, { order: v.order.number, amount: p.amount })}</p>}
       <p className="mt-2 text-[13px] text-fg-3">{v.brand.name} will confirm your booking when the payment arrives.</p>
       <button type="button" className="mt-3 text-sm font-semibold text-fg underline" onClick={onChange}>Pay a different way</button>
     </div>
