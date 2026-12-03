@@ -63,7 +63,7 @@ export async function loadBuilder(slug: string, orderId: string | null, opts: { 
 
   return {
     slug,
-    promise: promise ? { label: promise.label, amountCents: promise.amountCents, plan: promise.plan, at: promise.createdAt.toISOString() } : null,
+    promise: promise ? { label: promise.label, kind: promise.kind, amountCents: promise.amountCents, plan: promise.plan, at: promise.createdAt.toISOString() } : null,
     currency: ctx.tenant.currency,
     country: ctx.tenant.country,
     orgTimezone: ctx.tenant.timezone,

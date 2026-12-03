@@ -64,6 +64,8 @@ type Props = {
   tipBaseCents: number;
   policies: { key: string; title: string; text: string }[]; signedOnline: boolean; bufferLabel: string; calendarHref: string;
   canRecordPayment: boolean;
+  /** How the customer said they will pay on the quote page (payment_options kind), if they did. */
+  promisedKind?: string | null;
   /** Stripe connected for this order's location (its mode and public key), and the customer's saved card. */
   cards: { available: boolean; testMode: boolean; publishableKey: string | null; saved: SavedCard | null };
   customerEmail: string | null;
@@ -119,7 +121,10 @@ function Body(props: Props & { setLocked: (x: boolean) => void }) {
   const dueCents = Math.max(0, live.totalCents - paidCents);
   const startPlan: Plan = booked ? 'full' : depositCents > 0 ? 'deposit' : 'full';
   const [tab, setTab] = useState<PayTab>(initialTab);
-  const [method, setMethod] = useState<string>(cards.available && canRecordPayment ? 'card' : 'check');
+  // QA AM-B07: start on the way the customer said they would pay (Zelle, cash...), else card or check.
+  const pk = props.promisedKind;
+  const promised = pk && pk !== 'gift_card' && MANUAL_METHODS.some((m) => m.value === pk) ? pk : pk === 'pay_driver' ? 'cash' : null;
+  const [method, setMethod] = useState<string>(promised ?? (cards.available && canRecordPayment ? 'card' : 'check'));
   const [source, setSource] = useState<Source>(cards.saved ? 'saved' : 'new');
   const [plan, setPlan] = useState<Plan>(startPlan);
   const [amount, setAmount] = useState(((startPlan === 'deposit' ? depositCents : dueCents) / 100).toFixed(2));

@@ -5,6 +5,7 @@ import { customers, invoices, locations, orders, paymentMethods, payments, refun
 import { audit, type Actor } from './audit';
 import { localToday as todayAt } from './clock';
 import { OrgError } from './errors';
+import { settlePromiseTx } from './payment-options';
 import { enqueueOrderMessage, enqueuePaymentConfirmation } from './messaging';
 
 export type Invoice = typeof invoices.$inferSelect;
@@ -290,6 +291,7 @@ export function recordGatewayPayment(db: Db, tenantId: string, actor: Actor, ord
         gatewayRef: p.ref, cardBrand: p.brand ?? null, cardLast4: p.last4 ?? null, steps: p.steps ?? {}, note: p.note ?? null, createdByUserId: actor.userId ?? null,
       })
       .returning();
+    if (p.amountCents > 0) await settlePromiseTx(tx, tenantId, orderId, pay!.id, p.amountCents);
     await tx
       .update(orders)
       .set({ paidCents: order.paidCents + p.amountCents, unpaidReason: null, expectedPaymentOn: null, version: order.version + 1 })

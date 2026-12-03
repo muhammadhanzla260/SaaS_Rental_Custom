@@ -97,7 +97,8 @@ export default async function QuotePage({ params, searchParams }: { params: Prom
     returningIntent: sp.payment_intent ?? null,
     currency: q.tenant.currency,
     options: options.map((m) => ({ id: m.id, label: m.label, kind: m.kind, instructions: m.instructions ?? '' })),
-    promise: promise ? { label: promise.label, amount: money(promise.amountCents), instructions: options.find((m) => m.kind === promise.kind)?.instructions ?? null } : null,
+    // AM-B06: once booked, only a promise for the balance still means something.
+    promise: promise && (open || promise.plan === 'balance') ? { label: promise.label, amount: money(promise.amountCents), instructions: options.find((m) => m.kind === promise.kind)?.instructions ?? null } : null,
   };
   return <QuoteFlow view={view} />;
 }

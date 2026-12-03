@@ -77,7 +77,7 @@ export type BuilderData = {
   credits: BuilderCredit[];
   order: BuilderOrder | null;
   /** The customer said on the quote page how they will pay (Zelle, cash, pay the driver...), until staff record it. */
-  promise: { label: string; amountCents: number; plan: string; at: string } | null;
+  promise: { label: string; kind: string; amountCents: number; plan: string; at: string } | null;
 };
 
 /** One editable line in the builder. `price` is the typed unit price ('' = automatic). */

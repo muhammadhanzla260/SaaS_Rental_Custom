@@ -112,7 +112,7 @@ export function CancelOrderModal({
       {phase.kind === 'form' && (
         <div className="flex flex-col gap-4">
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-            <Field label="Reason" htmlFor="cx-reason">
+            <Field label="Reason" htmlFor="cx-reason" error={err === 'Choose a reason.' ? err : undefined}>
               <Select id="cx-reason" value={reason} onChange={(e) => setReason(e.target.value)}>
                 <option value="">Choose…</option>
                 {CANCEL_REASONS.map((r) => <option key={r} value={r}>{r}</option>)}

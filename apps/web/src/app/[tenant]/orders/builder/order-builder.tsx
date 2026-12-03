@@ -574,6 +574,7 @@ export function OrderBuilder({ data, coach = null }: { data: BuilderData; coach?
         bufferLabel={bufferLabel}
         calendarHref={`/${data.slug}/calendar?date=${d.date}&loc=${d.locationId}`}
         canRecordPayment={data.perms.recordPayment}
+        promisedKind={data.promise?.kind ?? null}
         cards={{
           available: !!data.cards.locations[d.locationId],
           testMode: !!data.cards.locations[d.locationId]?.testMode,

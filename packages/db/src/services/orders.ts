@@ -629,6 +629,7 @@ async function recordPaymentTx(
       note: p.note ?? null, createdByUserId: actor.userId ?? null, steps: p.requestKey ? { requestKey: p.requestKey } : {},
     })
     .returning();
+  if (p.amountCents > 0) await settlePromiseTx(tx, tenantId, order.id, pay!.id, p.amountCents);
   return pay!;
 }
 
@@ -1032,7 +1033,6 @@ export async function recordPaymentInTx(tx: Tx, tenantId: string, actor: Actor, 
       .set({ paidCents: order.paidCents + cents, version: order.version + 1 })
       .where(and(eq(orders.tenantId, tenantId), eq(orders.id, id)))
       .returning();
-    await settlePromiseTx(tx, tenantId, id, pay.id, cents);
     await recordVersion(tx, tenantId, actor, after!, 'payment', { Payment: { from: '', to: `${pay.number} · ${pay.method} · ${money(cents)}` } });
     await audit(tx, tenantId, actor, { type: 'order', id }, 'order.payment', { number: order.number, payment: pay.number, cents });
     // Staff ticking "Send receipt" always sends; otherwise the automation decides.

@@ -13,7 +13,7 @@ import { tenants, users } from '../schema';
 import { createProduct } from './catalog';
 import { createCustomer } from './customers';
 import { listLocations } from './locations';
-import { createOrder, getOrder, recordPayment } from './orders';
+import { createOrder, getOrder, recordPayment, transitionOrder } from './orders';
 import { setupOrganization } from './organizations';
 import {
   applyPaymentPreset, customerPaymentOptions, deletePaymentOption, listPaymentOptions, pendingPromise, promisePayment, reorderPaymentOptions, savePaymentOption,
@@ -159,5 +159,20 @@ describe('QA fixes (2 Dec)', () => {
     }), prefs);
     const cash = (await listPaymentOptions(db, tenantId)).find((m) => m.kind === 'cash')!;
     await expect(promisePayment(db, tenantId, { type: 'customer' }, o2.id, { methodId: cash.id, plan: 'full', amountCents: o2.totalCents + 1 })).rejects.toThrow(/more than this order still owes/);
+  });
+});
+
+describe('QA fixes (3 Dec)', () => {
+  it('AM-B05: booking with a payment settles the promise too, so the staff note shows what is really left', async () => {
+    const o = await createOrder(db, tenantId, actor, orderSchema.parse({
+      customerId: (await getOrder(db, tenantId, orderId))!.customerId, locationId, startsAt: new Date(Date.UTC(2027, 5, 11, 16)), endsAt: new Date(Date.UTC(2027, 5, 11, 21)),
+      eventAddress: { line1: '1100 Congress Ave', city: 'Austin', country: 'US', lat: 30.2747, lng: -97.7404 }, lines: [{ name: 'Tent', quantity: 1, serviceMode: 'staffed', overridePrice: 100 }],
+    }), prefs);
+    const cash = (await listPaymentOptions(db, tenantId)).find((m) => m.kind === 'cash')!;
+    await promisePayment(db, tenantId, { type: 'customer' }, o.id, { methodId: cash.id, plan: 'deposit', amountCents: o.depositDueCents });
+    await transitionOrder(db, tenantId, actor, o.id, 'book', prefs, { booking: { method: 'manual', payMethod: 'cash', amount: 5 } });
+    expect((await pendingPromise(db, tenantId, o.id))!.amountCents).toBe(o.depositDueCents - 500);
+    await recordPayment(db, tenantId, actor, o.id, prefs, { method: 'cash', amount: (o.depositDueCents - 500) / 100, receipt: false });
+    expect(await pendingPromise(db, tenantId, o.id)).toBeNull();
   });
 });

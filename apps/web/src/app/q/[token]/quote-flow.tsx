@@ -293,6 +293,9 @@ function Pay({ view: v, onPaid }: { view: QuoteView; onPaid: (p: { number: strin
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
   const [changing, setChanging] = useState(false);
+  // AM-B01: show the choice at once; the page refresh catches up behind it.
+  const [chosen, setChosen] = useState<QuoteView['promise']>(null);
+  const promise = chosen ?? v.promise;
   const booked = v.state === 'balance';
 
   // Coming back from a bank's 3-D Secure page: finish the payment straight away.
@@ -355,8 +358,8 @@ function Pay({ view: v, onPaid }: { view: QuoteView; onPaid: (p: { number: strin
         </div>
       )}
       {v.signature && !booked && <p className="mt-2 flex items-center gap-1.5 text-[13px] text-success-fg"><Check className="size-4" /> Signed by {v.signature.name}</p>}
-      {v.promise && !changing ? (
-        <PromiseCard view={v} onChange={() => setChanging(true)} />
+      {promise && !changing ? (
+        <PromiseCard view={{ ...v, promise }} onChange={() => setChanging(true)} />
       ) : !v.gateway ? (
         v.options.length ? null : <Notice className="mt-6">{v.brand.name} hasn’t switched on card payments yet. Please call {v.brand.phone ?? 'the office'} to pay and book.</Notice>
       ) : !intent ? (
@@ -374,8 +377,8 @@ function Pay({ view: v, onPaid }: { view: QuoteView; onPaid: (p: { number: strin
           <CardForm view={v} intent={intent} onPaid={onPaid} onError={(e) => toast(e, 'error')} />
         </Elements>
       )}
-      {(!v.promise || changing) && v.options.length > 0 && !intent && (
-        <OtherWays view={v} plan={booked ? 'deposit' : plan} hasCard={!!v.gateway} amount={booked ? v.due.amount : full || v.order.depositCents <= 0 ? v.order.full : v.order.deposit} />
+      {(!promise || changing) && v.options.length > 0 && !intent && (
+        <OtherWays view={v} onChosen={(p) => { setChosen(p); setChanging(false); }} plan={booked ? 'deposit' : plan} hasCard={!!v.gateway} amount={booked ? v.due.amount : full || v.order.depositCents <= 0 ? v.order.full : v.order.deposit} />
       )}
       {!intent && <GiftCardBox view={v} />}
       {!!v.gateway?.cardFeePercent && !intent && <p className="mt-4 text-[13px] text-fg-2">A {v.gateway.cardFeePercent}% card fee is added when you pay online. The other ways to pay have no fee.</p>}
@@ -438,7 +441,7 @@ function Summary({ view: v }: { view: QuoteView }) {
         <span className="font-semibold" style={{ color: 'var(--qb)' }}>{v.state === 'balance' ? 'Due now' : 'Deposit to book'}</span>
         <span className="mono font-bold" style={{ color: 'var(--qb)' }}>{v.due.amount}</span>
       </div>
-      {v.state === 'quote' && <p className="mt-3 text-[13px] text-fg-2">{v.order.depositCents > 0 ? `Balance of ${v.order.balance} on the event day, or pay ${v.order.full} in full.` : `${v.order.full} due on the event day, or pay in full now.`}</p>}
+      {v.state === 'quote' && <p className="mt-3 text-[13px] text-fg-2">{v.order.depositCents > 0 ? `Balance of ${v.order.balance} on the event day, or pay ${v.order.full} in full.` : (v.gateway ? `${v.order.full} due on the event day, or pay in full now.` : `${v.order.full} due on the event day.`)}</p>}
       <p className="mt-3 text-[13px] text-fg-2">
         {v.order.validUntil && v.state === 'quote' ? `Quote valid until ${v.order.validUntil}. ` : ''}Questions? Reply to the email{v.brand.phone ? ` or call ${v.brand.phone}` : ''}.
       </p>
@@ -457,7 +460,7 @@ function Done({ view: v, paid }: { view: QuoteView; paid: { number: string; last
       <h1 className="mt-5 font-display text-[30px] font-extrabold tracking-tight text-fg">You’re booked, {v.firstName}!</h1>
       <p className="mt-2 text-fg-2">{v.order.dateLong} · {v.order.timeRange} · {v.order.where}</p>
       <dl className="mx-auto mt-6 max-w-sm divide-y divide-subtle rounded-[var(--radius-card)] border border-subtle text-start text-[15px]">
-        {receipt && <div className="flex justify-between gap-3 px-4 py-3"><dt className="text-fg-2">Paid{last4 ? ` · card ending ${last4}` : ''}</dt><dd className="mono font-semibold text-fg">{last?.amount ?? v.order.paid}</dd></div>}
+        {receipt && <div className="flex justify-between gap-3 px-4 py-3"><dt className="text-fg-2">Paid{last4 ? ` · card ending ${last4}` : ''}</dt><dd className="mono font-semibold text-fg">{v.order.paid}</dd></div>}
         <div className="flex justify-between gap-3 px-4 py-3">
           <dt className="text-fg-2">Balance{v.order.balanceDue ? ` · ${v.order.autoCharge ? 'charged' : 'due'} ${v.order.balanceDue}` : ''}</dt>
           <dd className="mono font-semibold text-fg">{v.order.balance}</dd>
@@ -479,7 +482,7 @@ function Done({ view: v, paid }: { view: QuoteView; paid: { number: string; last
 
 // --- other ways to pay (Zelle, cash, pay the driver...) ------------------------------------------------------
 
-function OtherWays({ view: v, plan, hasCard, amount }: { view: QuoteView; plan: 'deposit' | 'full'; hasCard: boolean; amount: string }) {
+function OtherWays({ view: v, plan, hasCard, amount, onChosen }: { view: QuoteView; plan: 'deposit' | 'full'; hasCard: boolean; amount: string; onChosen: (p: NonNullable<QuoteView['promise']>) => void }) {
   const router = useRouter();
   const toast = useToast();
   const [pick, setPick] = useState<string | null>(v.options.length === 1 ? v.options[0]!.id : null);
@@ -504,8 +507,9 @@ function OtherWays({ view: v, plan, hasCard, amount }: { view: QuoteView; plan: 
               const r = await quotePromisePaymentAction(v.token, chosen.id, plan);
               if (!r.ok) { toast(r.error, 'error'); return; }
               toast(r.message ?? 'Thanks!');
+              onChosen({ label: chosen.label, amount, instructions: chosen.instructions || null });
               router.refresh();
-            })}>I’ll pay by {chosen.label}</Button>
+            })}>{chosen.kind === 'pay_driver' ? 'I’ll pay the driver' : `I’ll pay by ${chosen.label}`}</Button>
           <p className="mt-2 text-[12px] text-fg-3">Your booking is confirmed once {v.brand.name} receives the payment.</p>
         </div>
       )}
