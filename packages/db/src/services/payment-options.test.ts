@@ -13,7 +13,7 @@ import { tenants, users } from '../schema';
 import { createProduct } from './catalog';
 import { createCustomer } from './customers';
 import { listLocations } from './locations';
-import { createOrder, recordPayment } from './orders';
+import { createOrder, getOrder, recordPayment } from './orders';
 import { setupOrganization } from './organizations';
 import {
   applyPaymentPreset, customerPaymentOptions, deletePaymentOption, listPaymentOptions, pendingPromise, promisePayment, reorderPaymentOptions, savePaymentOption,
@@ -139,5 +139,25 @@ describe('customer promises', () => {
   it('Cash App can be recorded by staff', async () => {
     const r = await recordPayment(db, tenantId, actor, orderId, prefs, { method: 'cash_app', amount: 5, receipt: false });
     expect(r.payment.method).toBe('cash_app');
+  });
+});
+
+describe('QA fixes (2 Dec)', () => {
+  it('JG-03: two "collect the full due" payments at the same moment: exactly one is recorded', async () => {
+    const o = (await getOrder(db, tenantId, orderId))!;
+    const due = (o.totalCents - o.paidCents) / 100;
+    const res = await Promise.allSettled([1, 2].map(() => recordPayment(db, tenantId, actor, orderId, prefs, { method: 'cash', amount: due, capToDue: true, receipt: false })));
+    expect(res.filter((r) => r.status === 'fulfilled')).toHaveLength(1);
+    const after = (await getOrder(db, tenantId, orderId))!;
+    expect(after.paidCents).toBe(after.totalCents);
+  });
+
+  it('JG-08: a promise can never be for more than the order owes', async () => {
+    const o2 = await createOrder(db, tenantId, actor, orderSchema.parse({
+      customerId: (await getOrder(db, tenantId, orderId))!.customerId, locationId, startsAt: new Date(Date.UTC(2027, 5, 9, 16)), endsAt: new Date(Date.UTC(2027, 5, 9, 21)),
+      eventAddress: { line1: '1100 Congress Ave', city: 'Austin', country: 'US', lat: 30.2747, lng: -97.7404 }, lines: [{ name: 'Extra', quantity: 1, serviceMode: 'staffed', overridePrice: 50 }],
+    }), prefs);
+    const cash = (await listPaymentOptions(db, tenantId)).find((m) => m.kind === 'cash')!;
+    await expect(promisePayment(db, tenantId, { type: 'customer' }, o2.id, { methodId: cash.id, plan: 'full', amountCents: o2.totalCents + 1 })).rejects.toThrow(/more than this order still owes/);
   });
 });

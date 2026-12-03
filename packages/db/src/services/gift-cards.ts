@@ -7,7 +7,7 @@
 import { randomInt } from 'node:crypto';
 import { and, desc, eq, sql } from 'drizzle-orm';
 import { giftCardSchema, toCents, utcToWallTime, type GiftCardInput, type TenantPreferences } from '@rental/core';
-import { withTenant, type Db } from '../client';
+import { withTenant, type Db, type Tx } from '../client';
 import { giftCardRedemptions, giftCards, locations, orders, type GiftCardRow } from '../schema';
 import { audit, type Actor } from './audit';
 import { OrgError } from './errors';
@@ -22,8 +22,9 @@ export const normalizeGiftCode = (raw: string) => {
   return body.length === 8 ? `GC-${body.slice(0, 4)}-${body.slice(4)}` : null;
 };
 
-export function issueGiftCard(db: Db, tenantId: string, actor: Actor, raw: GiftCardInput) {
+export async function issueGiftCard(db: Db, tenantId: string, actor: Actor, raw: GiftCardInput) {
   const v = giftCardSchema.parse(raw);
+  if (v.validUntil && v.validUntil < new Date().toISOString().slice(0, 10)) throw new OrgError('The "use by" date is in the past.', 'invalid');
   return withTenant(db, tenantId, async (tx) => {
     for (let attempt = 0; attempt < 5; attempt++) {
       const code = `GC-${part()}-${part()}`;
@@ -98,4 +99,20 @@ export function redeemGiftCard(
     await audit(tx, tenantId, actor, { type: 'gift_card', id: card.id }, 'gift_card.redeemed', { code: card.code, order: order.number, cents });
     return { payment: r.payment, order: r.order, usedCents: cents, balanceCents: card.balanceCents - cents };
   });
+}
+
+/**
+ * Money refunded from a gift-card payment goes back on the card it came from (QA JG-02), never out as cash.
+ * Called inside the refund's transaction. A cancelled card still gets its balance back; it just cannot be spent.
+ */
+export async function restoreGiftCardTx(tx: Tx, tenantId: string, paymentId: string, cents: number) {
+  const [red] = await tx.select().from(giftCardRedemptions).where(and(eq(giftCardRedemptions.tenantId, tenantId), eq(giftCardRedemptions.paymentId, paymentId))).limit(1);
+  if (!red || cents <= 0) return null;
+  const [card] = await tx.select().from(giftCards).where(and(eq(giftCards.tenantId, tenantId), eq(giftCards.id, red.giftCardId))).for('update').limit(1);
+  if (!card) return null;
+  const back = Math.min(cents, card.initialCents - card.balanceCents);
+  if (back <= 0) return null;
+  await tx.update(giftCards).set({ balanceCents: card.balanceCents + back }).where(and(eq(giftCards.tenantId, tenantId), eq(giftCards.id, card.id)));
+  await audit(tx, tenantId, { type: 'system' }, { type: 'gift_card', id: card.id }, 'gift_card.restored', { code: card.code, cents: back, payment: paymentId });
+  return { code: card.code, cents: back };
 }

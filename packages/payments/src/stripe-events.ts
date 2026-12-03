@@ -34,8 +34,9 @@ export async function applyStripeEvent(db: Db, tenantId: string, event: Stripe.E
       // Only intents this workspace made (our metadata); anything else on the account is not ours to book.
       if (i.metadata?.tenant_id !== tenantId || !i.metadata?.order_id) return 'not one of ours';
       if (await findGatewayPayment(db, tenantId, i.id)) return 'already recorded';
-      await settleIntent(db, tenantId, i.metadata.order_id, i.id, i.metadata.purpose ?? '');
-      return 'payment recorded';
+      const r = await settleIntent(db, tenantId, i.metadata.order_id, i.id, i.metadata.purpose ?? '');
+      if (!r) return 'order not found';
+      return 'ok' in r && !r.ok ? `not recorded: ${r.error}` : 'payment recorded';
     }
     case 'charge.refunded': {
       const c = event.data.object as Stripe.Charge;
@@ -70,14 +71,16 @@ export async function applyStripeEvent(db: Db, tenantId: string, event: Stripe.E
 /** Store once, apply, mark. A failure releases the event so Stripe's retry processes it. */
 export async function handleStripeEvent(db: Db, tenantId: string, event: Stripe.Event) {
   // Keep what we store small: the id and type are enough to recognise a resend.
-  const first = await recordWebhook(db, 'stripe', event.id, { type: event.type, account: event.account ?? null, object: (event.data.object as { id?: string }).id ?? null });
+  // Event ids are unique per Stripe account, not across accounts: keep them apart per workspace (QA JG-06).
+  const key = `${tenantId}:${event.id}`;
+  const first = await recordWebhook(db, 'stripe', key, { type: event.type, account: event.account ?? null, object: (event.data.object as { id?: string }).id ?? null });
   if (!first) return { duplicate: true as const, result: 'already processed' };
   try {
     const result = await applyStripeEvent(db, tenantId, event);
-    await markWebhook(db, 'stripe', event.id, tenantId, result);
+    await markWebhook(db, 'stripe', key, tenantId, result);
     return { duplicate: false as const, result };
   } catch (e) {
-    await releaseWebhook(db, 'stripe', event.id).catch(() => {});
+    await releaseWebhook(db, 'stripe', key).catch(() => {});
     throw e;
   }
 }

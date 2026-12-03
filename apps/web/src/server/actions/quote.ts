@@ -11,10 +11,10 @@ import { after } from 'next/server';
 import { z } from 'zod';
 import { parsePreferences, signSchema, utcToWallTime } from '@rental/core';
 import {
-  enqueueOfficeAlert, getOrder, orderInputFrom, promisePayment, quoteContext, redeemGiftCard, resolveOrderToken, signAgreement, THROTTLE, throttleHit, transitionOrder, updateOrder, withTenant,
+  alertPayment, enqueueOfficeAlert, getOrder, orderInputFrom, promisePayment, quoteContext, redeemGiftCard, resolveOrderToken, signAgreement, THROTTLE, throttleHit, transitionOrder, updateOrder, withTenant,
 } from '@rental/db';
 import { dispatchMessage, dispatchOrder } from '@rental/messaging';
-import { amountDue, finishCardPayment, startCardPayment } from '@rental/payments';
+import { amountDue, finishCardPayment, startCardPayment, stillAvailable } from '@rental/payments';
 import { invalid, type ActionResult } from '@/lib/result';
 import { clientKey } from '../context';
 import { db } from '../db';
@@ -115,6 +115,9 @@ export async function quotePromisePaymentAction(token: string, optionId: string,
     const q = await load(token);
     if (expired(q)) return { ok: false, error: 'This quote has expired. Ask for a new one.' };
     if (open(q) && !q.signature) return { ok: false, error: 'Please sign the agreement first.' };
+    // QA JG-08: the link needs no sign-in, so choices are rate-limited per address.
+    const wait = await throttleHit(db, `promise:${q.tenant.id}:${await clientKey()}`, THROTTLE.onlineBooking);
+    if (wait) return { ok: false, error: `Too many tries. Try again in ${Math.ceil(wait / 60)} minutes, or call ${q.tenant.name}.` };
     const id = z.uuid().safeParse(optionId);
     const p = z.enum(['deposit', 'full']).safeParse(plan);
     if (!id.success || !p.success) return { ok: false, error: 'Choose how you would like to pay.' };
@@ -140,9 +143,21 @@ export async function quoteRedeemGiftCardAction(token: string, code: string): Pr
     const wait = await throttleHit(db, `giftcard:${q.tenant.id}:${await clientKey()}`, THROTTLE.onlineBooking);
     if (wait) return { ok: false, error: `Too many tries. Try again in ${Math.ceil(wait / 60)} minutes, or call ${q.tenant.name}.` };
     const prefs = parsePreferences(q.tenant.settings);
+    // QA JG-04: never spend a card on a quote that can no longer be booked.
+    if (open(q)) {
+      const avail = await stillAvailable(db, q);
+      if (!avail.ok) return { ok: false, error: `Sorry, ${avail.short.join(', ')} ${avail.short.length === 1 ? 'is' : 'are'} no longer available for this time. Your gift card was not used. Please contact ${q.tenant.name}.` };
+    }
     const r = await redeemGiftCard(db, q.tenant.id, { type: 'customer' }, q.order.id, prefs, { code: String(code ?? '') });
     if (open(q) && r.order.paidCents >= q.order.depositDueCents) {
-      await transitionOrder(db, q.tenant.id, { type: 'customer' }, q.order.id, 'book', prefs).catch((e) => console.error('[gift card book]', (e as Error).message));
+      try {
+        await transitionOrder(db, q.tenant.id, { type: 'customer' }, q.order.id, 'book', prefs);
+      } catch (e) {
+        // The payment stands; a person decides (book it, or refund it back onto the card).
+        await alertPayment(db, q.tenant.id, q.order.id, `giftcard-book:${r.payment.id}`,
+          `A gift card paid ${(r.usedCents / 100).toFixed(2)} on ${q.order.number}, but the order could not be booked automatically (${(e as Error).message}). Book it, or cancel and refund it back onto the card.`);
+        return { ok: true, message: `Your gift card paid ${(r.usedCents / 100).toFixed(2)}. ${q.tenant.name} will confirm your booking shortly.` };
+      }
     }
     after(() => dispatchOrder(db, q.tenant.id, q.order.id).catch((e) => console.error('[dispatch]', e)));
     const money = (c: number) => `$${(c / 100).toFixed(2)}`;

@@ -355,8 +355,9 @@ export function chargeInProgress(db: Db, tenantId: string, orderId: string) {
  * lower what the order has paid and tell the office. Idempotent on the gateway's refund id.
  */
 export function recordGatewayRefund(
-  db: Db, tenantId: string, p: { paymentRef: string; ref: string; amountCents: number; reason: string },
+  db: Db, tenantId: string, input: { paymentRef: string; ref: string; amountCents: number; reason: string },
 ) {
+  let p = input;
   return withTenant(db, tenantId, async (tx) => {
     const [pay] = await tx.select().from(payments).where(and(eq(payments.tenantId, tenantId), eq(payments.gatewayRef, p.paymentRef))).limit(1);
     if (!pay) return null;
@@ -364,6 +365,13 @@ export function recordGatewayRefund(
     if (!order) return null;
     const [dupe] = await tx.select({ id: refunds.id }).from(refunds).where(and(eq(refunds.tenantId, tenantId), eq(refunds.gatewayRef, p.ref))).limit(1);
     if (dupe) return null;
+    // QA JG-01: Stripe refunds the whole charge, card fee included, but only the payment (without the fee) was added
+    // to the order. Take off at most what is still refundable on this payment; the rest was the customer's card fee.
+    const [{ back }] = (await tx.execute(sql`select coalesce(sum(amount_cents), 0)::bigint as back from refunds where tenant_id = ${tenantId}::uuid and payment_id = ${pay.id}::uuid and status <> 'void'`)) as unknown as [{ back: string }];
+    const applied = Math.max(0, Math.min(p.amountCents, pay.amountCents - Number(back)));
+    const feePart = p.amountCents - applied;
+    if (applied <= 0) return null;
+    p = { ...p, amountCents: applied, reason: feePart > 0 ? `${p.reason} (plus $${(feePart / 100).toFixed(2)} card fee)` : p.reason };
     const [num] = (await tx.execute<{ number: string }>(sql`select app_next_number('refund:RF-', 'RF-', 4) as number`)) as unknown as [{ number: string }];
     const [row] = await tx.insert(refunds).values({
       tenantId, number: num.number, orderId: order.id, paymentId: pay.id, amountCents: p.amountCents, method: pay.method, gateway: pay.gateway, gatewayRef: p.ref, reason: p.reason,

@@ -128,6 +128,7 @@ export function promisePayment(
     const method = allowed.find((m) => m.id === p.methodId);
     if (!method) throw new OrgError('That way of paying is not available for this order.', 'invalid');
     if (p.amountCents <= 0) throw new OrgError('There is nothing to pay.', 'invalid');
+    if (p.amountCents > Math.max(0, order.totalCents - order.paidCents)) throw new OrgError('That is more than this order still owes.', 'invalid');
     await tx.update(paymentPromises).set({ status: 'replaced', resolvedAt: new Date() })
       .where(and(eq(paymentPromises.tenantId, tenantId), eq(paymentPromises.orderId, orderId), eq(paymentPromises.status, 'pending')));
     const [row] = await tx.insert(paymentPromises).values({ tenantId, orderId, kind: method.kind, label: method.label, plan: p.plan, amountCents: p.amountCents }).returning();

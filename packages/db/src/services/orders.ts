@@ -14,6 +14,7 @@ import { pricingOf, type LocationPrice } from './catalog';
 import { usableCreditsTx } from './customers';
 import { localToday } from './clock';
 import { OrgError } from './errors';
+import { restoreGiftCardTx } from './gift-cards';
 import { settlePromiseTx } from './payment-options';
 import { enqueueOfficeAlert, enqueueOrderMessage, enqueuePaymentConfirmation, ensureOrderToken, planOrderMessages } from './messaging';
 import { billingOrder, rainCheckUntil, syncInvoices } from './money';
@@ -834,6 +835,7 @@ export function settleOwedRefund(db: Db, tenantId: string, actor: Actor, refundI
   return withTenant(db, tenantId, async (tx) => {
     const [r] = await tx.update(refunds).set({ status: 'done', gatewayRef: ref }).where(and(eq(refunds.tenantId, tenantId), eq(refunds.id, refundId), eq(refunds.status, 'owed'))).returning();
     if (!r) throw new OrgError('That refund was already given back.', 'invalid');
+    if (r.method === 'gift_card' && r.paymentId) await restoreGiftCardTx(tx, tenantId, r.paymentId, r.amountCents);
     const [order] = await tx.update(orders).set({ version: sql`${orders.version} + 1` }).where(and(eq(orders.tenantId, tenantId), eq(orders.id, r.orderId))).returning();
     await recordVersion(tx, tenantId, actor, order!, 'refund', { [`Refund ${r.number}`]: { from: 'owed', to: `${money(r.amountCents)} · ${ref ? 'to the card' : `${r.method}, handed back`}` } });
     await audit(tx, tenantId, actor, { type: 'order', id: r.orderId }, 'order.refund', { number: order!.number, refund: r.number, cents: r.amountCents, gateway: r.gateway });
@@ -934,6 +936,7 @@ export function cancelOrder(
           tenantId, number: num.number, orderId: id, paymentId: r.paymentId, amountCents: r.cents, method: r.method, gateway: r.gateway, gatewayRef: r.ref,
           reason: why, createdByUserId: actor.userId ?? null,
         }).returning();
+        if (r.method === 'gift_card' && r.paymentId) await restoreGiftCardTx(tx, tenantId, r.paymentId, r.cents);
         made.push(row!);
       }
       if (goodwill > 0) extra = await insertCreditTx(tx, tenantId, actor, order, 'goodwill', goodwill, `Goodwill · cancelled ${order.number}`, null);
@@ -950,7 +953,7 @@ export function cancelOrder(
     const outcome = cancelOutcomeText(c.outcome, { credit, extra, refunded, money });
     const diff: Record<string, { from: string; to: string }> = { Status: { from: order.status, to: c.outcome === 'rain_check' ? 'rained out' : 'cancelled' }, Outcome: { from: '', to: outcome } };
     if (!c.notifyCustomer) diff['Customer emailed'] = { from: '', to: 'No (staff chose not to notify)' };
-    for (const r of made) diff[`Refund ${r.number}`] = { from: '', to: `${money(r.amountCents)} · ${r.gateway === 'manual' ? `${r.method}, handed back` : 'to the card'}` };
+    for (const r of made) diff[`Refund ${r.number}`] = { from: '', to: `${money(r.amountCents)} · ${r.method === 'gift_card' ? 'back on the gift card' : r.gateway === 'manual' ? `${r.method}, handed back` : 'to the card'}` };
     await recordVersion(tx, tenantId, actor, after!, 'cancel', diff, why);
     await audit(tx, tenantId, actor, { type: 'order', id }, 'order.cancel', {
       number: order.number, from: order.status, outcome: c.outcome, credit: credit?.code ?? null, refundedCents: refunded, reason: c.reason, notified: c.notifyCustomer,
@@ -1000,6 +1003,8 @@ export type RecordPaymentInput = {
     method: string; amount: number; tip?: number; invoiceId?: string | null; reference?: string | null; note?: string | null; receipt?: boolean;
     /** One per payment form: a second submit of the same form returns the first payment instead of recording it again. */
     requestKey?: string | null;
+  /** Refuse an amount above what the order still owes, checked with the order locked (crew Collect payment, QA JG-03). */
+  capToDue?: boolean;
 };
 
 /** recordPayment inside a transaction the caller already holds (gift cards lock the card and the order together). */
@@ -1016,6 +1021,9 @@ export async function recordPaymentInTx(tx: Tx, tenantId: string, actor: Actor, 
     if (order.status === 'cancelled') throw new OrgError('This order is cancelled.', 'invalid');
     const cents = toCents(p.amount);
     if (cents <= 0) throw new OrgError('Enter the amount received.', 'invalid');
+    if (p.capToDue && cents > Math.max(0, order.totalCents - order.paidCents)) {
+      throw new OrgError(order.totalCents - order.paidCents <= 0 ? 'Nothing is due on this order.' : `That is more than the ${money(order.totalCents - order.paidCents)} still due.`, 'invalid');
+    }
     const pay = await recordPaymentTx(tx, tenantId, actor, order, prefs, {
       method: p.method, amountCents: cents, tipCents: p.tip ? toCents(p.tip) : 0, invoiceId: p.invoiceId, reference: p.reference, note: p.note, requestKey: p.requestKey,
     });

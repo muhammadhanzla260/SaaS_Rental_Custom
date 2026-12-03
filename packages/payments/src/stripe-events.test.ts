@@ -112,3 +112,27 @@ describe('Stripe webhooks', () => {
     expect((await handleStripeEvent(db, tenantId, verifyStripeEvent(body, sign(body), WHSEC))).result).toBe('not one of ours');
   });
 });
+
+describe('Stripe webhooks: QA fixes (2 Dec)', () => {
+  it('JG-01: a full refund in Stripe that includes the card fee takes off only what the payment added', async () => {
+    const intent2 = `pi_fee_${run}`;
+    const pay = await recordPayment(db, tenantId, actor, orderId, prefs, { method: 'cash', amount: 50, receipt: false });
+    await owner.db.execute(sql`update payments set method = 'card', gateway = 'stripe', gateway_ref = ${intent2}, fee_cents = 150 where id = ${pay.payment.id}::uuid`);
+    const before = (await getOrder(db, tenantId, orderId))!.paidCents;
+    const body = ev('charge.refunded', { id: `ch_fee_${run}`, object: 'charge', payment_intent: intent2, refunds: { data: [{ id: `re_fee_${run}`, amount: 5150, status: 'succeeded', metadata: {} }] } });
+    await handleStripeEvent(db, tenantId, verifyStripeEvent(body, sign(body), WHSEC));
+    expect((await getOrder(db, tenantId, orderId))!.paidCents).toBe(before - 5000);
+    const [row] = (await owner.db.execute(sql`select amount_cents, reason from refunds where gateway_ref = ${`re_fee_${run}`}`)) as unknown as { amount_cents: string; reason: string }[];
+    expect(Number(row!.amount_cents)).toBe(5000);
+    expect(row!.reason).toMatch(/card fee/);
+  });
+
+  it('JG-06: the same event id in two workspaces is two events, not a duplicate', async () => {
+    const body = ev('charge.dispute.created', { id: 'dp_x', object: 'dispute', amount: 100, payment_intent: 'pi_nobody', reason: 'general', status: 'needs_response' }, `evt_shared_${run}`);
+    const e = verifyStripeEvent(body, sign(body), WHSEC);
+    expect((await handleStripeEvent(db, tenantId, e)).duplicate).toBe(false);
+    const other = randomUUID();
+    expect((await handleStripeEvent(db, other, e)).duplicate).toBe(false);
+    await owner.db.execute(sql`delete from webhook_events where tenant_id = ${other}::uuid`);
+  });
+});

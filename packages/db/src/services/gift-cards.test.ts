@@ -14,7 +14,7 @@ import { createProduct } from './catalog';
 import { createCustomer } from './customers';
 import { giftCardBalance, issueGiftCard, listGiftCards, normalizeGiftCode, redeemGiftCard, voidGiftCard } from './gift-cards';
 import { listLocations } from './locations';
-import { createOrder, getOrder } from './orders';
+import { cancelOrder, createOrder, getOrder } from './orders';
 import { setupOrganization } from './organizations';
 
 const app = createDb(process.env.DATABASE_URL!, { max: 6 });
@@ -103,7 +103,8 @@ describe('gift cards', () => {
     const v = await issueGiftCard(db, tenantId, actor, { amount: 20, paidBy: 'free' });
     await voidGiftCard(db, tenantId, actor, v.id);
     await expect(redeemGiftCard(db, tenantId, actor, o.id, prefs, { code: v.code })).rejects.toThrow(/cancelled/);
-    const e = await issueGiftCard(db, tenantId, actor, { amount: 20, paidBy: 'cash', validUntil: '2020-01-01' });
+    const e = await issueGiftCard(db, tenantId, actor, { amount: 20, paidBy: 'cash' });
+    await owner.db.execute(sql`update gift_cards set valid_until = '2020-01-01' where id = ${e.id}::uuid`);
     await expect(redeemGiftCard(db, tenantId, actor, o.id, prefs, { code: e.code })).rejects.toThrow(/expired/);
     await expect(redeemGiftCard(db, tenantId, actor, o.id, prefs, { code: 'GC-ZZZZ-ZZZZ' })).rejects.toThrow(/No gift card/);
   });
@@ -112,5 +113,22 @@ describe('gift cards', () => {
     const card = (await listGiftCards(db, tenantId))[0]!;
     expect(await listGiftCards(db, otherId)).toEqual([]);
     expect(await giftCardBalance(db, otherId, card.code)).toBeNull();
+  });
+});
+
+describe('gift cards: QA fixes (2 Dec)', () => {
+  it('JG-02: cancelling an order paid by gift card puts the money back on the card, not out as cash', async () => {
+    const card = await issueGiftCard(db, tenantId, actor, { amount: 100, paidBy: 'cash' });
+    const o = await newOrder(12);
+    const r = await redeemGiftCard(db, tenantId, actor, o.id, prefs, { code: card.code, receipt: false });
+    expect((await giftCardBalance(db, tenantId, card.code))!.balanceCents).toBe(10000 - r.usedCents);
+    const c = await cancelOrder(db, tenantId, actor, o.id, prefs, { reason: 'Customer changed plans', outcome: 'refund', amount: r.usedCents / 100, notifyCustomer: false });
+    expect(c.refunds[0]).toMatchObject({ method: 'gift_card', amountCents: r.usedCents });
+    expect((await giftCardBalance(db, tenantId, card.code))!.balanceCents).toBe(10000);
+  });
+
+  it('JG-09: no past "use by" date and no fractions of a cent', async () => {
+    await expect(issueGiftCard(db, tenantId, actor, { amount: 20, paidBy: 'cash', validUntil: '2020-01-01' })).rejects.toThrow(/in the past/);
+    await expect(issueGiftCard(db, tenantId, actor, { amount: 49.999, paidBy: 'cash' })).rejects.toThrow();
   });
 });

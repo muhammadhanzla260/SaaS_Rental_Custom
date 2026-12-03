@@ -105,7 +105,8 @@ export const GIFT_CARD_PAID_BY = [
 ] as const;
 
 export const giftCardSchema = z.object({
-  amount: z.coerce.number().positive('Enter the gift card amount.').max(10_000, 'Keep a gift card at $10,000 or less.'),
+  amount: z.coerce.number().positive('Enter the gift card amount.').max(10_000, 'Keep a gift card at $10,000 or less.')
+    .refine((v) => Math.abs(v * 100 - Math.round(v * 100)) < 1e-6, 'Use dollars and cents, like 50 or 49.99.'),
   recipientName: z.string().trim().max(120).optional().transform((v) => v || undefined),
   recipientEmail: z.union([z.literal(''), z.email('Enter a valid email.')]).optional().transform((v) => v || undefined),
   note: z.string().trim().max(300).optional().transform((v) => v || undefined),

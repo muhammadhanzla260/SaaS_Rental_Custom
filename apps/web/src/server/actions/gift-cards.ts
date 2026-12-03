@@ -19,6 +19,8 @@ export async function issueGiftCardAction(slug: string, input: unknown): Promise
     const ctx = await requirePermission(slug, 'payments.record');
     const parsed = giftCardSchema.safeParse(input);
     if (!parsed.success) return invalid(parsed.error);
+    // QA JG-05: a free card is money given away, so only roles that may refund and give credit can issue one.
+    if (parsed.data.paidBy === 'free' && !ctx.can('payments.refund')) return { ok: false, error: 'Your role can sell gift cards but not give them away free. Ask a manager.' };
     const card = await issueGiftCard(db, ctx.tenant.id, ctx.actor, parsed.data);
     revalidatePath(`/${slug}/gift-cards`);
     return { ok: true, data: { code: card.code }, message: `Gift card ${card.code} for ${formatMoney(card.initialCents, ctx.tenant.currency)} is ready.` };

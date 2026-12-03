@@ -15,7 +15,7 @@ export const connectConfigured = () =>
 const stateKey = () => {
   const k = process.env.BETTER_AUTH_SECRET || process.env.APP_ENCRYPTION_KEY || process.env.APP_ENCRYPTION_KEYS;
   if (!k) throw new Error('BETTER_AUTH_SECRET is not set.');
-  return k;
+  return createHmac('sha256', k).update('rent-hatch:stripe-connect-state:v1').digest();
 };
 const b64 = (b: Buffer | string) => Buffer.from(b).toString('base64url');
 
