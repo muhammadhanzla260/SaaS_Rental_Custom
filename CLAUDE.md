@@ -2,6 +2,8 @@
 
 Multi-tenant rental SaaS. Events rental is live. Car rental is being built from the task files in
 `docs/car-rental/build/`. Read `docs/car-rental/build/README.md` before starting any task.
+Property management (third vertical) is planned in `docs/property/`; read its `dev-plan.md` §2
+before any property or ledger task.
 
 ## Commands
 
@@ -33,6 +35,7 @@ Run one package's tests with `pnpm --filter <package> test`. Browser checks are 
 | `packages/kernel` | (new) Money, time, contract helpers, rule evaluator. No I/O |
 | `packages/platform` | (new) Shared contexts, one folder each: settings, outbox, approvals, billing, risk… |
 | `packages/cars` | (new) Car rental contexts, one folder each: fleet, rates, reservations… |
+| `packages/property` | (new) Property management contexts: portfolio, agreements, leasing, leases, receivables, trust, maintenance, compliance |
 
 Each new context folder has `contract/` (the only public surface), `domain/` (pure), `app/`
 (handlers), `infra/` (tables, SQL), and `tests/`.
@@ -59,6 +62,10 @@ Each new context folder has `contract/` (the only public surface), `domain/` (pu
    settings registry or the rules engine.
 9. **One mutation path.** Writes go through a command handler that checks permission and
    `assertWritable`, writes audit, and emits an outbox event in the same transaction.
+10. **Client money.** Trust-book money is written only through `platform.post_entries`. A trust
+    book holds asset and liability accounts only. Voluntary payments must never overdraw a
+    client, and reconciliations and payouts need a second person. Never insert journal rows
+    directly, even in tests.
 
 ## How to work on a task
 

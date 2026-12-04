@@ -88,6 +88,9 @@ Branch: `cars/phase-c3`. Overlaps the end of C2. Design references:
 
 ### [ ] C3-08 · Ledger
 - Size: L
+- **Superseded:** use the shared ledger engine from `docs/property/dev-plan.md` (PM0-05 to
+  PM0-07) with an operating book for cars. Build that engine first if it does not exist yet;
+  the original scope below is kept for reference.
 - Change: `platform.ledger_entries` (tenant, order, account, debit or credit, amount, currency,
   reference, at), written in the same transaction as each money event. Accounts: receivable by
   payer, revenue, VAT payable, deposit liability, pass-through payable. A check that entries for

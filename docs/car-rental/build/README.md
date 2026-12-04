@@ -49,7 +49,8 @@ checkbox is ticked.
 | Pilot | One Dubai operator, self-drive, daily and monthly rentals |
 | Logins | One login for all regions, in a central login store |
 | Companies | One company and one currency per workspace. Legal entities are deferred |
-| Orders | Thin shared header `orders` + detail tables per vertical |
+| Orders | Thin shared header `orders` + detail tables for the transactional verticals (events, cars). Property management does not use it; it uses the shared ledger engine ([docs/property](../../property/architecture.md)) |
+| Ledger | One shared double-entry ledger engine in `platform` (books, gapless immutable entries, holds, periods, reconciliation), built in property task PM0-05 to PM0-07; cars use an operating book |
 | Users and customers | Shared. Car-only driver and ID data lives in car tables |
 | ID documents | Never accepted in chat. Secure upload link only |
 | Event rentals | Keep the existing flow |
