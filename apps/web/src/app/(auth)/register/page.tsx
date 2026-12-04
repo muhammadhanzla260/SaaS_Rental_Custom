@@ -1,6 +1,7 @@
 import { AuthHero, AuthSplit } from '@/components/auth/split';
 import { authLang } from '@/components/auth/lang';
 import { getSession } from '@/server/context';
+import { pickVertical } from '@/lib/features';
 import { BusinessForm } from './business-form';
 import { StartForm } from './start-form';
 
@@ -13,7 +14,7 @@ export const metadata = { title: 'Start your free trial' };
 export default async function RegisterPage({ searchParams }: { searchParams: Promise<{ vertical?: string; email?: string }> }) {
   const sp = await searchParams;
   const { lang, copy } = await authLang();
-  const vertical = sp.vertical === 'events' ? 'events' : 'cars';
+  const vertical = pickVertical(sp.vertical);
   const session = await getSession();
   const domain = process.env.PLATFORM_APP_DOMAIN || 'renthatch.org';
   return (

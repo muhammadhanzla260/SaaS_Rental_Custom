@@ -2,6 +2,7 @@ import { notFound } from 'next/navigation';
 import { onlineCatalog } from '@rental/cars/server';
 import { themeCss, type Corners } from '@rental/core';
 import { getTenantBySlug } from '@rental/db';
+import { carsEnabled } from '@/lib/features';
 import { fileUrl } from '@/lib/urls';
 import { db } from '@/server/db';
 import { BookingFlow } from './booking-flow';
@@ -16,7 +17,8 @@ export async function generateMetadata({ params }: { params: Promise<{ tenant: s
 /** The public booking page of a car rental business (QA DR-29): no login, the business's own brand. */
 export default async function BookPage({ params }: { params: Promise<{ tenant: string }> }) {
   const { tenant: slug } = await params;
-  if (!/^[a-z0-9-]{3,40}$/.test(slug)) notFound();
+  // Car rental is hidden unless switched on (CARS_ENABLED).
+  if (!carsEnabled() || !/^[a-z0-9-]{3,40}$/.test(slug)) notFound();
   const t = await getTenantBySlug(db, slug);
   if (!t || !['trial', 'active', 'past_due'].includes(t.status) || !t.verticals.includes('cars')) notFound();
   const catalog = await onlineCatalog(db, t.id);

@@ -4,11 +4,13 @@ import { onlineBook, onlineSearch, type OnlineBooking, type OnlineOffer } from '
 import { getTenantBySlug, OrgError, THROTTLE, throttleHit } from '@rental/db';
 import { z } from 'zod';
 import type { ActionResult } from '@/lib/result';
+import { carsEnabled } from '@/lib/features';
 import { clientIp, clientKey } from '../context';
 import { db } from '../db';
 
 /** The workspace behind a public booking page, only while it is live (trial or active). */
 async function liveTenant(slug: string) {
+  if (!carsEnabled()) return null;
   if (!/^[a-z0-9-]{3,40}$/.test(slug)) return null;
   const t = await getTenantBySlug(db, slug);
   return t && ['trial', 'active', 'past_due'].includes(t.status) && t.verticals.includes('cars') ? t : null;

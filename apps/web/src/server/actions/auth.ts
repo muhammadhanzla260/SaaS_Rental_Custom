@@ -6,6 +6,7 @@ import { z } from 'zod';
 import { locationSchema, normalizePhone, PASSWORD_MIN, SIGNUP_COUNTRIES, slugify, slugSchema } from '@rental/core';
 import { createLocation, createWorkspace, freeSlugFor, isSlugAvailable, OrgError, setWorkspacePhone, THROTTLE, throttleHit } from '@rental/db';
 import { invalid, type ActionResult } from '@/lib/result';
+import { carsEnabled } from '@/lib/features';
 import { auth } from '../auth';
 import { authUserByEmail } from '../auth-users';
 import { clientIp, clientKey, forgetNoAccess, getSession } from '../context';
@@ -20,7 +21,7 @@ const startSchema = z.object({
   email: z.email('Enter a valid email, like you@company.com.').transform((e) => e.trim().toLowerCase()),
   password: z.string().min(PASSWORD_MIN, `Use at least ${PASSWORD_MIN} characters.`).max(128, 'Use at most 128 characters.'),
   acceptTerms: z.literal(true, { error: 'Please agree to the Terms and Privacy Policy.' }),
-  rents: z.enum(['events', 'cars']).default('cars'),
+  rents: z.enum(['events', 'cars']).default('cars').transform((r) => (carsEnabled() ? r : 'events')),
   /** Hidden field people never see; bots fill it. */
   website: z.string().max(200).optional(),
 });
@@ -96,7 +97,7 @@ const businessSchema = z.object({
   phone: z.string().trim().max(40).optional(),
   country: z.enum(SIGNUP_COUNTRIES.map((c) => c.code) as [string, ...string[]]),
   slug: z.union([slugSchema, z.literal('')]).optional(),
-  rents: z.enum(['events', 'cars']).default('cars'),
+  rents: z.enum(['events', 'cars']).default('cars').transform((r) => (carsEnabled() ? r : 'events')),
   deviceTimezone: z.string().max(64).optional(),
   /** US car businesses: the city of the first branch (the Gulf countries use their main city). */
   city: z.string().trim().max(80).optional(),
