@@ -176,8 +176,9 @@ export async function secureDeposit(db: Db, tenantId: string, actor: Actor, inpu
   if (m.deposit.secured) throw new OrgError('The deposit is already secured.', 'invalid');
   const { r } = await withTenant(db, tenantId, (tx) => loadBooking(tx, input.reservationId), CARS);
   const releaseAfter = new Date(r.returnAt.getTime() + m.deposit.releaseDays * DAY);
-  const gw = gatewayById('test');
-  const holdFits = (releaseAfter.getTime() - Date.now()) / DAY <= gw.capabilities.maxHoldDays;
+  // QA JG-21: only a card deposit needs the card gateway. Cash is recorded as received (manual), so a
+  // business without card payments can still secure a deposit at the counter.
+  const holdFits = input.method === 'card' && (releaseAfter.getTime() - Date.now()) / DAY <= gatewayById('test').capabilities.maxHoldDays;
   const kind = input.method === 'card' && m.deposit.strategy === 'card_hold' && holdFits ? 'hold' : 'charge';
   return takePayment(db, tenantId, actor, {
     orderId: input.reservationId, purpose: 'deposit', method: input.method, kind, amount: m.deposit.amount - m.deposit.held - m.deposit.charged, source: input.source,

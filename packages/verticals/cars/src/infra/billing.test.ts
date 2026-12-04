@@ -181,6 +181,22 @@ describe('parallel money on one booking (QA JG-01 / JG-04: never pay more than i
     expect(after.paid).toBeLessThanOrEqual(after.owed);
   });
 
+  it('a cash deposit is secured where card payments are off (production without a gateway, QA JG-21)', async () => {
+    const b = await confirmedBooking(40);
+    const was = { node: process.env.NODE_ENV, test: process.env.PAYMENTS_TEST_MODE };
+    (process.env as Record<string, string | undefined>).NODE_ENV = 'production';
+    delete process.env.PAYMENTS_TEST_MODE;
+    try {
+      await expect(secureDeposit(db, tenantId, actor, { reservationId: b.id, method: 'card', source: 'tok_visa', idempotencyKey: key() })).rejects.toThrow(/Card payments are not switched on/);
+      const dep = await secureDeposit(db, tenantId, actor, { reservationId: b.id, method: 'cash', idempotencyKey: key() });
+      expect(dep.payment.status).toBe('succeeded');
+      expect((await bookingMoney(db, tenantId, b.id)).deposit.secured).toBe(true);
+    } finally {
+      (process.env as Record<string, string | undefined>).NODE_ENV = was.node;
+      if (was.test !== undefined) process.env.PAYMENTS_TEST_MODE = was.test;
+    }
+  });
+
   it('5 parallel pay-from-deposit calls apply the balance once; the receivable never goes negative', async () => {
     const b = await confirmedBooking(24);
     await secureDeposit(db, tenantId, actor, { reservationId: b.id, method: 'cash', idempotencyKey: key() });
