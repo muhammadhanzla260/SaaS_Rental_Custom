@@ -2,6 +2,8 @@ import Link from 'next/link';
 import type { ReactNode } from 'react';
 import { BrandMark, PRODUCT_NAME } from '@/components/kit';
 import type { AuthLang } from '@/lib/auth-copy';
+import { LegalLinks } from '@/components/legal/links';
+import { AUTH_COPY } from '@/lib/auth-copy';
 import { LangSwitch } from './lang-switch';
 
 /**
@@ -28,6 +30,7 @@ export function AuthSplit({ hero, children, lang = 'en' }: { hero: ReactNode; ch
           <LangSwitch lang={lang} />
         </div>
         <div className="mx-auto flex w-full max-w-[440px] flex-1 flex-col justify-center">{children}</div>
+        <footer className="mt-8"><LegalLinks terms={AUTH_COPY[lang].terms} privacy={AUTH_COPY[lang].privacy} /></footer>
       </main>
     </div>
   );

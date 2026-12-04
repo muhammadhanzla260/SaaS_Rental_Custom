@@ -18,6 +18,9 @@ DirectoryIndex index.html index.php
   RewriteCond %{HTTP_COOKIE} (^|;\s*)rh_vertical=(events|cars)(;|$)
   RewriteRule ^$ /%2 [R=307,L]
 
+  # Terms and privacy live in the app: one text, one place.
+  RewriteRule ^legal/(terms|privacy)/?$ https://app.renthatch.org/$1 [R=302,L]
+
   # The old plans page.
   RewriteRule ^events/pricing/?$ /events#pricing [R=301,L,NE]
 
