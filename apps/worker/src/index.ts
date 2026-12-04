@@ -25,7 +25,7 @@ import {
   createDb, enqueueMessage, ensureJobForLiveWorkspaces, purgeClosedWorkspaces, purgeOldGpsPings, queueWeeklyReports, relayOutbox, runDueJobs, tomorrowsEvents, withTenant,
 } from '@rental/db';
 import { dispatchDue } from '@rental/messaging';
-import { balanceCharger, expireLapsedHolds, reconcileStripe } from '@rental/payments';
+import { balanceCharger, expireLapsedHolds, reconcileStripe, syncQuickBooks } from '@rental/payments';
 import { carsEnabled, expireStaleHolds, registerCarMessages } from '@rental/cars/server';
 
 config({ path: resolve(import.meta.dirname, '../../../.env'), quiet: true });
@@ -41,7 +41,7 @@ const app = createDb(process.env.DATABASE_URL!, { max: 5 });
 const hooks = { chargeBalance: balanceCharger(app.db) };
 
 /** Jobs that run per workspace (seconds between runs). */
-const WORKSPACE_JOBS: Record<string, number> = { reconcile_payments: 900, cars_expire_holds: 60 };
+const WORKSPACE_JOBS: Record<string, number> = { reconcile_payments: 900, cars_expire_holds: 60, sync_accounting: 600 };
 
 const workspaceJobHandlers: Record<string, (tenantId: string) => Promise<void>> = {
   /** Car holds that were never confirmed give their car back (only workspaces running car rental). */
@@ -57,6 +57,10 @@ const workspaceJobHandlers: Record<string, (tenantId: string) => Promise<void>> 
    * Card payments Stripe took that the app never recorded (a closed tab, a lost connection), refunds made
    * in the Stripe dashboard and new disputes. Workspaces without Stripe return at once.
    */
+  sync_accounting: async (tenantId) => {
+    const r = await syncQuickBooks(app.db, tenantId);
+    if (r.sent || r.failed) console.log(`[quickbooks] ${tenantId}: ${r.message}`);
+  },
   reconcile_payments: async (tenantId) => {
     const [t] = await owner.db.execute<{ live: boolean }>(
       sql`select t.status in ('active','trial','past_due') and exists (select 1 from payment_accounts a where a.tenant_id = t.id and a.provider = 'stripe' and a.secret_enc is not null) as live

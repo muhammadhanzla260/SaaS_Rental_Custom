@@ -8,6 +8,7 @@ export * from './services/platform';
 export * from './services/integrations';
 export * from './services/payment-options';
 export * from './services/gift-cards';
+export * from './services/accounting';
 export * from './services/numbering';
 export { encryptSecret, decryptSecret, sha256Hex } from './crypto';
 export { objectKey, objectStore, readFileBytes, setObjectStore, type ObjectStore } from './storage';

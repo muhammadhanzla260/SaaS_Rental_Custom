@@ -407,7 +407,7 @@ export async function transitionOrderAction(
 }
 
 const paymentSchema = z.object({
-  method: z.enum(['cash', 'check', 'zelle', 'venmo', 'cash_app', 'ach', 'other']),
+  method: z.enum(['cash', 'check', 'zelle', 'venmo', 'cash_app', 'ach', 'quickbooks', 'other']),
   amount: z.coerce.number().positive('Enter the amount received.').max(1_000_000),
   tip: z.coerce.number().min(0).max(100_000).default(0),
   reference: z.string().trim().max(80).optional(),
@@ -429,7 +429,7 @@ export async function recordPaymentAction(slug: string, id: string, input: unkno
 }
 
 const tipSchema = z.object({
-  method: z.enum(['cash', 'check', 'zelle', 'venmo', 'cash_app', 'ach', 'other']),
+  method: z.enum(['cash', 'check', 'zelle', 'venmo', 'cash_app', 'ach', 'quickbooks', 'other']),
   tip: z.coerce.number().positive('Enter the tip amount.').max(100_000),
   reference: z.string().trim().max(80).optional(),
 });
