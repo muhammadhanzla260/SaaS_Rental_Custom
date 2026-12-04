@@ -36,7 +36,7 @@ export function LegalDocument({ title, intro, sections }: { title: string; intro
               Support: <a href={`mailto:${LEGAL.emails.support}`}>{LEGAL.emails.support}</a><br />
               Privacy requests: <a href={`mailto:${LEGAL.emails.privacy}`}>{LEGAL.emails.privacy}</a><br />
               Security reports: <a href={`mailto:${LEGAL.emails.security}`}>{LEGAL.emails.security}</a><br />
-              Website: <a href={LEGAL.website}>renthatch.org</a>
+              Website: <a href={LEGAL.website} target="_blank" rel="noopener">renthatch.org</a>
             </p>
           </address>
         </section>

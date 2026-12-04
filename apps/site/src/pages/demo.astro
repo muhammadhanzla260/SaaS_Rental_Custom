@@ -25,7 +25,7 @@ const ZONES = [['America/New_York', 'Eastern · New York'], ['America/Chicago', 
         <p class="lede rise" style="--d:160ms" data-copy="events">20 minutes on video with someone who has run rental bookings. Bring a real order and we'll build it live.</p>
         <p class="lede rise" style="--d:160ms" data-copy="cars" hidden>Car rental is in early access. This 20-minute call walks through the shared core and what we're building for fleets, and gets your feedback on it.</p>
         <ul class="rise agenda" style="--d:220ms">{AGENDA.map(([t, h, s]) => <li><span class="mono">{t}</span><span class="stack" style="gap:2px"><strong style="font-size:16px">{h}</strong><span style="font-size:14.5px;color:#535C6B">{s}</span></span></li>)}</ul>
-        <div class="rise self v-events" style="--d:280ms"><span style="font-size:15px;flex:1">Rather click around yourself?</span><a href={SIGN_UP} class="btn btn-ink" style="height:44px" data-track="start_trial" data-where="demo">Start free trial</a></div>
+        <div class="rise self v-events" style="--d:280ms"><span style="font-size:15px;flex:1">Rather click around yourself?</span><a href={SIGN_UP} target="_blank" rel="noopener" class="btn btn-ink" style="height:44px" data-track="start_trial" data-where="demo">Start free trial</a></div>
       </div>
 
       <div class="rise box" style="--d:120ms" data-demo data-step="0" data-form-root data-schedule={JSON.stringify(SCHEDULE)}>

@@ -7,6 +7,7 @@ import { useRef, useState, useTransition } from 'react';
 import { kindInfo, PAYMENT_KINDS, PAYMENT_PRESETS, type PaymentExtras, type PaymentKind } from '@rental/core';
 import { Button, Card, cx, Field, Input, Notice, PageTitle, Pill, Select, Textarea, Toggle, useToast } from '@/components/kit';
 import { PageBody, Topbar } from '@/components/shell/app-shell';
+import { useConnectTab } from '@/components/use-connect-tab';
 import {
   applyPaymentPresetAction, deletePaymentOptionAction, disconnectStripeAction, reorderPaymentOptionsAction, savePaymentExtrasAction, savePaymentOptionAction, startStripeConnectAction,
 } from '@/server/actions/payment-options';
@@ -28,6 +29,8 @@ export function PaymentsSettings({ slug, rows, cardState, checks, extras, connec
   const done = (r: { ok: boolean; message?: string; error?: string }) => {
     if (r.ok) { if (r.message) toast(r.message); router.refresh(); } else toast(r.error ?? 'Something went wrong.', 'error');
   };
+  // Stripe's onboarding opens in a new tab so the app stays open; this page updates itself when it is done.
+  const openConnect = useConnectTab({ channel: `stripe:${slug}`, param: 'stripe', result, start, label: 'Stripe' });
   const used = new Set(rows.map((r) => r.kind));
   const free = PAYMENT_KINDS.filter((k) => !used.has(k.kind));
 
@@ -84,10 +87,7 @@ export function PaymentsSettings({ slug, rows, cardState, checks, extras, connec
               {connect.connected ? (
                 !readOnly && <Button size="sm" variant="secondary" disabled={pending} onClick={() => start(async () => done(await disconnectStripeAction(slug)))}>Disconnect Stripe</Button>
               ) : connect.ready && !readOnly ? (
-                <Button size="sm" disabled={pending} onClick={() => start(async () => {
-                  const r = await startStripeConnectAction(slug);
-                  if (r.ok && r.data) window.location.assign(r.data.url); else done(r);
-                })}>Connect with Stripe</Button>
+                <Button size="sm" disabled={pending} onClick={() => openConnect(() => startStripeConnectAction(slug), done)}>Connect with Stripe</Button>
               ) : null}
               <Link href={`/${slug}/settings/workspace?tab=payments`} className="press inline-flex h-9 items-center rounded-[var(--radius-control)] border border-control bg-surface px-3 text-sm font-semibold text-fg hover:bg-hover">
                 {connect.ready && !connect.connected ? 'Advanced: use API keys' : cardState === 'none' ? 'Connect cards' : 'Card settings'}

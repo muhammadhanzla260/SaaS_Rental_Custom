@@ -38,7 +38,7 @@ const initials = author ? author.split(/\s+/).map((w) => w[0]).join('').slice(0,
       <div class="prose" data-prose><slot /></div>
     </div>
     {cta && (
-      <div class="cta"><span><strong>Try it with your own gear.</strong> Free trial, no card.</span><a href={SIGN_UP} class="btn btn-volt" data-track="start_trial" data-where="article">Start free trial</a></div>
+      <div class="cta"><span><strong>Try it with your own gear.</strong> Free trial, no card.</span><a href={SIGN_UP} target="_blank" rel="noopener" class="btn btn-volt" data-track="start_trial" data-where="article">Start free trial</a></div>
     )}
   </article>
   {related.length > 0 && (
