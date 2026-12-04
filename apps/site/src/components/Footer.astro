@@ -37,7 +37,7 @@ const hasStories = (await getCollection('stories', (s) => s.data.approved)).leng
         <div class="rh-fbot">
           <div class="rh-flegal">
             <span>© {year} Rent Hatch</span>
-            <a href={`${APP_URL}/terms`}>Terms</a><a href={`${APP_URL}/privacy`}>Privacy</a><a href="/legal/cookies">Cookies</a><a href="/legal/dpa">DPA</a>
+            <a href={`${APP_URL}/terms`} target="_blank" rel="noopener">Terms</a><a href={`${APP_URL}/privacy`} target="_blank" rel="noopener">Privacy</a><a href="/legal/cookies">Cookies</a><a href="/legal/dpa">DPA</a>
             <button type="button" class="rh-flink" data-cookie-settings>Cookie settings</button>
             <span class="rh-status"><span class="dot" aria-hidden="true"></span>All systems normal</span>
           </div>

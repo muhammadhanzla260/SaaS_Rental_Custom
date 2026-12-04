@@ -6,7 +6,7 @@
  */
 import Logo from './Logo.astro';
 import Icon from './Icon.astro';
-import { NAV, IC, SIGN_IN, type Vertical } from '~/lib/site';
+import { NAV, IC, SIGN_IN, APP_URL, type Vertical } from '~/lib/site';
 
 interface Props { vertical: Vertical | 'auto'; theme?: 'dark' | 'light'; active?: string }
 const { vertical, theme = 'light', active = 'none' } = Astro.props;
@@ -67,19 +67,19 @@ const chev = 'M2.5 4.5 6 8l3.5-3.5';
           {n.links.map((l) => <a href={l.href} class="rh-link" aria-current={active === l.id ? 'page' : undefined}>{l.t}</a>)}
         </nav>
         <div class="rh-desk rh-actions">
-          <a href={SIGN_IN} class="rh-link rh-dim">Log in</a>
+          <a href={SIGN_IN} class="rh-link rh-dim" target="_blank" rel="noopener">Log in</a>
           <a href="/demo" class="rh-btn rh-outline">Book a demo</a>
-          <a href={n.cta.href} class="rh-btn" style={`background:${n.ctaBg};color:${n.ctaFg}`} data-track={v === 'events' ? 'start_trial' : undefined} data-where="nav">{n.cta.t}</a>
+          <a href={n.cta.href} {...(n.cta.href.startsWith(APP_URL) ? { target: '_blank', rel: 'noopener' } : {})} class="rh-btn" style={`background:${n.ctaBg};color:${n.ctaFg}`} data-track={v === 'events' ? 'start_trial' : undefined} data-where="nav">{n.cta.t}</a>
         </div>
         <button type="button" class="rh-mob rh-link rh-burger" data-toggle={`${id}-sheet`} aria-expanded="false" aria-controls={`${id}-sheet`} aria-label="Menu">
           <Icon d="M4 7h16M4 12h16M4 17h16" size={24} class="b-open" /><Icon d="M6 6l12 12M18 6 6 18" size={24} class="b-close" />
         </button>
       </div>
       <div class="rh-sheet" id={`${id}-sheet`} hidden>
-        {n.mobile.map((r) => <a href={r.href} class="rh-mrow">{r.t} <span aria-hidden="true">→</span></a>)}
+        {n.mobile.map((r) => <a href={r.href} class="rh-mrow" {...(r.href.startsWith(APP_URL) ? { target: '_blank', rel: 'noopener' } : {})}>{r.t} <span aria-hidden="true">→</span></a>)}
         <div class="rh-sheet-btns">
           <a href="/demo" class="rh-btn" style="border:1.5px solid #2E3442;color:#EEF0F4">Book a demo</a>
-          <a href={n.cta.href} class="rh-btn" style={`background:${n.ctaBg};color:${n.ctaFg}`}>{n.cta.t}</a>
+          <a href={n.cta.href} {...(n.cta.href.startsWith(APP_URL) ? { target: '_blank', rel: 'noopener' } : {})} class="rh-btn" style={`background:${n.ctaBg};color:${n.ctaFg}`}>{n.cta.t}</a>
         </div>
       </div>
     </header>

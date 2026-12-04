@@ -5,6 +5,7 @@ import { AlertTriangle, Check, RefreshCw } from 'lucide-react';
 import { useEffect, useState, useTransition } from 'react';
 import { Button, Card, Field, Input, Notice, PageTitle, Pill, Select, Toggle, useToast } from '@/components/kit';
 import { PageBody, Topbar } from '@/components/shell/app-shell';
+import { useConnectTab } from '@/components/use-connect-tab';
 import {
   disconnectQuickbooksAction, quickbooksAccountsAction, saveAccountingSettingsAction, startQuickbooksAction, syncQuickbooksNowAction,
 } from '@/server/actions/accounting';
@@ -24,6 +25,10 @@ export function AccountingSettingsView({ slug, configured, readOnly, result, con
   const [accounts, setAccounts] = useState<Account[] | null>(null);
   const [s, setS] = useState<Settings>(connection?.settings ?? { enabled: false });
   const done = (r: { ok: boolean; message?: string; error?: string }) => { if (r.ok) { if (r.message) toast(r.message); router.refresh(); } else toast(r.error ?? 'Something went wrong.', 'error'); };
+
+  // QuickBooks opens in a new tab so the app stays open; this page updates itself when it is done.
+  const openConnect = useConnectTab({ channel: `qbo:${slug}`, param: 'qbo', result, start, label: 'QuickBooks' });
+  const connect = () => openConnect(() => startQuickbooksAction(slug), done);
 
   useEffect(() => {
     if (!connection || connection.status === 'needs_attention') return;
@@ -53,7 +58,7 @@ export function AccountingSettingsView({ slug, configured, readOnly, result, con
               <p className="mt-1 text-[13px] text-fg-2">You sign in on QuickBooks' own page and approve. Rent Hatch never sees your QuickBooks password. Nothing is sent until you choose your accounts and switch sending on.</p>
             </div>
             {configured ? (
-              !readOnly && <Button className="self-start" pending={pending} onClick={() => start(async () => { const r = await startQuickbooksAction(slug); if (r.ok && r.data) window.location.assign(r.data.url); else done(r); })}>Connect QuickBooks</Button>
+              !readOnly && <Button className="self-start" pending={pending} onClick={connect}>Connect QuickBooks</Button>
             ) : (
               <Notice kind="info">QuickBooks is not set up on this server yet. Ask your Rent Hatch admin to add the QuickBooks app keys.</Notice>
             )}
@@ -75,7 +80,7 @@ export function AccountingSettingsView({ slug, configured, readOnly, result, con
               </div>
               {!readOnly && (
                 <div className="flex flex-wrap gap-2">
-                  {connection.status !== 'active' && <Button size="sm" onClick={() => start(async () => { const r = await startQuickbooksAction(slug); if (r.ok && r.data) window.location.assign(r.data.url); else done(r); })}>Connect again</Button>}
+                  {connection.status !== 'active' && <Button size="sm" onClick={connect}>Connect again</Button>}
                   <Button size="sm" variant="secondary" icon={<RefreshCw className="size-4" />} pending={pending} disabled={!connection.settings.enabled} onClick={() => start(async () => done(await syncQuickbooksNowAction(slug)))}>Sync now</Button>
                   <Button size="sm" variant="secondary" disabled={pending} onClick={() => start(async () => done(await disconnectQuickbooksAction(slug)))}>Disconnect</Button>
                 </div>
