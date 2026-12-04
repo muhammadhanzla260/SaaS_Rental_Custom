@@ -974,7 +974,11 @@ stored only as a cache that the nightly check verifies.
   `status` (`open`, `deposited`, `reconciled`).
 - An obligation per paper receipt closes when its batch is `deposited`.
 
-**`property.fee_runs`** (monthly management fee)
+**Percentage management fee:** posted in the same group as each rent allocation (8% of the rent
+allocated), and reversed with it on a return. The owner is therefore never shown or paid the
+broker's share. See [money-flow.md §3.3](./money-flow.md#33-broker-takes-the-cut).
+
+**`property.fee_runs`** (monthly minimum-fee true-up)
 - Columns: `period`, `agreement_id`, `property_id`, `inputs jsonb` (collected rent, snapshot),
   `outputs jsonb` (fee, cap, uncollected, trace), `status` (`computed`, `posted`, `void`),
   `journal_group_id`.

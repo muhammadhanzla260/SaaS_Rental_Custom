@@ -1,5 +1,9 @@
 # Build pack: car rental
 
+> **Paused (4 Dec 2026).** Property management is the current priority. Start from
+> [docs/property/build/README.md](../../property/build/README.md), which reuses some platform
+> tasks from this pack (C0, C3, C4).
+
 This folder turns [dev-plan.md](../dev-plan.md) into tasks. Each task is sized for one Claude Code
 session (roughly half a day to two days of work) and states what to change, how to check it, and
 what it depends on.

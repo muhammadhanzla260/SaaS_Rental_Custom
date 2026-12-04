@@ -8,9 +8,11 @@ Architecture blueprint (stack, data model, roadmap): https://claude.ai/artifact/
 
 Car rental vertical (US + GCC), consolidated A–Z architecture and plan: https://claude.ai/artifact/QnN5ntZRtfcqaEToPX1Be7
 
-Property management vertical (Texas, owner + tenant + broker interfaces) proposal: [architecture](docs/property/architecture.md), [data model](docs/property/data-model.md), [dev plan](docs/property/dev-plan.md).
+**Current priority: property management** (Texas; Broker, Owner and Tenant interfaces): [architecture](docs/property/architecture.md), [money flow](docs/property/money-flow.md), [data model](docs/property/data-model.md), [dev plan](docs/property/dev-plan.md).
 
-**To start building car rental:** read [CLAUDE.md](CLAUDE.md), then [docs/car-rental/build/README.md](docs/car-rental/build/README.md), and begin with task C0-01.
+**To start building:** read [CLAUDE.md](CLAUDE.md), then [docs/property/build/README.md](docs/property/build/README.md), and begin with PF-00 and C0-01.
+
+Car rental is paused; its plan and build pack stay in `docs/car-rental/`.
 
 Car rental design docs: [architecture](docs/car-rental/architecture.md), [booking flow](docs/car-rental/booking-flow.md), [service modes](docs/car-rental/service-modes.md), [channels](docs/car-rental/channels.md), [market reference](docs/car-rental/market-reference.md), [dev plan](docs/car-rental/dev-plan.md), [competitors](docs/car-rental/market.md), [architecture review and gaps](docs/car-rental/architecture-review.md), [security](docs/car-rental/security.md), [agent boundaries](docs/car-rental/agent-boundaries.md).
 

@@ -7,46 +7,37 @@ estimates, not commitments.
 
 ---
 
-## 1. Sequencing: the decision that comes first
+## 1. Decisions and timeline
 
-Property management with trust accounting is about as large as the car vertical, and the team is
-the same 2–3 engineers.
+**Owner decisions, 4 Dec 2026**
+- **Property management is the top priority. Car rental is paused.** The car build pack stays
+  in the repo for later.
+- **M&G is the pilot customer.** Their main pain point is money between three parties: the
+  tenant pays the broker, the broker keeps the fees and pays the rest to the owner. **That flow
+  ships first** (milestone A); see [money-flow.md](./money-flow.md).
+- **The processor must settle gross into trust and bill its fees to operating.**
+- **Texas counsel reviews** the rule pack, templates and notice procedures before go-live.
 
-| Phase | Scope | Weeks |
+**Order of work** (2–3 engineers; dates assume work starts in mid-December 2026)
+
+| Weeks | Work | Ends with |
 | --- | --- | --- |
-| PM0 | Shared platform additions | 5 |
-| PM1 | Portfolio, parties, agreements, compliance file | 4 |
-| PM2 | Leases and the tenant ledger | 4 |
-| PM3 | Trust money I: receipts, ACH, allocations, holds, returns, deposits | 4 |
-| PM4 | Trust money II: fees, bills, payouts, reconciliation, statements, period close | 5 |
-| PM5 | Maintenance and vendors | 3 |
-| PM6 | Owner and Tenant interfaces (the Broker interface is built phase by phase) | 3 |
-| PM7 | Move-out, turnover, offboarding | 2 |
-| PM8 | Leasing and screening (can follow the pilot; see §3) | 4 |
-| PM9 | Reports, 1099s, data import, rehearsal, security, pilot | 3 |
-| | **Total** | **≈ 37 (≈ 33 without PM8 before the pilot)** |
+| 1–5 | **Foundations** (platform tasks reused from car C0, C3 and C4; see [build/README.md](./build/README.md)) + processor selection (PF-00) | Secure, tested base |
+| 4–10 | **PM0** money-critical shared work: ledger engine, reconciliation, payout accounts, ACH ports, owner and tenant access, licences, deadlines | Ledger proven under concurrency |
+| 9–12 | **PM1** core: properties, units, owners, ownership, fee schedules, agreements, brokerage profile, US-TX money rules | Owners and agreements in the system |
+| 12–15 | **PM2** core: leases (new and imported), rent charges, late fees | Tenant ledgers running |
+| 15–19 | **PM3**: receipts, ACH and autopay, allocations, owner credit, % fee, holds, returns, deposits | Rent reaches owner funds correctly |
+| 19–24 | **PM4**: minimum-fee true-up, fee transfer, vendor bills, payout batches, reconciliation, statements, close | Owner paid, books tie |
+| 21–25 | **PM6** money screens: tenant pay and autopay; owner balance, statements and approvals; broker money home | Three interfaces show the money |
+| 25–26 | Import from the interim tool, rehearsal R3, CPA review of trust reports, security review, counsel review of money rules | **Milestone A: money live for M&G (≈ mid-June 2027)** |
+| 26–30 | **PM5** maintenance, **PM7** move-out and deposit disposition | Rehearsals R4 and R5 |
+| 30–33 | Remaining PM1 and PM2: compliance file, notices, renewals, full documents and signing | **Milestone B: full operations** |
+| 33–37 | **PM8** leasing and screening | Rehearsals R1 and R2 |
+| 37–40 | **PM9**: reports, 1099s, penetration test, legal sign-off of the whole pack | **GA ≈ September 2027** |
 
-PM0 needs these parts of car phase C0 first: kernel, contracts, outbox, scheduled work,
-settings, rules, approvals, roles per vertical, partner scope, key format v2, security baseline
-and observability. C0 is vertical-agnostic, so it serves both.
-
-| Option | What happens | Property pilot | Car pilot |
-| --- | --- | --- | --- |
-| A · Cars first (current plan) | Property starts after car GA. PM0 is shorter because some shared work already exists | ≈ week 70 | Week 32 (unchanged) |
-| B · Property first | After C0, build property to its pilot. US-only, no new region, a real customer (M&G) | ≈ week 38 | ≈ week 70 |
-| C · In parallel, with 2 more engineers | One stream per vertical. A small platform group owns the shared work | ≈ week 40 | ≈ week 34 (shared contention) |
-
-**Recommendation**
-- Choose **C** if the budget allows it.
-- Otherwise choose by **which pilot customer is real and committed**. If M&G is committed and
-  the Dubai operator is still not found (car decision D7), **B** has the stronger case.
-- Under every option, **M&G's own plan wants 1–3 homes within 60 days**, which no option meets.
-  M&G should start on an interim tool with a real trust bank account. Rent Hatch then imports
-  opening balances at go-live (task PM9-03).
-
-**Decision needed:** PD1 (option) and PD2 (is M&G the pilot customer, and when).
-
----
+M&G's own plan wants homes running within 60 days. Until milestone A they use an interim tool
+with a real trust bank account. Their data comes in as opening balances (PM9-03, pulled forward
+to week 25), and the first reconciliation must tie to the bank to the cent.
 
 ## 2. Rules for this vertical (in addition to `CLAUDE.md`)
 
@@ -68,36 +59,32 @@ and observability. C0 is vertical-agnostic, so it serves both.
 
 ---
 
-## 3. Pilot scope
+## 3. Milestones
 
-**In the pilot (one brokerage, 1–10 homes, San Antonio)**
-- Owners, properties, agreements.
-- Occupied-home transfer and vacant homes.
-- Leases, rent by ACH, late fees, notices.
-- Trust accounting end to end: reconciliation, payouts, statements.
-- Maintenance with owner approvals.
-- The Broker, Owner and Tenant interfaces.
-- Move-out with deposit disposition.
-- Compliance file and obligations.
-- Data import from the interim tool.
+**Milestone A: money live (≈ week 26).** This covers M&G's pain point:
+- owners, properties, ownership and agreements with fees;
+- leases (new and imported) with rent charges and late fees;
+- tenant payments by ACH and autopay in the Tenant interface;
+- owner credit with holds, the broker's fees, repair bills paid from owner funds;
+- owner payouts with two-person approval;
+- monthly reconciliation and statements in the Owner interface;
+- the Broker interface for all of it;
+- the deadlines that concern money (deposit by the 2nd working day, monthly reconciliation).
 
-**Leasing (PM8)** ships before the pilot only if option B or C leaves time. Otherwise the pilot
-records an application and its decision in a minimal form:
-- criteria version and acknowledgment;
-- the licensed decision;
-- the adverse-action notice.
+**Milestone B: full operations (≈ week 33).** Maintenance workflow with owner approvals and
+on-call; move-out and deposit disposition; notices and renewals; the compliance file and review
+calendar.
 
-The screening itself happens in the vendor's own portal.
+**Milestone C: leasing and GA (≈ week 40).** Listings, applications, screening and decisions;
+reports and 1099s; penetration test; legal sign-off.
 
-**After the pilot:** the full leasing flow and syndication, agents, payout API, bank feeds, 1099
-e-file and Spanish templates (if not done earlier).
-
----
+**After GA:** agents, payout and bank-feed APIs, listing syndication, 1099 e-file, Spanish
+templates (if not done earlier).
 
 ## 4. Acceptance: the five rehearsal cases (from the M&G plan)
 
 Each case runs as an end-to-end test on staging. It must produce a dated record, an assigned
-owner, the next action and the right message. **All five must pass before the pilot.**
+owner, the next action and the right message. **R3 must pass for milestone A, R4 and R5 for milestone B, and all five for GA.**
 
 | # | Case | Must show |
 | --- | --- | --- |
@@ -383,7 +370,8 @@ Branch: `property/phase-pm0`. Everything here is used by more than one vertical.
 - Depends on: PM3-02
 - Change: an allocation engine (priority order from settings and pack bounds); posting Dr prepaid
   / Cr owner funds split by the ownership set on the charge's date, deposits, or due to
-  operating; holds until the receipt clears.
+  operating; the percentage management fee in the same group (owner funds → due to operating);
+  holds until the receipt clears.
 - Done when: I12 passes under concurrency; a two-owner property splits to the cent.
 
 #### [ ] PM3-04 · ACH rent collection and autopay
@@ -416,8 +404,8 @@ Branch: `property/phase-pm0`. Everything here is used by more than one vertical.
 
 #### [ ] PM4-01 · Fee engine (pure) and fee runs
 - Size: L
-- Change: management fee on collected rent, with the minimum in months with collections and a cap
-  at collected; placement, renewal and markup fee events; posting rules that never overdraw
+- Change: percentage fee posted with each rent allocation (PM3-03) and reversed with returns;
+  month-end minimum-fee true-up in months with collections, capped at collected; placement, renewal and markup fee events; posting rules that never overdraw
   (shortfall goes to due from owner).
 - Done when: golden cases include the M&G example ($1,800 × 11 months, 8%, $125 minimum, 50%
   placement) to the cent.
@@ -548,7 +536,7 @@ PM4-08, PM5-06). PM6 builds the two outside interfaces described in
 - Change: final statement, successor transfer batch (funds and deposits), tenant notices, key
   return, agreement termination guard.
 
-### PM8 · Leasing and screening (≈ 4 weeks; before or after the pilot, see §3)
+### PM8 · Leasing and screening (≈ 4 weeks; milestone C)
 
 #### [ ] PM8-01 · Screening criteria and listings with advertising approval
 - Size: L
@@ -607,7 +595,8 @@ PM4-08, PM5-06). PM6 builds the two outside interfaces described in
 
 ## 6. Changes to the car build pack
 
-These are the shared items property needs. They are built once.
+Cars are paused, but these shared items are built now for property and reused when cars
+resume.
 
 | Car task | Change |
 | --- | --- |
@@ -620,16 +609,17 @@ These are the shared items property needs. They are built once.
 
 ---
 
-## 7. Decisions needed
+## 7. Decisions
 
-| # | Decision | Needed by |
+| # | Decision | Status |
 | --- | --- | --- |
-| PD1 | Sequencing option A, B or C | Before PM0 |
-| PD2 | M&G as pilot customer, and the interim tool | Before PM9 (earlier if option B) |
-| PD3 | ACH processor that settles gross into trust | PM0-13 |
-| PD4 | Payout method (NACHA file first) | PM0-13 |
-| PD5 | Screening vendor | PM8-03 |
-| PD6 | Texas counsel review of the rule pack and templates | PM1-09 values; PM9-06 sign-off |
-| PD7 | Who holds security deposits by default | PM3-07 |
-| PD8 | Price for property workspaces | Before the pilot |
-| PD9 | Spanish templates for tenants | PM2-05 |
+| PD1 | Sequencing | **Decided:** property first, cars paused |
+| PD2 | Pilot customer | **Decided:** M&G; money flow first |
+| PD3 | ACH processor | **Requirement decided** (gross into trust, fees to operating). Vendor choice is task PF-00, needed by PM0-13 |
+| PD4 | Payout method | Open: NACHA file first, unless the chosen processor pays out from trust. Needed by PM0-13 |
+| PD5 | Screening vendor | Open. Needed by PM8-03 |
+| PD6 | Texas counsel review | **Decided:** yes. Money rules before milestone A; whole pack before GA |
+| PD7 | Who holds security deposits by default | Open (recommend trust). Needed by PM3-07 |
+| PD8 | Price for property workspaces | Open (recommend per managed unit per month). Before milestone A |
+| PD9 | Spanish templates for tenants | Open. Needed by PM2-05 |
+| PD10 | M&G payout schedule (monthly on a day, or twice a month) and reserve target | Open; M&G's plan lists it as a pre-launch decision. Needed by PM4-04 |

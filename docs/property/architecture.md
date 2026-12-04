@@ -5,7 +5,9 @@ Source: the M&G Property Management business plan (December 2026): long-term, si
 rentals in San Antonio, Texas, run by a licensed Texas broker.
 Related:
 - [data-model.md](./data-model.md): every table, key, constraint and invariant;
+- [money-flow.md](./money-flow.md): tenant → broker → owner, with a worked example;
 - [dev-plan.md](./dev-plan.md): phases and tasks;
+- [build/README.md](./build/README.md): the order of work for Claude Code;
 - [../car-rental/architecture.md](../car-rental/architecture.md): the shared platform this builds
   on.
 
@@ -248,11 +250,11 @@ fees, amounts due from owners (when a fee could not be taken) and company advanc
 
 ```mermaid
 flowchart LR
-  A[Rent charges posted<br/>on due day] --> B[Receipts daily<br/>held until cleared]
+  A[Rent charges posted<br/>on due day] --> B[Receipts daily, % fee taken<br/>held until cleared]
   B --> C[Late fees after grace<br/>US-TX rule]
   C --> D[Bills approved<br/>owner funds set aside]
   D --> E[Month end: bank statement<br/>three-way reconciliation]
-  E -->|approved by a second person| F[Fees computed<br/>and moved to operating]
+  E -->|approved by a second person| F[Minimum-fee true-up<br/>fees moved to operating]
   F --> G[Owner payout batch<br/>available minus reserve]
   G -->|approved by a second person| H[Payouts sent]
   H --> I[Owner statements issued<br/>immutable, with invoices]
@@ -471,12 +473,12 @@ Reports read from the reporting schema and the replica, as for cars.
 
 | # | Decision | Recommendation |
 | --- | --- | --- |
-| PD1 | Order of verticals: property before, after, or in parallel with cars | See [dev-plan.md §1](./dev-plan.md#1-sequencing-the-decision-that-comes-first) |
-| PD2 | Is M&G the pilot customer, and what do they use until it is ready | An interim tool with a real trust bank account; we import opening balances at go-live |
-| PD3 | ACH processor for rent | One that settles gross into trust and bills fees to operating |
+| PD1 | Order of verticals | **Decided (4 Dec 2026): property first, cars paused** |
+| PD2 | Pilot customer | **Decided: M&G.** Their main pain is the tenant → broker → owner money flow, so it ships first ([money-flow.md](./money-flow.md)). Until then M&G uses an interim tool with a real trust bank account; we import opening balances at go-live |
+| PD3 | ACH processor for rent | **Requirement decided:** settles gross into trust, bills fees to operating. Vendor to be chosen against [money-flow.md §7](./money-flow.md#7-requirements-for-the-payment-processor-decision-pd3) |
 | PD4 | Payout method | NACHA file first |
 | PD5 | Screening vendor | One with hosted consent and adverse-action support |
-| PD6 | Legal review | Texas counsel reviews the US-TX rule pack, templates and notice procedures before the pilot |
+| PD6 | Legal review | **Decided:** Texas counsel reviews the US-TX rule pack, templates and notice procedures before the pilot |
 | PD7 | Who holds security deposits by default | Trust account (supported: owner holds, with a recorded transfer) |
 | PD8 | Price for property workspaces | Per managed unit per month |
 | PD9 | Spanish for tenant-facing documents and messages | Recommended for San Antonio; templates support it from day one |

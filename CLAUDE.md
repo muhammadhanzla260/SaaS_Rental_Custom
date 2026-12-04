@@ -1,9 +1,13 @@
 # Rent Hatch: working rules for Claude Code
 
-Multi-tenant rental SaaS. Events rental is live. Car rental is being built from the task files in
-`docs/car-rental/build/`. Read `docs/car-rental/build/README.md` before starting any task.
-Property management (third vertical) is planned in `docs/property/`; read its `dev-plan.md` §2
-before any property or ledger task.
+Multi-tenant rental SaaS. Events rental is live.
+
+**Current priority: property management** (decided 4 Dec 2026). Start from
+`docs/property/build/README.md`; it gives the order of work and points to the task details.
+Read `docs/property/dev-plan.md` §2 before any property or ledger task.
+
+Car rental is **paused**. Its build pack in `docs/car-rental/build/` is kept; some of its
+platform tasks (C0, C3, C4) are reused by property as listed in the property build README.
 
 ## Commands
 

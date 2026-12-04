@@ -1,5 +1,8 @@
 # Car rental vertical: development plan
 
+> **Paused (4 Dec 2026).** Property management is the current priority; see
+> [docs/property/dev-plan.md](../property/dev-plan.md).
+
 Goes with [architecture.md](./architecture.md), [booking-flow.md](./booking-flow.md),
 [architecture-review.md](./architecture-review.md) and [security.md](./security.md). Sizes are in
 weeks for **2–3 engineers working with coding agents**. They are planning estimates, not
