@@ -73,7 +73,8 @@ Each new context folder has `contract/` (the only public surface), `domain/` (pu
 
 ## How to work on a task
 
-1. Open the task in `docs/car-rental/build/<phase>.md`. Check its "Depends on" and "Blocked by".
+1. Find the task through `docs/property/build/README.md` (it points to `docs/property/dev-plan.md`
+   or to a reused task in `docs/car-rental/build/`). Check its "Depends on" and "Blocked by".
 2. Work on the phase branch named in the build README. Keep one task per commit or small PR.
 3. Write the tests named in "Done when" first where practical.
 4. Run the task's "Verify" commands, then `pnpm typecheck` and `pnpm test`.
