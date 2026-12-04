@@ -1,4 +1,4 @@
-import { boolean, jsonb, pgTable, primaryKey, text, timestamp, uniqueIndex } from 'drizzle-orm/pg-core';
+import { boolean, index, integer, jsonb, pgTable, primaryKey, text, timestamp, uniqueIndex } from 'drizzle-orm/pg-core';
 import { createdAt, id, tenantId } from './columns';
 import { tenants } from './org';
 
@@ -21,6 +21,8 @@ export const accountingConnections = pgTable(
     connectedAt: timestamp('connected_at', { withTimezone: true }).notNull().defaultNow(),
     lastSyncAt: timestamp('last_sync_at', { withTimezone: true }),
     lastError: text('last_error'),
+    /** A sync holds this lease while it runs (0070), so two never send the same record. */
+    syncLockUntil: timestamp('sync_lock_until', { withTimezone: true }),
   },
   (t) => [primaryKey({ columns: [t.tenantId, t.id] }), uniqueIndex('accounting_connections_one').on(t.tenantId, t.provider)],
 );
@@ -58,6 +60,27 @@ export const accountingSyncLog = pgTable(
     createdAt: createdAt(),
   },
   (t) => [primaryKey({ columns: [t.tenantId, t.id] })],
+);
+
+/** What changed and still has to go to QuickBooks (0070): filled by triggers, emptied by the sync. */
+export const accountingOutbox = pgTable(
+  'accounting_outbox',
+  {
+    tenantId: tenantId().references(() => tenants.id, { onDelete: 'cascade' }),
+    id: id(),
+    provider: text('provider').notNull().default('quickbooks'),
+    entity: text('entity').$type<'customer' | 'product' | 'order' | 'payment' | 'refund' | 'gift_card'>().notNull(),
+    localId: text('local_id').notNull(),
+    queuedAt: timestamp('queued_at', { withTimezone: true }).notNull().defaultNow(),
+    attempts: integer('attempts').notNull().default(0),
+    nextAttemptAt: timestamp('next_attempt_at', { withTimezone: true }).notNull().defaultNow(),
+    lastError: text('last_error'),
+  },
+  (t) => [
+    primaryKey({ columns: [t.tenantId, t.id] }),
+    uniqueIndex('accounting_outbox_once').on(t.tenantId, t.provider, t.entity, t.localId),
+    index('accounting_outbox_due').on(t.tenantId, t.nextAttemptAt),
+  ],
 );
 
 export type AccountingConnectionRow = typeof accountingConnections.$inferSelect;

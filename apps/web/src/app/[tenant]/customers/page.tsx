@@ -1,5 +1,5 @@
 import { PAGE_SIZE, Pager, pageOf } from '@/components/pager';
-import { getCustomer, listCustomers, type CustomerFilter } from '@rental/db';
+import { accountingBadge, getCustomer, listCustomers, type CustomerFilter } from '@rental/db';
 import { pageContext } from '@/server/guards';
 import { db } from '@/server/db';
 import { CustomersView } from './customers-view';
@@ -20,9 +20,10 @@ export default async function CustomersPage({
   const scope = carsOnly ? ('cars' as const) : ctx.tenant.verticals.includes('cars') ? ('all' as const) : undefined;
   const filter = (FILTERS as string[]).includes(sp.f ?? '') ? (sp.f as CustomerFilter) : 'all';
   const q = (sp.q ?? '').slice(0, 80);
-  const [list, profile] = await Promise.all([
+  const [list, profile, badge] = await Promise.all([
     listCustomers(db, ctx.tenant.id, { search: q, filter, limit: PAGE_SIZE + 1, offset: (pageOf(sp.page) - 1) * PAGE_SIZE, verticals: scope }),
     sp.id && UUID.test(sp.id) ? getCustomer(db, ctx.tenant.id, sp.id, { verticals: scope }) : Promise.resolve(null),
+    sp.id && UUID.test(sp.id) && !carsOnly ? accountingBadge(db, ctx.tenant.id, 'customer', sp.id) : Promise.resolve(null),
   ]);
   const page = pageOf(sp.page);
   const hasNext = list.rows.length > PAGE_SIZE;
@@ -39,6 +40,7 @@ export default async function CustomersPage({
       filter={filter}
       q={q}
       profile={profile}
+      accounting={badge ? { ...badge, syncedAt: badge.syncedAt?.toISOString() ?? null } : null}
       currency={ctx.tenant.currency}
       country={ctx.tenant.country}
       cars={carsOnly}

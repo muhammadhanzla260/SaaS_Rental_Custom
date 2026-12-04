@@ -6,3 +6,6 @@ export * from './order-payments';
 export * from './stripe-events';
 export * from './connect';
 export * from './quickbooks';
+export * from './quickbooks-map';
+export * from './quickbooks-setup';
+export * from './quickbooks-sync';

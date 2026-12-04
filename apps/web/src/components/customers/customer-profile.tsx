@@ -1,5 +1,6 @@
 'use client';
 
+import { QuickBooksBadge, type QuickBooksBadgeData } from '@/components/accounting/quickbooks-badge';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { MapPin, Pencil, Plus, Trash2 } from 'lucide-react';
@@ -41,8 +42,8 @@ type Perms = { canEdit: boolean; canCredit: boolean; canOrder: boolean };
 
 /** The dark-headed profile: KPIs, contact, saved addresses, orders, credits, messages. */
 export function CustomerProfilePanel({
-  cars = false, slug, c, currency, perms, onEdit, onClose, compact,
-}: { cars?: boolean; slug: string; c: CustomerProfile; currency: string; perms: Perms; onEdit: () => void; onClose?: () => void; compact?: boolean }) {
+  cars = false, slug, c, currency, perms, onEdit, onClose, compact, accounting = null,
+}: { cars?: boolean; slug: string; c: CustomerProfile; currency: string; perms: Perms; onEdit: () => void; onClose?: () => void; compact?: boolean; accounting?: QuickBooksBadgeData | null }) {
   const router = useRouter();
   const toast = useToast();
   const money = (cents: number) => formatMoney(cents, currency);
@@ -107,6 +108,7 @@ export function CustomerProfilePanel({
       </div>
 
       <div className={cx('flex flex-1 flex-col gap-6 p-5 sm:p-6', compact && 'pb-10')}>
+        {accounting && accounting.state !== 'not_sent' && <QuickBooksBadge data={accounting} kind="customer" label="customer" slug={slug} className="self-start" />}
         <section>
           <div className="mb-2 flex items-center justify-between">
             <h3 className="eyebrow">Contact</h3>

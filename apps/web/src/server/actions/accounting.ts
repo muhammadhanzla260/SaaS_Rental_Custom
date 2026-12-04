@@ -1,9 +1,12 @@
 'use server';
 
 import { revalidatePath } from 'next/cache';
-import { accountingSettingsSchema, accountingTokens, disconnectAccounting, saveAccountingSettings } from '@rental/db';
+import {
+  accountingHealth, accountingSettingsInputSchema, accountingTokens, disconnectAccounting, queueAccountingBackfill, refreshAccountingTokens, retryAccountingNow,
+  saveAccountingSettings,
+} from '@rental/db';
 import { qboAuthorizeUrl, qboClient, quickbooksConfigured, refreshQboTokens, revokeQbo, signQboState, syncQuickBooks } from '@rental/payments';
-import { refreshAccountingTokens } from '@rental/db';
+import { z } from 'zod';
 import { invalid, type ActionResult } from '@/lib/result';
 import { requireSettingsAccess } from '../context';
 import { db } from '../db';
@@ -21,19 +24,19 @@ export async function startQuickbooksAction(slug: string): Promise<ActionResult<
   });
 }
 
+/** Advanced: account overrides, the start date and pausing. Nothing to choose first: Rent Hatch filled it all in. */
 export async function saveAccountingSettingsAction(slug: string, input: unknown): Promise<ActionResult> {
   return run(async () => {
     const ctx = await requireSettingsAccess(slug);
-    const p = accountingSettingsSchema.safeParse(input);
+    const p = accountingSettingsInputSchema.safeParse(input);
     if (!p.success) return invalid(p.error);
-    if (p.data.enabled && !p.data.incomeAccountId) return { ok: false, error: 'Choose the income account for rentals before switching sending on.' };
     await saveAccountingSettings(db, ctx.tenant.id, ctx.actor, p.data);
     refresh(slug);
-    return { ok: true, message: p.data.enabled ? 'Saved. Rent Hatch sends to QuickBooks every 10 minutes, or now with "Sync now".' : 'Saved. Sending is off.' };
+    return { ok: true, message: p.data.enabled ? 'Saved.' : 'Saved. Sending is paused until you switch it back on.' };
   });
 }
 
-/** The QuickBooks accounts, for the owner's choices (income, where payments go, gift cards, tax). */
+/** The QuickBooks accounts, for the Advanced overrides. */
 export async function quickbooksAccountsAction(slug: string): Promise<ActionResult<{ id: string; name: string; type: string; subType: string | null }[]>> {
   return run<{ id: string; name: string; type: string; subType: string | null }[]>(async () => {
     const ctx = await requireSettingsAccess(slug);
@@ -45,12 +48,42 @@ export async function quickbooksAccountsAction(slug: string): Promise<ActionResu
   });
 }
 
-export async function syncQuickbooksNowAction(slug: string): Promise<ActionResult> {
-  return run(async () => {
+type SyncData = { waiting: number; attention: number };
+
+async function syncNow(slug: string, opts: { recheckSetup?: boolean; retry?: boolean } = {}): Promise<ActionResult<SyncData>> {
+  const ctx = await requireSettingsAccess(slug);
+  if (opts.retry) await retryAccountingNow(db, ctx.tenant.id);
+  const r = await syncQuickBooks(db, ctx.tenant.id, { userId: ctx.user.id, recheckSetup: opts.recheckSetup, budgetMs: 40_000 });
+  const h = await accountingHealth(db, ctx.tenant.id);
+  refresh(slug);
+  const data = { waiting: h.waiting, attention: h.attention.length };
+  return r.failed && !r.sent ? { ok: false, error: r.message } : { ok: true, message: r.message, data };
+}
+
+export async function syncQuickbooksNowAction(slug: string): Promise<ActionResult<SyncData>> {
+  return run<SyncData>(() => syncNow(slug));
+}
+
+/** "Retry now": everything waiting after a QuickBooks problem is sent again straight away. */
+export async function retryQuickbooksAction(slug: string): Promise<ActionResult<SyncData>> {
+  return run<SyncData>(() => syncNow(slug, { retry: true }));
+}
+
+/** "Check setup again": look for every account and item in QuickBooks once more (someone deleted one there). */
+export async function recheckQuickbooksSetupAction(slug: string): Promise<ActionResult<SyncData>> {
+  return run<SyncData>(() => syncNow(slug, { recheckSetup: true }));
+}
+
+/** "Send past records from date X": queue them; the page then sends in rounds with a progress bar. */
+export async function backfillQuickbooksAction(slug: string, from: string): Promise<ActionResult<{ queued: number }>> {
+  return run<{ queued: number }>(async () => {
     const ctx = await requireSettingsAccess(slug);
-    const r = await syncQuickBooks(db, ctx.tenant.id, { force: false });
+    const d = z.iso.date().safeParse(from);
+    if (!d.success) return { ok: false, error: 'Choose a date.' };
+    if (d.data > new Date().toISOString().slice(0, 10)) return { ok: false, error: 'Choose a date in the past.' };
+    const queued = await queueAccountingBackfill(db, ctx.tenant.id, d.data);
     refresh(slug);
-    return r.failed && !r.sent ? { ok: false, error: r.message } : { ok: true, message: r.message };
+    return { ok: true, data: { queued }, message: queued ? `${queued} records queued for QuickBooks.` : 'Nothing to send from that date.' };
   });
 }
 

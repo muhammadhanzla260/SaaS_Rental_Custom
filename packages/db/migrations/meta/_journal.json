@@ -484,6 +484,13 @@
       "when": 1795156658183,
       "tag": "0069_activity_log",
       "breakpoints": true
+    },
+    {
+      "idx": 70,
+      "version": "7",
+      "when": 1795243058183,
+      "tag": "0070_quickbooks_full_sync",
+      "breakpoints": true
     }
   ]
 }
