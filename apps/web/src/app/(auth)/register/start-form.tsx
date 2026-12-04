@@ -87,9 +87,9 @@ export function StartForm({ copy, vertical, email: initialEmail, chooseVertical 
         <div>
           <Checkbox checked={acceptTerms} onChange={setAcceptTerms} invalid={!!errors.acceptTerms}>
             {termsBefore}
-            <a href="/terms" className="inline-block py-2 font-medium text-accent-text underline">{copy.terms}</a>
+            <a href="/terms" target="_blank" rel="noopener" className="inline-block py-2 font-medium text-accent-text underline">{copy.terms}</a>
             {between}
-            <a href="/privacy" className="inline-block py-2 font-medium text-accent-text underline">{copy.privacy}</a>
+            <a href="/privacy" target="_blank" rel="noopener" className="inline-block py-2 font-medium text-accent-text underline">{copy.privacy}</a>
             {privacyAfter}
           </Checkbox>
           {errors.acceptTerms && <p className="mt-1.5 text-xs font-medium text-danger" role="alert">{errors.acceptTerms}</p>}

@@ -2,7 +2,7 @@
 import Logo from './Logo.astro';
 import NewsletterForm from './NewsletterForm.astro';
 import { getCollection } from 'astro:content';
-import { NAV, SOCIAL, type Vertical } from '~/lib/site';
+import { APP_URL, NAV, SOCIAL, type Vertical } from '~/lib/site';
 
 interface Props { vertical: Vertical | 'auto' }
 const { vertical } = Astro.props;
@@ -37,7 +37,7 @@ const hasStories = (await getCollection('stories', (s) => s.data.approved)).leng
         <div class="rh-fbot">
           <div class="rh-flegal">
             <span>© {year} Rent Hatch</span>
-            <a href="/legal/terms">Terms</a><a href="/legal/privacy">Privacy</a><a href="/legal/cookies">Cookies</a><a href="/legal/dpa">DPA</a>
+            <a href={`${APP_URL}/terms`}>Terms</a><a href={`${APP_URL}/privacy`}>Privacy</a><a href="/legal/cookies">Cookies</a><a href="/legal/dpa">DPA</a>
             <button type="button" class="rh-flink" data-cookie-settings>Cookie settings</button>
             <span class="rh-status"><span class="dot" aria-hidden="true"></span>All systems normal</span>
           </div>
