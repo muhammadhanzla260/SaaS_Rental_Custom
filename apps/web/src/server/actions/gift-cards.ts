@@ -52,6 +52,6 @@ export async function redeemGiftCardAction(slug: string, orderId: string, code: 
     const r = await redeemGiftCard(db, ctx.tenant.id, ctx.actor, uuid.parse(orderId), ctx.prefs, { code: String(code ?? '') });
     after(() => dispatchOrder(db, ctx.tenant.id, r.order.id).catch((e) => console.error('[dispatch]', e)));
     revalidatePath(`/${slug}/orders/${orderId}`);
-    return { ok: true, message: `Gift card paid ${formatMoney(r.usedCents, ctx.tenant.currency)}. ${r.balanceCents > 0 ? `${formatMoney(r.balanceCents, ctx.tenant.currency)} is left on the card.` : 'The card is now used up.'}` };
+    return { ok: true, message: `Gift card paid ${formatMoney(r.usedCents, ctx.tenant.currency)}. ${r.balanceCents > 0 ? `${formatMoney(r.balanceCents, ctx.tenant.currency)} is left on the card.` : 'The card is now used up.'}${r.depositCovered ? ' The deposit is covered: press Book to confirm the booking.' : ''}` };
   });
 }

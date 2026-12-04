@@ -123,6 +123,7 @@ export async function loadBuilder(slug: string, orderId: string | null, opts: { 
           eventType: order.eventType, startsAt: order.eventStartsAt.toISOString(), endsAt: order.eventEndsAt.toISOString(),
           multiDay: order.multiDay, discountNote: order.discountNote, cancelOutcome: order.cancelOutcome,
           cardPaidCents: refundable.filter((p) => p.gateway !== 'manual' && p.gatewayRef).reduce((s, p) => s + p.refundableCents, 0),
+          giftCardPaidCents: refundable.filter((p) => p.method === 'gift_card').reduce((s, p) => s + p.refundableCents, 0),
           setupMap: map ? { id: map.id, name: map.filename, url: `/api/files/${ctx.tenant.id}/${map.id}` } : null,
           policyAcks: (order.policyAcks ?? {}) as Record<string, { at: string; by: string | null }>,
           eventLocationName: order.eventLocationName,

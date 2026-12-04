@@ -2,7 +2,7 @@
 
 import { after } from 'next/server';
 import { z } from 'zod';
-import { can, COACH_PHASE_KEYS, validLatLng } from '@rental/core';
+import { can, COACH_PHASE_KEYS, dollarsField, validLatLng } from '@rental/core';
 import {
   activeTracking, addCoachPhoto, adminChecklist, closeMaintenanceTicket, coachOrderDetail, createMaintenanceTicket, eventStart, markArrived, recordPayment, removeCoachPhoto,
   reopenCoachPhase, saveCoachPhase, setCoachNotes, setOrderStaff, setTracking, startEnRoute, trackPing, type Fix, type PingResult,
@@ -197,9 +197,11 @@ export async function saveOrderStaffAction(slug: string, orderId: string, raw: u
 }
 
 const collectInput = z.object({
-  method: z.enum(['cash', 'check']),
-  amount: z.coerce.number().positive('Enter the amount you collected.').max(1_000_000),
+  method: z.enum(['cash', 'check'], { error: 'Choose cash or check.' }),
+  amount: dollarsField({ required: 'Enter the amount you collected.', max: 1_000_000, maxMessage: 'That amount is too large. Check it.' }),
   reference: z.string().trim().max(80).optional(),
+  /** One per Collect form: a retry of the same tap returns the first payment; a new tap records a new one (QA AM-D4). */
+  requestKey: z.uuid().optional(),
 });
 
 /**
@@ -218,7 +220,7 @@ export async function collectPaymentAction(slug: string, orderId: string, raw: u
     if (due <= 0) return { ok: false, error: 'Nothing is due on this order.' };
     if (Math.round(p.data.amount * 100) > due) return { ok: false, error: 'That is more than what is due. Check the amount.' };
     const r = await recordPayment(db, ctx.tenant.id, ctx.actor, id, ctx.prefs, {
-      method: p.data.method, amount: p.data.amount, reference: p.data.reference || null, note: 'Collected by crew on site', capToDue: true, requestKey: `crew:${id}:${Math.round(p.data.amount * 100)}:${Math.floor(Date.now() / 60_000)}`,
+      method: p.data.method, amount: p.data.amount, reference: p.data.reference || null, note: 'Collected by crew on site', capToDue: true, requestKey: p.data.requestKey ?? null,
     });
     sendQueued(ctx.tenant.id, id);
     return { ok: true, data: { number: r.payment.number } };

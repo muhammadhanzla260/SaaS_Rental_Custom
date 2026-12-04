@@ -20,6 +20,19 @@ export const PAYMENT_KIND_VALUES = PAYMENT_KINDS.map((k) => k.kind) as [PaymentK
 
 export const kindInfo = (kind: string) => PAYMENT_KINDS.find((k) => k.kind === kind);
 
+/** Dollars typed by a person: "25", "25.5", "$1,000.00". Anything else gets one plain message. */
+export function dollarsField(opts: { required: string; max: number; maxMessage: string }) {
+  return z.preprocess(
+    (v) => (typeof v === 'string' ? v.trim().replace(/^\$/, '').replace(/,/g, '') : v),
+    z.union([z.string(), z.number()])
+      .refine((v) => (typeof v === 'number' ? Number.isFinite(v) : /^\d+(\.\d{1,2})?$/.test(v)), 'Enter the amount as a number, like 25.00.')
+      .transform((v) => Number(v))
+      .refine((n) => n > 0, opts.required)
+      .refine((n) => n <= opts.max, opts.maxMessage)
+      .refine((n) => Math.abs(n * 100 - Math.round(n * 100)) < 1e-6, 'Use dollars and cents, like 49.99.'),
+  );
+}
+
 /** What a "pay the driver" choice is recorded as when the crew collects it. */
 export const PAYMENT_APPLIES = ['both', 'deposit', 'balance'] as const;
 
@@ -112,8 +125,7 @@ export const GIFT_CARD_PAID_BY = [
 ] as const;
 
 export const giftCardSchema = z.object({
-  amount: z.coerce.number().positive('Enter the gift card amount.').max(10_000, 'Keep a gift card at $10,000 or less.')
-    .refine((v) => Math.abs(v * 100 - Math.round(v * 100)) < 1e-6, 'Use dollars and cents, like 50 or 49.99.'),
+  amount: dollarsField({ required: 'Enter the gift card amount.', max: 10_000, maxMessage: 'Keep a gift card at $10,000 or less.' }),
   recipientName: z.string().trim().max(120).optional().transform((v) => v || undefined),
   recipientEmail: z.union([z.literal(''), z.email('Enter a valid email.')]).optional().transform((v) => v || undefined),
   note: z.string().trim().max(300).optional().transform((v) => v || undefined),

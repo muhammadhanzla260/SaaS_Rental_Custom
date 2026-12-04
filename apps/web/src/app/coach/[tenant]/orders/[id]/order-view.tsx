@@ -480,14 +480,17 @@ function CollectPayment({ slug, orderId, dueCents, money }: { slug: string; orde
   const toast = useToast();
   const [method, setMethod] = useState<'cash' | 'check'>('cash');
   const [amount, setAmount] = useState((dueCents / 100).toFixed(2));
+  // A fresh key for every payment: a double tap is one payment, a second real payment is another.
+  const [requestKey, setRequestKey] = useState(() => crypto.randomUUID());
   const [ref, setRef] = useState('');
   const [busy, setBusy] = useState(false);
   async function save() {
     setBusy(true);
-    const r = await collectPaymentAction(slug, orderId, { method, amount, reference: ref });
+    const r = await collectPaymentAction(slug, orderId, { method, amount, reference: ref, requestKey });
     setBusy(false);
     if (!r.ok) { toast(r.error, 'error'); return; }
     toast(`Recorded ${r.data?.number ?? ''}. The customer gets a receipt.`);
+    setRequestKey(crypto.randomUUID());
     router.refresh();
   }
   return (

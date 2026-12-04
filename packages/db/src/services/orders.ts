@@ -1,7 +1,7 @@
 import { and, asc, desc, eq, gte, ilike, inArray, isNotNull, lt, ne, or, sql, type SQL } from 'drizzle-orm';
 import {
   addDays, basePackageCents, cancelSchema, extraRateOf, legacyPricingRules, lockedLine, lockedPricing, lockedTaxPercent, lockedTravel, travelRulesFor,
-  type LinePricingSnapshot, type OrderPricingRules, type PricingLocks, parseLocationSettings, quoteOrder, eventPrefixTemplate, renderPrefix, rescheduleSchema, sequenceScope, toCents, travelFee,
+  type LinePricingSnapshot, type OrderPricingRules, type PricingLocks, parseLocationSettings, quoteOrder, eventPrefixTemplate, renderPrefix, rescheduleSchema, sequenceScope, toCents, travelFee, MANUAL_METHODS,
   type BookingInput, type CancelInput, type CancelOutcome, type DocumentKind, type RescheduleInput, type OrderInput, type OrderStatus, type ServiceMode, type TenantPreferences,
 } from '@rental/core';
 import { withTenant, type Db, type Tx } from '../client';
@@ -914,7 +914,9 @@ export function cancelOrder(
       if (amount > gateway) {
         // The rest comes back from the manual payments (staff hand it back).
         const pays = (await tx.select().from(payments).where(and(eq(payments.tenantId, tenantId), eq(payments.orderId, id), eq(payments.status, 'received'))).orderBy(desc(payments.receivedAt)))
-          .filter((p) => p.gateway === 'manual');
+          .filter((p) => p.gateway === 'manual')
+          // Gift-card money goes back on the card first, then cash and checks are handed back.
+          .sort((a, b) => Number(b.method === 'gift_card') - Number(a.method === 'gift_card'));
         let left = amount - gateway;
         for (const p of pays) {
           if (left <= 0) break;
@@ -1033,7 +1035,8 @@ export async function recordPaymentInTx(tx: Tx, tenantId: string, actor: Actor, 
       .set({ paidCents: order.paidCents + cents, version: order.version + 1 })
       .where(and(eq(orders.tenantId, tenantId), eq(orders.id, id)))
       .returning();
-    await recordVersion(tx, tenantId, actor, after!, 'payment', { Payment: { from: '', to: `${pay.number} · ${pay.method} · ${money(cents)}` } });
+    const methodLabel = MANUAL_METHODS.find((m) => m.value === pay.method)?.label ?? pay.method;
+    await recordVersion(tx, tenantId, actor, after!, 'payment', { Payment: { from: '', to: `${pay.number} · ${methodLabel}${pay.method === 'gift_card' && pay.reference ? ` ${pay.reference}` : ''} · ${money(cents)}` } });
     await audit(tx, tenantId, actor, { type: 'order', id }, 'order.payment', { number: order.number, payment: pay.number, cents });
     // Staff ticking "Send receipt" always sends; otherwise the automation decides.
     if (p.receipt !== false) await enqueuePaymentConfirmation(tx, tenantId, after!, pay.id, p.receipt !== true);

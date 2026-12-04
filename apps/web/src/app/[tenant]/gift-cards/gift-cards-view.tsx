@@ -15,8 +15,8 @@ export type GiftCardRow = {
 
 const TONE = { Active: 'success', 'Used up': 'neutral', Expired: 'warning', Cancelled: 'danger' } as const;
 
-export function GiftCardsView({ slug, rows, outstanding, canIssue, canVoid, readOnly }: {
-  slug: string; rows: GiftCardRow[]; outstanding: string; canIssue: boolean; canVoid: boolean; readOnly: boolean;
+export function GiftCardsView({ slug, rows, outstanding, totals, canIssue, canVoid, readOnly }: {
+  slug: string; rows: GiftCardRow[]; outstanding: string; totals: { issued: number; active: number }; canIssue: boolean; canVoid: boolean; readOnly: boolean;
 }) {
   const router = useRouter();
   const toast = useToast();
@@ -44,9 +44,9 @@ export function GiftCardsView({ slug, rows, outstanding, canIssue, canVoid, read
       <PageBody wide>
         <PageTitle title="Gift cards" sub="Sell or give a gift card. Customers use the code on their quote page, or staff use it on the order." />
         <div className="mb-6 grid gap-3 sm:grid-cols-3">
-          <Kpi label="Active cards" value={rows.filter((r) => r.status === 'Active').length} />
+          <Kpi label="Active cards" value={totals.active} />
           <Kpi label="Balance still to be used" value={outstanding} sub="What customers can still spend" />
-          <Kpi label="Cards issued" value={rows.length} />
+          <Kpi label="Cards issued" value={totals.issued} sub={totals.issued > rows.length ? `Newest ${rows.length} listed; use Check a balance for any code` : undefined} />
         </div>
 
         <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_360px]">

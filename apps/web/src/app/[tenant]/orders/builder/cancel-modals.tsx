@@ -58,9 +58,9 @@ const OUTCOMES: { id: Outcome; label: string; sub: string; icon: typeof Wallet }
  * Always releases the items, stops reminders and the balance charge, and emails the cancellation.
  */
 export function CancelOrderModal({
-  open, onClose, onDone, slug, orderId, number, firstName, paidCents, cardPaidCents, money, canSettle, rainCheckMonths, walletCents,
+  open, onClose, onDone, slug, orderId, number, firstName, paidCents, cardPaidCents, giftCardPaidCents = 0, money, canSettle, rainCheckMonths, walletCents,
 }: {
-  open: boolean; onClose: () => void; onDone: () => void; slug: string; orderId: string; number: string; firstName: string; paidCents: number; cardPaidCents: number;
+  open: boolean; onClose: () => void; onDone: () => void; slug: string; orderId: string; number: string; firstName: string; paidCents: number; cardPaidCents: number; giftCardPaidCents?: number;
   money: (c: number) => string; canSettle: boolean; rainCheckMonths: number; walletCents: number;
 }) {
   const today = new Date().toISOString().slice(0, 10);
@@ -154,7 +154,11 @@ export function CancelOrderModal({
               </div>
               <p className="text-[13px] text-fg-2">
                 {outcome === 'refund'
-                  ? `${money(Math.min(amt, cardPaidCents))} back to the card${amt > cardPaidCents ? `, ${money(amt - cardPaidCents)} handed back (cash or check)` : ''}${gw ? `, plus ${money(gw)} goodwill credit` : ''}.`
+                  ? [
+                    cardPaidCents > 0 ? `${money(Math.min(amt, cardPaidCents))} back to the card` : null,
+                    amt > cardPaidCents && giftCardPaidCents > 0 ? `${money(Math.min(amt - cardPaidCents, giftCardPaidCents))} back on the gift card` : null,
+                    amt > cardPaidCents + giftCardPaidCents ? `${money(amt - cardPaidCents - giftCardPaidCents)} handed back (cash or check)` : null,
+                  ].filter(Boolean).join(', ') + (gw ? `, plus ${money(gw)} goodwill credit` : '') + '.'
                   : `${firstName}’s wallet: ${money(walletCents)} → ${money(walletCents + (outcome === 'wallet' ? credit : 0))}${outcome === 'rain_check' ? ` · rain check ${money(credit)} until ${longDate(validUntil)}` : ''}.`}
               </p>
             </>

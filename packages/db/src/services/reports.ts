@@ -149,15 +149,24 @@ const builders: Record<string, Builder> = {
       from refunds r join orders o on o.tenant_id = r.tenant_id and o.id = r.order_id join customers c on c.tenant_id = o.tenant_id and c.id = o.customer_id
       join locations l on l.tenant_id = o.tenant_id and l.id = o.location_id join tenants t on t.id = o.tenant_id
       where ${c.where} and r.status = 'done' and ${c.inPeriod(sql`r.created_at`)}`);
-    const rows: R[] = [...pays, ...(n(rf!.count) ? [{ method: 'Refunds', count: n(rf!.count), amount: -n(rf!.amount), tips: 0, fees: 0 }] : [])];
+    // Gift cards: the money came in when the card was sold (paid_by, not free); using a card later is not new money.
+    const [gs] = await rowsOf(tx, sql`select count(*)::int as count, coalesce(sum(g.initial_cents), 0)::float8 as amount from gift_cards g join tenants t on t.id = g.tenant_id
+      where g.tenant_id = ${tenantId}::uuid and g.paid_by <> 'free' and (g.created_at at time zone t.timezone)::date between ${f.from}::date and ${f.to}::date`);
+    const redeemed = pays.filter((p) => p.method === 'Gift Card').reduce((s, p) => s + n(p.amount), 0);
+    const newMoney = sum(pays, 'amount') - redeemed + (f.locationId ? 0 : n(gs!.amount));
+    const rows: R[] = [
+      ...pays.map((p) => (p.method === 'Gift Card' ? { ...p, method: 'Gift Card (redeemed, not new money)' } : p)),
+      ...(!f.locationId && n(gs!.count) ? [{ method: 'Gift cards sold', count: n(gs!.count), amount: n(gs!.amount), tips: 0, fees: 0 }] : []),
+      ...(n(rf!.count) ? [{ method: 'Refunds', count: n(rf!.count), amount: -n(rf!.amount), tips: 0, fees: 0 }] : []),
+    ];
     return {
-      kpis: [{ label: 'Received', value: sum(pays, 'amount'), kind: 'money', tone: 'success' }, { label: 'Tips', value: sum(pays, 'tips'), kind: 'money' },
-        { label: 'Refunded', value: n(rf!.amount), kind: 'money', tone: 'danger' }, { label: 'Net', value: sum(pays, 'amount') - n(rf!.amount), kind: 'money' },
+      kpis: [{ label: 'New money received', value: newMoney, kind: 'money', tone: 'success' }, { label: 'Tips', value: sum(pays, 'tips'), kind: 'money' },
+        { label: 'Refunded', value: n(rf!.amount), kind: 'money', tone: 'danger' }, { label: 'Net', value: newMoney - n(rf!.amount), kind: 'money' },
         ...(sum(pays, 'fees') ? [{ label: 'Card fees paid by customers', value: sum(pays, 'fees'), kind: 'money' as const }] : [])],
       chart: { title: 'By method', kind: 'money', points: pays.map((p) => ({ label: String(p.method), value: n(p.amount) })) },
       columns: [{ key: 'method', label: 'Method' }, { key: 'count', label: 'Payments', kind: 'number' }, { key: 'amount', label: 'Amount', kind: 'money' }, { key: 'tips', label: 'Tips', kind: 'money' }, { key: 'fees', label: 'Card fees', kind: 'money' }],
-      rows, totals: { count: sum(rows, 'count'), amount: sum(rows, 'amount'), tips: sum(rows, 'tips'), fees: sum(rows, 'fees') },
-      note: 'By the date the money was received. Tips and card fees are on top of the payment and not part of order revenue. Gift Card payments were paid for when the card was sold.',
+      rows, totals: { count: sum(rows, 'count'), amount: newMoney - n(rf!.amount), tips: sum(rows, 'tips'), fees: sum(rows, 'fees') },
+      note: 'By the date the money was received. Gift cards count as new money when sold; using one later is listed but not counted again (the total is new money less refunds). Tips and card fees are on top and not part of order revenue.',
     };
   },
 

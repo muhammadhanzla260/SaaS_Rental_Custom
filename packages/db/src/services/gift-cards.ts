@@ -42,8 +42,19 @@ export async function issueGiftCard(db: Db, tenantId: string, actor: Actor, raw:
   });
 }
 
-export function listGiftCards(db: Db, tenantId: string) {
-  return withTenant(db, tenantId, (tx) => tx.select().from(giftCards).orderBy(desc(giftCards.createdAt)).limit(500));
+export function listGiftCards(db: Db, tenantId: string, limit = 200) {
+  return withTenant(db, tenantId, (tx) => tx.select().from(giftCards).orderBy(desc(giftCards.createdAt)).limit(limit));
+}
+
+/** Totals over every card (the list shows only the newest): active cards, what customers can still spend, cards issued. */
+export function giftCardTotals(db: Db, tenantId: string, today = new Date().toISOString().slice(0, 10)) {
+  return withTenant(db, tenantId, async (tx) => {
+    const [r] = (await tx.execute(sql`select count(*)::int as issued,
+        count(*) filter (where voided_at is null and (valid_until is null or valid_until >= ${today}::date) and balance_cents > 0)::int as active,
+        coalesce(sum(balance_cents) filter (where voided_at is null and (valid_until is null or valid_until >= ${today}::date)), 0)::bigint as outstanding
+      from gift_cards where tenant_id = ${tenantId}::uuid`)) as unknown as [{ issued: number; active: number; outstanding: string }];
+    return { issued: Number(r!.issued), active: Number(r!.active), outstandingCents: Number(r!.outstanding) };
+  });
 }
 
 export function voidGiftCard(db: Db, tenantId: string, actor: Actor, id: string) {
@@ -97,7 +108,7 @@ export function redeemGiftCard(
     await tx.update(giftCards).set({ balanceCents: card.balanceCents - cents }).where(and(eq(giftCards.tenantId, tenantId), eq(giftCards.id, card.id)));
     await tx.insert(giftCardRedemptions).values({ tenantId, giftCardId: card.id, orderId, paymentId: r.payment.id, amountCents: cents });
     await audit(tx, tenantId, actor, { type: 'gift_card', id: card.id }, 'gift_card.redeemed', { code: card.code, order: order.number, cents });
-    return { payment: r.payment, order: r.order, usedCents: cents, balanceCents: card.balanceCents - cents };
+    return { payment: r.payment, order: r.order, usedCents: cents, balanceCents: card.balanceCents - cents, depositCovered: r.order.paidCents >= order.depositDueCents && (order.status === 'draft' || order.status === 'quote_sent') };
   });
 }
 
