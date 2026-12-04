@@ -70,6 +70,12 @@ function fakeQbo() {
     }
     return inv.voided ? 0 : (amount(inv.Line) - paid) / 100;
   };
+  // Like QuickBooks: a payment that links an invoice or credit memo changes that record's SyncToken (its balance).
+  const bumpLinked = (pay: R | undefined) => {
+    for (const l of ((pay?.Line as { LinkedTxn?: { TxnId: string; TxnType: string }[] }[]) ?? [])) {
+      for (const t of l.LinkedTxn ?? []) { const rec = table(t.TxnType).get(t.TxnId); if (rec) rec.SyncToken = String(Number(rec.SyncToken) + 1); }
+    }
+  };
   const field = (r: R, f: string) => (f === 'PrimaryEmailAddr' ? (r.PrimaryEmailAddr as { Address?: string } | undefined)?.Address : r[f]);
 
   const f = (async (input: string | URL, init?: RequestInit) => {
@@ -116,11 +122,14 @@ function fakeQbo() {
       if (!cur) return fault(400, '610', 'Object Not Found');
       cur.voided = true;
       cur.SyncToken = String(Number(cur.SyncToken) + 1);
+      if (name === 'Payment') bumpLinked(cur);
       ops.push({ op: 'void', entity: name, id: body.Id });
       return json({ [name]: cur });
     }
     if (op === 'delete') {
+      const gone = table(name).get(body.Id);
       if (!table(name).delete(body.Id)) return fault(400, '610', 'Object Not Found');
+      if (name === 'Payment') bumpLinked(gone);
       ops.push({ op: 'delete', entity: name, id: body.Id });
       return json({ [name]: { Id: body.Id, status: 'Deleted' } });
     }
@@ -134,6 +143,7 @@ function fakeQbo() {
       const rec = { ...merged, Id: cur.Id, SyncToken: String(Number(cur.SyncToken) + 1) } as R;
       delete rec.sparse;
       table(name).set(rec.Id, rec);
+      if (name === 'Payment') bumpLinked(rec);
       ops.push({ op: 'update', entity: name, body, id: rec.Id });
       return json({ [name]: rec });
     }
@@ -142,6 +152,7 @@ function fakeQbo() {
     if (uniq && [...table(name).values()].some((r) => r[uniq] === body[uniq])) return fault(400, '6240', 'Duplicate Name Exists Error');
     const rec = { ...body, Id: String(next++), SyncToken: '0' } as R;
     table(name).set(rec.Id, rec);
+    if (name === 'Payment') bumpLinked(rec);
     if (rid) seenRequest.set(rid, rec);
     ops.push({ op: 'create', entity: name, body, id: rec.Id });
     return json({ [name]: rec });
@@ -368,6 +379,10 @@ describe('QuickBooks sync', () => {
     expect((qb.table('Invoice').get(invoiceId)!.Line as { Description: string }[]).some((l) => l.Description.startsWith('Tip'))).toBe(false);
   });
 
+  it('our own payments and credits are never reported as "changed in QuickBooks"', async () => {
+    expect((await recentSyncLog(db, tenantId, 200)).filter((l) => l.message?.includes("Rent Hatch's version was kept"))).toHaveLength(0);
+  });
+
   it('a record deleted in QuickBooks is created again; stale SyncToken and "busy" are retried', async () => {
     qb.table('Invoice').delete(invoiceId);
     await owner.db.execute(sql`update orders set discount_note = 'Returning customer' where id = ${orderId}::uuid`);
@@ -481,6 +496,10 @@ describe('QuickBooks sync', () => {
     await sync();
     expect(qb.calls.some((c) => c.includes('/oauth2/v1/tokens/bearer'))).toBe(true);
     expect((await accountingTokens(db, tenantId))!).toMatchObject({ accessToken: `new-access-${run}`, refreshToken: `new-refresh-${run}` });
+  });
+
+  it('only the real outside edit was reported as "changed in QuickBooks"', async () => {
+    expect((await recentSyncLog(db, tenantId, 500)).filter((l) => l.message?.includes("Rent Hatch's version was kept"))).toHaveLength(1);
   });
 
   it('paused: nothing is sent', async () => {
