@@ -215,6 +215,7 @@ h1, h2, h3 {
 @keyframes rise { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: none; } }
 @keyframes slide-in { from { opacity: 0; transform: translateX(40px); } to { opacity: 1; transform: none; } }
 @keyframes slide-in-left { from { transform: translateX(-100%); } to { transform: none; } }
+@keyframes slide-in-right { from { transform: translateX(100%); } to { transform: none; } }
 @keyframes sheet-up { from { transform: translateY(100%); } to { transform: none; } }
 @keyframes fade-in { from { opacity: 0; } to { opacity: 1; } }
 @keyframes modal-in { from { opacity: 0; transform: translateY(16px) scale(0.97); } to { opacity: 1; transform: none; } }
@@ -240,6 +241,10 @@ h1, h2, h3 {
 .anim-blink { animation: blink 1.3s ease-in-out infinite; }
 .anim-glow { animation: glow-volt 2.2s infinite; }
 .anim-grow { transform-origin: left; animation: grow-x 1s var(--ease-out) 0.2s both; }
+/* Right to left (Arabic): slide-ins come from the other side and bars grow from the right. */
+[dir='rtl'] .anim-slide-left { animation-name: slide-in-right; }
+[dir='rtl'] .anim-grow { transform-origin: right; }
+[dir='rtl'] .rtl-flip { transform: scaleX(-1); }
 .anim-tick { stroke-dasharray: 24; animation: draw 0.35s ease-out both; }
 .anim-halo { animation: halo 2s ease-out infinite; }
 .anim-toast { animation: toast-in 0.35s var(--ease-out) both; }
@@ -312,3 +317,6 @@ h1, h2, h3 {
     transition: none !important;
   }
 }
+
+/* A focused field never hides under a fixed action bar (DR-31). */
+html:has([data-action-bar]) { scroll-padding-bottom: 7rem; }

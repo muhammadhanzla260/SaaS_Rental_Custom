@@ -1,3 +1,4 @@
+import { PAGE_SIZE, Pager, pageOf } from '@/components/pager';
 import { formatMoney } from '@rental/core';
 import { getInvoice, listInvoices, listPayments, type InvoiceFilter } from '@rental/db';
 import { INVOICE_KIND, invoiceDoc } from '@/lib/invoice-doc';
@@ -14,7 +15,7 @@ const METHOD: Record<string, string> = { cash: 'Cash', check: 'Check', zelle: 'Z
 
 export default async function InvoicesPage({
   params, searchParams,
-}: { params: Promise<{ tenant: string }>; searchParams: Promise<{ tab?: string; f?: string; q?: string; id?: string }> }) {
+}: { params: Promise<{ tenant: string }>; searchParams: Promise<{ tab?: string; f?: string; q?: string; id?: string; page?: string }> }) {
   const { tenant: slug } = await params;
   const sp = await searchParams;
   const ctx = await pageContext(slug, 'orders.view');
@@ -24,9 +25,12 @@ export default async function InvoicesPage({
   const money = (c: number) => formatMoney(c, ctx.tenant.currency);
 
   const [list, pays] = await Promise.all([
-    listInvoices(db, ctx.tenant.id, { filter, search: q }),
+    listInvoices(db, ctx.tenant.id, { filter, search: q, limit: PAGE_SIZE + 1, offset: (pageOf(sp.page) - 1) * PAGE_SIZE }),
     tab === 'payments' ? listPayments(db, ctx.tenant.id) : Promise.resolve([]),
   ]);
+  const page = pageOf(sp.page);
+  const hasNext = list.rows.length > PAGE_SIZE;
+  list.rows = list.rows.slice(0, PAGE_SIZE);
   const explicit = !!(sp.id && UUID.test(sp.id));
   const selectedId = explicit ? sp.id! : tab === 'invoices' ? list.rows[0]?.id : undefined;
   const detail = selectedId ? await getInvoice(db, ctx.tenant.id, selectedId) : null;
@@ -60,6 +64,7 @@ export default async function InvoicesPage({
   }));
 
   return (
+    <>
     <InvoicesView
       slug={slug}
       tab={tab}
@@ -77,5 +82,7 @@ export default async function InvoicesPage({
       timezone={ctx.tenant.timezone}
       canRecord={ctx.can('payments.record')}
     />
+    {tab === 'invoices' && <Pager path={`/${slug}/invoices`} params={{ f: sp.f, q: sp.q }} page={page} hasNext={hasNext} />}
+    </>
   );
 }

@@ -100,7 +100,7 @@ export function InventoryView({
                   <caption className="sr-only">Units free per product per day</caption>
                   <thead>
                     <tr>
-                      <th scope="col" className="sticky left-0 z-10 w-56 bg-surface" />
+                      <th scope="col" className="sticky start-0 z-10 w-56 bg-surface" />
                       {days.map((d) => (
                         <th key={d} scope="col" className={cx('pb-1 text-center text-xs font-semibold leading-tight', weekend(d) ? 'text-accent-text' : 'text-fg-2')}>
                           {dayName(d)}<br /><span className="text-[13px]">{dayNum(d)}</span>
@@ -111,7 +111,7 @@ export function InventoryView({
                   <tbody>
                     {rows.map((r, ri) => (
                       <tr key={r.id} className="anim-rise" style={{ ['--d' as string]: `${Math.min(ri, 10) * 35}ms` }}>
-                        <th scope="row" className="sticky left-0 z-10 bg-surface pr-3 text-left font-normal">
+                        <th scope="row" className="sticky start-0 z-10 bg-surface pe-3 text-start font-normal">
                           <Link href={`/${slug}/products/${r.id}?tab=inventory`} className="flex items-center gap-2.5 hover:underline">
                             <ProductArt product={r} size={28} className="max-sm:hidden" />
                             <span className="min-w-0">

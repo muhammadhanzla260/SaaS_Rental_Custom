@@ -26,6 +26,7 @@ export const REPORTS: ReportDef[] = [
   { key: 'cancelled_orders', group: 'General', title: 'Cancelled Order List', description: 'Orders cancelled in the period and what happened to the money.' },
   { key: 'coupons', group: 'General', title: 'Coupon Report', description: 'Coupons used on booked orders, and what they took off.' },
   { key: 'tips', group: 'General', title: 'Event Date Tip Report', description: 'Tips for the party coach, by event date.' },
+  { key: 'gift_cards', group: 'General', title: 'Gift Cards', description: 'Gift cards issued in the period: value, used and still to be spent.' },
   { key: 'gateway_reconciliation', group: 'Payment gateway', title: 'Gateway Reconciliation', description: 'Card payments taken through the gateway, refunds and the net.' },
   { key: 'gateway_not_funded', group: 'Payment gateway', title: 'Gateway Not Funded List', description: 'Card payments the gateway has not paid out yet.' },
   { key: 'survey_answers', group: 'Customers', title: 'Survey Answers', description: 'Answers to the post-event survey.' },

@@ -106,7 +106,7 @@ export function CalendarView({
     o.status === 'quote_sent' ? 'quote' : o.status === 'completed' ? 'done' : b && now >= b.start && now < b.end ? 'live' : 'booked';
   const blockClass = (k: string) =>
     cx(
-      'rounded-[10px] px-2.5 py-1.5 text-left text-[12px] leading-tight transition-[transform,box-shadow] hover:-translate-y-px hover:shadow-[var(--shadow-lift)] focus-visible:outline-2',
+      'rounded-[10px] px-2.5 py-1.5 text-start text-[12px] leading-tight transition-[transform,box-shadow] hover:-translate-y-px hover:shadow-[var(--shadow-lift)] focus-visible:outline-2',
       k === 'booked' && 'bg-accent text-on-accent',
       k === 'live' && 'bg-night text-volt',
       k === 'done' && 'bg-sunken text-fg-2',
@@ -136,7 +136,7 @@ export function CalendarView({
       <div className="overflow-hidden rounded-[var(--radius-panel)] border border-subtle bg-surface shadow-[var(--shadow-float)]">
         <div className={cx('p-5', k === 'quote' ? 'bg-accent-soft text-fg' : k === 'live' ? 'bg-night text-white' : 'bg-accent text-on-accent')}>
           <div className="flex items-center justify-between gap-2">
-            <span className="mono text-[13px] opacity-80">{o.number}</span>
+            <span className="mono text-[13px] opacity-95">{o.number}</span>
             <span className="rounded-md bg-white/20 px-2 py-0.5 text-[11px] font-bold">{k === 'quote' ? 'Quote · holds nothing' : k === 'live' ? 'In progress' : k === 'done' ? 'Completed' : 'Booked'}</span>
           </div>
           <p className="mt-1 font-display text-xl font-bold">{o.customerName}</p>
@@ -167,7 +167,7 @@ export function CalendarView({
       />
       <PageBody wide>
         <div className="mb-5 flex flex-wrap items-center gap-3">
-          <h1 className="mr-1 font-display text-[26px] font-extrabold tracking-tight text-fg sm:text-[32px]">{title}</h1>
+          <h1 className="me-1 font-display text-[26px] font-extrabold tracking-tight text-fg sm:text-[32px]">{title}</h1>
           <div className="flex items-center gap-1.5">
             <Link aria-label={view === 'day' ? 'Previous day' : 'Previous week'} href={href({ date: addDays(anchor, -step) })} className="press grid size-10 place-items-center rounded-[var(--radius-control)] border border-control bg-surface text-fg hover:bg-hover"><ChevronLeft className="size-5" /></Link>
             <Link href={href({ date: today })} className="press inline-flex h-10 items-center rounded-[var(--radius-control)] border border-control bg-surface px-4 text-sm font-semibold text-fg hover:bg-hover">Today</Link>
@@ -209,9 +209,9 @@ export function CalendarView({
                     <caption className="sr-only">Bookings per unit for the week</caption>
                     <thead>
                       <tr className="border-b border-subtle">
-                        <th scope="col" className="sticky left-0 z-10 w-[220px] bg-surface px-4 py-3 text-left text-[13px] font-semibold text-fg-2">Item</th>
+                        <th scope="col" className="sticky start-0 z-10 w-[220px] bg-surface px-4 py-3 text-start text-[13px] font-semibold text-fg-2">Item</th>
                         {days.map((d) => (
-                          <th key={d} scope="col" className={cx('border-l border-subtle px-3 py-2 text-left', d === today && 'bg-accent-soft/40')}>
+                          <th key={d} scope="col" className={cx('border-s border-subtle px-3 py-2 text-start', d === today && 'bg-accent-soft/40')}>
                             <span className={cx('block text-[11px] font-bold uppercase tracking-[0.06em]', d === today ? 'text-accent-text' : 'text-fg-2')}>
                               {new Date(`${d}T12:00:00Z`).toLocaleDateString('en-US', { weekday: 'short', timeZone: 'UTC' })}
                             </span>
@@ -223,7 +223,7 @@ export function CalendarView({
                     <tbody>
                       {lanes.map((ln, li) => (
                         <tr key={`${ln.productId}-${li}`} className="border-b border-subtle last:border-0">
-                          <th scope="row" className="sticky left-0 z-10 bg-surface px-4 py-3 text-left font-normal">
+                          <th scope="row" className="sticky start-0 z-10 bg-surface px-4 py-3 text-start font-normal">
                             <span className="flex items-center gap-2.5">
                               <ProductArt product={ln.row} size={28} className="max-md:hidden" />
                               <span className="min-w-0">
@@ -235,7 +235,7 @@ export function CalendarView({
                           {days.map((d) => {
                             const here = ln.blocks.filter((b) => dayOf(b.start) === d);
                             return (
-                              <td key={d} className={cx('h-[88px] border-l border-subtle p-1.5 align-top', d === today && 'bg-accent-soft/20')}>
+                              <td key={d} className={cx('h-[88px] border-s border-subtle p-1.5 align-top', d === today && 'bg-accent-soft/20')}>
                                 <div className="flex flex-col gap-1">
                                   {here.map((b) => {
                                     const k = kind(b.order, b);
@@ -288,7 +288,7 @@ function DayGrid({
   return (
     <div className="min-w-[960px]">
       <div className="flex border-b border-subtle">
-        <div className="sticky left-0 z-10 w-[220px] shrink-0 bg-surface px-4 py-3 text-[13px] font-semibold text-fg-2">Item</div>
+        <div className="sticky start-0 z-10 w-[220px] shrink-0 bg-surface px-4 py-3 text-[13px] font-semibold text-fg-2">Item</div>
         <div className="relative flex-1">
           {hours.map((h) => (
             <span key={h} className="absolute top-3 -translate-x-1/2 text-[11px] text-fg-2" style={{ left: pct(h) }}>
@@ -299,7 +299,7 @@ function DayGrid({
       </div>
       {lanes.map((ln, li) => (
         <div key={`${ln.productId}-${li}`} className="flex border-b border-subtle last:border-0">
-          <div className="sticky left-0 z-10 flex w-[220px] shrink-0 items-center gap-2.5 bg-surface px-4 py-3">
+          <div className="sticky start-0 z-10 flex w-[220px] shrink-0 items-center gap-2.5 bg-surface px-4 py-3">
             <ProductArt product={ln.row} size={28} />
             <span className="min-w-0">
               <span className="block truncate text-sm font-semibold text-fg">{ln.label}</span>
@@ -307,7 +307,7 @@ function DayGrid({
             </span>
           </div>
           <div className="relative h-[72px] flex-1">
-            {hours.map((h) => <span key={h} className="absolute inset-y-0 border-l border-subtle/70" style={{ left: pct(h) }} aria-hidden />)}
+            {hours.map((h) => <span key={h} className="absolute inset-y-0 border-s border-subtle/70" style={{ left: pct(h) }} aria-hidden />)}
             {showNow && <span className="absolute inset-y-0 z-[1] w-0.5 bg-danger" style={{ left: pct(now) }} aria-hidden />}
             {ln.blocks.filter((b) => b.until > range.from && b.start < range.to && (dayOf(b.start) === anchor || b.start < range.to)).map((b) => {
               const k = kind(b.order, b);
@@ -315,7 +315,7 @@ function DayGrid({
               const width = `calc(${pct(b.end)} - ${left})`;
               return (
                 <div key={b.order.id + b.start}>
-                  {k !== 'quote' && <span className="hatch absolute top-2 bottom-2 rounded-r-[10px] border border-subtle" style={{ left: pct(b.end), width: `calc(${pct(b.until)} - ${pct(b.end)})` }} title={`Cleanup until ${fmtTime(b.until, tz)}`} />}
+                  {k !== 'quote' && <span className="hatch absolute top-2 bottom-2 rounded-e-[10px] border border-subtle" style={{ left: pct(b.end), width: `calc(${pct(b.until)} - ${pct(b.end)})` }} title={`Cleanup until ${fmtTime(b.until, tz)}`} />}
                   <button type="button" onClick={() => onSelect(b.order)} style={{ left, width }}
                     className={cx(blockClass(k), 'absolute top-2 bottom-2 overflow-hidden', selected?.id === b.order.id && 'ring-2 ring-offset-1 ring-[var(--accent)]')}>
                     <span className="block truncate font-bold">{fmtTime(b.start, tz)} – {fmtTime(b.end, tz)}</span>

@@ -58,9 +58,11 @@ const OUTCOMES: { id: Outcome; label: string; sub: string; icon: typeof Wallet }
  * Always releases the items, stops reminders and the balance charge, and emails the cancellation.
  */
 export function CancelOrderModal({
-  open, onClose, onDone, slug, orderId, number, firstName, paidCents, cardPaidCents, money, canSettle, rainCheckMonths, walletCents,
+  open, onClose, onDone, slug, orderId, number, firstName, paidCents, cardPaidCents, giftCardPaidCents = 0, cardFeeCents = 0, refundCardFeeDefault = false, money, canSettle, rainCheckMonths, walletCents,
 }: {
-  open: boolean; onClose: () => void; onDone: () => void; slug: string; orderId: string; number: string; firstName: string; paidCents: number; cardPaidCents: number;
+  open: boolean; onClose: () => void; onDone: () => void; slug: string; orderId: string; number: string; firstName: string; paidCents: number; cardPaidCents: number; giftCardPaidCents?: number;
+  /** Card fees the customer paid on this order's card payments, and whether a refund gives them back by default. */
+  cardFeeCents?: number; refundCardFeeDefault?: boolean;
   money: (c: number) => string; canSettle: boolean; rainCheckMonths: number; walletCents: number;
 }) {
   const today = new Date().toISOString().slice(0, 10);
@@ -72,12 +74,13 @@ export function CancelOrderModal({
   const [goodwill, setGoodwill] = useState('');
   const [validUntil, setValidUntil] = useState('');
   const [err, setErr] = useState<string | null>(null);
+  const [refundFee, setRefundFee] = useState(refundCardFeeDefault);
   const paid = paidCents > 0;
   const steps = ['Releasing the reserved items', paid ? 'Settling what was paid' : 'Closing the order', 'Stopping reminders and the balance charge', 'Emailing the cancellation'];
   const { phase, setPhase, go } = useRun(steps);
   useEffect(() => {
     if (!open) return;
-    setPhase({ kind: 'form' }); setReason(''); setNote(''); setOutcome('wallet'); setAmount(dollars(paidCents)); setGoodwill(''); setErr(null);
+    setPhase({ kind: 'form' }); setReason(''); setNote(''); setOutcome('wallet'); setAmount(dollars(paidCents)); setGoodwill(''); setErr(null); setRefundFee(refundCardFeeDefault);
     setValidUntil(addDays(today, rainCheckMonths * 30));
   }, [open]); // eslint-disable-line react-hooks/exhaustive-deps
   const amt = cents(amount);
@@ -91,6 +94,7 @@ export function CancelOrderModal({
     await go(async () => {
       const r = await cancelOrderAction(slug, orderId, {
         reason, note: note || undefined, outcome: paid ? outcome : 'none', amount: paid ? amt / 100 : 0, goodwill: gw / 100, validUntil: outcome === 'rain_check' ? validUntil : null, notifyCustomer: notify,
+        refundCardFee: outcome === 'refund' && cardFeeCents > 0 ? refundFee : undefined,
       });
       return r.ok ? { ok: true, text: r.message ?? 'Cancelled.' } : { ok: false, text: r.error };
     });
@@ -112,7 +116,7 @@ export function CancelOrderModal({
       {phase.kind === 'form' && (
         <div className="flex flex-col gap-4">
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-            <Field label="Reason" htmlFor="cx-reason">
+            <Field label="Reason" htmlFor="cx-reason" error={err === 'Choose a reason.' ? err : undefined}>
               <Select id="cx-reason" value={reason} onChange={(e) => setReason(e.target.value)}>
                 <option value="">Choose…</option>
                 {CANCEL_REASONS.map((r) => <option key={r} value={r}>{r}</option>)}
@@ -131,7 +135,7 @@ export function CancelOrderModal({
                   const Icon = o.icon;
                   return (
                     <button key={o.id} type="button" role="radio" aria-checked={on} onClick={() => setOutcome(o.id)}
-                      className={cx('press flex flex-col gap-1.5 rounded-[var(--radius-card)] border p-3 text-left transition-colors', on ? 'border-accent bg-accent-soft/30 shadow-[0_0_0_1px_var(--accent)]' : 'border-subtle hover:border-control')}>
+                      className={cx('press flex flex-col gap-1.5 rounded-[var(--radius-card)] border p-3 text-start transition-colors', on ? 'border-accent bg-accent-soft/30 shadow-[0_0_0_1px_var(--accent)]' : 'border-subtle hover:border-control')}>
                       <span className={cx('grid size-8 place-items-center rounded-full', on ? 'bg-accent text-on-accent' : 'bg-sunken text-fg-2')}><Icon className="size-4" /></span>
                       <span className="text-sm font-semibold text-fg">{o.label}</span>
                       <span className="text-[12px] leading-snug text-fg-2">{o.sub}</span>
@@ -154,9 +158,17 @@ export function CancelOrderModal({
               </div>
               <p className="text-[13px] text-fg-2">
                 {outcome === 'refund'
-                  ? `${money(Math.min(amt, cardPaidCents))} back to the card${amt > cardPaidCents ? `, ${money(amt - cardPaidCents)} handed back (cash or check)` : ''}${gw ? `, plus ${money(gw)} goodwill credit` : ''}.`
+                  ? [
+                    cardPaidCents > 0 ? `${money(Math.min(amt, cardPaidCents))} back to the card` : null,
+                    amt > cardPaidCents && giftCardPaidCents > 0 ? `${money(Math.min(amt - cardPaidCents, giftCardPaidCents))} back on the gift card` : null,
+                    amt > cardPaidCents + giftCardPaidCents ? `${money(amt - cardPaidCents - giftCardPaidCents)} handed back (cash or check)` : null,
+                  ].filter(Boolean).join(', ') + (gw ? `, plus ${money(gw)} goodwill credit` : '') + '.'
                   : `${firstName}’s wallet: ${money(walletCents)} → ${money(walletCents + (outcome === 'wallet' ? credit : 0))}${outcome === 'rain_check' ? ` · rain check ${money(credit)} until ${longDate(validUntil)}` : ''}.`}
               </p>
+              {outcome === 'refund' && cardFeeCents > 0 && (
+                <Toggle checked={refundFee} onChange={setRefundFee} label={`Also refund the ${money(cardFeeCents)} card fee`}
+                  sub="Given back with card payments refunded in full. Your default is set in Settings › Payments." />
+              )}
             </>
           )}
           <Toggle checked={notify} onChange={setNotify} label={`Email ${firstName} that the order is cancelled`} sub="Turn off for a duplicate or test order, so the customer is not alarmed." />
@@ -266,7 +278,7 @@ export function RainCheckModal({
           <div role="radiogroup" aria-label="Rain check" className="grid grid-cols-2 gap-2">
             {([['later', 'Use later', 'Rain check credit; the order is rained out'], ['reschedule', 'Reschedule now', 'Same order on a new date']] as const).map(([k, label, sub]) => (
               <button key={k} type="button" role="radio" aria-checked={mode === k} onClick={() => setMode(k)}
-                className={cx('press rounded-[var(--radius-card)] border p-3 text-left', mode === k ? 'border-accent bg-accent-soft/30 shadow-[0_0_0_1px_var(--accent)]' : 'border-subtle hover:border-control')}>
+                className={cx('press rounded-[var(--radius-card)] border p-3 text-start', mode === k ? 'border-accent bg-accent-soft/30 shadow-[0_0_0_1px_var(--accent)]' : 'border-subtle hover:border-control')}>
                 <span className="block text-sm font-semibold text-fg">{label}</span>
                 <span className="block text-[12px] text-fg-2">{sub}</span>
               </button>
@@ -289,9 +301,9 @@ export function RainCheckModal({
               <div className="anim-rise flex items-center gap-4 rounded-[var(--radius-card)] bg-gradient-to-br from-[#0B2A4A] to-[#1D5FC4] p-4 text-white shadow-[var(--shadow-lift)]" aria-label="Rain check preview">
                 <CloudRain className="size-9 shrink-0 opacity-90" aria-hidden />
                 <span className="min-w-0 flex-1">
-                  <span className="mono block text-[11px] font-bold tracking-[0.14em] opacity-80">RAIN CHECK · RC-····</span>
+                  <span className="mono block text-[11px] font-bold tracking-[0.14em] opacity-95">RAIN CHECK · RC-····</span>
                   <span className="mono block text-2xl font-bold">{money(credit)}</span>
-                  <span className="block text-[12px] opacity-80">For {firstName} · valid until {longDate(validUntil || today)}</span>
+                  <span className="block text-[12px] opacity-95">For {firstName} · valid until {longDate(validUntil || today)}</span>
                 </span>
                 {cents(goodwill) > 0 && <Gift className="size-5 opacity-80" aria-label="Includes goodwill" />}
               </div>

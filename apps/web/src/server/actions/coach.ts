@@ -2,9 +2,9 @@
 
 import { after } from 'next/server';
 import { z } from 'zod';
-import { can, COACH_PHASE_KEYS, validLatLng } from '@rental/core';
+import { can, COACH_PHASE_KEYS, dollarsField, validLatLng } from '@rental/core';
 import {
-  activeTracking, addCoachPhoto, adminChecklist, closeMaintenanceTicket, createMaintenanceTicket, eventStart, markArrived, removeCoachPhoto,
+  activeTracking, addCoachPhoto, adminChecklist, closeMaintenanceTicket, coachOrderDetail, createMaintenanceTicket, eventStart, markArrived, recordPayment, removeCoachPhoto,
   reopenCoachPhase, saveCoachPhase, setCoachNotes, setOrderStaff, setTracking, startEnRoute, trackPing, type Fix, type PingResult,
 } from '@rental/db';
 import { dispatchOrder } from '@rental/messaging';
@@ -193,5 +193,36 @@ export async function saveOrderStaffAction(slug: string, orderId: string, raw: u
     await setOrderStaff(db, ctx.tenant.id, ctx.actor, orderId, p.data.staff);
     await setCoachNotes(db, ctx.tenant.id, ctx.actor, orderId, p.data.coachNotes ?? null);
     return { ok: true, message: 'Coaches and crew saved.' };
+  });
+}
+
+const collectInput = z.object({
+  method: z.enum(['cash', 'check'], { error: 'Choose cash or check.' }),
+  amount: dollarsField({ required: 'Enter the amount you collected.', max: 1_000_000, maxMessage: 'That amount is too large. Check it.' }),
+  reference: z.string().trim().max(80).optional(),
+  /** One per Collect form: a retry of the same tap returns the first payment; a new tap records a new one (QA AM-D4). */
+  requestKey: z.uuid().optional(),
+});
+
+/**
+ * Pay the driver: the coach or crew on this order records the cash or check they collected. It is an ordinary
+ * payment (receipt, invoices, the customer's promise clears), never more than what is still due.
+ */
+export async function collectPaymentAction(slug: string, orderId: string, raw: unknown): Promise<ActionResult<{ number: string }>> {
+  return run(async () => {
+    const ctx = await requireCoach(slug);
+    const id = uuid.parse(orderId);
+    const p = collectInput.safeParse(raw);
+    if (!p.success) return { ok: false, error: p.error.issues[0]?.message ?? 'Check the amount.' };
+    // Only staff on this order may collect for it (the same rule as seeing it).
+    const detail = await coachOrderDetail(db, ctx.tenant.id, ctx.user.id, id);
+    const due = detail.order.totals.dueCents;
+    if (due <= 0) return { ok: false, error: 'Nothing is due on this order.' };
+    if (Math.round(p.data.amount * 100) > due) return { ok: false, error: 'That is more than what is due. Check the amount.' };
+    const r = await recordPayment(db, ctx.tenant.id, ctx.actor, id, ctx.prefs, {
+      method: p.data.method, amount: p.data.amount, reference: p.data.reference || null, note: 'Collected by crew on site', capToDue: true, requestKey: p.data.requestKey ?? null,
+    });
+    sendQueued(ctx.tenant.id, id);
+    return { ok: true, data: { number: r.payment.number } };
   });
 }

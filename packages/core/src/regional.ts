@@ -60,6 +60,8 @@ export const COUNTRY_DEFAULTS: Record<string, { currency: string; locale: string
   AU: { currency: 'AUD', locale: 'en-AU', timezone: 'Australia/Sydney', distanceUnit: 'km', dateFormat: 'DD/MM/YYYY' },
   PK: { currency: 'PKR', locale: 'en-PK', timezone: 'Asia/Karachi', distanceUnit: 'km', dateFormat: 'DD/MM/YYYY' },
   AE: { currency: 'AED', locale: 'en-AE', timezone: 'Asia/Dubai', distanceUnit: 'km', dateFormat: 'DD/MM/YYYY' },
+  QA: { currency: 'QAR', locale: 'en-QA', timezone: 'Asia/Qatar', distanceUnit: 'km', dateFormat: 'DD/MM/YYYY' },
+  OM: { currency: 'OMR', locale: 'en-OM', timezone: 'Asia/Muscat', distanceUnit: 'km', dateFormat: 'DD/MM/YYYY' },
   IN: { currency: 'INR', locale: 'en-IN', timezone: 'Asia/Kolkata', distanceUnit: 'km', dateFormat: 'DD/MM/YYYY' },
   DE: { currency: 'EUR', locale: 'de-DE', timezone: 'Europe/Berlin', distanceUnit: 'km', dateFormat: 'DD/MM/YYYY' },
 };
@@ -73,6 +75,9 @@ export const LOCALE_OPTIONS: readonly (readonly [string, string])[] = [
   ['en-IN', 'English (India)'],
   ['en-PK', 'English (Pakistan)'],
   ['en-AE', 'English (United Arab Emirates)'],
+  ['ar-AE', 'العربية (الإمارات) · Arabic (UAE)'],
+  ['ar-QA', 'العربية (قطر) · Arabic (Qatar)'],
+  ['ar-OM', 'العربية (عُمان) · Arabic (Oman)'],
   ['es-US', 'Spanish (United States)'],
   ['fr-CA', 'French (Canada)'],
   ['de-DE', 'German (Germany)'],
@@ -104,7 +109,8 @@ const COUNTRY_CURRENCY: Record<string, string> = Object.fromEntries(
 
 const MILES = new Set(['US', 'GB', 'LR', 'MM', 'PR', 'VI', 'GU', 'AS', 'MP']);
 const MONTH_FIRST = new Set(['US', 'PR', 'VI', 'GU', 'AS', 'MP', 'UM', 'PH', 'FM', 'MH', 'PW']);
-const SUNDAY_FIRST = new Set(['US', 'CA', 'MX', 'BR', 'JP', 'PH', 'IL', 'SA', 'AE', 'PK', 'IN', 'KR', 'TW', 'HK', 'ZA', 'PR', 'GU']);
+// UAE: Monday-Friday working week since 2022, so its week starts on Monday (DR-23).
+const SUNDAY_FIRST = new Set(['US', 'CA', 'MX', 'BR', 'JP', 'PH', 'IL', 'SA', 'PK', 'IN', 'KR', 'TW', 'HK', 'ZA', 'PR', 'GU', 'QA', 'OM']);
 
 export function currencyForCountry(country: string): string {
   return COUNTRY_CURRENCY[country.toUpperCase()] ?? 'USD';

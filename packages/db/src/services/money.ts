@@ -5,6 +5,7 @@ import { customers, invoices, locations, orders, paymentMethods, payments, refun
 import { audit, type Actor } from './audit';
 import { localToday as todayAt } from './clock';
 import { OrgError } from './errors';
+import { settlePromiseTx } from './payment-options';
 import { enqueueOrderMessage, enqueuePaymentConfirmation } from './messaging';
 
 export type Invoice = typeof invoices.$inferSelect;
@@ -114,7 +115,7 @@ export function backfillInvoices(db: Db, tenantId: string) {
 
 export type InvoiceFilter = 'all' | 'open' | 'overdue' | 'paid';
 
-export function listInvoices(db: Db, tenantId: string, opts: { filter?: InvoiceFilter; search?: string; limit?: number } = {}) {
+export function listInvoices(db: Db, tenantId: string, opts: { filter?: InvoiceFilter; search?: string; limit?: number; offset?: number } = {}) {
   return withTenant(db, tenantId, async (tx) => {
     const f = opts.filter ?? 'all';
     const conds: (SQL | undefined)[] = [
@@ -130,7 +131,8 @@ export function listInvoices(db: Db, tenantId: string, opts: { filter?: InvoiceF
       .innerJoin(customers, and(eq(customers.tenantId, orders.tenantId), eq(customers.id, orders.customerId)))
       .where(and(...conds))
       .orderBy(desc(invoices.createdAt))
-      .limit(opts.limit ?? 300);
+      .limit(opts.limit ?? 300)
+      .offset(opts.offset ?? 0);
     const [counts] = await tx
       .select({
         all: sql<number>`(count(*) filter (where ${invoices.status} <> 'void'))::int`,
@@ -256,7 +258,7 @@ export async function saveCardTx(
 // --- gateway payments ---------------------------------------------------------------------------------
 
 export type GatewayPayment = {
-  gateway: 'stripe' | 'ipos'; ref: string; amountCents: number; tipCents?: number; brand?: string | null; last4?: string | null;
+  gateway: 'stripe' | 'ipos'; ref: string; amountCents: number; tipCents?: number; feeCents?: number; brand?: string | null; last4?: string | null;
   steps?: Record<string, string>; note?: string | null;
   /** false when the caller sends its own receipt (the event-day charge email). */
   receipt?: boolean;
@@ -285,10 +287,11 @@ export function recordGatewayPayment(db: Db, tenantId: string, actor: Actor, ord
     const [pay] = await tx
       .insert(payments)
       .values({
-        tenantId, number, orderId, method: 'card', amountCents: p.amountCents, tipCents: p.tipCents ?? 0, invoiceId: p.amountCents > 0 ? inv?.id ?? null : null, gateway: p.gateway,
+        tenantId, number, orderId, method: 'card', amountCents: p.amountCents, tipCents: p.tipCents ?? 0, feeCents: p.feeCents ?? 0, invoiceId: p.amountCents > 0 ? inv?.id ?? null : null, gateway: p.gateway,
         gatewayRef: p.ref, cardBrand: p.brand ?? null, cardLast4: p.last4 ?? null, steps: p.steps ?? {}, note: p.note ?? null, createdByUserId: actor.userId ?? null,
       })
       .returning();
+    if (p.amountCents > 0) await settlePromiseTx(tx, tenantId, orderId, pay!.id, p.amountCents);
     await tx
       .update(orders)
       .set({ paidCents: order.paidCents + p.amountCents, unpaidReason: null, expectedPaymentOn: null, version: order.version + 1 })
@@ -354,8 +357,9 @@ export function chargeInProgress(db: Db, tenantId: string, orderId: string) {
  * lower what the order has paid and tell the office. Idempotent on the gateway's refund id.
  */
 export function recordGatewayRefund(
-  db: Db, tenantId: string, p: { paymentRef: string; ref: string; amountCents: number; reason: string },
+  db: Db, tenantId: string, input: { paymentRef: string; ref: string; amountCents: number; reason: string },
 ) {
+  let p = input;
   return withTenant(db, tenantId, async (tx) => {
     const [pay] = await tx.select().from(payments).where(and(eq(payments.tenantId, tenantId), eq(payments.gatewayRef, p.paymentRef))).limit(1);
     if (!pay) return null;
@@ -363,6 +367,13 @@ export function recordGatewayRefund(
     if (!order) return null;
     const [dupe] = await tx.select({ id: refunds.id }).from(refunds).where(and(eq(refunds.tenantId, tenantId), eq(refunds.gatewayRef, p.ref))).limit(1);
     if (dupe) return null;
+    // QA JG-01: Stripe refunds the whole charge, card fee included, but only the payment (without the fee) was added
+    // to the order. Take off at most what is still refundable on this payment; the rest was the customer's card fee.
+    const [{ back }] = (await tx.execute(sql`select coalesce(sum(amount_cents), 0)::bigint as back from refunds where tenant_id = ${tenantId}::uuid and payment_id = ${pay.id}::uuid and status <> 'void'`)) as unknown as [{ back: string }];
+    const applied = Math.max(0, Math.min(p.amountCents, pay.amountCents - Number(back)));
+    const feePart = p.amountCents - applied;
+    if (applied <= 0) return null;
+    p = { ...p, amountCents: applied, reason: feePart > 0 ? `${p.reason} (plus $${(feePart / 100).toFixed(2)} card fee)` : p.reason };
     const [num] = (await tx.execute<{ number: string }>(sql`select app_next_number('refund:RF-', 'RF-', 4) as number`)) as unknown as [{ number: string }];
     const [row] = await tx.insert(refunds).values({
       tenantId, number: num.number, orderId: order.id, paymentId: pay.id, amountCents: p.amountCents, method: pay.method, gateway: pay.gateway, gatewayRef: p.ref, reason: p.reason,

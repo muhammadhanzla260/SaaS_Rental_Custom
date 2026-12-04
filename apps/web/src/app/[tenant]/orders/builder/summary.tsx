@@ -20,7 +20,7 @@ function Cell({ value, onChange, label, placeholder, width = 'w-20', disabled, t
       disabled={disabled}
       onChange={(e) => onChange(e.target.value)}
       className={cx(
-        'mono h-8 rounded-[8px] border border-white/10 bg-white/[0.06] px-2 text-right text-[13px] text-white placeholder:text-white/35',
+        'mono h-8 rounded-[8px] border border-white/10 bg-white/[0.06] px-2 text-end text-[13px] text-white placeholder:text-white/35',
         'transition-[border-color,box-shadow] focus:border-volt focus:shadow-[0_0_0_3px_rgb(212_255_58/0.18)] focus:outline-none disabled:opacity-60',
         width,
       )}
@@ -37,7 +37,7 @@ function Row({ label, sub, children, amount, strike, tone }: { label: React.Reac
       </div>
       {children}
       {amount !== undefined && (
-        <span className={cx('mono w-[84px] shrink-0 text-right text-[14px] transition-colors', strike && 'text-white/35 line-through', tone === 'volt' && 'text-volt', tone === 'mint' && 'text-[#3DD39A]', !strike && !tone && 'text-white')}>
+        <span className={cx('mono w-[84px] shrink-0 text-end text-[14px] transition-colors', strike && 'text-white/35 line-through', tone === 'volt' && 'text-volt', tone === 'mint' && 'text-[#3DD39A]', !strike && !tone && 'text-white')}>
           {amount}
         </span>
       )}

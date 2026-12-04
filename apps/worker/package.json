@@ -10,14 +10,15 @@
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
-    "dotenv": "18.0.6",
-    "graphile-worker": "0.18.0",
-    "tsx": "4.23.15",
+    "@rental/cars": "workspace:*",
     "@rental/core": "workspace:*",
     "@rental/db": "workspace:*",
     "@rental/messaging": "workspace:*",
+    "@rental/payments": "workspace:*",
+    "dotenv": "18.0.6",
     "drizzle-orm": "0.45.4",
-    "@rental/payments": "workspace:*"
+    "graphile-worker": "0.18.0",
+    "tsx": "4.23.15"
   },
   "devDependencies": {
     "@types/node": "24.19.2",

@@ -1,3 +1,4 @@
+import { PAGE_SIZE, Pager, pageOf } from '@/components/pager';
 import { listLocations, listOrders, type OrderListFilters } from '@rental/db';
 import { pageContext } from '@/server/guards';
 import { db } from '@/server/db';
@@ -10,7 +11,7 @@ type View = (typeof VIEWS)[number];
 
 export default async function OrdersPage({
   params, searchParams,
-}: { params: Promise<{ tenant: string }>; searchParams: Promise<{ v?: string; q?: string; loc?: string }> }) {
+}: { params: Promise<{ tenant: string }>; searchParams: Promise<{ v?: string; q?: string; loc?: string; page?: string }> }) {
   const { tenant: slug } = await params;
   const sp = await searchParams;
   const ctx = await pageContext(slug, 'orders.view');
@@ -27,7 +28,10 @@ export default async function OrdersPage({
     cancelled: { status: 'cancelled' },
     all: { status: 'all' },
   };
-  const rows = await listOrders(db, ctx.tenant.id, { ...filters[view], search: q || undefined, locationId, limit: 300 });
+  const page = pageOf(sp.page);
+  const fetched = await listOrders(db, ctx.tenant.id, { ...filters[view], search: q || undefined, locationId, limit: PAGE_SIZE + 1, offset: (page - 1) * PAGE_SIZE });
+  const hasNext = fetched.length > PAGE_SIZE;
+  const rows = fetched.slice(0, PAGE_SIZE);
   const tzOf = new Map(locations.map((l) => [l.id, l.timezone || ctx.tenant.timezone]));
   const data: OrderRow[] = rows.map((o) => ({
     id: o.id, number: o.number, status: o.status, customerName: o.customerName, startsAt: o.eventStartsAt.toISOString(), endsAt: o.eventEndsAt.toISOString(),
@@ -35,6 +39,7 @@ export default async function OrdersPage({
     paidCents: o.paidCents, depositDueCents: o.depositDueCents, unpaidReason: o.unpaidReason,
   }));
   return (
+    <>
     <OrdersView
       slug={slug}
       rows={data}
@@ -45,5 +50,7 @@ export default async function OrdersPage({
       currency={ctx.tenant.currency}
       canCreate={ctx.can('orders.create')}
     />
+    <Pager path={`/${slug}/orders`} params={{ v: sp.v, q: sp.q, loc: sp.loc }} page={page} hasNext={hasNext} />
+    </>
   );
 }

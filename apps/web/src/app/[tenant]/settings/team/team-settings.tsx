@@ -119,7 +119,7 @@ function PersonDrawer({ open, onClose, slug, editing, locations, me }: { open: b
                   return (
                     <button key={l.id} type="button" aria-pressed={on} onClick={() => toggleLoc(l.id)}
                       className={cx('press h-8 rounded-full border px-3 text-[13px] font-semibold', on ? 'border-accent bg-accent-soft text-accent-text' : 'border-control bg-surface text-fg')}>
-                      <span className="mono mr-1.5">{l.code}</span>{l.name}
+                      <span className="mono me-1.5">{l.code}</span>{l.name}
                     </button>
                   );
                 })}
@@ -208,7 +208,7 @@ function RowMenu({ person, slug, onEdit, me }: { person: Person; slug: string; o
     else if (r.message) toast(r.message);
     router.refresh();
   };
-  const item = 'flex w-full items-center rounded-lg px-3 py-2 text-left text-sm text-fg hover:bg-sunken';
+  const item = 'flex w-full items-center rounded-lg px-3 py-2 text-start text-sm text-fg hover:bg-sunken';
   return (
     <div className="relative">
       <button ref={button} type="button" aria-label={`Actions for ${person.email}`} aria-haspopup="menu" aria-expanded={open} onClick={() => setOpen(!open)} className="grid size-9 place-items-center rounded-[var(--radius-control)] text-fg-2 hover:bg-sunken hover:text-fg">
@@ -216,7 +216,7 @@ function RowMenu({ person, slug, onEdit, me }: { person: Person; slug: string; o
       </button>
       {at && createPortal(
         <div ref={menu} role="menu" style={{ position: 'fixed', top: at.top, bottom: at.bottom, right: at.right }}
-          className="anim-modal z-50 w-48 rounded-[14px] border border-subtle bg-surface p-1.5 text-left shadow-[var(--shadow-float)]">
+          className="anim-modal z-50 w-48 rounded-[14px] border border-subtle bg-surface p-1.5 text-start shadow-[var(--shadow-float)]">
           {person.kind === 'member' ? (
             <>
               <button role="menuitem" className={item} onClick={() => { setOpen(false); onEdit(); }}>Edit role &amp; access</button>
@@ -274,7 +274,7 @@ export function TeamSettings({ slug, me, members, invites, locations, readOnly }
 
         <Card className="anim-rise overflow-hidden">
           <div className="hidden overflow-x-auto md:block">
-            <table className="w-full min-w-[820px] text-left text-[13px]">
+            <table className="w-full min-w-[820px] text-start text-[13px]">
               <thead className="bg-sunken/70 text-[11px] font-bold uppercase tracking-[0.06em] text-fg-2">
                 <tr>
                   <th scope="col" className="px-5 py-3">Person</th>
@@ -292,7 +292,7 @@ export function TeamSettings({ slug, me, members, invites, locations, readOnly }
                       <div className="flex items-center gap-3">
                         <Avatar name={p.name || p.email} src={p.kind === 'member' ? p.image : null} size={36} />
                         <div className="min-w-0">
-                          <p className="truncate text-sm font-semibold text-fg">{p.name || p.email.split('@')[0]}{p.kind === 'member' && p.userId === me.userId && <span className="ml-1.5 text-xs font-medium text-fg-2">(you)</span>}</p>
+                          <p className="truncate text-sm font-semibold text-fg">{p.name || p.email.split('@')[0]}{p.kind === 'member' && p.userId === me.userId && <span className="ms-1.5 text-xs font-medium text-fg-2">(you)</span>}</p>
                           <p className="truncate text-xs text-fg-2">{p.email}</p>
                         </div>
                       </div>
@@ -301,7 +301,7 @@ export function TeamSettings({ slug, me, members, invites, locations, readOnly }
                     <td className="px-3 py-3">{branches(p)}</td>
                     <td className="px-3 py-3">{status(p)}</td>
                     <td className="mono px-3 py-3 text-fg">{p.role === 'sales' && p.commissionPct != null ? `${p.commissionPct.toFixed(2)}%` : <span className="text-fg-3">—</span>}</td>
-                    <td className="px-5 py-2 text-right">{!readOnly && <RowMenu person={p} slug={slug} me={me} onEdit={() => p.kind === 'member' && setDrawer({ open: true, editing: p })} />}</td>
+                    <td className="px-5 py-2 text-end">{!readOnly && <RowMenu person={p} slug={slug} me={me} onEdit={() => p.kind === 'member' && setDrawer({ open: true, editing: p })} />}</td>
                   </tr>
                 ))}
               </tbody>
@@ -332,14 +332,14 @@ export function TeamSettings({ slug, me, members, invites, locations, readOnly }
             <table className="w-full min-w-[860px] text-[13px]">
               <thead>
                 <tr className="border-t border-subtle text-fg-2">
-                  <th scope="col" className="px-5 py-3 text-left font-semibold">Permission</th>
+                  <th scope="col" className="px-5 py-3 text-start font-semibold">Permission</th>
                   {ROLES.map((r) => <th key={r} scope="col" className="px-2 py-3 text-center font-semibold">{ROLE_LABELS[r].label}</th>)}
                 </tr>
               </thead>
               <tbody>
                 {PERMISSION_MATRIX.map((row) => (
                   <tr key={row.key} className="border-t border-subtle">
-                    <th scope="row" className="px-5 py-3 text-left font-normal">
+                    <th scope="row" className="px-5 py-3 text-start font-normal">
                       <span className="block font-medium text-fg">{row.label}</span>
                       <span className="mono text-xs text-fg-2">{row.key}</span>
                     </th>

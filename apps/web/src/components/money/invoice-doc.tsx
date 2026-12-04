@@ -20,7 +20,7 @@ export function InvoiceDocument({ doc, children, className }: { doc: InvoiceDocD
             <span className="block truncate text-[13px] text-fg-2">{doc.brand.place}</span>
           </span>
         </div>
-        <div className="text-right">
+        <div className="text-end">
           <p className="text-[11px] font-bold uppercase tracking-[0.12em] text-fg-2">{doc.kindLabel}</p>
           <p className="mono text-lg font-bold text-fg">{doc.number}</p>
         </div>
@@ -31,7 +31,7 @@ export function InvoiceDocument({ doc, children, className }: { doc: InvoiceDocD
           <p className="font-semibold text-fg">{doc.billTo.name}</p>
           {doc.billTo.email && <p className="text-fg-2">{doc.billTo.email}</p>}
         </div>
-        <div className="text-right text-fg-2">
+        <div className="text-end text-fg-2">
           <p>Order <span className="mono">{doc.orderNumber}</span></p>
           <p>Issued {doc.issued} · Due {doc.due}{doc.autoCharge && doc.status !== 'paid' ? ' · auto-charge' : ''}</p>
         </div>

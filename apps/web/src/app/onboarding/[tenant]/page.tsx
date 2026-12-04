@@ -4,6 +4,8 @@ import { getIntegrations, listLocations, listTeam } from '@rental/db';
 import { fileUrl } from '@/lib/urls';
 import { getTenantContext } from '@/server/context';
 import { db } from '@/server/db';
+import { listClasses } from '@rental/cars/server';
+import { CarQuickStart } from './car-quick-start';
 import { OnboardingWizard, type WizardInitial } from './wizard';
 
 export const metadata = { title: 'Set up your workspace' };
@@ -16,6 +18,19 @@ export default async function OnboardingPage({ params, searchParams }: { params:
     redirect(`/${slug}`);
   }
   const { tenant, prefs } = ctx;
+  // A car business gets the short Quick start; event businesses keep the full wizard (DR-17 to DR-26).
+  const carsOnly = tenant.verticals.includes('cars') && !tenant.verticals.includes('events');
+  if (carsOnly) {
+    if (tenant.onboardedAt) redirect(`/${slug}`);
+    const [classes, branches] = await Promise.all([listClasses(db, tenant.id), listLocations(db, tenant.id)]);
+    const main = branches.find((l) => l.isPrimary) ?? branches[0] ?? null;
+    return (
+      <>
+        <style dangerouslySetInnerHTML={{ __html: themeCss(tenant.brandColor, tenant.radius as Corners) }} />
+        <CarQuickStart slug={slug} business={tenant.name} branch={main ? `${main.name}, ${main.city ?? ''}`.replace(/, $/, '') : null} classes={classes.map((c) => ({ id: c.id, name: c.name, code: c.code, example: (c as { example?: string | null }).example ?? null }))} />
+      </>
+    );
+  }
   const [locs, integrations, team] = await Promise.all([listLocations(db, tenant.id), getIntegrations(db, tenant.id), listTeam(db, tenant.id)]);
   const primary = locs.find((l) => l.isPrimary) ?? locs[0] ?? null;
   const mail = integrations.orgMail;
@@ -43,7 +58,7 @@ export default async function OnboardingPage({ params, searchParams }: { params:
             },
             settings: primary.settings as Record<string, unknown>,
           }
-        : { name: '', code: '', phone: '', email: '', address: { country: tenant.country }, settings: {} },
+        : { name: 'Main warehouse', code: '', phone: '', email: '', address: { country: tenant.country }, settings: {} },
       travel: {
         freeTravelDistance: prefs.booking.freeTravelDistance,
         travelRateStaffed: prefs.booking.travelRateStaffed,
@@ -53,7 +68,7 @@ export default async function OnboardingPage({ params, searchParams }: { params:
     },
     connect: {
       mail: {
-        mode: (mail?.mode as 'platform' | 'smtp') ?? 'smtp', provider: (mail?.provider as 'google') ?? 'google', host: mail?.host ?? 'smtp.gmail.com',
+        mode: (mail?.mode as 'platform' | 'smtp') ?? 'platform', provider: (mail?.provider as 'google') ?? 'google', host: mail?.host ?? 'smtp.gmail.com',
         port: mail?.port ?? 587, security: (mail?.security as 'starttls') ?? 'starttls', username: mail?.username ?? '', password: '',
         fromName: mail?.fromName ?? '', fromEmail: mail?.fromEmail ?? '', hasSecret: !!mail?.hasSecret,
       },
@@ -67,6 +82,7 @@ export default async function OnboardingPage({ params, searchParams }: { params:
     plan: tenant.plan as 'starter' | 'growth' | 'scale',
     progress: prefs.onboarding,
     launched: !!tenant.onboardedAt,
+    rents: tenant.verticals.includes('cars') && !tenant.verticals.includes('events') ? 'cars' : 'events',
   };
 
   const requested = Number(searchParams ? (await searchParams).step : NaN);

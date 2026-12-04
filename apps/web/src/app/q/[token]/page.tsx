@@ -1,6 +1,7 @@
-import { notFound } from 'next/navigation';
+import { notFound, redirect } from 'next/navigation';
+import { orderVertical } from '@rental/cars/server';
 import { agreementSections, checkAccent, formatMoney, formatPhone, policyText, resolveAgreement, utcToWallTime } from '@rental/core';
-import { quoteContext, resolveOrderToken } from '@rental/db';
+import { customerPaymentOptions, pendingPromise, quoteContext, resolveOrderToken } from '@rental/db';
 import { amountDue, cardGateway } from '@rental/payments';
 import { orderSummaryRows, shortDay } from '@/lib/order-summary';
 import { fileUrl } from '@/lib/urls';
@@ -17,6 +18,8 @@ export default async function QuotePage({ params, searchParams }: { params: Prom
   const sp = await searchParams;
   const ref = await resolveOrderToken(db, token);
   if (!ref) notFound();
+  // Car bookings have their own page (documents and the rental agreement).
+  if ((await orderVertical(db, ref.tenantId, ref.orderId)) === 'cars') redirect(`/q/${token}/booking`);
   const q = await quoteContext(db, ref.tenantId, ref.orderId);
   if (!q) notFound();
   const o = q.order;
@@ -33,6 +36,12 @@ export default async function QuotePage({ params, searchParams }: { params: Prom
   const today = utcToWallTime(new Date(), tz).date;
   const open = o.status === 'draft' || o.status === 'quote_sent';
   const balanceInvoice = q.invoices.find((i) => i.kind === 'balance' || i.kind === 'full');
+  // Other ways to pay: offered for what is due now (the deposit, or everything when no deposit is asked).
+  const payNow = open ? (o.depositDueCents > 0 ? o.depositDueCents : Math.max(0, o.totalCents - o.paidCents)) : due.amountCents;
+  const [options, promise] = await Promise.all([
+    payNow > 0 ? customerPaymentOptions(db, q.tenant.id, o.locationId, payNow, open ? 'deposit' : 'balance') : Promise.resolve([]),
+    pendingPromise(db, q.tenant.id, o.id),
+  ]);
 
   const summary = orderSummaryRows(o, q.tenant.currency);
 
@@ -82,11 +91,14 @@ export default async function QuotePage({ params, searchParams }: { params: Prom
       policies: agreement.policies.map((p) => ({ key: p.key, title: p.title, text: policyText(p, agreement) })),
     },
     signature: q.signature ? { name: q.signature.typedName, at: q.signature.signedAt.toISOString(), version: q.signature.agreementVersion } : null,
-    gateway: gateway ? { publishableKey: gateway.publishableKey, testMode: gateway.testMode } : null,
+    gateway: gateway ? { publishableKey: gateway.publishableKey, testMode: gateway.testMode, wallets: gateway.wallets, cardFeePercent: gateway.cardFeePercent } : null,
     card: q.card ? { brand: q.card.brand, last4: q.card.last4 } : null,
     payments: q.payments.map((p) => ({ number: p.number, amount: money(p.amountCents), last4: p.cardLast4, brand: p.cardBrand, method: p.method, at: p.receivedAt.toISOString() })),
     returningIntent: sp.payment_intent ?? null,
     currency: q.tenant.currency,
+    options: options.map((m) => ({ id: m.id, label: m.label, kind: m.kind, instructions: m.instructions ?? '' })),
+    // AM-B06: once booked, only a promise for the balance still means something.
+    promise: promise && (open || promise.plan === 'balance') ? { label: promise.label, amount: money(promise.amountCents), instructions: options.find((m) => m.kind === promise.kind)?.instructions ?? null } : null,
   };
   return <QuoteFlow view={view} />;
 }

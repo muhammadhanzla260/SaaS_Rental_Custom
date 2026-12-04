@@ -5,10 +5,11 @@ import { Elements, PaymentElement, useElements, useStripe } from '@stripe/react-
 import { loadStripe, type Stripe } from '@stripe/stripe-js';
 import { CalendarPlus, Check, Download, FileSignature, Lock, MapPin, Phone, ShieldCheck } from 'lucide-react';
 import { useEffect, useMemo, useState, useTransition, type CSSProperties } from 'react';
+import { renderInstructions } from '@rental/core';
 import { ProductArt } from '@/components/catalog/product-art';
 import { Button, Checkbox, cx, Field, Input, Modal, Notice, Spinner, Textarea, useToast } from '@/components/kit';
 import {
-  quoteBookAction, quoteFinishPaymentAction, quoteRequestChangesAction, quoteSignAction, quoteStartPaymentAction, type StartPayment,
+  quoteBookAction, quoteFinishPaymentAction, quotePromisePaymentAction, quoteRedeemGiftCardAction, quoteRequestChangesAction, quoteSignAction, quoteStartPaymentAction, type StartPayment,
 } from '@/server/actions/quote';
 
 export type QuoteView = {
@@ -25,11 +26,15 @@ export type QuoteView = {
   due: { amountCents: number; label: string; amount: string };
   agreement: { title: string; version: string; sections: { heading: string | null; paragraphs: string[] }[]; policies: { key: string; title: string; text: string }[] };
   signature: { name: string; at: string; version: string } | null;
-  gateway: { publishableKey: string; testMode: boolean } | null;
+  gateway: { publishableKey: string; testMode: boolean; wallets: boolean; cardFeePercent: number } | null;
   card: { brand: string | null; last4: string | null } | null;
   payments: { number: string; amount: string; last4: string | null; brand: string | null; method: string; at: string }[];
   returningIntent: string | null;
   currency: string;
+  /** Other ways to pay the owner switched on (Zelle, cash, pay the driver...). */
+  options: { id: string; label: string; kind: string; instructions: string }[];
+  /** The way the customer already said they will pay, until the office records the money. */
+  promise: { label: string; amount: string; instructions: string | null } | null;
 };
 
 type Step = 'review' | 'policies' | 'sign' | 'pay' | 'done';
@@ -39,7 +44,9 @@ const STEPS: { key: Step; label: string }[] = [
 
 const stripeCache = new Map<string, Promise<Stripe | null>>();
 const stripeFor = (key: string) => {
-  if (!stripeCache.has(key)) stripeCache.set(key, loadStripe(key));
+  // Connect with Stripe: "pk_…#acct_…" means the platform's key acting on the owner's account.
+  const [pk, account] = key.split('#');
+  if (!stripeCache.has(key)) stripeCache.set(key, loadStripe(pk!, account ? { stripeAccount: account } : undefined));
   return stripeCache.get(key)!;
 };
 
@@ -70,7 +77,7 @@ export function QuoteFlow({ view }: { view: QuoteView }) {
           )}
           <div className="min-w-0 flex-1">
             <p className="truncate text-lg font-bold sm:text-xl">{v.brand.name}</p>
-            <p className="truncate text-[13px] opacity-80">{[v.brand.location, v.brand.phone].filter(Boolean).join(' · ')}</p>
+            <p className="truncate text-[13px] opacity-95">{[v.brand.location, v.brand.phone].filter(Boolean).join(' · ')}</p>
           </div>
           <p className="mono hidden text-sm opacity-90 sm:block">Quote {v.order.number}</p>
         </div>
@@ -219,7 +226,7 @@ function Policies({ view: v, onNext }: { view: QuoteView; onNext: () => void }) 
           return (
             <li key={p.key}>
               <button type="button" aria-pressed={on} onClick={() => save({ ...ticks, [p.key]: !on })}
-                className={cx('press flex w-full items-start gap-3 rounded-[var(--radius-card)] border p-4 text-left transition-colors', on ? 'border-success bg-success-bg/60' : 'border-subtle hover:border-control')}>
+                className={cx('press flex w-full items-start gap-3 rounded-[var(--radius-card)] border p-4 text-start transition-colors', on ? 'border-success bg-success-bg/60' : 'border-subtle hover:border-control')}>
                 <span className={cx('mt-0.5 grid size-6 shrink-0 place-items-center rounded-full border-2 transition-colors', on ? 'border-success bg-success text-white' : 'border-control')}>
                   {on && <Check className="anim-pop size-3.5" strokeWidth={3.5} />}
                 </span>
@@ -285,6 +292,10 @@ function Pay({ view: v, onPaid }: { view: QuoteView; onPaid: (p: { number: strin
   const [intent, setIntent] = useState<StartPayment | null>(null);
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
+  const [changing, setChanging] = useState(false);
+  // AM-B01: show the choice at once; the page refresh catches up behind it.
+  const [chosen, setChosen] = useState<QuoteView['promise']>(null);
+  const promise = chosen ?? v.promise;
   const booked = v.state === 'balance';
 
   // Coming back from a bank's 3-D Secure page: finish the payment straight away.
@@ -338,7 +349,7 @@ function Pay({ view: v, onPaid }: { view: QuoteView; onPaid: (p: { number: strin
           {([['full', 'Pay in full', v.order.full, 'Pay once now. Then relax knowing your event balance is taken care of.', 'Easiest option'],
             ['deposit', 'Pay deposit', v.order.deposit, `Reserve your date now. The balance of ${v.order.balance} is due ${v.order.balanceDue ? `by ${v.order.balanceDue}` : 'on the event day'}.`, 'Minimum payment']] as const).map(([key, title, amount, text, badge]) => (
             <button key={key} type="button" role="radio" aria-checked={plan === key} onClick={() => setPlan(key)}
-              className={cx('press rounded-[var(--radius-card)] border-2 p-4 text-left transition-colors', plan === key ? 'border-[var(--qb)] bg-[color-mix(in_srgb,var(--qb)_6%,transparent)]' : 'border-subtle hover:border-control')}>
+              className={cx('press rounded-[var(--radius-card)] border-2 p-4 text-start transition-colors', plan === key ? 'border-[var(--qb)] bg-[color-mix(in_srgb,var(--qb)_6%,transparent)]' : 'border-subtle hover:border-control')}>
               <span className="text-[11px] font-bold uppercase tracking-[0.08em] text-fg-2">{badge}</span>
               <span className="mt-1 flex items-baseline justify-between gap-2"><span className="font-semibold text-fg">{title}</span><span className="mono text-lg font-bold text-fg">{amount}</span></span>
               <span className="mt-1 block text-[13px] text-fg-2">{text}</span>
@@ -347,8 +358,10 @@ function Pay({ view: v, onPaid }: { view: QuoteView; onPaid: (p: { number: strin
         </div>
       )}
       {v.signature && !booked && <p className="mt-2 flex items-center gap-1.5 text-[13px] text-success-fg"><Check className="size-4" /> Signed by {v.signature.name}</p>}
-      {!v.gateway ? (
-        <Notice className="mt-6">{v.brand.name} hasn’t switched on card payments yet. Please call {v.brand.phone ?? 'the office'} to pay and book.</Notice>
+      {promise && !changing ? (
+        <PromiseCard view={{ ...v, promise }} onChange={() => setChanging(true)} />
+      ) : !v.gateway ? (
+        v.options.length ? null : <Notice className="mt-6">{v.brand.name} hasn’t switched on card payments yet. Please call {v.brand.phone ?? 'the office'} to pay and book.</Notice>
       ) : !intent ? (
         <div className="mt-6 flex flex-col gap-4">
           {!booked && !full && (
@@ -364,8 +377,13 @@ function Pay({ view: v, onPaid }: { view: QuoteView; onPaid: (p: { number: strin
           <CardForm view={v} intent={intent} onPaid={onPaid} onError={(e) => toast(e, 'error')} />
         </Elements>
       )}
+      {(!promise || changing) && v.options.length > 0 && !intent && (
+        <OtherWays view={v} onChosen={(p) => { setChosen(p); setChanging(false); }} plan={booked ? 'deposit' : plan} hasCard={!!v.gateway} amount={booked ? v.due.amount : full || v.order.depositCents <= 0 ? v.order.full : v.order.deposit} />
+      )}
+      {!intent && <GiftCardBox view={v} />}
+      {!!v.gateway?.cardFeePercent && !intent && <p className="mt-4 text-[13px] text-fg-2">A {v.gateway.cardFeePercent}% card fee is added when you pay online. The other ways to pay have no fee.</p>}
       {v.gateway?.testMode && <p className="mt-4 text-[12px] text-fg-3">Test mode: use card 4242 4242 4242 4242, any future date and any CVC. No real money moves.</p>}
-      <p className="mt-6 flex items-center gap-1.5 text-[12px] text-fg-3"><ShieldCheck className="size-4" /> Card details go straight to the payment processor. {v.brand.name} never sees your card number.</p>
+      {v.gateway && <p className="mt-6 flex items-center gap-1.5 text-[12px] text-fg-3"><ShieldCheck className="size-4" /> Card details go straight to the payment processor. {v.brand.name} never sees your card number.</p>}
     </>
   );
 }
@@ -375,6 +393,7 @@ function CardForm({ view: v, intent, onPaid, onError }: { view: QuoteView; inten
   const elements = useElements();
   const [busy, setBusy] = useState(false);
   const [ready, setReady] = useState(false);
+  const money = (c: number) => new Intl.NumberFormat('en-US', { style: 'currency', currency: v.currency }).format(c / 100);
   async function pay() {
     if (!stripe || !elements) return;
     setBusy(true);
@@ -390,9 +409,10 @@ function CardForm({ view: v, intent, onPaid, onError }: { view: QuoteView; inten
   }
   return (
     <div className="mt-6 flex flex-col gap-5">
-      <PaymentElement onReady={() => setReady(true)} options={{ layout: 'tabs' }} />
+      <PaymentElement onReady={() => setReady(true)} options={{ layout: 'tabs', wallets: { applePay: v.gateway?.wallets ? 'auto' : 'never', googlePay: v.gateway?.wallets ? 'auto' : 'never' } }} />
+      {intent.feeCents > 0 && <p className="text-[13px] text-fg-2">Includes a {money(intent.feeCents)} card fee.</p>}
       <Button size="lg" icon={<Lock className="size-4" />} className="!bg-[var(--qb)] !text-[var(--qon)]" disabled={!ready || !stripe} pending={busy} onClick={pay}>
-        Pay {new Intl.NumberFormat('en-US', { style: 'currency', currency: v.currency }).format(intent.amountCents / 100)}
+        Pay {money(intent.amountCents + intent.feeCents)}
       </Button>
     </div>
   );
@@ -421,7 +441,7 @@ function Summary({ view: v }: { view: QuoteView }) {
         <span className="font-semibold" style={{ color: 'var(--qb)' }}>{v.state === 'balance' ? 'Due now' : 'Deposit to book'}</span>
         <span className="mono font-bold" style={{ color: 'var(--qb)' }}>{v.due.amount}</span>
       </div>
-      {v.state === 'quote' && <p className="mt-3 text-[13px] text-fg-2">{v.order.depositCents > 0 ? `Balance of ${v.order.balance} on the event day, or pay ${v.order.full} in full.` : `${v.order.full} due on the event day, or pay in full now.`}</p>}
+      {v.state === 'quote' && <p className="mt-3 text-[13px] text-fg-2">{v.order.depositCents > 0 ? `Balance of ${v.order.balance} on the event day, or pay ${v.order.full} in full.` : (v.gateway ? `${v.order.full} due on the event day, or pay in full now.` : `${v.order.full} due on the event day.`)}</p>}
       <p className="mt-3 text-[13px] text-fg-2">
         {v.order.validUntil && v.state === 'quote' ? `Quote valid until ${v.order.validUntil}. ` : ''}Questions? Reply to the email{v.brand.phone ? ` or call ${v.brand.phone}` : ''}.
       </p>
@@ -439,8 +459,8 @@ function Done({ view: v, paid }: { view: QuoteView; paid: { number: string; last
       <span className="anim-pop mx-auto grid size-16 place-items-center rounded-full bg-success text-white"><Check className="size-8" strokeWidth={3} /></span>
       <h1 className="mt-5 font-display text-[30px] font-extrabold tracking-tight text-fg">You’re booked, {v.firstName}!</h1>
       <p className="mt-2 text-fg-2">{v.order.dateLong} · {v.order.timeRange} · {v.order.where}</p>
-      <dl className="mx-auto mt-6 max-w-sm divide-y divide-subtle rounded-[var(--radius-card)] border border-subtle text-left text-[15px]">
-        {receipt && <div className="flex justify-between gap-3 px-4 py-3"><dt className="text-fg-2">Paid{last4 ? ` · card ending ${last4}` : ''}</dt><dd className="mono font-semibold text-fg">{last?.amount ?? v.order.paid}</dd></div>}
+      <dl className="mx-auto mt-6 max-w-sm divide-y divide-subtle rounded-[var(--radius-card)] border border-subtle text-start text-[15px]">
+        {receipt && <div className="flex justify-between gap-3 px-4 py-3"><dt className="text-fg-2">Paid{last4 ? ` · card ending ${last4}` : ''}</dt><dd className="mono font-semibold text-fg">{v.order.paid}</dd></div>}
         <div className="flex justify-between gap-3 px-4 py-3">
           <dt className="text-fg-2">Balance{v.order.balanceDue ? ` · ${v.order.autoCharge ? 'charged' : 'due'} ${v.order.balanceDue}` : ''}</dt>
           <dd className="mono font-semibold text-fg">{v.order.balance}</dd>
@@ -456,6 +476,76 @@ function Done({ view: v, paid }: { view: QuoteView; paid: { number: string; last
         <span className="flex items-center gap-1"><MapPin className="size-3.5" /> {v.order.address || v.order.where}</span>
         {v.brand.phone && <a href={`tel:${v.brand.phone}`} className="flex items-center gap-1 hover:underline"><Phone className="size-3.5" /> {v.brand.phone}</a>}
       </p>
+    </div>
+  );
+}
+
+// --- other ways to pay (Zelle, cash, pay the driver...) ------------------------------------------------------
+
+function OtherWays({ view: v, plan, hasCard, amount, onChosen }: { view: QuoteView; plan: 'deposit' | 'full'; hasCard: boolean; amount: string; onChosen: (p: NonNullable<QuoteView['promise']>) => void }) {
+  const router = useRouter();
+  const toast = useToast();
+  const [pick, setPick] = useState<string | null>(v.options.length === 1 ? v.options[0]!.id : null);
+  const [busy, start] = useTransition();
+  const chosen = v.options.find((o) => o.id === pick);
+  return (
+    <div className="mt-6 flex flex-col gap-3">
+      <h2 className="text-[15px] font-semibold text-fg">{hasCard ? 'Or pay another way' : 'How would you like to pay?'}</h2>
+      <div role="radiogroup" aria-label="Ways to pay" className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+        {v.options.map((o) => (
+          <button key={o.id} type="button" role="radio" aria-checked={pick === o.id} onClick={() => setPick(o.id)}
+            className={cx('press rounded-[var(--radius-card)] border-2 px-4 py-3 text-start text-sm font-semibold text-fg transition-colors', pick === o.id ? 'border-[var(--qb)] bg-[color-mix(in_srgb,var(--qb)_6%,transparent)]' : 'border-subtle hover:border-control')}>
+            {o.label}
+          </button>
+        ))}
+      </div>
+      {chosen && (
+        <div className="rounded-[var(--radius-card)] border border-subtle bg-sunken p-4">
+          <p className="whitespace-pre-line break-words text-sm text-fg [overflow-wrap:anywhere]">{renderInstructions(chosen.instructions || `Pay {amount} by ${chosen.label}.`, { order: v.order.number, amount })}</p>
+          <Button size="lg" className="mt-4 !bg-[var(--qb)] !text-[var(--qon)]" pending={busy}
+            onClick={() => start(async () => {
+              const r = await quotePromisePaymentAction(v.token, chosen.id, plan);
+              if (!r.ok) { toast(r.error, 'error'); return; }
+              toast(r.message ?? 'Thanks!');
+              onChosen({ label: chosen.label, amount, instructions: chosen.instructions || null });
+              router.refresh();
+            })}>{chosen.kind === 'pay_driver' ? 'I’ll pay the driver' : `I’ll pay by ${chosen.label}`}</Button>
+          <p className="mt-2 text-[12px] text-fg-3">Your booking is confirmed once {v.brand.name} receives the payment.</p>
+        </div>
+      )}
+    </div>
+  );
+}
+
+function PromiseCard({ view: v, onChange }: { view: QuoteView; onChange: () => void }) {
+  const p = v.promise!;
+  return (
+    <div className="mt-6 rounded-[var(--radius-card)] border-2 border-[var(--qb)] p-4">
+      <p className="font-semibold text-fg">You chose to pay {p.amount} by {p.label}.</p>
+      {p.instructions && <p className="mt-2 whitespace-pre-line break-words text-sm text-fg-2 [overflow-wrap:anywhere]">{renderInstructions(p.instructions, { order: v.order.number, amount: p.amount })}</p>}
+      <p className="mt-2 text-[13px] text-fg-3">{v.brand.name} will confirm your booking when the payment arrives.</p>
+      <button type="button" className="mt-3 text-sm font-semibold text-fg underline" onClick={onChange}>Pay a different way</button>
+    </div>
+  );
+}
+
+function GiftCardBox({ view: v }: { view: QuoteView }) {
+  const router = useRouter();
+  const toast = useToast();
+  const [open, setOpen] = useState(false);
+  const [code, setCode] = useState('');
+  const [busy, start] = useTransition();
+  if (!open) return <button type="button" className="mt-5 self-start text-sm font-semibold text-fg underline" onClick={() => setOpen(true)}>Have a gift card?</button>;
+  return (
+    <div className="mt-5 flex flex-col gap-2">
+      <Field label="Gift card code" htmlFor="q-gift"><Input id="q-gift" value={code} placeholder="GC-ABCD-2345" autoComplete="off" onChange={(e) => setCode(e.target.value)} /></Field>
+      <Button className="self-start" variant="secondary" pending={busy} disabled={code.trim().length < 8}
+        onClick={() => start(async () => {
+          const r = await quoteRedeemGiftCardAction(v.token, code);
+          if (!r.ok) { toast(r.error, 'error'); return; }
+          toast(r.message ?? 'Gift card used.');
+          router.refresh();
+        })}>Use gift card</Button>
     </div>
   );
 }

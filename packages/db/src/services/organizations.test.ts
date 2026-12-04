@@ -130,7 +130,7 @@ describe('registration and onboarding', () => {
 describe('secrets', () => {
   it('stores SMTP and gateway secrets encrypted and never returns them to screens', async () => {
     const raw = await withTenant(db, tenantA.id, (tx) => tx.select().from(mailAccounts));
-    expect(raw[0]!.secretEnc).toMatch(/^v1\./);
+    expect(raw[0]!.secretEnc).toMatch(/^v2\.[a-z0-9]+\./); // format v2: key id + AES-256-GCM
     expect(raw[0]!.secretEnc).not.toContain('app-pass-123');
     const view = await getIntegrations(db, tenantA.id);
     expect(view.orgMail).toMatchObject({ host: 'smtp.gmail.com', hasSecret: true });

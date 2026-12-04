@@ -46,6 +46,10 @@ export const PERMISSIONS = {
   'org.delete': 'Delete the organization',
   'coach.portal': 'Coach portal (assigned orders only)',
   'coach.manage': 'Coaches & crew: live map, checklists, reopen phases, maintenance tickets',
+  'approvals.decide': 'Approve or reject requests in the approvals inbox',
+  'rules.manage': 'Edit and publish settings and booking rules',
+  'kyc.view': 'See driver ID documents and licences (every view is logged)',
+  'kyc.verify': 'Verify or reject driver ID documents',
 } as const;
 export type Permission = keyof typeof PERMISSIONS;
 
@@ -65,6 +69,11 @@ const MATRIX: Record<Permission, readonly Role[]> = {
   'org.delete': ['owner'],
   'coach.portal': ['coach', 'crew'],
   'coach.manage': ['owner', 'admin', 'manager'],
+  'approvals.decide': ['owner', 'admin', 'manager'],
+  'rules.manage': ['owner', 'admin'],
+  'kyc.view': ['owner', 'admin', 'manager', 'sales'],
+  // Booking and checking an ID are separate duties; an owner can grant it to a trusted counter person (QA JG-20).
+  'kyc.verify': ['owner', 'admin', 'manager'],
 };
 
 /** Rows of the read-only permission matrix shown on the Team screen. */
@@ -75,6 +84,7 @@ export const PERMISSION_MATRIX: { key: Permission; label: string; roles: readonl
 /** Permissions that may be granted to one person on top of their role. */
 export const GRANTABLE: readonly Permission[] = [
   'orders.create', 'orders.override_price', 'orders.override_tax', 'payments.record', 'payments.refund', 'customers.manage', 'catalog.manage', 'reports.view',
+  'kyc.verify',
 ];
 
 export function can(role: Role, permission: Permission, extra: readonly string[] = []): boolean {

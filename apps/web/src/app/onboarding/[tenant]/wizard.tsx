@@ -22,7 +22,7 @@ import { localTime, TimezoneSelect, zoneLabel } from '@/components/fields/timezo
 import { useForm } from '@/lib/form';
 import { zodFieldErrors } from '@/lib/result';
 import {
-  launchAction, saveBrandStepAction, saveConnectStepAction, saveProfileStepAction, saveTeamStepAction, saveWarehouseStepAction, skipStepAction,
+  chooseRentalTypeAction, launchAction, saveBrandStepAction, saveConnectStepAction, saveProfileStepAction, saveTeamStepAction, saveWarehouseStepAction, skipStepAction,
 } from '@/server/actions/onboarding';
 
 type Plan = 'starter' | 'growth' | 'scale';
@@ -48,6 +48,8 @@ export type WizardInitial = {
   plan: Plan;
   progress: OnboardingProgress;
   launched: boolean;
+  /** What the business rents: decides the branch step and the starting setup. */
+  rents: 'events' | 'cars';
 };
 
 type Draft = WizardInitial & { zipsText: string; team: { email: string; role: Role }[] };
@@ -126,6 +128,11 @@ export function OnboardingWizard({ slug, initial, startStep, logoUrl, ownerEmail
         if (!p.success) return fail(zodFieldErrors(p.error));
         const r = await saveProfileStepAction(slug, payloads.profile());
         if (!r.ok) return fail(r.fieldErrors ?? {}, r.error);
+        if (v.rents === 'cars') {
+          const c = await chooseRentalTypeAction(slug, 'cars');
+          if (!c.ok) return fail({}, c.error);
+          if (c.data?.preset) toast(`Car rental set up with the ${c.data.preset} preset. Fine-tune it later in Settings › Car rental.`, 'info');
+        }
       } else if (step === 1) {
         const p = brandStepSchema.safeParse(payloads.brand());
         if (!p.success) return fail(zodFieldErrors(p.error));
@@ -205,7 +212,7 @@ export function OnboardingWizard({ slug, initial, startStep, logoUrl, ownerEmail
       </header>
 
       <div className="grid grid-cols-1 xl:grid-cols-[260px_minmax(0,1fr)_400px] lg:grid-cols-[240px_minmax(0,1fr)]">
-        <nav aria-label="Setup steps" className="border-subtle lg:sticky lg:top-16 lg:h-[calc(100dvh-64px)] lg:border-r lg:p-5">
+        <nav aria-label="Setup steps" className="border-subtle lg:sticky lg:top-16 lg:h-[calc(100dvh-64px)] lg:border-e lg:p-5">
           <ol className="no-scrollbar flex gap-1.5 overflow-x-auto px-[var(--gutter)] py-3 lg:flex-col lg:px-0 lg:py-0">
             {ONBOARDING_STEPS.map((s, i) => {
               const on = i === step;
@@ -218,8 +225,9 @@ export function OnboardingWizard({ slug, initial, startStep, logoUrl, ownerEmail
                     disabled={!reachable || pending}
                     onClick={() => go(i)}
                     aria-current={on ? 'step' : undefined}
+                    aria-label={`Step ${i + 1}: ${s.title}${isDone ? ' (done)' : on ? ' (current)' : ''}`}
                     className={cx(
-                      'flex w-full items-center gap-3 rounded-[14px] px-3 py-2.5 text-left transition-colors',
+                      'flex w-full items-center gap-3 rounded-[14px] px-3 py-2.5 text-start transition-colors',
                       on ? 'bg-surface shadow-[0_1px_3px_rgb(16_19_26/0.08)]' : reachable ? 'hover:bg-surface/60' : 'opacity-60',
                     )}
                   >
@@ -243,7 +251,7 @@ export function OnboardingWizard({ slug, initial, startStep, logoUrl, ownerEmail
           </ol>
         </nav>
 
-        <main id="main" className="min-w-0 px-[var(--gutter)] pb-28 pt-6 lg:pt-12">
+        <main id="main" className="min-w-0 px-[var(--gutter)] pb-40 pt-6 lg:pt-12">
           <div key={step} className="anim-rise mx-auto max-w-[760px]">
             {form.status?.kind === 'error' && <Notice kind="danger" className="mb-5">{form.status.text}</Notice>}
             {step === 0 && <StepProfile form={form} />}
@@ -263,14 +271,14 @@ export function OnboardingWizard({ slug, initial, startStep, logoUrl, ownerEmail
           </div>
         </main>
 
-        <aside className="hidden border-l border-subtle p-6 xl:block" aria-label="Live preview">
+        <aside className="hidden border-s border-subtle p-6 xl:block" aria-label="Live preview">
           <div className="sticky top-24">
             <LivePreview v={v} logoSrc={logoSrc} />
           </div>
         </aside>
       </div>
 
-      <footer className="fixed inset-x-0 bottom-0 z-30 border-t border-subtle bg-surface/95 backdrop-blur-md lg:left-[240px] xl:left-[260px] xl:right-[400px]">
+      <footer data-action-bar className="fixed inset-x-0 bottom-0 z-30 border-t border-subtle bg-surface/95 backdrop-blur-md lg:start-[240px] xl:start-[260px] xl:end-[400px]">
         <div className="mx-auto flex max-w-[760px] items-center gap-3 px-[var(--gutter)] py-3 pb-[max(0.75rem,env(safe-area-inset-bottom))]">
           <Button variant="ghost" onClick={() => go(step - 1)} disabled={step === 0 || pending} className={cx(step === 0 && 'invisible')}>
             <ArrowLeft className="size-4" /> Back
@@ -320,17 +328,20 @@ function StepProfile({ form }: { form: Form }) {
   return (
     <>
       <StepHead title="Business profile" sub="How customers see you on quotes, invoices and emails." />
+      <p className="mb-6 text-sm text-fg-2" data-testid="rents-choice">
+        {v.rents === 'cars' ? 'Car rental business.' : 'Event & equipment rental business.'} Car rental can be switched on later in Settings.
+      </p>
       <div className="grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-3">
         <Text s={s} name="name" label="Display name" auto="organization" />
         <Text s={s} name="legalName" label="Legal name" hint="Printed on invoices and the rental agreement." optional />
-        <Text s={s} name="phone" label="Business phone" type="tel" auto="tel" placeholder="+1 (512) 555-0100" />
+        <Text s={s} name="phone" label="Business phone (required)" type="tel" auto="tel" placeholder={PHONE_HINT[v.profile.address.country ?? ""] ?? "+1 512 555 0100"} />
         <Text s={s} name="email" label="Customer-facing email" type="email" placeholder="bookings@yourbusiness.com" optional />
         <Text s={s} name="website" label="Website" type="url" placeholder="https://" optional />
-        <Text s={s} name="taxId" label="Tax ID / EIN" placeholder="Optional" optional />
+        <Text s={s} name="taxId" label={TAX_LABEL[v.profile.address.country ?? ""] ?? "Tax ID"} placeholder="Optional" optional />
       </div>
       <h2 className="eyebrow mb-4 mt-10">Region</h2>
       <div className="grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-3">
-        <Field label="Time zone" htmlFor="ob-tz" error={form.error('timezone')} hint={<>Local time now: <span className="mono font-semibold text-fg">{localTime(v.timezone, now)}</span>. Reminders fire on this clock.</>}>
+        <Field label="Time zone" htmlFor="ob-tz" error={form.error('timezone')} hint={<>Local time now: <span className="mono font-semibold text-fg">{localTime(v.timezone, now)}</span>. Reminders are sent on this clock.</>}>
           <TimezoneSelect id="ob-tz" value={v.timezone} onChange={(tz) => form.set('timezone', tz)} invalid={!!form.error('timezone')} />
         </Field>
         <Field label="Currency" htmlFor="ob-cur">
@@ -353,10 +364,10 @@ function StepBrand({ form, logoSrc, fileName, onFile, onRemove }: { form: Form; 
   const v = form.values;
   return (
     <>
-      <StepHead title="Brand & theme" sub="Your logo and colours apply to the app, customer pages, emails and PDFs. Watch the preview." />
+      <StepHead title="Brand & theme (optional)" sub="Add your logo and pick a colour. Everything else can wait." />
       <section className="rounded-[var(--radius-card)] border border-subtle bg-surface p-5 sm:p-6">
         <h2 className="text-base font-bold text-fg">Logo</h2>
-        <p className="mb-5 mt-1 text-[13px] text-fg-2">Upload once, then adjust size, position, padding, background and shape for each place it appears.</p>
+        <p className="mb-5 mt-1 text-[13px] text-fg-2">Upload your logo. You can fine-tune how it sits later in Settings › Brand.</p>
         <LogoEditor
           src={logoSrc}
           fileName={fileName}
@@ -372,7 +383,9 @@ function StepBrand({ form, logoSrc, fileName, onFile, onRemove }: { form: Form; 
         <Field label="Theme colour" error={form.error('branding.brandColor')}>
           <ThemePicker value={v.branding.brandColor} onChange={(hex) => form.set('branding.brandColor', hex)} />
         </Field>
-        <div className="grid grid-cols-1 gap-5 sm:grid-cols-2">
+        <details className="group">
+        <summary className="min-h-11 cursor-pointer py-2 text-sm font-semibold text-accent-text">More style options</summary>
+        <div className="mt-3 grid grid-cols-1 gap-5 sm:grid-cols-2">
           <Field label="Sidebar">
             <Segmented label="Sidebar" fill value={v.brand.sidebar} onChange={(x) => form.set('brand.sidebar', x)} options={[{ value: 'dark', label: 'Dark' }, { value: 'light', label: 'Light' }, { value: 'brand', label: 'Brand' }]} />
           </Field>
@@ -383,6 +396,7 @@ function StepBrand({ form, logoSrc, fileName, onFile, onRemove }: { form: Form; 
             <Segmented label="Default appearance" fill value={v.branding.themeMode} onChange={(x) => form.set('branding.themeMode', x)} options={[{ value: 'light', label: 'Light' }, { value: 'dark', label: 'Dark' }, { value: 'system', label: 'System' }]} />
           </Field>
         </div>
+        </details>
         <Field label="Custom domain" htmlFor="ob-domain" optional hint="Optional. Customer quote and pay links use it once DNS is verified." error={form.error('brand.customDomain')}>
           <Input id="ob-domain" mono placeholder="book.yourbusiness.com" value={v.brand.customDomain ?? ''} onChange={(e) => form.set('brand.customDomain', e.target.value)} invalid={!!form.error('brand.customDomain')} />
         </Field>
@@ -422,25 +436,29 @@ function StepWarehouse({ form, onCodeEdited, onNameEdited }: { form: Form; onCod
   const addr = scope(form, 'warehouse.location.address');
   const cur = CUR_SYMBOL[v.currency] ?? '$';
   const t = v.warehouse.travel;
+  const cars = v.rents === 'cars';
   return (
     <>
-      <StepHead title="Warehouse & service area" sub="Where your equipment ships from. Travel fees are measured by driving distance from here." />
+      {cars
+        ? <StepHead title="Main branch" sub="Where customers pick up and return cars. Add more branches later in Settings › Locations." />
+        : <StepHead title="Warehouse & service area" sub="Where your equipment ships from. Travel fees are measured by driving distance from here." />}
       <section className="flex flex-col gap-5 rounded-[var(--radius-card)] border border-subtle bg-surface p-5 sm:p-6">
         <div className="grid grid-cols-1 gap-5 sm:grid-cols-[minmax(0,1fr)_140px]">
-          <Field label="Warehouse name" htmlFor="warehouse-location-name" error={loc.err('name')} hint="Follows the city until you change it.">
-            <Input id="warehouse-location-name" placeholder="Austin" value={v.warehouse.location.name} invalid={!!loc.err('name')} onChange={(e) => { onNameEdited(); loc.set('name', e.target.value); }} />
+          <Field label={cars ? 'Branch name' : 'Warehouse name'} htmlFor="warehouse-location-name" error={loc.err('name')} hint="Follows the city until you change it.">
+            <Input id="warehouse-location-name" placeholder={cars ? 'Main branch' : 'Main warehouse'} value={v.warehouse.location.name} invalid={!!loc.err('name')} onChange={(e) => { onNameEdited(); loc.set('name', e.target.value); }} />
           </Field>
-          <Field label="Code" htmlFor="wh-code" hint="Used in document numbers, like Q-AUS-01042." error={loc.err('code')}>
+          <Field label="Code" htmlFor="wh-code" hint={cars ? 'Used in booking numbers, like R-MAR-00042.' : 'Used in document numbers, like Q-AUS-01042.'} error={loc.err('code')}>
             <Input id="wh-code" mono maxLength={8} value={v.warehouse.location.code} onChange={(e) => { onCodeEdited(); loc.set('code', e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, '')); }} invalid={!!loc.err('code')} />
           </Field>
         </div>
         <AddressBlock s={addr} requireStreet compact />
         <div className="grid grid-cols-1 gap-5 sm:grid-cols-2">
-          <Text s={loc} name="phone" label="Warehouse phone" type="tel" hint="Shown to crew and on pick-up instructions." optional />
-          <NumberField id="wh-tax" label="Sales tax" suffix="%" step={0.01} value={v.warehouse.taxPercent} onChange={(n) => form.set('warehouse.taxPercent', n)} hint="Default rate for orders from here. Change per order with permission." />
+          <Text s={loc} name="phone" label={cars ? 'Branch phone' : 'Warehouse phone'} type="tel" hint={cars ? 'Shown on booking emails and pick-up instructions.' : 'Shown to crew and on pick-up instructions.'} optional />
+          {!cars && <NumberField id="wh-tax" label="Sales tax" suffix="%" step={0.01} value={v.warehouse.taxPercent} onChange={(n) => form.set('warehouse.taxPercent', n)} hint="Default rate for orders from here. Change per order with permission." />}
         </div>
-        <p className="text-[13px] text-fg-2">More warehouses? Add them any time in Settings → Locations. Each one has its own clock, tax and numbering.</p>
+        <p className="text-[13px] text-fg-2">{cars ? 'VAT, deposits and rental rules come from Settings › Car rental (set from your country).' : 'More warehouses? Add them any time in Settings → Locations. Each one has its own clock, tax and numbering.'}</p>
       </section>
+      {!cars && (
 
       <section className="mt-5 flex flex-col gap-5 rounded-[var(--radius-card)] border border-subtle bg-surface p-5 sm:p-6">
         <div>
@@ -458,6 +476,7 @@ function StepWarehouse({ form, onCodeEdited, onNameEdited }: { form: Form; onCod
           <Textarea id="wh-zips" rows={2} className="mono" value={v.zipsText} onChange={(e) => form.set('zipsText', e.target.value)} placeholder="78701, 78702, 78703" />
         </Field>
       </section>
+      )}
     </>
   );
 }
@@ -547,10 +566,14 @@ function StepLaunch({ form, logo, go, connected }: { form: Form; logo: boolean; 
   const summary: { title: string; body: string; step: number }[] = [
     { title: 'Business', body: `${v.profile.name} · ${zoneLabel(v.timezone)} · ${v.currency}`, step: 0 },
     { title: 'Brand', body: `${logo ? 'Logo uploaded' : 'Initials as logo'} · ${swatch} theme · ${v.brand.sidebar} sidebar · ${v.branding.radius === 'round' ? 'rounded' : v.branding.radius} corners`, step: 1 },
-    { title: 'Warehouse', body: `Ships from ${v.warehouse.location.address.city || v.warehouse.location.name || '—'} · free within ${v.warehouse.travel.freeTravelDistance} miles`, step: 2 },
+    v.rents === 'cars'
+      ? { title: 'Main branch', body: `${v.warehouse.location.name || '—'}${v.warehouse.location.address.city ? `, ${v.warehouse.location.address.city}` : ''}`, step: 2 }
+      : { title: 'Warehouse', body: `Ships from ${v.warehouse.location.address.city || v.warehouse.location.name || '—'} · free within ${v.warehouse.travel.freeTravelDistance} miles`, step: 2 },
     { title: 'Messaging & payments', body: connected ? `${v.connect.mail.mode === 'smtp' ? 'Own SMTP' : 'Platform sender'} · ${PAYMENT_PROVIDERS.find((p) => p.key === v.connect.payments.provider)?.label}` : 'Not set up yet · finish later in Settings', step: 3 },
     { title: 'Team', body: `${v.invites.length} invite${v.invites.length === 1 ? '' : 's'} sent`, step: 4 },
-    { title: 'Rental rules', body: 'Set later in Settings → Rental rules, before you take bookings', step: -1 },
+    v.rents === 'cars'
+      ? { title: 'Car rental', body: 'Classes, rates, extras and rules set for your country · add your cars in Fleet, fine-tune in Settings › Car rental', step: -1 }
+      : { title: 'Rental rules', body: 'Set later in Settings → Rental rules, before you take bookings', step: -1 },
   ];
   return (
     <>
@@ -562,23 +585,11 @@ function StepLaunch({ form, logo, go, connected }: { form: Form; logo: boolean; 
               <p className="text-sm font-bold text-fg">{m.title}</p>
               <p className="mt-1 text-[13px] text-fg-2">{m.body}</p>
             </div>
-            {m.step >= 0 && <button type="button" onClick={() => go(m.step)} className="shrink-0 text-[13px] font-semibold text-accent-text hover:underline">Edit</button>}
+            {m.step >= 0 && <button type="button" onClick={() => go(m.step)} className="inline-flex min-h-11 shrink-0 items-center px-2 text-[13px] font-semibold text-accent-text hover:underline">Edit</button>}
           </li>
         ))}
       </ul>
-      <h2 className="eyebrow mb-3 mt-8">Plan</h2>
-      <RadioCards
-        label="Plan"
-        columns={3}
-        value={v.plan}
-        onChange={(p) => form.set('plan', p)}
-        options={[
-          { value: 'starter', label: 'Starter', sub: '1 location · 5 users' },
-          { value: 'growth', label: 'Growth', sub: '3 locations · 25 users' },
-          { value: 'scale', label: 'Scale', sub: 'Unlimited locations and users' },
-        ]}
-      />
-      <p className="mt-3 text-[13px] text-fg-2">Free during the trial. Prices and billing arrive with self-serve plans (Phase 6).</p>
+<p className="mt-8 text-[15px] font-semibold text-fg">Free for 30 days. No card needed.</p>
     </>
   );
 }
@@ -647,7 +658,7 @@ function LivePreview({ v, logoSrc }: { v: Draft; logoSrc: string | null }) {
           <PreviewMark src={logoSrc} adjust={v.brand.logo.onDark} name={v.profile.name} accent={v.brand.emailHeader === 'white' ? accent : 'rgba(255,255,255,0.2)'} size={34} />
           <div className="min-w-0">
             <p className="font-display text-[17px] font-bold">Your quote is ready</p>
-            <p className="mono text-xs opacity-80">Q-{code}-01001</p>
+            <p className="mono text-xs opacity-95">Q-{code}-01001</p>
           </div>
         </div>
         <div className="flex flex-col gap-2 p-4 text-[13px]">
@@ -661,14 +672,17 @@ function LivePreview({ v, logoSrc }: { v: Draft; logoSrc: string | null }) {
   );
 }
 
+const PHONE_HINT: Record<string, string> = { AE: '+971 50 123 4567', QA: '+974 3312 3456', OM: '+968 9123 4567', US: '+1 512 555 0100', GB: '+44 20 7946 0000', CA: '+1 416 555 0100' };
+const TAX_LABEL: Record<string, string> = { AE: 'TRN (tax registration number)', QA: 'Tax card number', OM: 'VAT number', US: 'Tax ID / EIN', GB: 'VAT number', CA: 'GST/HST number' };
+
 const CONFETTI = ['#D4FF3A', '#FFFFFF', '#9FD8FF', '#FF6B6B', '#F5B04C'];
 
 function DoneScreen({ name, slug, logoSrc, brand, accent }: { name: string; slug: string; logoSrc: string | null; brand: BrandSettings; accent: string }) {
   const roadmap = [
-    { tag: 'P0', name: 'Workspace set up', sub: 'Brand, warehouse, team', state: 'Done', on: 'done' },
-    { tag: 'P1', name: 'Catalog & booking', sub: 'Products, prices, inventory, calendar', state: 'Next', on: 'next' },
-    { tag: 'P2', name: 'Quotes, deposits & payments', sub: 'Quote links, signatures, invoices, receipts', state: 'Locked', on: '' },
-    { tag: 'P3', name: 'Operations', sub: 'Reminders, auto-charge, reports', state: 'Locked', on: '' },
+    { tag: '1', name: 'Workspace set up', sub: 'Brand, location, team', state: 'Done', on: 'done' },
+    { tag: '2', name: 'Add what you rent', sub: 'Products, prices and stock', state: 'Next', on: 'next' },
+    { tag: '3', name: 'Send your first quote', sub: 'Quote link, signature, deposit', state: 'Then', on: '' },
+    { tag: '4', name: 'Reminders and payments', sub: 'Automatic reminders, receipts, reports', state: 'Then', on: '' },
   ];
   return (
     <main id="main" className="ink-grid relative grid min-h-dvh place-items-center overflow-hidden px-[var(--gutter)] py-12 text-white">
@@ -684,8 +698,8 @@ function DoneScreen({ name, slug, logoSrc, brand, accent }: { name: string; slug
       <div className="relative w-full max-w-xl text-center">
         <div className="anim-pop mx-auto w-fit"><PreviewMark src={logoSrc} adjust={brand.logo.icon} name={name} accent={accent} size={72} /></div>
         <h1 className="anim-rise mt-6 font-display text-[40px] font-extrabold leading-tight tracking-[-0.02em] sm:text-5xl">{name} is set up.</h1>
-        <p className="anim-rise mt-3 text-lg text-[#A3ABB9]" style={{ ['--d' as string]: '100ms' }}>Next, add what you rent. Each stage unlocks the next one.</p>
-        <ol className="mt-8 flex flex-col gap-2.5 text-left">
+        <p className="anim-rise mt-3 text-lg text-[#A3ABB9]" style={{ ['--d' as string]: '100ms' }}>Next, add what you rent. The checklist on Home walks you through the rest.</p>
+        <ol className="mt-8 flex flex-col gap-2.5 text-start">
           {roadmap.map((r, i) => (
             <li
               key={r.tag}

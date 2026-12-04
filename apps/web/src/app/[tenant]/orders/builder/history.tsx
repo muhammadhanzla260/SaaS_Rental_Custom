@@ -63,12 +63,12 @@ export function OrderHistory({
     <div className="grid grid-cols-1 gap-6 lg:grid-cols-[minmax(0,1fr)_320px]">
       <Card className="p-5 sm:p-6">
         <h2 className="mb-4 text-lg font-semibold text-fg">Order history</h2>
-        <ol className="relative flex flex-col gap-5 border-l border-subtle pl-5">
+        <ol className="relative flex flex-col gap-5 border-s border-subtle ps-5">
           {versions.map((v) => {
             const rows = Object.entries(v.diff ?? {}).filter(([k]) => v.action !== 'created' || ['Status', 'Total', 'Starts'].includes(k));
             return (
               <li key={v.version} className="relative">
-                <span className="absolute -left-[27px] top-1 size-3 rounded-full border-2 border-surface bg-accent" aria-hidden />
+                <span className="absolute -start-[27px] top-1 size-3 rounded-full border-2 border-surface bg-accent" aria-hidden />
                 <p className="text-sm text-fg">
                   <b>{ACTION[v.action] ?? v.action}</b> · <span className="mono text-fg-2">v{v.version}</span> · {v.actorName ?? 'Someone'} · <span className="text-fg-2">{timeAgo(new Date(v.at))}</span>
                   {v.totals?.totalCents != null && <span className="mono text-fg-2"> · total {money(v.totals.totalCents)}</span>}
@@ -133,7 +133,7 @@ export function OrderHistory({
                     <span className="mono block text-[13px] text-fg">{p.number}</span>
                     <span className="block text-[12px] text-fg-2">{p.cardLast4 ? `Card •${p.cardLast4}` : METHOD[p.method] ?? p.method}{p.reference ? ` · ${p.reference}` : ''} · {new Date(p.receivedAt).toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}</span>
                   </span>
-                  <span className="shrink-0 text-right">
+                  <span className="shrink-0 text-end">
                     <span className="mono block text-sm font-semibold text-success-fg">{p.amountCents > 0 ? money(p.amountCents) : 'Tip only'}</span>
                     {p.tipCents > 0 && <span className="mono block text-[12px] text-fg-2">+ {money(p.tipCents)} tip</span>}
                   </span>

@@ -33,13 +33,13 @@ function BarChart({ chart }: { chart: NonNullable<ReportView['chart']> }) {
         <span className="text-xs text-fg-2">Hover a bar for the exact amount</span>
       </div>
       <div className="flex h-[200px] gap-2.5">
-        <div className="mono flex min-w-11 flex-col justify-between pb-5 text-right text-[10px] text-fg-2" aria-hidden>
+        <div className="mono flex min-w-11 flex-col justify-between pb-5 text-end text-[10px] text-fg-2" aria-hidden>
           <span>{chart.axisTop}</span><span>{chart.axisMid}</span><span>{chart.zero}</span>
         </div>
         <div role="img" aria-label={`${chart.title}: ${chart.points.map((p) => p.tip).join(', ')}`} className="flex flex-1 items-stretch gap-1 border-b border-subtle bg-[linear-gradient(var(--color-sunken)_1px,transparent_1px)] bg-[length:100%_50%]">
           {chart.points.map((p, i) => (
             <div key={`${p.label}-${i}`} className="group relative flex h-full min-w-0 flex-1 flex-col items-center justify-end gap-1.5">
-              <span className="mono pointer-events-none absolute bottom-full left-1/2 z-10 -translate-x-1/2 translate-y-1 whitespace-nowrap rounded-md bg-night px-2 py-1 text-[11px] font-semibold text-white opacity-0 transition group-hover:-translate-y-1 group-hover:opacity-100">{p.tip}</span>
+              <span className="mono pointer-events-none absolute bottom-full start-1/2 z-10 -translate-x-1/2 translate-y-1 whitespace-nowrap rounded-md bg-night px-2 py-1 text-[11px] font-semibold text-white opacity-0 transition group-hover:-translate-y-1 group-hover:opacity-100">{p.tip}</span>
               <span
                 className={cx('w-full max-w-[26px] origin-bottom rounded-t-[5px] rounded-b-[2px] transition-[filter] group-hover:brightness-110', p.value === max && max > 0 ? 'bg-accent' : 'bg-accent/40')}
                 style={{ height: `calc(${(p.value / chart.top) * 100}% - 20px)`, minHeight: p.value > 0 ? 2 : 0 }}
@@ -124,8 +124,8 @@ export function ReportsView({
           <nav aria-label="Reports" className="flex max-w-full flex-[1_1_230px] flex-col gap-0.5 lg:max-w-[260px]">
             <label className="relative mb-1">
               <span className="sr-only">Find a report</span>
-              <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-fg-3" aria-hidden />
-              <Input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Find a report" className="h-10 pl-9" />
+              <Search className="pointer-events-none absolute start-3 top-1/2 size-4 -translate-y-1/2 text-fg-3" aria-hidden />
+              <Input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Find a report" className="h-10 ps-9" />
             </label>
             {shown.length === 0 && <p className="px-3 py-2 text-[13px] text-fg-2">No report matches “{q}”.</p>}
             {shown.map((g) => (
@@ -199,7 +199,7 @@ export function ReportsView({
                     <thead>
                       <tr className="bg-sunken/60">
                         {report.columns.map((c) => (
-                          <th key={c.key} scope="col" className={cx('whitespace-nowrap px-4 py-2.5 text-[12px] font-semibold uppercase tracking-[0.05em] text-fg-2', c.numeric ? 'text-right' : 'text-left')}>{c.label}</th>
+                          <th key={c.key} scope="col" className={cx('whitespace-nowrap px-4 py-2.5 text-[12px] font-semibold uppercase tracking-[0.05em] text-fg-2', c.numeric ? 'text-end' : 'text-start')}>{c.label}</th>
                         ))}
                       </tr>
                     </thead>
@@ -207,7 +207,7 @@ export function ReportsView({
                       {report.rows.map((row, i) => (
                         <tr key={i} className="border-t border-subtle hover:bg-hover/60">
                           {row.map((v, j) => (
-                            <td key={j} className={cx('px-4 py-2.5', report.columns[j]!.numeric ? 'mono whitespace-nowrap text-right' : 'text-fg', j === 0 && 'font-medium')}>{v}</td>
+                            <td key={j} className={cx('px-4 py-2.5', report.columns[j]!.numeric ? 'mono whitespace-nowrap text-end' : 'text-fg', j === 0 && 'font-medium')}>{v}</td>
                           ))}
                         </tr>
                       ))}
@@ -216,7 +216,7 @@ export function ReportsView({
                       <tfoot>
                         <tr className="border-t-2 border-control bg-sunken/40 font-semibold">
                           {report.totals.map((v, j) => (
-                            <td key={j} className={cx('px-4 py-3', report.columns[j]!.numeric ? 'mono whitespace-nowrap text-right' : 'text-fg')}>{v}</td>
+                            <td key={j} className={cx('px-4 py-3', report.columns[j]!.numeric ? 'mono whitespace-nowrap text-end' : 'text-fg')}>{v}</td>
                           ))}
                         </tr>
                       </tfoot>

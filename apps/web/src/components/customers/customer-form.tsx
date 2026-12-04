@@ -224,7 +224,7 @@ export function CustomerSearch({
           {hits.map((h) => (
             <li key={h.id} role="option" aria-selected={false}>
               <button type="button" onMouseDown={(e) => e.preventDefault()} onClick={() => { onChange(h); setQ(''); setOpen(false); }}
-                className="flex w-full flex-col rounded-[var(--radius-control)] px-3 py-2 text-left hover:bg-hover">
+                className="flex w-full flex-col rounded-[var(--radius-control)] px-3 py-2 text-start hover:bg-hover">
                 <span className="text-sm font-semibold text-fg">{h.name}</span>
                 <span className="truncate text-xs text-fg-2">{[h.email, h.phone ? formatPhone(h.phone) : null].filter(Boolean).join(' · ') || 'No contact details'}</span>
               </button>

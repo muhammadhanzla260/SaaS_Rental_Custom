@@ -102,7 +102,6 @@ pnpm test                   # core unit tests and database integration tests (ne
 pnpm typecheck
 pnpm --filter @rental/web build && pnpm --filter @rental/web start
 node apps/web/scripts/e2e-onboarding.mjs   # real-browser run of sign-up, onboarding and settings, with screenshots
-node apps/web/scripts/e2e-orders.mjs       # real-browser run of catalog, customers, booking and overlap refusal
 pnpm --filter @rental/core parity          # read-only pricing comparison with Odoo staging (needs ODOO_ENV_FILE)
 ```
 

@@ -13,13 +13,17 @@
     "generate": "drizzle-kit generate",
     "migrate": "tsx scripts/migrate.ts",
     "local:start": "tsx scripts/local-postgres.ts",
-    "platform:admin": "tsx scripts/platform-admin.ts"
+    "platform:admin": "tsx scripts/platform-admin.ts",
+    "check:policies": "tsx scripts/check-policies.ts",
+    "lint:migrations": "tsx scripts/lint-migrations.ts"
   },
   "dependencies": {
     "@rental/core": "workspace:*",
+    "@rental/kernel": "workspace:*",
     "aws4fetch": "1.0.20",
     "drizzle-orm": "0.45.4",
-    "postgres": "3.4.9"
+    "postgres": "3.4.9",
+    "zod": "4.6.7"
   },
   "devDependencies": {
     "@types/node": "24.19.2",

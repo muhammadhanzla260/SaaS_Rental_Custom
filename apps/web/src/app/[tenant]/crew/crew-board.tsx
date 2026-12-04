@@ -161,7 +161,7 @@ export function CrewBoard({ slug, tz, currency, tenantId, canAct, initialTab, bo
                 </div>
                 <div className="flex flex-wrap items-center gap-x-4 gap-y-1 border-t border-subtle px-4 py-2.5 text-[12px] text-fg-2">
                   {(Object.keys(STAGE_LABEL) as Order['stage'][]).map((s) => <span key={s} className="inline-flex items-center gap-1.5"><span className="size-2.5 rounded-full" style={{ background: STAGE_COLOR[s] }} />{STAGE_LABEL[s]}</span>)}
-                  <span className="ml-auto">GPS every 25 s while en route</span>
+                  <span className="ms-auto">GPS every 25 s while en route</span>
                 </div>
               </Card>
 
@@ -173,7 +173,7 @@ export function CrewBoard({ slug, tz, currency, tenantId, canAct, initialTab, bo
                   <ul className="mt-3 flex flex-col divide-y divide-subtle">
                     {[...coaches, ...crew].map((m) => (
                       <li key={m.userId}>
-                        <button type="button" onClick={() => setSelected(m.userId)} className={cx('flex w-full items-center gap-3 rounded-[var(--radius-control)] px-2 py-2.5 text-left', sel?.userId === m.userId && 'bg-accent-soft')}>
+                        <button type="button" onClick={() => setSelected(m.userId)} className={cx('flex w-full items-center gap-3 rounded-[var(--radius-control)] px-2 py-2.5 text-start', sel?.userId === m.userId && 'bg-accent-soft')}>
                           <Avatar name={m.name} src={m.image} size={34} />
                           <div className="min-w-0 flex-1">
                             <p className="truncate text-sm font-semibold text-fg">{m.name} <span className="font-normal text-fg-3">· {m.role === 'coach' ? 'Coach' : 'Crew'}</span></p>
@@ -183,7 +183,7 @@ export function CrewBoard({ slug, tz, currency, tenantId, canAct, initialTab, bo
                           </div>
                           {m.current && <StagePill stage={m.current.stage} />}
                           {m.current && m.role === 'coach' && <div className="hidden w-28 sm:block"><PhaseCells o={board.orders.find((o) => o.id === m.current!.id)!} compact /></div>}
-                          {m.role === 'coach' && <span className="mono w-14 text-right text-[12px] font-semibold text-fg">★ {m.rating.stars.toFixed(1)}</span>}
+                          {m.role === 'coach' && <span className="mono w-14 text-end text-[12px] font-semibold text-fg">★ {m.rating.stars.toFixed(1)}</span>}
                         </button>
                       </li>
                     ))}
@@ -211,25 +211,25 @@ export function CrewBoard({ slug, tz, currency, tenantId, canAct, initialTab, bo
                       <ul className="mt-3 flex flex-col gap-1.5">
                         {selOrder.phases.map((p, i) => (
                           <li key={p.key}>
-                            <button type="button" onClick={() => open(selOrder.id, p.key)} className="flex w-full items-center gap-2 text-left text-[13px]">
+                            <button type="button" onClick={() => open(selOrder.id, p.key)} className="flex w-full items-center gap-2 text-start text-[13px]">
                               <span className="w-28 shrink-0 text-fg-2">{i + 1}. {COACH_PHASES[i]!.short}</span>
                               <span className="h-1.5 flex-1 overflow-hidden rounded-full bg-sunken"><span className={cx('block h-full rounded-full', p.percent >= 100 ? 'bg-success' : 'bg-accent')} style={{ width: `${p.percent}%` }} /></span>
-                              <span className="mono w-10 text-right font-semibold">{Math.round(p.percent)}%</span>
-                              <span className="w-16 text-right text-[11px] text-fg-3">{p.savedAt ? time(p.savedAt, tz) : '—'}</span>
+                              <span className="mono w-10 text-end font-semibold">{Math.round(p.percent)}%</span>
+                              <span className="w-16 text-end text-[11px] text-fg-3">{p.savedAt ? time(p.savedAt, tz) : '—'}</span>
                             </button>
                           </li>
                         ))}
                       </ul>
                       <dl className="mt-3 grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 border-t border-subtle pt-3 text-[12px]">
-                        <dt className="text-fg-3">Text 1</dt><dd className="text-right text-fg">{selOrder.text1At ? `sent ${time(selOrder.text1At, tz)}` : '—'}</dd>
-                        <dt className="text-fg-3">ETA</dt><dd className="text-right text-fg">{selOrder.etaMinutes != null && !selOrder.arrivedAt ? `~${selOrder.etaMinutes} min` : '—'}</dd>
-                        <dt className="text-fg-3">Text 2</dt><dd className="text-right text-fg">{selOrder.text2At ? `sent ${time(selOrder.text2At, tz)}` : selOrder.enRouteAt ? 'waiting' : '—'}</dd>
-                        <dt className="text-fg-3">Live tracking</dt><dd className="text-right text-fg">{selOrder.tracking ? 'on' : 'off'}</dd>
-                        <dt className="text-fg-3">I have arrived</dt><dd className="text-right text-fg">{selOrder.arrivedAt ? `${time(selOrder.arrivedAt, tz)}${selOrder.arrivedDistanceM != null ? ` · ${selOrder.arrivedDistanceM} m` : ''}` : '—'}</dd>
-                        <dt className="text-fg-3">EVENT START</dt><dd className="text-right text-fg">{selOrder.eventStartedAt ? `${time(selOrder.eventStartedAt, tz)} · ${variance(selOrder.varianceMin)}` : '—'}</dd>
-                        <dt className="text-fg-3">Contract</dt><dd className="text-right text-fg">{selOrder.flags.unsigned ? 'not signed' : 'signed'}</dd>
-                        <dt className="text-fg-3">Balance</dt><dd className="text-right text-fg">{selOrder.flags.dueCents > 0 ? `${formatMoney(selOrder.flags.dueCents, currency)} to collect` : 'paid'}</dd>
-                        <dt className="text-fg-3">Damage</dt><dd className="text-right text-fg">{selOrder.flags.damage ? 'reported' : 'none'}</dd>
+                        <dt className="text-fg-3">Text 1</dt><dd className="text-end text-fg">{selOrder.text1At ? `sent ${time(selOrder.text1At, tz)}` : '—'}</dd>
+                        <dt className="text-fg-3">ETA</dt><dd className="text-end text-fg">{selOrder.etaMinutes != null && !selOrder.arrivedAt ? `~${selOrder.etaMinutes} min` : '—'}</dd>
+                        <dt className="text-fg-3">Text 2</dt><dd className="text-end text-fg">{selOrder.text2At ? `sent ${time(selOrder.text2At, tz)}` : selOrder.enRouteAt ? 'waiting' : '—'}</dd>
+                        <dt className="text-fg-3">Live tracking</dt><dd className="text-end text-fg">{selOrder.tracking ? 'on' : 'off'}</dd>
+                        <dt className="text-fg-3">I have arrived</dt><dd className="text-end text-fg">{selOrder.arrivedAt ? `${time(selOrder.arrivedAt, tz)}${selOrder.arrivedDistanceM != null ? ` · ${selOrder.arrivedDistanceM} m` : ''}` : '—'}</dd>
+                        <dt className="text-fg-3">EVENT START</dt><dd className="text-end text-fg">{selOrder.eventStartedAt ? `${time(selOrder.eventStartedAt, tz)} · ${variance(selOrder.varianceMin)}` : '—'}</dd>
+                        <dt className="text-fg-3">Contract</dt><dd className="text-end text-fg">{selOrder.flags.unsigned ? 'not signed' : 'signed'}</dd>
+                        <dt className="text-fg-3">Balance</dt><dd className="text-end text-fg">{selOrder.flags.dueCents > 0 ? `${formatMoney(selOrder.flags.dueCents, currency)} to collect` : 'paid'}</dd>
+                        <dt className="text-fg-3">Damage</dt><dd className="text-end text-fg">{selOrder.flags.damage ? 'reported' : 'none'}</dd>
                       </dl>
                       <div className="mt-3 flex gap-2">
                         <Button size="sm" variant="secondary" className="flex-1" onClick={() => open(selOrder.id)}>View full checklist</Button>
@@ -309,7 +309,7 @@ export function CrewBoard({ slug, tz, currency, tenantId, canAct, initialTab, bo
               {rows.length === 0 ? (
                 <EmptyState title="No checklists here" sub="Orders with a coach show up here, from 30 days back to 14 days ahead." />
               ) : (
-                <table className="w-full min-w-[980px] text-left text-[13px]">
+                <table className="w-full min-w-[980px] text-start text-[13px]">
                   <thead className="border-b border-subtle text-[11px] font-bold uppercase tracking-wide text-fg-3">
                     <tr>
                       <th className="px-4 py-3">Order</th><th className="px-3 py-3">Coach</th><th className="px-3 py-3">Customer · event</th>
@@ -356,18 +356,18 @@ export function CrewBoard({ slug, tz, currency, tenantId, canAct, initialTab, bo
                     <p className="truncate font-semibold text-fg">{m.name}</p>
                     <p className="truncate text-[12px] text-fg-3">Coach{m.vehicle ? ` · ${m.vehicle}` : ''}{m.status !== 'active' ? ' · disabled' : ''}</p>
                   </div>
-                  <div className="text-right">
+                  <div className="text-end">
                     <p className="flex items-center justify-end gap-0.5" aria-label={`${m.rating.stars} out of 5`}>{[1, 2, 3, 4, 5].map((i) => <Star key={i} className={i <= Math.round(m.rating.stars) ? 'size-3.5 fill-volt text-volt' : 'size-3.5 text-fg-3/40'} />)}</p>
                     <p className="text-[11px] text-fg-3">Coach rating · {m.closed} closed events</p>
                   </div>
                 </div>
                 <dl className="mt-4 grid grid-cols-2 gap-x-4 gap-y-2 text-[13px]">
-                  <dt className="text-fg-3">Orders</dt><dd className="text-right font-semibold text-fg">{m.orders}</dd>
-                  <dt className="text-fg-3">Fully checked</dt><dd className="text-right font-semibold text-fg">{m.fullyChecked} / {m.orders}</dd>
-                  <dt className="text-fg-3">On-time start</dt><dd className="text-right font-semibold text-fg">{m.onTimePct == null ? '—' : `${m.onTimePct}%`}</dd>
-                  <dt className="text-fg-3">Avg arrival distance</dt><dd className="text-right font-semibold text-fg">{m.avgArrivalM == null ? '—' : `${m.avgArrivalM} m`}</dd>
-                  <dt className="text-fg-3">Damage reports</dt><dd className={cx('text-right font-semibold', m.damageReports ? 'text-danger' : 'text-fg')}>{m.damageReports}</dd>
-                  <dt className="text-fg-3">Email</dt><dd className="truncate text-right text-fg">{m.email}</dd>
+                  <dt className="text-fg-3">Orders</dt><dd className="text-end font-semibold text-fg">{m.orders}</dd>
+                  <dt className="text-fg-3">Fully checked</dt><dd className="text-end font-semibold text-fg">{m.fullyChecked} / {m.orders}</dd>
+                  <dt className="text-fg-3">On-time start</dt><dd className="text-end font-semibold text-fg">{m.onTimePct == null ? '—' : `${m.onTimePct}%`}</dd>
+                  <dt className="text-fg-3">Avg arrival distance</dt><dd className="text-end font-semibold text-fg">{m.avgArrivalM == null ? '—' : `${m.avgArrivalM} m`}</dd>
+                  <dt className="text-fg-3">Damage reports</dt><dd className={cx('text-end font-semibold', m.damageReports ? 'text-danger' : 'text-fg')}>{m.damageReports}</dd>
+                  <dt className="text-fg-3">Email</dt><dd className="truncate text-end text-fg">{m.email}</dd>
                 </dl>
                 <div className="mt-4 flex gap-2">
                   <Button size="sm" variant="secondary" className="flex-1" onClick={() => { setCoach(m.userId); setFilter('all'); setTab('checklists'); }}>Checklists</Button>
@@ -382,9 +382,9 @@ export function CrewBoard({ slug, tz, currency, tenantId, canAct, initialTab, bo
                   <div className="min-w-0"><p className="truncate font-semibold text-fg">{m.name}</p><p className="text-[12px] text-fg-3">Crew</p></div>
                 </div>
                 <dl className="mt-4 grid grid-cols-2 gap-x-4 gap-y-2 text-[13px]">
-                  <dt className="text-fg-3">Events helped</dt><dd className="text-right font-semibold text-fg">{m.helped}</dd>
-                  <dt className="text-fg-3">Works with</dt><dd className="truncate text-right text-fg">{m.worksWith.join(', ') || '—'}</dd>
-                  <dt className="text-fg-3">Email</dt><dd className="truncate text-right text-fg">{m.email}</dd>
+                  <dt className="text-fg-3">Events helped</dt><dd className="text-end font-semibold text-fg">{m.helped}</dd>
+                  <dt className="text-fg-3">Works with</dt><dd className="truncate text-end text-fg">{m.worksWith.join(', ') || '—'}</dd>
+                  <dt className="text-fg-3">Email</dt><dd className="truncate text-end text-fg">{m.email}</dd>
                 </dl>
               </Card>
             ))}

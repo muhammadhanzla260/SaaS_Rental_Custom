@@ -47,7 +47,7 @@ export async function emailInvoiceAction(slug: string, id: string): Promise<Acti
 
 const paySchema = z.object({
   invoiceId: z.string().uuid(),
-  method: z.enum(['card_on_file', 'pay_link', 'cash', 'check', 'zelle', 'venmo', 'ach', 'other']),
+  method: z.enum(['card_on_file', 'pay_link', 'cash', 'check', 'zelle', 'venmo', 'cash_app', 'ach', 'quickbooks', 'other']),
   amount: z.coerce.number().positive('Enter the amount.').max(1_000_000),
   tip: z.coerce.number().min(0).max(100_000).optional().default(0),
   reference: z.string().trim().max(80).optional(),

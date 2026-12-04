@@ -10,8 +10,10 @@
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
+    "@rental/cars": "workspace:*",
     "@rental/core": "workspace:*",
     "@rental/db": "workspace:*",
+    "@rental/kernel": "workspace:*",
     "@rental/messaging": "workspace:*",
     "@rental/payments": "workspace:*",
     "@stripe/react-stripe-js": "7.0.0",
@@ -21,11 +23,12 @@
     "dotenv": "18.0.6",
     "lucide-react": "1.53.0",
     "mapbox-gl": "3.32.0",
-    "next": "16.4.2",
+    "next": "16.4.6",
     "nodemailer": "10.1.7",
     "react": "19.3.0",
     "react-dom": "19.3.0",
     "server-only": "0.0.1",
+    "uqr": "0.1.2",
     "zod": "4.6.7"
   },
   "devDependencies": {

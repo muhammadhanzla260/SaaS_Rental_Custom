@@ -302,6 +302,181 @@
       "when": 1793821750095,
       "tag": "0043_maintenance_tickets",
       "breakpoints": true
+    },
+    {
+      "idx": 44,
+      "version": "7",
+      "when": 1794586779958,
+      "tag": "0044_platform_foundations",
+      "breakpoints": true
+    },
+    {
+      "idx": 45,
+      "version": "7",
+      "when": 1794641440233,
+      "tag": "0045_two_factor",
+      "breakpoints": true
+    },
+    {
+      "idx": 46,
+      "version": "7",
+      "when": 1794744513116,
+      "tag": "0046_cars_fleet",
+      "breakpoints": true
+    },
+    {
+      "idx": 47,
+      "version": "7",
+      "when": 1794748094853,
+      "tag": "0047_cars_reservations",
+      "breakpoints": true
+    },
+    {
+      "idx": 48,
+      "version": "7",
+      "when": 1794758475826,
+      "tag": "0048_live_notify",
+      "breakpoints": true
+    },
+    {
+      "idx": 49,
+      "version": "7",
+      "when": 1794761276649,
+      "tag": "0049_vehicle_details",
+      "breakpoints": true
+    },
+    {
+      "idx": 50,
+      "version": "7",
+      "when": 1794763204288,
+      "tag": "0050_commerce_money",
+      "breakpoints": true
+    },
+    {
+      "idx": 51,
+      "version": "7",
+      "when": 1794763987947,
+      "tag": "0051_money_purge",
+      "breakpoints": true
+    },
+    {
+      "idx": 52,
+      "version": "7",
+      "when": 1794930696337,
+      "tag": "0052_cars_driver_documents",
+      "breakpoints": true
+    },
+    {
+      "idx": 53,
+      "version": "7",
+      "when": 1794931430813,
+      "tag": "0053_cars_agreements",
+      "breakpoints": true
+    },
+    {
+      "idx": 54,
+      "version": "7",
+      "when": 1794995804739,
+      "tag": "0054_cars_inspections",
+      "breakpoints": true
+    },
+    {
+      "idx": 55,
+      "version": "7",
+      "when": 1795070245183,
+      "tag": "0055_payment_applied",
+      "breakpoints": true
+    },
+    {
+      "idx": 56,
+      "version": "7",
+      "when": 1795070246183,
+      "tag": "0056_webhook_retry",
+      "breakpoints": true
+    },
+    {
+      "idx": 57,
+      "version": "7",
+      "when": 1795070247183,
+      "tag": "0057_vertical_scope_children",
+      "breakpoints": true
+    },
+    {
+      "idx": 58,
+      "version": "7",
+      "when": 1795070248183,
+      "tag": "0058_auth_throttle",
+      "breakpoints": true
+    },
+    {
+      "idx": 59,
+      "version": "7",
+      "when": 1795070249183,
+      "tag": "0059_user_tenants_verticals",
+      "breakpoints": true
+    },
+    {
+      "idx": 60,
+      "version": "7",
+      "when": 1795070250183,
+      "tag": "0060_car_only_customers",
+      "breakpoints": true
+    },
+    {
+      "idx": 61,
+      "version": "7",
+      "when": 1795070251183,
+      "tag": "0061_messages_order_scope",
+      "breakpoints": true
+    },
+    {
+      "idx": 62,
+      "version": "7",
+      "when": 1795070252183,
+      "tag": "0062_payment_tenant_scope",
+      "breakpoints": true
+    },
+    {
+      "idx": 63,
+      "version": "7",
+      "when": 1795070253183,
+      "tag": "0063_vehicle_photos",
+      "breakpoints": true
+    },
+    {
+      "idx": 64,
+      "version": "7",
+      "when": 1795070254183,
+      "tag": "0064_payment_options",
+      "breakpoints": true
+    },
+    {
+      "idx": 65,
+      "version": "7",
+      "when": 1795070255183,
+      "tag": "0065_stripe_webhooks",
+      "breakpoints": true
+    },
+    {
+      "idx": 66,
+      "version": "7",
+      "when": 1795070256183,
+      "tag": "0066_payment_fee",
+      "breakpoints": true
+    },
+    {
+      "idx": 67,
+      "version": "7",
+      "when": 1795070257183,
+      "tag": "0067_gift_cards",
+      "breakpoints": true
+    },
+    {
+      "idx": 68,
+      "version": "7",
+      "when": 1795070258183,
+      "tag": "0068_quickbooks",
+      "breakpoints": true
     }
   ]
 }

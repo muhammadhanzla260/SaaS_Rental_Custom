@@ -84,7 +84,7 @@ export function LogoEditor({
     <div className="flex flex-col gap-5">
       <div className="flex flex-wrap items-center gap-2">
         <Segmented label="Logo version" value={variant} onChange={setVariant} options={LOGO_VARIANTS.map((v) => ({ value: v, label: LOGO_VARIANT_LABELS[v] }))} />
-        <div className="ml-auto flex flex-wrap items-center gap-2">
+        <div className="ms-auto flex flex-wrap items-center gap-2">
           {sizeLabel && (
             <span className="mono hidden items-center gap-1.5 rounded-[var(--radius-control)] bg-sunken px-2.5 py-2 text-xs text-fg-2 sm:inline-flex">
               <Check className="size-3.5 text-success" /> <span className="max-w-[180px] truncate">{sizeLabel}</span>

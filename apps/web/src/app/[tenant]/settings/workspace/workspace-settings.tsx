@@ -40,7 +40,7 @@ export type WorkspaceInitial = {
   warehouses: { id: string; name: string; code: string; city: string; isPrimary: boolean; isActive: boolean; pinned: boolean; freeMiles: number; timezone: string }[];
 };
 
-type Props = { slug: string; tab: Tab; initial: WorkspaceInitial; orgName: string; currency: string; logoUrl: string | null; readOnly: boolean; lastChanged: string | null };
+type Props = { slug: string; tab: Tab; initial: WorkspaceInitial; orgName: string; currency: string; logoUrl: string | null; readOnly: boolean; lastChanged: string | null; carsOnly?: boolean };
 
 export function WorkspaceSettings(props: Props) {
   const { slug, tab, lastChanged } = props;
@@ -52,6 +52,8 @@ export function WorkspaceSettings(props: Props) {
     { value: 'rules', label: 'Rental rules' },
     { value: 'agreement', label: 'Agreement' },
   ] as const;
+  // Car rental businesses set their rules in Settings › Car rental; warehouses and event rental rules don't apply.
+  const shown = props.carsOnly ? tabs.filter((t) => t.value !== 'rules' && t.value !== 'warehouses') : tabs;
   return (
     <>
       <Topbar
@@ -60,7 +62,7 @@ export function WorkspaceSettings(props: Props) {
       />
       <PageBody wide>
         <PageTitle title="Workspace & brand" sub="Everything set during onboarding, editable any time. Changes apply to the app, customer pages, emails and PDFs." />
-        <Tabs label="Workspace settings" value={tab} tabs={tabs.map((t) => ({ ...t, href: `/${slug}/settings/workspace${t.value === 'brand' ? '' : `?tab=${t.value}`}` }))} className="mb-6" />
+        <Tabs label="Workspace settings" value={tab} tabs={shown.map((t) => ({ ...t, href: `/${slug}/settings/workspace${t.value === 'brand' ? '' : `?tab=${t.value}`}` }))} className="mb-6" />
         <div key={tab} className="anim-rise">
           {tab === 'brand' && <BrandTab {...props} />}
           {tab === 'profile' && <ProfileTab {...props} />}
@@ -198,7 +200,7 @@ function QuotePreview({ name, src, brand, accent, corners }: { name: string; src
             <img src={src} alt="" className="size-full object-contain" style={logoImgStyle(band ? a : brand.logo.main)} />
           </span>
         ) : <span className="text-lg font-bold" style={{ fontFamily: head }}>{name}</span>}
-        <span className="mono text-xs opacity-80">Q-ABC-01001</span>
+        <span className="mono text-xs opacity-95">Q-ABC-01001</span>
       </div>
       <div className="flex flex-col gap-4 p-5">
         <h3 className="text-[26px] font-bold leading-tight tracking-tight" style={{ fontFamily: head }}>Your Saturday party is almost booked</h3>
@@ -308,7 +310,7 @@ function PaymentsTab({ slug, initial, readOnly }: Props) {
   const form = useForm({ payments: initial.payments });
   const save = () => {
     // A blank secret keeps the saved one.
-    const body = { payments: { ...form.values.payments, secretKey: form.values.payments.secretKey || undefined } };
+    const body = { payments: { ...form.values.payments, secretKey: form.values.payments.secretKey || undefined, webhookSecret: form.values.payments.webhookSecret || undefined } };
     const p = z.object({ payments: paymentAccountSchema }).safeParse(body);
     if (!p.success) { form.setErrors(zodFieldErrors(p.error)); form.setStatus({ kind: 'error', text: 'A few fields need attention.' }); return; }
     form.submit(() => savePaymentsAction(slug, body), (r) => saved(r.message));
@@ -479,11 +481,11 @@ function FormulaCard({ formula, waiverPercent, currency, onChange, readOnly }: {
       <div className="rounded-[var(--radius-control)] bg-sunken p-4 text-[13px]">
         <p className="mb-2 font-semibold text-fg">Example: {money(100000)} rental, {money(5000)} custom item, {money(3500)} setup, {money(5000)} travel, {money(2000)} other fees, 10% discount, 8.25% tax</p>
         <dl className="tnum grid grid-cols-[1fr_auto] gap-x-6 gap-y-1 text-fg-2">
-          <dt>Damage waiver ({waiverPercent}%)</dt><dd className="text-right">{money(ex.damageWaiverCents)}</dd>
-          <dt>Discount</dt><dd className="text-right">−{money(ex.preTaxDiscountCents)}</dd>
-          <dt>Taxed amount</dt><dd className="text-right">{money(ex.taxableBaseCents)}</dd>
-          <dt>Tax</dt><dd className="text-right">{money(ex.taxCents)}</dd>
-          <dt className="font-semibold text-fg">Total</dt><dd className="text-right font-semibold text-fg">{money(ex.totalCents)}</dd>
+          <dt>Damage waiver ({waiverPercent}%)</dt><dd className="text-end">{money(ex.damageWaiverCents)}</dd>
+          <dt>Discount</dt><dd className="text-end">−{money(ex.preTaxDiscountCents)}</dd>
+          <dt>Taxed amount</dt><dd className="text-end">{money(ex.taxableBaseCents)}</dd>
+          <dt>Tax</dt><dd className="text-end">{money(ex.taxCents)}</dd>
+          <dt className="font-semibold text-fg">Total</dt><dd className="text-end font-semibold text-fg">{money(ex.totalCents)}</dd>
         </dl>
       </div>
     </Card>

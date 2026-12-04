@@ -407,7 +407,7 @@ export async function transitionOrderAction(
 }
 
 const paymentSchema = z.object({
-  method: z.enum(['cash', 'check', 'zelle', 'venmo', 'ach', 'other']),
+  method: z.enum(['cash', 'check', 'zelle', 'venmo', 'cash_app', 'ach', 'quickbooks', 'other']),
   amount: z.coerce.number().positive('Enter the amount received.').max(1_000_000),
   tip: z.coerce.number().min(0).max(100_000).default(0),
   reference: z.string().trim().max(80).optional(),
@@ -429,7 +429,7 @@ export async function recordPaymentAction(slug: string, id: string, input: unkno
 }
 
 const tipSchema = z.object({
-  method: z.enum(['cash', 'check', 'zelle', 'venmo', 'ach', 'other']),
+  method: z.enum(['cash', 'check', 'zelle', 'venmo', 'cash_app', 'ach', 'quickbooks', 'other']),
   tip: z.coerce.number().positive('Enter the tip amount.').max(100_000),
   reference: z.string().trim().max(80).optional(),
 });
@@ -615,7 +615,7 @@ export async function cancelOrderAction(slug: string, id: string, input: unknown
     const o = await getOrder(db, ctx.tenant.id, orderId);
     if (!o) return { ok: false, error: 'Order not found.' };
     if (c.outcome !== 'none' && Math.round(c.amount * 100) > o.paidCents) return { ok: false, error: 'That is more than was paid.' };
-    const done = c.outcome === 'refund' ? await refundToCards(db, ctx.tenant.id, ctx.actor, orderId, Math.round(c.amount * 100), `Cancelled ${o.number}: ${c.reason}`) : [];
+    const done = c.outcome === 'refund' ? await refundToCards(db, ctx.tenant.id, ctx.actor, orderId, Math.round(c.amount * 100), `Cancelled ${o.number}: ${c.reason}`, { refundCardFee: c.refundCardFee ?? ctx.prefs.payments.refundCardFee }) : [];
     const r = await cancelOrder(db, ctx.tenant.id, ctx.actor, orderId, ctx.prefs, c, done);
     // No revalidatePath: it would refresh this page mid-result (the new version remounts the editor).
     // Every page is rendered per request, so others are fresh anyway; Done reloads the order.

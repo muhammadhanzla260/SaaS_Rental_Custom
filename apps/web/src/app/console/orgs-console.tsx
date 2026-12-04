@@ -350,14 +350,14 @@ export function OrgsConsole({ orgs, domain }: { orgs: ConsoleOrg[]; domain: stri
             />
             <label className="relative w-full sm:w-72">
               <span className="sr-only">Search organizations</span>
-              <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-fg-2" aria-hidden="true" />
-              <Input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search name, URL or owner" className="pl-9" />
+              <Search className="pointer-events-none absolute start-3 top-1/2 size-4 -translate-y-1/2 text-fg-2" aria-hidden="true" />
+              <Input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search name, URL or owner" className="ps-9" />
             </label>
           </div>
 
           {/* Desktop table */}
           <div className="hidden overflow-x-auto md:block">
-            <table className="w-full min-w-[1000px] text-left text-[13px]">
+            <table className="w-full min-w-[1000px] text-start text-[13px]">
               <thead className="bg-sunken/70 text-[11px] font-bold uppercase tracking-[0.06em] text-fg-2">
                 <tr>
                   <th scope="col" className="px-4 py-3">Organization</th>
@@ -367,7 +367,7 @@ export function OrgsConsole({ orgs, domain }: { orgs: ConsoleOrg[]; domain: stri
                   <th scope="col" className="px-3 py-3">Rollout</th>
                   <th scope="col" className="px-3 py-3">Users</th>
                   <th scope="col" className="px-3 py-3">Created</th>
-                  <th scope="col" className="px-4 py-3 text-right">Actions</th>
+                  <th scope="col" className="px-4 py-3 text-end">Actions</th>
                 </tr>
               </thead>
               <tbody>

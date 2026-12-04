@@ -1,4 +1,5 @@
 import 'server-only';
+import { clientAddress, clientIpOf } from '@rental/core/edge';
 import { headers } from 'next/headers';
 import { notFound, redirect } from 'next/navigation';
 import { cache } from 'react';
@@ -26,12 +27,35 @@ export const getIsPlatformAdmin = cache(async () => {
  * member nor the platform owner in an open support session (the existence
  * of another org's data is never revealed).
  */
+/**
+ * "This person has no workspace at this address", remembered for 30 s per person and address, so
+ * someone requesting made-up workspace addresses with a valid session costs no database work after the
+ * first time (QA AC-04). Per person, so it never reveals whether a workspace exists.
+ */
+const NO_ACCESS_MS = 30_000;
+const noAccess = new Map<string, number>();
+function rememberNoAccess(key: string) {
+  if (noAccess.size > 5000) for (const k of [...noAccess.keys()].slice(0, 1000)) noAccess.delete(k);
+  noAccess.set(key, Date.now() + NO_ACCESS_MS);
+}
+
+/** After someone creates or joins a workspace: forget their misses so the new address opens at once. */
+export function forgetNoAccess(userId: string) {
+  for (const k of noAccess.keys()) if (k.startsWith(`${userId}:`)) noAccess.delete(k);
+}
+
 export const getTenantContext = cache(async (slug: string) => {
   const session = await getSession();
   if (!session) redirect(`/sign-in?next=${encodeURIComponent(`/${slug}`)}`);
   const user = session.user;
+  const nkey = `${user.id}:${slug}`;
+  const until = noAccess.get(nkey);
+  if (until && until > Date.now()) notFound();
   const resolved = await resolveTenantMembership(db, slug, user.id);
-  if (!resolved) notFound();
+  if (!resolved) {
+    rememberNoAccess(nkey);
+    notFound();
+  }
   const { tenant } = resolved;
 
   let membership = resolved.membership;
@@ -69,10 +93,15 @@ export const getTenantContext = cache(async (slug: string) => {
 export type TenantContext = Awaited<ReturnType<typeof getTenantContext>>;
 
 export async function clientIp(): Promise<string | null> {
+  // Same trust rule as the proxy (only the hop our own proxy appended: QA JG-05), and a real address,
+  // because it is stored in audit rows (an inet column).
+  return clientIpOf(await headers());
+}
+
+/** The rate-limit key for this request's client (IPv6 grouped by /64). */
+export async function clientKey(): Promise<string> {
   const h = await headers();
-  const forwarded = h.get('x-forwarded-for')?.split(',')[0]?.trim();
-  const ip = forwarded || h.get('x-real-ip');
-  return ip && /^[0-9a-fA-F:.]+$/.test(ip) ? ip : null;
+  return h.get('x-rh-client-ip') ? clientAddress(h, { header: 'x-rh-client-ip' }) : clientAddress(h);
 }
 
 export class ActionError extends Error {}

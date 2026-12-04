@@ -1,7 +1,7 @@
 import { and, asc, desc, eq, gte, ilike, inArray, isNotNull, lt, ne, or, sql, type SQL } from 'drizzle-orm';
 import {
   addDays, basePackageCents, cancelSchema, extraRateOf, legacyPricingRules, lockedLine, lockedPricing, lockedTaxPercent, lockedTravel, travelRulesFor,
-  type LinePricingSnapshot, type OrderPricingRules, type PricingLocks, parseLocationSettings, quoteOrder, renderPrefix, rescheduleSchema, sequenceScope, toCents, travelFee,
+  type LinePricingSnapshot, type OrderPricingRules, type PricingLocks, parseLocationSettings, quoteOrder, eventPrefixTemplate, renderPrefix, rescheduleSchema, sequenceScope, toCents, travelFee, MANUAL_METHODS,
   type BookingInput, type CancelInput, type CancelOutcome, type DocumentKind, type RescheduleInput, type OrderInput, type OrderStatus, type ServiceMode, type TenantPreferences,
 } from '@rental/core';
 import { withTenant, type Db, type Tx } from '../client';
@@ -14,6 +14,8 @@ import { pricingOf, type LocationPrice } from './catalog';
 import { usableCreditsTx } from './customers';
 import { localToday } from './clock';
 import { OrgError } from './errors';
+import { restoreGiftCardTx } from './gift-cards';
+import { settlePromiseTx } from './payment-options';
 import { enqueueOfficeAlert, enqueueOrderMessage, enqueuePaymentConfirmation, ensureOrderToken, planOrderMessages } from './messaging';
 import { billingOrder, rainCheckUntil, syncInvoices } from './money';
 
@@ -384,7 +386,7 @@ async function reserveAll(tx: Tx, tenantId: string, order: Order, lines: OrderLi
 /** Next document number for a location: Q-AUS-01042 (prefix template from Settings, own counter per prefix). */
 export async function nextDocumentNumber(tx: Tx, kind: DocumentKind, prefs: TenantPreferences, locationId: string): Promise<string> {
   const [loc] = await tx.select({ code: locations.code }).from(locations).where(eq(locations.id, locationId)).limit(1);
-  const prefix = renderPrefix(prefs.numbering[`${kind}Prefix`], { loc: loc?.code ?? '' });
+  const prefix = renderPrefix(eventPrefixTemplate(prefs.numbering, kind), { loc: loc?.code ?? '' }); // never a car-style number (QA JG-07)
   const padding = prefs.numbering[`${kind}Padding`];
   const [row] = (await tx.execute<{ number: string }>(
     sql`select app_next_number(${sequenceScope(kind, prefix)}, ${prefix}, ${padding}::int) as number`,
@@ -627,6 +629,7 @@ async function recordPaymentTx(
       note: p.note ?? null, createdByUserId: actor.userId ?? null, steps: p.requestKey ? { requestKey: p.requestKey } : {},
     })
     .returning();
+  if (p.amountCents > 0) await settlePromiseTx(tx, tenantId, order.id, pay!.id, p.amountCents);
   return pay!;
 }
 
@@ -833,6 +836,7 @@ export function settleOwedRefund(db: Db, tenantId: string, actor: Actor, refundI
   return withTenant(db, tenantId, async (tx) => {
     const [r] = await tx.update(refunds).set({ status: 'done', gatewayRef: ref }).where(and(eq(refunds.tenantId, tenantId), eq(refunds.id, refundId), eq(refunds.status, 'owed'))).returning();
     if (!r) throw new OrgError('That refund was already given back.', 'invalid');
+    if (r.method === 'gift_card' && r.paymentId) await restoreGiftCardTx(tx, tenantId, r.paymentId, r.amountCents);
     const [order] = await tx.update(orders).set({ version: sql`${orders.version} + 1` }).where(and(eq(orders.tenantId, tenantId), eq(orders.id, r.orderId))).returning();
     await recordVersion(tx, tenantId, actor, order!, 'refund', { [`Refund ${r.number}`]: { from: 'owed', to: `${money(r.amountCents)} · ${ref ? 'to the card' : `${r.method}, handed back`}` } });
     await audit(tx, tenantId, actor, { type: 'order', id: r.orderId }, 'order.refund', { number: order!.number, refund: r.number, cents: r.amountCents, gateway: r.gateway });
@@ -910,7 +914,9 @@ export function cancelOrder(
       if (amount > gateway) {
         // The rest comes back from the manual payments (staff hand it back).
         const pays = (await tx.select().from(payments).where(and(eq(payments.tenantId, tenantId), eq(payments.orderId, id), eq(payments.status, 'received'))).orderBy(desc(payments.receivedAt)))
-          .filter((p) => p.gateway === 'manual');
+          .filter((p) => p.gateway === 'manual')
+          // Gift-card money goes back on the card first, then cash and checks are handed back.
+          .sort((a, b) => Number(b.method === 'gift_card') - Number(a.method === 'gift_card'));
         let left = amount - gateway;
         for (const p of pays) {
           if (left <= 0) break;
@@ -933,6 +939,7 @@ export function cancelOrder(
           tenantId, number: num.number, orderId: id, paymentId: r.paymentId, amountCents: r.cents, method: r.method, gateway: r.gateway, gatewayRef: r.ref,
           reason: why, createdByUserId: actor.userId ?? null,
         }).returning();
+        if (r.method === 'gift_card' && r.paymentId) await restoreGiftCardTx(tx, tenantId, r.paymentId, r.cents);
         made.push(row!);
       }
       if (goodwill > 0) extra = await insertCreditTx(tx, tenantId, actor, order, 'goodwill', goodwill, `Goodwill · cancelled ${order.number}`, null);
@@ -949,7 +956,7 @@ export function cancelOrder(
     const outcome = cancelOutcomeText(c.outcome, { credit, extra, refunded, money });
     const diff: Record<string, { from: string; to: string }> = { Status: { from: order.status, to: c.outcome === 'rain_check' ? 'rained out' : 'cancelled' }, Outcome: { from: '', to: outcome } };
     if (!c.notifyCustomer) diff['Customer emailed'] = { from: '', to: 'No (staff chose not to notify)' };
-    for (const r of made) diff[`Refund ${r.number}`] = { from: '', to: `${money(r.amountCents)} · ${r.gateway === 'manual' ? `${r.method}, handed back` : 'to the card'}` };
+    for (const r of made) diff[`Refund ${r.number}`] = { from: '', to: `${money(r.amountCents)} · ${r.method === 'gift_card' ? 'back on the gift card' : r.gateway === 'manual' ? `${r.method}, handed back` : 'to the card'}` };
     await recordVersion(tx, tenantId, actor, after!, 'cancel', diff, why);
     await audit(tx, tenantId, actor, { type: 'order', id }, 'order.cancel', {
       number: order.number, from: order.status, outcome: c.outcome, credit: credit?.code ?? null, refundedCents: refunded, reason: c.reason, notified: c.notifyCustomer,
@@ -990,13 +997,22 @@ export async function rescheduleOrder(db: Db, tenantId: string, actor: Actor, id
 /** Record money received outside a gateway (cash, check, Zelle...). */
 export function recordPayment(
   db: Db, tenantId: string, actor: Actor, id: string, prefs: TenantPreferences,
-  p: {
+  p: RecordPaymentInput,
+) {
+  return withTenant(db, tenantId, (tx) => recordPaymentInTx(tx, tenantId, actor, id, prefs, p));
+}
+
+export type RecordPaymentInput = {
     method: string; amount: number; tip?: number; invoiceId?: string | null; reference?: string | null; note?: string | null; receipt?: boolean;
     /** One per payment form: a second submit of the same form returns the first payment instead of recording it again. */
     requestKey?: string | null;
-  },
-) {
-  return withTenant(db, tenantId, async (tx) => {
+  /** Refuse an amount above what the order still owes, checked with the order locked (crew Collect payment, QA JG-03). */
+  capToDue?: boolean;
+};
+
+/** recordPayment inside a transaction the caller already holds (gift cards lock the card and the order together). */
+export async function recordPaymentInTx(tx: Tx, tenantId: string, actor: Actor, id: string, prefs: TenantPreferences, p: RecordPaymentInput) {
+  {
     const [order] = await tx.select().from(orders).where(and(eq(orders.tenantId, tenantId), eq(orders.id, id))).for('update').limit(1);
     if (!order) throw new OrgError('Order not found.', 'not_found');
     if (p.requestKey) {
@@ -1008,6 +1024,9 @@ export function recordPayment(
     if (order.status === 'cancelled') throw new OrgError('This order is cancelled.', 'invalid');
     const cents = toCents(p.amount);
     if (cents <= 0) throw new OrgError('Enter the amount received.', 'invalid');
+    if (p.capToDue && cents > Math.max(0, order.totalCents - order.paidCents)) {
+      throw new OrgError(order.totalCents - order.paidCents <= 0 ? 'Nothing is due on this order.' : `That is more than the ${money(order.totalCents - order.paidCents)} still due.`, 'invalid');
+    }
     const pay = await recordPaymentTx(tx, tenantId, actor, order, prefs, {
       method: p.method, amountCents: cents, tipCents: p.tip ? toCents(p.tip) : 0, invoiceId: p.invoiceId, reference: p.reference, note: p.note, requestKey: p.requestKey,
     });
@@ -1016,13 +1035,14 @@ export function recordPayment(
       .set({ paidCents: order.paidCents + cents, version: order.version + 1 })
       .where(and(eq(orders.tenantId, tenantId), eq(orders.id, id)))
       .returning();
-    await recordVersion(tx, tenantId, actor, after!, 'payment', { Payment: { from: '', to: `${pay.number} · ${pay.method} · ${money(cents)}` } });
+    const methodLabel = MANUAL_METHODS.find((m) => m.value === pay.method)?.label ?? pay.method;
+    await recordVersion(tx, tenantId, actor, after!, 'payment', { Payment: { from: '', to: `${pay.number} · ${methodLabel}${pay.method === 'gift_card' && pay.reference ? ` ${pay.reference}` : ''} · ${money(cents)}` } });
     await audit(tx, tenantId, actor, { type: 'order', id }, 'order.payment', { number: order.number, payment: pay.number, cents });
     // Staff ticking "Send receipt" always sends; otherwise the automation decides.
     if (p.receipt !== false) await enqueuePaymentConfirmation(tx, tenantId, after!, pay.id, p.receipt !== true);
     await syncInvoices(tx, tenantId, id);
     return { order: after!, payment: pay };
-  });
+  }
 }
 
 /**
@@ -1146,6 +1166,8 @@ export type OrderListFilters = {
   locationId?: string;
   unpaid?: boolean;
   limit?: number;
+  /** Rows to skip (page-by-page lists: QA AC-07). */
+  offset?: number;
 };
 
 export function listOrders(db: Db, tenantId: string, f: OrderListFilters = {}) {
@@ -1188,7 +1210,8 @@ export function listOrders(db: Db, tenantId: string, f: OrderListFilters = {}) {
       .innerJoin(locations, and(eq(locations.tenantId, orders.tenantId), eq(locations.id, orders.locationId)))
       .where(and(...conds))
       .orderBy(f.from ? asc(orders.eventStartsAt) : desc(orders.eventStartsAt))
-      .limit(f.limit ?? 200);
+      .limit(f.limit ?? 200)
+      .offset(f.offset ?? 0);
     return rows.map((r) => ({
       ...r.order,
       customerName: r.customerName ?? '',

@@ -1,5 +1,5 @@
 import { notFound } from 'next/navigation';
-import { checkAccent, MESSAGE_TYPES, type Channel, type MessageType } from '@rental/core';
+import { CAR_MESSAGE_TYPES, checkAccent, MESSAGE_TYPES, type Channel, type MessageType } from '@rental/core';
 import { customTemplates, getTemplate } from '@rental/db';
 import { fileUrl } from '@/lib/urls';
 import { appUrl } from '@/server/mailer';
@@ -15,7 +15,10 @@ export default async function TemplatesPage({
   const { tenant: slug } = await params;
   const sp = await searchParams;
   const ctx = await pageContext(slug, 'settings.manage');
-  const type = (sp.type && sp.type in MESSAGE_TYPES ? sp.type : 'quote') as MessageType;
+  // A car rental workspace edits car emails only.
+  const cars = !ctx.tenant.verticals.includes('events');
+  const allowed = (t: string) => t in MESSAGE_TYPES && (!cars || (CAR_MESSAGE_TYPES as readonly string[]).includes(t));
+  const type = (sp.type && allowed(sp.type) ? sp.type : cars ? 'car_confirmed' : 'quote') as MessageType;
   const channels = MESSAGE_TYPES[type].channels as readonly Channel[];
   const channel = (channels.includes(sp.channel as Channel) ? sp.channel : channels[0]) as Channel;
   if (!channel) notFound();
@@ -37,6 +40,7 @@ export default async function TemplatesPage({
       }}
       fromLine={`${ctx.tenant.name}`}
       readOnly={ctx.readOnly}
+      cars={cars || (CAR_MESSAGE_TYPES as readonly string[]).includes(type)}
     />
   );
 }

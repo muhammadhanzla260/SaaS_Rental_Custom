@@ -1,6 +1,6 @@
 import { and, asc, desc, eq, ilike, inArray, isNull, ne, or, sql, type SQL } from 'drizzle-orm';
 import { CREDIT_KINDS, customerSchema, type CreditInput, type CustomerAddressInput, type CustomerInput } from '@rental/core';
-import { withTenant, type Db, type Tx } from '../client';
+import { withTenant, type Db, type Tx, type VerticalScope } from '../client';
 import { creditApplications, credits, customerAddresses, customers, orders } from '../schema';
 import { audit, diff, type Actor } from './audit';
 import { localToday } from './clock';
@@ -37,6 +37,9 @@ const values = (c: CustomerInput) => ({
 // Per-customer order figures, computed in SQL within the same tenant.
 const stat = {
   orderCount: sql<number>`(select count(*)::int from orders o where o.tenant_id = customers.tenant_id and o.customer_id = customers.id and o.status <> 'cancelled')`,
+  /** Split by side, so a workspace running both never adds car bookings to event orders (QA AM-13). */
+  eventCount: sql<number>`(select count(*)::int from orders o where o.tenant_id = customers.tenant_id and o.customer_id = customers.id and o.status <> 'cancelled' and o.vertical = 'events')`,
+  carCount: sql<number>`(select count(*)::int from orders o where o.tenant_id = customers.tenant_id and o.customer_id = customers.id and o.status <> 'cancelled' and o.vertical = 'cars')`,
   bookedCount: sql<number>`(select count(*)::int from orders o where o.tenant_id = customers.tenant_id and o.customer_id = customers.id and o.status in ('booked','completed'))`,
   lifetimeCents: sql<string>`(select coalesce(sum(o.total_cents),0)::text from orders o where o.tenant_id = customers.tenant_id and o.customer_id = customers.id and o.status in ('booked','completed'))`,
   balanceCents: sql<string>`(select coalesce(sum(greatest(o.total_cents - o.paid_cents, 0)),0)::text from orders o where o.tenant_id = customers.tenant_id and o.customer_id = customers.id and o.status in ('booked','completed'))`,
@@ -60,7 +63,7 @@ function searchWhere(search: string): SQL | undefined {
 }
 
 /** Search by name, company, email or phone digits; filter chips with counts. */
-export function listCustomers(db: Db, tenantId: string, opts: { search?: string; filter?: CustomerFilter; limit?: number } = {}) {
+export function listCustomers(db: Db, tenantId: string, opts: { search?: string; filter?: CustomerFilter; limit?: number; offset?: number; verticals?: VerticalScope } = {}) {
   return withTenant(db, tenantId, async (tx) => {
     const base = and(eq(customers.tenantId, tenantId), searchWhere(opts.search ?? ''));
     const filterWhere: Record<CustomerFilter, SQL | undefined> = {
@@ -74,7 +77,8 @@ export function listCustomers(db: Db, tenantId: string, opts: { search?: string;
       .from(customers)
       .where(and(base, filterWhere[opts.filter ?? 'all']))
       .orderBy(desc(customers.updatedAt))
-      .limit(opts.limit ?? 100);
+      .limit(opts.limit ?? 100)
+      .offset(opts.offset ?? 0);
     const [counts] = await tx
       .select({
         all: sql<number>`count(*)::int`,
@@ -88,6 +92,8 @@ export function listCustomers(db: Db, tenantId: string, opts: { search?: string;
       rows: rows.map((r) => ({
         ...r.customer,
         orderCount: r.orderCount,
+        eventCount: r.eventCount,
+        carCount: r.carCount,
         repeat: r.bookedCount >= 2,
         lifetimeCents: Number(r.lifetimeCents),
         balanceCents: Number(r.balanceCents),
@@ -96,7 +102,7 @@ export function listCustomers(db: Db, tenantId: string, opts: { search?: string;
       })),
       counts: counts ?? { all: 0, people: 0, organizations: 0, repeat: 0 },
     };
-  });
+  }, { verticals: opts.verticals });
 }
 export type CustomerListRow = Awaited<ReturnType<typeof listCustomers>>['rows'][number];
 
@@ -130,7 +136,7 @@ export async function usableCreditsTx(tx: Tx, tenantId: string, customerId: stri
   return (await openCredits(tx, tenantId, [customerId], exceptOrderId)).filter((c) => c.balanceCents > 0 && !c.expired);
 }
 
-export function getCustomer(db: Db, tenantId: string, id: string) {
+export function getCustomer(db: Db, tenantId: string, id: string, opts: { verticals?: VerticalScope } = {}) {
   return withTenant(db, tenantId, async (tx) => {
     const [row] = await tx
       .select({ customer: customers, ...stat })
@@ -171,7 +177,7 @@ export function getCustomer(db: Db, tenantId: string, id: string) {
       credits: creditRows,
       referredBy: referrer[0] ?? null,
     };
-  });
+  }, { verticals: opts.verticals });
 }
 export type CustomerProfile = NonNullable<Awaited<ReturnType<typeof getCustomer>>>;
 

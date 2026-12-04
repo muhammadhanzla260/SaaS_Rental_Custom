@@ -167,7 +167,7 @@ export function ProductEditor({
           <div className="flex items-center gap-2 max-sm:w-full">
             <Pill tone={statusTone}>{v.status === 'active' ? 'Active' : v.status === 'draft' ? 'Draft' : 'Archived'}</Pill>
             {product && canEdit && (
-              <Button variant="secondary" onClick={duplicate} icon={<Copy className="size-4" />} className="max-sm:ml-auto">Duplicate</Button>
+              <Button variant="secondary" onClick={duplicate} icon={<Copy className="size-4" />} className="max-sm:ms-auto">Duplicate</Button>
             )}
             {canEdit && <Button onClick={save} pending={form.pending} disabled={!dirty && !!product}>{product ? 'Save' : 'Add product'}</Button>}
           </div>
@@ -279,7 +279,7 @@ function DetailsTab({
                 </svg>
               </span>
             )}
-            <span className="absolute bottom-3 right-3 flex items-center gap-1.5 rounded-full bg-night/85 px-3 py-1.5 text-xs font-semibold text-white opacity-90 transition-opacity group-hover:opacity-100">
+            <span className="absolute bottom-3 end-3 flex items-center gap-1.5 rounded-full bg-night/85 px-3 py-1.5 text-xs font-semibold text-white opacity-90 transition-opacity group-hover:opacity-100">
               <ImagePlus className="size-3.5" /> {shown ? 'Replace photo' : 'Add a photo'}
             </span>
           </button>
@@ -382,10 +382,10 @@ function PricingTab({ v, set, err, locations, money }: TabProps & { locations: L
             {v.locationPrices.map((r, i) => (
               <div key={i} className="grid grid-cols-[1.3fr_1fr_0.8fr_1.2fr_0.7fr_40px] items-center gap-3 border-t border-subtle bg-accent-soft/20 px-4 py-2.5">
                 <span className="flex gap-1.5">
-                  <Select aria-label="Service mode" value={r.mode} onChange={(e) => set(`locationPrices.${i}.mode`, e.target.value)} className="h-9 px-2 pr-7 text-[13px]">
+                  <Select aria-label="Service mode" value={r.mode} onChange={(e) => set(`locationPrices.${i}.mode`, e.target.value)} className="h-9 px-2 pe-7 text-[13px]">
                     {SERVICE_MODES.map((m) => <option key={m.value} value={m.value}>{m.label}</option>)}
                   </Select>
-                  <Select aria-label="Location" value={r.locationId} onChange={(e) => set(`locationPrices.${i}.locationId`, e.target.value)} className="h-9 px-2 pr-7 text-[13px]">
+                  <Select aria-label="Location" value={r.locationId} onChange={(e) => set(`locationPrices.${i}.locationId`, e.target.value)} className="h-9 px-2 pe-7 text-[13px]">
                     {locations.map((l) => <option key={l.id} value={l.id}>{l.name}</option>)}
                   </Select>
                 </span>
@@ -546,7 +546,7 @@ function InventoryTab({
             </Field>
             <div aria-hidden className="flex h-12 overflow-hidden rounded-[12px] text-[12px] font-semibold">
               <div className="flex items-center bg-accent px-3 text-on-accent" style={{ flex: 5 }}>Event 1:00 – 6:00 PM</div>
-              {buffer > 0 && <div className="hatch flex items-center border-y border-r border-subtle px-3 text-fg-2" style={{ flex: Math.max(1.2, buffer / 60) }}>Cleaning</div>}
+              {buffer > 0 && <div className="hatch flex items-center border-y border-e border-subtle px-3 text-fg-2" style={{ flex: Math.max(1.2, buffer / 60) }}>Cleaning</div>}
               <div className="flex items-center bg-success-bg px-3 text-success-fg" style={{ flex: 2.4 }}>Free from {fmt(end + buffer)}</div>
             </div>
           </div>
@@ -660,7 +660,7 @@ function AddonsTab({ v, set, others, money }: { v: Values; set: (path: string, v
                   role="checkbox"
                   aria-checked={on}
                   onClick={() => toggle(o.id, !on)}
-                  className={cx('press flex w-full items-center gap-3 rounded-[var(--radius-card)] border p-3 text-left transition-colors', on ? 'border-accent bg-accent-soft/30' : 'border-subtle hover:border-control')}
+                  className={cx('press flex w-full items-center gap-3 rounded-[var(--radius-card)] border p-3 text-start transition-colors', on ? 'border-accent bg-accent-soft/30' : 'border-subtle hover:border-control')}
                 >
                   <ProductArt product={o} size={36} />
                   <span className="min-w-0 flex-1">

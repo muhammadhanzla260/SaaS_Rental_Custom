@@ -292,11 +292,15 @@ export const MANUAL_METHODS = [
   { value: 'check', label: 'Check' },
   { value: 'zelle', label: 'Zelle' },
   { value: 'venmo', label: 'Venmo' },
+  { value: 'cash_app', label: 'Cash App' },
   { value: 'ach', label: 'ACH / bank transfer' },
+  { value: 'quickbooks', label: 'QuickBooks Payment' },
   { value: 'other', label: 'Other' },
+  /** Recorded only by redeeming a gift card code, never picked in the payment list. */
+  { value: 'gift_card', label: 'Gift card' },
 ] as const;
 
-export const UNPAID_REASONS = ['Mailed check expected', 'External invoice sent', 'Purchase order pending', 'Management approval', 'Other'] as const;
+export const UNPAID_REASONS = ['Mailed check expected', 'External invoice sent', 'QuickBooks invoice sent', 'Purchase order pending', 'Management approval', 'Other'] as const;
 
 /** Policies staff confirm the customer agreed to when booking for them (Odoo POS "Additional information"). */
 const policyAcks = z.record(z.string().regex(/^[a-z_]{2,30}$/), z.boolean()).default({});
@@ -305,7 +309,7 @@ const policyAcks = z.record(z.string().regex(/^[a-z_]{2,30}$/), z.boolean()).def
 export const bookingSchema = z.discriminatedUnion('method', [
   z.object({
     method: z.literal('manual'),
-    payMethod: z.enum(['cash', 'check', 'zelle', 'venmo', 'ach', 'other']),
+    payMethod: z.enum(['cash', 'check', 'zelle', 'venmo', 'cash_app', 'ach', 'quickbooks', 'other']),
     amount: money.refine((v) => v > 0, 'Enter the amount received.'),
     /** Tip for the party coach, on top of the amount. */
     tip: money.default(0),
@@ -383,6 +387,8 @@ export const cancelSchema = z.object({
   validUntil: z.union([z.literal(''), z.null(), z.iso.date()]).optional().transform((v) => v || null),
   /** Off for a duplicate or test order: cancel without telling the customer. */
   notifyCustomer: z.boolean().default(true),
+  /** Give the card fee back too on card payments refunded in full (chosen on each refund; Settings › Payments sets the default). */
+  refundCardFee: z.boolean().optional(),
 });
 export type CancelInput = z.input<typeof cancelSchema>;
 

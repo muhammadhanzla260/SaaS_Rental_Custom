@@ -215,7 +215,7 @@ function Photos({ list, base, time, empty }: { list: { id: string; fileId: strin
         <a key={x.id} href={`${base}${x.fileId}`} target="_blank" rel="noreferrer" className="relative block">
           {/* eslint-disable-next-line @next/next/no-img-element */}
           <img src={`${base}${x.fileId}`} alt="" className="size-24 rounded-[var(--radius-control)] object-cover" />
-          <span className="mono absolute bottom-1 left-1 rounded bg-night/80 px-1 text-[10px] text-white">{time(x.takenAt)}</span>
+          <span className="mono absolute bottom-1 start-1 rounded bg-night/80 px-1 text-[10px] text-white">{time(x.takenAt)}</span>
         </a>
       ))}
     </div>

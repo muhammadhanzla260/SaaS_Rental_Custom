@@ -7,11 +7,13 @@ import Stripe from 'stripe';
 
 const clients = new Map<string, Stripe>();
 
-export function stripeClient(secret: string) {
-  let c = clients.get(secret);
+/** A client for one account: pasted keys, or the platform key acting on a Connect account (`account` = acct_…). */
+export function stripeClient(secret: string, account?: string | null) {
+  const key = `${secret}|${account ?? ''}`;
+  let c = clients.get(key);
   if (!c) {
-    c = new Stripe(secret, { maxNetworkRetries: 2, timeout: 20_000, appInfo: { name: 'Rent Hatch' } });
-    clients.set(secret, c);
+    c = new Stripe(secret, { maxNetworkRetries: 2, timeout: 20_000, appInfo: { name: 'Rent Hatch' }, ...(account ? { stripeAccount: account } : {}) });
+    clients.set(key, c);
   }
   return c;
 }
@@ -29,14 +31,14 @@ export async function ensureStripeCustomer(stripe: Stripe, existingId: string | 
 
 export async function createIntent(
   stripe: Stripe,
-  p: { amountCents: number; currency: string; customerId: string; saveCard: boolean; description: string; metadata: Record<string, string>; idempotencyKey: string },
+  p: { amountCents: number; currency: string; customerId: string; saveCard: boolean; description: string; metadata: Record<string, string>; idempotencyKey: string; methods?: string[] },
 ) {
   const intent = await stripe.paymentIntents.create(
     {
       amount: p.amountCents,
       currency: p.currency.toLowerCase(),
       customer: p.customerId,
-      allowed_payment_method_types: ['card'],
+      allowed_payment_method_types: (p.methods ?? ['card']) as Stripe.PaymentIntentCreateParams.AllowedPaymentMethodType[],
       setup_future_usage: p.saveCard ? 'off_session' : undefined,
       description: p.description,
       metadata: p.metadata,

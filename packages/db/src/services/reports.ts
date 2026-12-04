@@ -140,8 +140,8 @@ const builders: Record<string, Builder> = {
 
   async payment_breakdown(tx, tenantId, f) {
     const c = ctx(tenantId, f);
-    const pays = await rowsOf(tx, sql`select case when p.card_last4 is not null then 'Card' else initcap(p.method) end as method, count(*)::int as count,
-        sum(p.amount_cents)::float8 as amount, sum(p.tip_cents)::float8 as tips
+    const pays = await rowsOf(tx, sql`select case when p.card_last4 is not null then 'Card' else initcap(replace(p.method, '_', ' ')) end as method, count(*)::int as count,
+        sum(p.amount_cents)::float8 as amount, sum(p.tip_cents)::float8 as tips, sum(p.fee_cents)::float8 as fees
       from payments p join orders o on o.tenant_id = p.tenant_id and o.id = p.order_id join customers c on c.tenant_id = o.tenant_id and c.id = o.customer_id
       join locations l on l.tenant_id = o.tenant_id and l.id = o.location_id join tenants t on t.id = o.tenant_id
       where ${c.where} and p.status = 'received' and ${c.inPeriod(sql`p.received_at`)} group by 1 order by amount desc`);
@@ -149,14 +149,24 @@ const builders: Record<string, Builder> = {
       from refunds r join orders o on o.tenant_id = r.tenant_id and o.id = r.order_id join customers c on c.tenant_id = o.tenant_id and c.id = o.customer_id
       join locations l on l.tenant_id = o.tenant_id and l.id = o.location_id join tenants t on t.id = o.tenant_id
       where ${c.where} and r.status = 'done' and ${c.inPeriod(sql`r.created_at`)}`);
-    const rows: R[] = [...pays, ...(n(rf!.count) ? [{ method: 'Refunds', count: n(rf!.count), amount: -n(rf!.amount), tips: 0 }] : [])];
+    // Gift cards: the money came in when the card was sold (paid_by, not free); using a card later is not new money.
+    const [gs] = await rowsOf(tx, sql`select count(*)::int as count, coalesce(sum(g.initial_cents), 0)::float8 as amount from gift_cards g join tenants t on t.id = g.tenant_id
+      where g.tenant_id = ${tenantId}::uuid and g.paid_by <> 'free' and (g.created_at at time zone t.timezone)::date between ${f.from}::date and ${f.to}::date`);
+    const redeemed = pays.filter((p) => p.method === 'Gift Card').reduce((s, p) => s + n(p.amount), 0);
+    const newMoney = sum(pays, 'amount') - redeemed + (f.locationId ? 0 : n(gs!.amount));
+    const rows: R[] = [
+      ...pays.map((p) => (p.method === 'Gift Card' ? { ...p, method: 'Gift Card (redeemed, not new money)' } : p)),
+      ...(!f.locationId && n(gs!.count) ? [{ method: 'Gift cards sold', count: n(gs!.count), amount: n(gs!.amount), tips: 0, fees: 0 }] : []),
+      ...(n(rf!.count) ? [{ method: 'Refunds', count: n(rf!.count), amount: -n(rf!.amount), tips: 0, fees: 0 }] : []),
+    ];
     return {
-      kpis: [{ label: 'Received', value: sum(pays, 'amount'), kind: 'money', tone: 'success' }, { label: 'Tips', value: sum(pays, 'tips'), kind: 'money' },
-        { label: 'Refunded', value: n(rf!.amount), kind: 'money', tone: 'danger' }, { label: 'Net', value: sum(pays, 'amount') - n(rf!.amount), kind: 'money' }],
+      kpis: [{ label: 'New money received', value: newMoney, kind: 'money', tone: 'success' }, { label: 'Tips', value: sum(pays, 'tips'), kind: 'money' },
+        { label: 'Refunded', value: n(rf!.amount), kind: 'money', tone: 'danger' }, { label: 'Net', value: newMoney - n(rf!.amount), kind: 'money' },
+        ...(sum(pays, 'fees') ? [{ label: 'Card fees paid by customers', value: sum(pays, 'fees'), kind: 'money' as const }] : [])],
       chart: { title: 'By method', kind: 'money', points: pays.map((p) => ({ label: String(p.method), value: n(p.amount) })) },
-      columns: [{ key: 'method', label: 'Method' }, { key: 'count', label: 'Payments', kind: 'number' }, { key: 'amount', label: 'Amount', kind: 'money' }, { key: 'tips', label: 'Tips', kind: 'money' }],
-      rows, totals: { count: sum(rows, 'count'), amount: sum(rows, 'amount'), tips: sum(rows, 'tips') },
-      note: 'By the date the money was received. Tips are on top of the payment and not part of order revenue.',
+      columns: [{ key: 'method', label: 'Method' }, { key: 'count', label: 'Payments', kind: 'number' }, { key: 'amount', label: 'Amount', kind: 'money' }, { key: 'tips', label: 'Tips', kind: 'money' }, { key: 'fees', label: 'Card fees', kind: 'money' }],
+      rows, totals: { count: sum(rows, 'count'), amount: newMoney - n(rf!.amount), tips: sum(rows, 'tips'), fees: sum(rows, 'fees') },
+      note: 'By the date the money was received. Gift cards count as new money when sold; using one later is listed but not counted again (the total is new money less refunds). Tips and card fees are on top and not part of order revenue.',
     };
   },
 
@@ -164,7 +174,7 @@ const builders: Record<string, Builder> = {
   async payments(tx, tenantId, f) {
     const c = ctx(tenantId, f);
     const rows = await rowsOf(tx, sql`select p.number, ${c.local(sql`p.received_at`)}::text as date, c.display_name as customer, o.number as order_number,
-        case when p.card_last4 is not null then coalesce(initcap(p.card_brand), 'Card') || ' •' || p.card_last4 else initcap(p.method) end as method,
+        case when p.card_last4 is not null then coalesce(initcap(p.card_brand), 'Card') || ' •' || p.card_last4 else initcap(replace(p.method, '_', ' ')) end as method,
         p.amount_cents::float8 as amount, p.tip_cents::float8 as tip, initcap(p.status) as status
       from payments p join orders o on o.tenant_id = p.tenant_id and o.id = p.order_id join customers c on c.tenant_id = o.tenant_id and c.id = o.customer_id
       join locations l on l.tenant_id = o.tenant_id and l.id = o.location_id join tenants t on t.id = o.tenant_id
@@ -197,6 +207,27 @@ const builders: Record<string, Builder> = {
         { key: 'due_on', label: 'Due', kind: 'date' }, { key: 'bucket', label: 'Age' }, { key: 'balance', label: 'Balance', kind: 'money' }],
       rows: withB.map(({ late: _l, ...r }) => r), totals: { balance: sum(rows, 'balance') },
       note: 'Open and overdue invoice balances on booked orders. Same figures as Invoices & payments → Outstanding.',
+    };
+  },
+
+  async gift_cards(tx, tenantId, f) {
+    const rows = await rowsOf(tx, sql`select g.code, coalesce(g.recipient_name, g.recipient_email, '') as recipient, (g.created_at at time zone t.timezone)::date::text as issued,
+        initcap(replace(g.paid_by, '_', ' ')) as paid_by, g.initial_cents::float8 as amount, (g.initial_cents - g.balance_cents)::float8 as used,
+        g.valid_until::text as valid_until,
+        case when g.voided_at is not null then 'Cancelled' when g.valid_until < ${f.today}::date then 'Expired' when g.balance_cents = 0 then 'Used up' else 'Active' end as status,
+        g.balance_cents::float8 as balance
+      from gift_cards g join tenants t on t.id = g.tenant_id
+      where g.tenant_id = ${tenantId}::uuid and (g.created_at at time zone t.timezone)::date between ${f.from}::date and ${f.to}::date
+      order by g.created_at desc`);
+    const out: R[] = rows.map((r) => ({ ...r, remaining: r.status === 'Active' ? n(r.balance) : 0 }));
+    return {
+      kpis: [{ label: 'Issued', value: sum(out, 'amount'), kind: 'money' }, { label: 'Used', value: sum(out, 'used'), kind: 'money', tone: 'success' },
+        { label: 'Still to be spent', value: sum(out, 'remaining'), kind: 'money', tone: 'warning' }, { label: 'Cards', value: out.length, kind: 'number' }],
+      columns: [{ key: 'code', label: 'Code' }, { key: 'recipient', label: 'For' }, { key: 'issued', label: 'Issued', kind: 'date' }, { key: 'paid_by', label: 'Paid by' },
+        { key: 'amount', label: 'Value', kind: 'money' }, { key: 'used', label: 'Used', kind: 'money' }, { key: 'remaining', label: 'Remaining', kind: 'money' },
+        { key: 'valid_until', label: 'Use by', kind: 'date' }, { key: 'status', label: 'Status' }],
+      rows: out, totals: { amount: sum(out, 'amount'), used: sum(out, 'used'), remaining: sum(out, 'remaining') },
+      note: 'Remaining is what customers can still spend on active cards: money you hold for them. Cancelled and expired cards have nothing remaining.',
     };
   },
 
@@ -356,7 +387,7 @@ const builders: Record<string, Builder> = {
         (select count(*) from orders o where o.tenant_id = c.tenant_id and o.customer_id = c.id and o.status in ('booked','completed'))::int as orders,
         (select coalesce(sum(o.total_cents), 0) from orders o where o.tenant_id = c.tenant_id and o.customer_id = c.id and o.status in ('booked','completed'))::float8 as lifetime
       from customers c join tenants t on t.id = c.tenant_id
-      where c.tenant_id = ${tenantId}::uuid and (c.created_at at time zone t.timezone)::date between ${f.from}::date and ${f.to}::date order by c.created_at desc`);
+      where c.tenant_id = ${tenantId}::uuid and c.id not in (select app_car_only_customers()) and (c.created_at at time zone t.timezone)::date between ${f.from}::date and ${f.to}::date order by c.created_at desc`);
     return {
       kpis: [{ label: 'New customers', value: rows.length, kind: 'number' }, { label: 'Booked since', value: rows.filter((r) => n(r.orders) > 0).length, kind: 'number' },
         { label: 'Their revenue', value: sum(rows, 'lifetime'), kind: 'money' }],
@@ -369,7 +400,7 @@ const builders: Record<string, Builder> = {
   async customer_emails(tx, tenantId) {
     const rows = await rowsOf(tx, sql`select c.display_name as customer, c.email, case when c.marketing_opt_in then 'Yes' else 'No' end as marketing,
         (select max(o.event_starts_at)::date from orders o where o.tenant_id = c.tenant_id and o.customer_id = c.id and o.status in ('booked','completed'))::text as last_event
-      from customers c where c.tenant_id = ${tenantId}::uuid and coalesce(c.email, '') <> '' order by c.display_name`);
+      from customers c where c.tenant_id = ${tenantId}::uuid and c.id not in (select app_car_only_customers()) and coalesce(c.email, '') <> '' order by c.display_name`);
     return {
       kpis: [{ label: 'With an email', value: rows.length, kind: 'number' }, { label: 'Marketing opt-in', value: rows.filter((r) => r.marketing === 'Yes').length, kind: 'number' }],
       columns: [{ key: 'customer', label: 'Customer' }, { key: 'email', label: 'Email' }, { key: 'marketing', label: 'Marketing emails' }, { key: 'last_event', label: 'Last event', kind: 'date' }],
@@ -381,7 +412,7 @@ const builders: Record<string, Builder> = {
     const rows = await rowsOf(tx, sql`select c.display_name as customer, initcap(c.kind) as kind, coalesce(c.company_name, '') as company, c.email, c.phone, coalesce(c.phone_secondary, '') as phone2,
         concat_ws(', ', nullif(c.line1, ''), nullif(c.city, ''), nullif(c.region, ''), nullif(c.postal_code, '')) as address,
         array_to_string(c.tags, ', ') as tags, coalesce(c.source, '') as source, case when c.tax_exempt then 'Yes' else '' end as tax_exempt
-      from customers c where c.tenant_id = ${tenantId}::uuid order by c.display_name`);
+      from customers c where c.tenant_id = ${tenantId}::uuid and c.id not in (select app_car_only_customers()) order by c.display_name`);
     return {
       kpis: [{ label: 'Customers', value: rows.length, kind: 'number' }, { label: 'Organizations', value: rows.filter((r) => r.kind === 'Organization').length, kind: 'number' }],
       columns: [{ key: 'customer', label: 'Customer' }, { key: 'kind', label: 'Kind' }, { key: 'company', label: 'Company' }, { key: 'email', label: 'Email' }, { key: 'phone', label: 'Phone' },

@@ -101,11 +101,22 @@ export async function ensureOrderToken(tx: Tx, tenantId: string, orderId: string
 /** Days after the event that a fully paid order's link keeps working (tips, receipts, the survey). */
 const LINK_DAYS_AFTER_EVENT = 60;
 
+/** Links known not to exist, for a minute: a guesser repeating made-up links costs no database work (QA AC-05). */
+const UNKNOWN_LINK_MS = 60_000;
+const unknownLinks = new Map<string, number>();
+
 export async function resolveOrderToken(db: Db, token: string): Promise<{ tenantId: string; orderId: string } | null> {
   if (!/^[A-Za-z0-9_-]{20,64}$/.test(token)) return null;
-  const rows = await db.execute<{ tenant_id: string; order_id: string }>(sql`select * from app_order_by_token(${sha256Hex(token)})`);
+  const hash = sha256Hex(token);
+  const until = unknownLinks.get(hash);
+  if (until && until > Date.now()) return null;
+  const rows = await db.execute<{ tenant_id: string; order_id: string }>(sql`select * from app_order_by_token(${hash})`);
   const r = [...rows][0];
-  if (!r) return null;
+  if (!r) {
+    if (unknownLinks.size > 20_000) unknownLinks.clear();
+    unknownLinks.set(hash, Date.now() + UNKNOWN_LINK_MS);
+    return null;
+  }
   // Long after the event, with nothing left to pay, the link no longer shows the address and phone numbers.
   const [o] = await withTenant(db, r.tenant_id, (tx) =>
     tx.select({ ends: orders.eventEndsAt, total: orders.totalCents, paid: orders.paidCents }).from(orders)
@@ -115,6 +126,25 @@ export async function resolveOrderToken(db: Db, token: string): Promise<{ tenant
 }
 
 export const quoteUrl = (token: string) => `${(process.env.APP_URL || process.env.BETTER_AUTH_URL || 'http://localhost:3000').replace(/\/$/, '')}/q/${token}`;
+
+// --- send-time fields ----------------------------------------------------------------------------
+
+/**
+ * Some messages are planned days ahead (reminders) and must say what is true when they are sent, or not
+ * go at all. A module registers a resolver for its message types; the dispatcher asks it right before
+ * rendering. Keyed by message type, so platform code never needs to know which vertical a message is.
+ */
+export type FieldResolution = { fields?: Record<string, string>; skip?: string } | null;
+export type FieldResolver = (db: Db, tenantId: string, message: Message) => Promise<FieldResolution>;
+const fieldResolvers = new Map<string, FieldResolver>();
+
+export function registerFieldResolver(types: readonly string[], fn: FieldResolver): void {
+  for (const t of types) fieldResolvers.set(t, fn);
+}
+
+export function fieldResolverFor(type: string): FieldResolver | undefined {
+  return fieldResolvers.get(type);
+}
 
 // --- queue --------------------------------------------------------------------------------------------
 
@@ -188,6 +218,8 @@ export async function enqueueOrderMessage(
     automatic: boolean; meta?: Record<string, unknown>; channel?: Channel; audience?: 'customer' | 'contact';
     /** A staff-pressed send that still honours its own on/off switch (coach texts). */
     honourSwitch?: boolean;
+    /** Send later (reminders); default now. */
+    scheduledFor?: Date;
   } = { automatic: true },
 ) {
   const r = await orderForMessages(tx, tenantId, orderId);
@@ -203,7 +235,7 @@ export async function enqueueOrderMessage(
   skip = skip ?? to.skip;
   return enqueueMessage(tx, tenantId, {
     key, type, channel, orderId, locationId: r.order.locationId, audience: opts.audience ?? 'customer', toAddress: to.to, toName: to.name,
-    meta: opts.meta, skip,
+    meta: opts.meta, skip, scheduledFor: opts.scheduledFor,
   });
 }
 
@@ -308,7 +340,7 @@ export function listMessages(db: Db, tenantId: string, f: MessageFilters = {}) {
       f.search ? or(ilike(messages.toAddress, `%${f.search}%`), ilike(messages.subject, `%${f.search}%`), ilike(orders.number, `%${f.search}%`)) : undefined,
     ];
     const rows = await tx
-      .select({ m: messages, orderNumber: orders.number })
+      .select({ m: messages, orderNumber: orders.number, vertical: orders.vertical })
       .from(messages)
       .leftJoin(orders, and(eq(orders.tenantId, messages.tenantId), eq(orders.id, messages.orderId)))
       .where(and(...conds))
@@ -324,15 +356,16 @@ export function listMessages(db: Db, tenantId: string, f: MessageFilters = {}) {
       })
       .from(messages)
       .where(eq(messages.tenantId, tenantId));
-    return { rows: rows.map((r) => ({ ...r.m, orderNumber: r.orderNumber })), counts: counts! };
-  });
+    return { rows: rows.map((r) => ({ ...r.m, orderNumber: r.orderNumber, vertical: r.vertical as string | null })), counts: counts! };
+    // The log covers every side of the workspace, each message with its own booking number (QA JG-10).
+  }, { verticals: 'all' });
 }
 
 export function getMessage(db: Db, tenantId: string, id: string) {
   return withTenant(db, tenantId, async (tx) => {
     const [m] = await tx.select().from(messages).where(and(eq(messages.tenantId, tenantId), eq(messages.id, id))).limit(1);
     return m ?? null;
-  });
+  }, { verticals: 'all' });
 }
 
 /** Send a logged message again: a new row (new key), same type and order. */
@@ -346,7 +379,7 @@ export function resendMessage(db: Db, tenantId: string, actor: Actor, id: string
     });
     await audit(tx, tenantId, actor, { type: 'order', id: m.orderId ?? tenantId }, 'message.resent', { type: m.type, to: m.toAddress });
     return row!;
-  });
+  }, { verticals: 'all' });
 }
 
 // --- delivery bookkeeping (used by the dispatcher) --------------------------------------------------------
@@ -360,7 +393,7 @@ export function claimMessage(db: Db, tenantId: string, id: string) {
       .where(and(eq(messages.tenantId, tenantId), eq(messages.id, id), eq(messages.status, 'queued'), lte(messages.scheduledFor, new Date())))
       .returning();
     return m ?? null;
-  });
+  }, { verticals: 'all' });
 }
 
 /**
@@ -376,7 +409,7 @@ export function dueForOrder(db: Db, tenantId: string, orderId: string, withCharg
         eq(messages.tenantId, tenantId), eq(messages.orderId, orderId), eq(messages.status, 'queued'), lte(messages.scheduledFor, new Date()),
         withCharge ? undefined : ne(messages.type, 'charge_balance'),
       )),
-  );
+  { verticals: 'all' });
 }
 
 /**
@@ -452,7 +485,7 @@ export function finishMessage(db: Db, tenantId: string, id: string, outcome: Sen
       .where(where);
     await copy({ lastError: outcome.error.slice(0, 1000), ...(outcome.subject !== undefined ? { subject: outcome.subject, html: outcome.html ?? null, text: outcome.text ?? null } : {}) });
     return again ? 'retrying' : 'failed';
-  });
+  }, { verticals: 'all' });
 }
 
 /** Everything a message needs to be rendered: the order with customer, location, lines and payments. */
@@ -486,7 +519,8 @@ export function messageContext(db: Db, tenantId: string, messageId: string) {
       location: r?.location ?? null, lines: [...lines], payments: paid, signed: !!sig, preparedBy: seller?.name ?? null, token,
       payUrl: token ? quoteUrl(token) : null,
     };
-  });
+    // Messages can belong to any vertical's order (car booking emails read the shared order header).
+  }, { verticals: 'all' });
 }
 export type MessageContext = NonNullable<Awaited<ReturnType<typeof messageContext>>>;
 

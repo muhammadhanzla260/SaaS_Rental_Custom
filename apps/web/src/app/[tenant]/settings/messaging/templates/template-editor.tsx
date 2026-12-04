@@ -5,7 +5,7 @@ import { useRouter } from 'next/navigation';
 import { AlertTriangle, Check, Code2, Download, FileUp, ListChecks, Trash2, X } from 'lucide-react';
 import { useMemo, useRef, useState } from 'react';
 import {
-  checkTemplateSource, EMAIL_BLOCKS, MESSAGE_TYPES, renderMessage, sampleFields, smsSegments, TEMPLATE_FIELDS,
+  CAR_MESSAGE_TYPES, CAR_SAMPLE_FIELDS, CAR_TEMPLATE_FIELD_KEYS, checkTemplateSource, EMAIL_BLOCKS, MESSAGE_TYPES, renderMessage, sampleFields, smsSegments, TEMPLATE_FIELDS,
   type Channel, type EmailBrand, type MessageType, type TemplateInput,
 } from '@rental/core';
 import { Button, Card, Checkbox, cx, Field, Input, Modal, Notice, Segmented, Textarea, useToast } from '@/components/kit';
@@ -21,11 +21,17 @@ const GROUPS: { label: string; types: MessageType[] }[] = [
   { label: 'Scheduled', types: ['pre_event', 'quality_check', 'day_before', 'charge_balance', 'review_request', 'thank_you', 'survey_reminder'] },
   { label: 'Alerts', types: ['declined_alert', 'last_minute', 'change_request', 'daily_digest'] },
 ];
+const CAR_GROUPS: { label: string; types: MessageType[] }[] = [{ label: 'Car booking emails', types: [...CAR_MESSAGE_TYPES] }];
+const CAR_FIELDS = TEMPLATE_FIELDS.filter((f) => CAR_TEMPLATE_FIELD_KEYS.includes(f.key));
+const CAR_SUMMARY = [{ label: 'Booking', value: 'R-MAR-00042' }, { label: 'Car', value: 'Economy · Nissan Sunny or similar' }, { label: 'Pick-up', value: 'Sat 14 Feb, 10:00 · Dubai Marina' }, { label: 'Total', value: 'AED 297.00' }];
 const SAMPLE_SUMMARY = [{ label: 'Order', value: 'Q-AUS-01043' }, { label: 'Event', value: 'Saturday, Nov 7 · 1:00 – 6:00 PM' }, { label: 'Deposit to book', value: '$185.43' }];
 
 export function TemplateEditor({
-  slug, type, channel, template, edited, brand, fromLine, readOnly,
-}: { slug: string; type: MessageType; channel: Channel; template: Tpl; edited: string[]; brand: EmailBrand; fromLine: string; readOnly: boolean }) {
+  slug, type, channel, template, edited, brand, fromLine, readOnly, cars = false,
+}: { slug: string; type: MessageType; channel: Channel; template: Tpl; edited: string[]; brand: EmailBrand; fromLine: string; readOnly: boolean; cars?: boolean }) {
+  // Car workspaces: only car emails, car fields and car samples.
+  const groups = cars ? CAR_GROUPS : GROUPS;
+  const fields = cars ? CAR_FIELDS : TEMPLATE_FIELDS;
   const router = useRouter();
   const toast = useToast();
   const initial: TemplateInput = {
@@ -46,9 +52,9 @@ export function TemplateEditor({
   const meta = MESSAGE_TYPES[type];
 
   // The preview's sample order, with every block drawn in this workspace's colours.
-  const samples = useMemo(() => sampleFields({ color: brand.brandColor, onColor: brand.onBrand }, brand.orgName, brand.logoUrl ?? null, type), [brand, type]);
+  const samples = useMemo(() => ({ ...sampleFields({ color: brand.brandColor, onColor: brand.onBrand }, brand.orgName, brand.logoUrl ?? null, type), ...(cars ? CAR_SAMPLE_FIELDS : {}) }), [brand, type, cars]);
   const rendered = useMemo(
-    () => renderMessage({ channel, template: { ...v, button: template.button }, values: samples, brand, summary: type === 'quote' ? SAMPLE_SUMMARY : [], links: { pay_link: '#', review_link: '#' } }),
+    () => renderMessage({ channel, template: { ...v, button: template.button }, values: samples, brand, summary: cars ? CAR_SUMMARY : type === 'quote' ? SAMPLE_SUMMARY : [], links: { pay_link: '#', review_link: '#' } }),
     [v, channel, brand, template.button, type, samples],
   );
   const checks = v.mode === 'raw' ? checkTemplateSource(v.rawSource, v.rawKind) : [];
@@ -93,7 +99,7 @@ export function TemplateEditor({
   return (
     <>
       <Topbar
-        crumbs={[{ label: 'Email & SMS', href: `/${slug}/settings/messaging?tab=auto` }, { label: 'Templates' }]}
+        crumbs={[{ label: 'Email & SMS', href: `/${slug}/settings/messaging?tab=${cars ? 'cars' : 'auto'}` }, { label: 'Templates' }]}
         actions={
           <div className="flex items-center gap-2">
             <span className="hidden text-[13px] text-fg-2 lg:inline">
@@ -108,7 +114,7 @@ export function TemplateEditor({
       <PageBody wide>
         <div className="grid grid-cols-1 gap-6 xl:grid-cols-[230px_minmax(0,1fr)_minmax(0,1fr)]">
           <nav aria-label="Templates" className="flex flex-col gap-4 max-xl:hidden">
-            {GROUPS.map((g) => (
+            {groups.map((g) => (
               <div key={g.label}>
                 <p className="eyebrow mb-2 px-3">{g.label}</p>
                 <ul className="flex flex-col gap-0.5">
@@ -118,7 +124,7 @@ export function TemplateEditor({
                       <li key={`${t}:${c}`}>
                         <Link href={`/${slug}/settings/messaging/templates?type=${t}&channel=${c}`}
                           className={cx('flex items-center justify-between gap-2 rounded-[var(--radius-control)] px-3 py-2 text-sm transition-colors', on ? 'bg-surface font-semibold text-fg shadow-[0_1px_3px_rgb(16_19_26/0.08)]' : 'text-fg-2 hover:bg-hover hover:text-fg')}>
-                          <span className="truncate">{MESSAGE_TYPES[t].label}{edited.includes(`${t}:${c}`) && <span className="ml-1 text-accent-text">•</span>}</span>
+                          <span className="truncate">{MESSAGE_TYPES[t].label}{edited.includes(`${t}:${c}`) && <span className="ms-1 text-accent-text">•</span>}</span>
                           <span className={cx('rounded px-1.5 py-0.5 text-[10px] font-bold uppercase', c === 'sms' ? 'bg-teal-bg text-teal-fg' : 'bg-info-bg text-info-fg')}>{c}</span>
                         </Link>
                       </li>
@@ -140,7 +146,7 @@ export function TemplateEditor({
                 <div role="radiogroup" aria-label="Template type" className="grid grid-cols-2 gap-1 rounded-[calc(var(--radius-control)+4px)] bg-sunken p-1">
                   {([['builder', 'Builder', 'Write text, we style it', ListChecks], ['raw', 'Upload HTML or XML', 'Sent exactly as uploaded', Code2]] as const).map(([m, label, sub, Icon]) => (
                     <button key={m} type="button" role="radio" aria-checked={v.mode === m} onClick={() => form.set('mode', m)}
-                      className={cx('flex items-center gap-3 rounded-[var(--radius-control)] px-3 py-2.5 text-left transition-colors', v.mode === m ? 'bg-surface shadow-[0_1px_3px_rgb(16_19_26/0.15)]' : 'text-fg-2 hover:text-fg')}>
+                      className={cx('flex items-center gap-3 rounded-[var(--radius-control)] px-3 py-2.5 text-start transition-colors', v.mode === m ? 'bg-surface shadow-[0_1px_3px_rgb(16_19_26/0.15)]' : 'text-fg-2 hover:text-fg')}>
                       <Icon className="size-4 shrink-0" />
                       <span className="min-w-0"><span className="block text-sm font-semibold text-fg">{label}</span><span className="block truncate text-[12px] text-fg-2">{sub}</span></span>
                     </button>
@@ -154,13 +160,13 @@ export function TemplateEditor({
               )}
               {v.mode === 'builder' || channel === 'sms' ? (
                 <>
-                  <Field label={channel === 'sms' ? 'Text' : 'Message'} htmlFor="tp-body" hint={channel === 'sms' ? `${seg?.length} characters · ${seg?.segments} segment${seg?.segments === 1 ? '' : 's'} (${seg?.encoding})` : 'Fields in braces are filled in for each order. The order summary is added below your message.'}>
+                  <Field label={channel === 'sms' ? 'Text' : 'Message'} htmlFor="tp-body" hint={channel === 'sms' ? `${seg?.length} characters · ${seg?.segments} segment${seg?.segments === 1 ? '' : 's'} (${seg?.encoding})` : cars ? 'Fields in braces are filled in for each booking. The booking summary is added below your message.' : 'Fields in braces are filled in for each order. The order summary is added below your message.'}>
                     <Textarea id="tp-body" ref={bodyRef} rows={channel === 'sms' ? 4 : 9} value={v.body} onFocus={() => setFocus('body')} onChange={(e) => form.set('body', e.target.value)} />
                   </Field>
                   <div>
                     <p className="mb-2 text-[13px] font-semibold text-fg">Insert a field</p>
                     <div className="flex flex-wrap gap-1.5">
-                      {TEMPLATE_FIELDS.map((f) => (
+                      {fields.map((f) => (
                         <button key={f.key} type="button" onClick={() => insert(f.key)} title={f.label} className="press mono rounded-md border border-dashed border-accent/50 bg-accent-soft/30 px-2 py-1 text-[12px] text-accent-text hover:bg-accent-soft">
                           {`{${f.key}}`}
                         </button>
@@ -169,14 +175,17 @@ export function TemplateEditor({
                   </div>
                   {channel === 'email' && (
                     <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-                      <Field label="Button text" htmlFor="tp-button" hint={template.button ? (template.button === 'pay_link' ? 'Links to the sign & pay page.' : 'Links to your review page.') : 'This message has no button.'}>
+                      <Field label="Button text" htmlFor="tp-button" hint={template.button ? (template.button === 'pay_link' ? (cars ? 'Links to the customer’s booking page (documents and the agreement).' : 'Links to the sign & pay page.') : 'Links to your review page.') : 'This message has no button.'}>
                         <Input id="tp-button" value={v.buttonText} disabled={!template.button} onChange={(e) => form.set('buttonText', e.target.value)} />
                       </Field>
-                      <div className="flex flex-col gap-2">
-                        <p className="text-[13px] font-semibold text-fg">Attach</p>
-                        <Checkbox checked={v.attachDocument} onChange={(x) => form.set('attachDocument', x)}>Quote / invoice PDF</Checkbox>
-                        <Checkbox checked={v.attachAgreement} onChange={(x) => form.set('attachAgreement', x)}>Signed rental agreement</Checkbox>
-                      </div>
+                      {/* Event quotes attach PDFs; car emails link to the booking page instead. */}
+                      {!cars && (
+                        <div className="flex flex-col gap-2">
+                          <p className="text-[13px] font-semibold text-fg">Attach</p>
+                          <Checkbox checked={v.attachDocument} onChange={(x) => form.set('attachDocument', x)}>Quote / invoice PDF</Checkbox>
+                          <Checkbox checked={v.attachAgreement} onChange={(x) => form.set('attachAgreement', x)}>Signed rental agreement</Checkbox>
+                        </div>
+                      )}
                     </div>
                   )}
                 </>
@@ -209,7 +218,7 @@ export function TemplateEditor({
                     </div>
                     <p className="mb-1.5 mt-3 text-[12px] font-semibold uppercase tracking-[0.08em] text-fg-2">Fields</p>
                     <div className="flex flex-wrap gap-1.5">
-                      {TEMPLATE_FIELDS.map((f) => (
+                      {fields.map((f) => (
                         <button key={f.key} type="button" onClick={() => insert(f.key)} title={f.label} className="press mono rounded-md border border-dashed border-control px-2 py-1 text-[12px] text-fg-2 hover:bg-hover">{`{${f.key}}`}</button>
                       ))}
                     </div>
@@ -237,7 +246,7 @@ export function TemplateEditor({
 
           <div className="min-w-0">
             <div className="mb-3 flex items-center justify-between gap-2">
-              <p className="eyebrow">Preview · Maria’s order</p>
+              <p className="eyebrow">{cars ? 'Preview · Omar’s booking' : 'Preview · Maria’s order'}</p>
               {channel === 'email' && (
                 <Segmented label="Preview size" size="sm" value={device} onChange={setDevice} options={[{ value: 'desktop', label: 'Desktop' }, { value: 'phone', label: 'Phone' }, { value: 'text', label: 'Plain text' }]} />
               )}
@@ -246,7 +255,7 @@ export function TemplateEditor({
               {channel === 'sms' ? (
                 <div className="mx-auto flex max-w-[320px] flex-col gap-2 rounded-[28px] border-8 border-night bg-surface p-4">
                   <p className="text-center text-[11px] text-fg-3">Text message</p>
-                  <div className="anim-pop self-start rounded-[18px] rounded-bl-[6px] bg-[#E9E9EB] px-3.5 py-2 text-[14px] leading-snug text-[#10131A]">{rendered.text}</div>
+                  <div className="anim-pop self-start rounded-[18px] rounded-es-[6px] bg-[#E9E9EB] px-3.5 py-2 text-[14px] leading-snug text-[#10131A]">{rendered.text}</div>
                   <p className="text-center text-[11px] text-fg-3">{seg?.segments} segment{seg?.segments === 1 ? '' : 's'} · {seg?.encoding}</p>
                 </div>
               ) : (
@@ -267,7 +276,7 @@ export function TemplateEditor({
         </div>
       </PageBody>
 
-      <Modal open={testOpen} onClose={() => setTestOpen(false)} title="Send a test" sub="Sample values from Maria’s order; your unsaved edits are included."
+      <Modal open={testOpen} onClose={() => setTestOpen(false)} title="Send a test" sub={`Sample values from ${cars ? 'Omar’s booking' : 'Maria’s order'}; your unsaved edits are included.`}
         footer={<><Button variant="secondary" onClick={() => setTestOpen(false)}>Cancel</Button><Button onClick={sendTest} pending={busy === 'test'}>Send test</Button></>}>
         <Field label="Send to" htmlFor="tp-test-to"><Input id="tp-test-to" type="email" value={testTo} onChange={(e) => setTestTo(e.target.value)} placeholder="you@yourbusiness.com" /></Field>
       </Modal>

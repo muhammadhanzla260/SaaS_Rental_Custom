@@ -3,7 +3,7 @@
 import { revalidatePath } from 'next/cache';
 import { z } from 'zod';
 import {
-  agreementSchema, bookingDefaultsSchema, brandStepSchema, documentNumberingSchema, GRANTABLE, INVITABLE_ROLES, locationSchema,
+  agreementSchema, bookingDefaultsSchema, brandStepSchema, documentNumberingSaveSchema, GRANTABLE, INVITABLE_ROLES, locationSchema,
   mailAccountSchema, paymentAccountSchema, profileStepSchema, renderPrefix, ROLES, type DocumentKind, type Role,
 } from '@rental/core';
 import {
@@ -117,7 +117,7 @@ export async function deleteLocationAction(slug: string, id: string): Promise<Ac
 }
 
 const numberingForm = z.object({
-  numbering: documentNumberingSchema,
+  numbering: documentNumberingSaveSchema,
   /** Next numbers for this location's rendered prefixes. */
   next: z.object({ quote: z.coerce.number().int(), invoice: z.coerce.number().int(), receipt: z.coerce.number().int() }).partial().optional(),
   locationCode: z.string().min(2).max(8),

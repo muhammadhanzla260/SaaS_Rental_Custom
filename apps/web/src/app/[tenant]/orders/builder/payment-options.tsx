@@ -48,7 +48,9 @@ const METHOD_LABEL: Record<string, string> = { card: 'Credit Card', ...Object.fr
 
 const stripeCache = new Map<string, Promise<Stripe | null>>();
 const stripeFor = (key: string) => {
-  if (!stripeCache.has(key)) stripeCache.set(key, loadStripe(key));
+  // Connect with Stripe: "pk_…#acct_…" means the platform's key acting on the owner's account.
+  const [pk, account] = key.split('#');
+  if (!stripeCache.has(key)) stripeCache.set(key, loadStripe(pk!, account ? { stripeAccount: account } : undefined));
   return stripeCache.get(key)!;
 };
 const cents = (s: string) => Math.round((parseFloat(s) || 0) * 100);
@@ -62,6 +64,8 @@ type Props = {
   tipBaseCents: number;
   policies: { key: string; title: string; text: string }[]; signedOnline: boolean; bufferLabel: string; calendarHref: string;
   canRecordPayment: boolean;
+  /** How the customer said they will pay on the quote page (payment_options kind), if they did. */
+  promisedKind?: string | null;
   /** Stripe connected for this order's location (its mode and public key), and the customer's saved card. */
   cards: { available: boolean; testMode: boolean; publishableKey: string | null; saved: SavedCard | null };
   customerEmail: string | null;
@@ -117,7 +121,10 @@ function Body(props: Props & { setLocked: (x: boolean) => void }) {
   const dueCents = Math.max(0, live.totalCents - paidCents);
   const startPlan: Plan = booked ? 'full' : depositCents > 0 ? 'deposit' : 'full';
   const [tab, setTab] = useState<PayTab>(initialTab);
-  const [method, setMethod] = useState<string>(cards.available && canRecordPayment ? 'card' : 'check');
+  // QA AM-B07: start on the way the customer said they would pay (Zelle, cash...), else card or check.
+  const pk = props.promisedKind;
+  const promised = pk && pk !== 'gift_card' && MANUAL_METHODS.some((m) => m.value === pk) ? pk : pk === 'pay_driver' ? 'cash' : null;
+  const [method, setMethod] = useState<string>(promised ?? (cards.available && canRecordPayment ? 'card' : 'check'));
   const [source, setSource] = useState<Source>(cards.saved ? 'saved' : 'new');
   const [plan, setPlan] = useState<Plan>(startPlan);
   const [amount, setAmount] = useState(((startPlan === 'deposit' ? depositCents : dueCents) / 100).toFixed(2));
@@ -311,7 +318,7 @@ function Body(props: Props & { setLocked: (x: boolean) => void }) {
     <Field label="Payment method" htmlFor="po-method" hint={card ? 'Typed into Stripe’s secure field. The card number never reaches this app.' : undefined}>
       <Select id="po-method" value={method} onChange={(e) => { setMethod(e.target.value); setDeclined(null); }}>
         <option value="card" disabled={!cards.available}>Credit Card{cards.available ? '' : ' (connect Stripe first)'}</option>
-        {MANUAL_METHODS.filter((m) => m.value !== 'other').map((m) => <option key={m.value} value={m.value}>{m.label}</option>)}
+        {MANUAL_METHODS.filter((m) => m.value !== 'other' && m.value !== 'gift_card').map((m) => <option key={m.value} value={m.value}>{m.label}</option>)}
       </Select>
     </Field>
   );
@@ -415,13 +422,13 @@ function Body(props: Props & { setLocked: (x: boolean) => void }) {
                         {option('custom', 'Collect Custom Amount', (
                           <Input aria-label="Custom amount" mono inputMode="decimal" value={plan === 'custom' ? amount : ''} placeholder="Enter an amount" invalid={!!errs.amount}
                             onClick={(e) => e.stopPropagation()} onFocus={() => { if (plan !== 'custom') { setPlan('custom'); setAmount(''); } }}
-                            onChange={(e) => { setPlan('custom'); setAmount(e.target.value); }} className="h-9 w-40 text-right" />
+                            onChange={(e) => { setPlan('custom'); setAmount(e.target.value); }} className="h-9 w-40 text-end" />
                         ))}
                         {!booked && depositCents > 0 && option('deposit', `Collect Deposit (${summary.depositPercent.toFixed(2)}%)`, <span className="mono text-[15px] font-bold text-fg">{money(depositCents)}</span>, 'sm:col-span-2')}
                       </div>
                       {errs.amount && <p role="alert" className="mt-1.5 text-[13px] font-medium text-danger">{errs.amount}</p>}
                       {!booked && plan !== 'full' && (
-                        <p className="mt-2 rounded-[var(--radius-control)] border-l-4 border-warning-mark bg-warning-bg/60 px-4 py-2.5 text-[13px] text-fg">
+                        <p className="mt-2 rounded-[var(--radius-control)] border-s-4 border-warning-mark bg-warning-bg/60 px-4 py-2.5 text-[13px] text-fg">
                           Many customers pay in full so they do not have to worry about the remaining balance later.
                         </p>
                       )}
@@ -429,7 +436,7 @@ function Body(props: Props & { setLocked: (x: boolean) => void }) {
                     {tipPicker}
                     <div className="rounded-[var(--radius-card)] border border-info-fg/20 bg-info-bg/60 p-3.5">
                       <Checkbox checked={receipt} onChange={setReceipt}>Email payment receipt to the customer{customerEmail ? ` (${customerEmail})` : ''}</Checkbox>
-                      <p className="mt-1 pl-7 text-[12px] text-fg-2">Selected by default. Clear only when the customer specifically requests no receipt.</p>
+                      <p className="mt-1 ps-7 text-[12px] text-fg-2">Selected by default. Clear only when the customer specifically requests no receipt.</p>
                     </div>
                     <p className="flex items-center justify-between rounded-[var(--radius-card)] border border-info-fg/20 bg-info-bg/60 px-4 py-3.5">
                       <span className="text-[15px] text-fg">Total payment to record</span>

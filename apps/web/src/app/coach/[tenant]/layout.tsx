@@ -2,6 +2,7 @@ import type { Metadata } from 'next';
 import { redirect } from 'next/navigation';
 import { can, themeCss, type Corners } from '@rental/core';
 import { TenantThemeDefault } from '@/components/theme';
+import { InlineScript } from '@/components/inline-script';
 import { themeScript } from '@/lib/theme-script';
 import { fileUrl } from '@/lib/urls';
 import { getTenantContext } from '@/server/context';
@@ -23,7 +24,7 @@ export default async function CoachLayout({ children, params }: { children: Reac
     <>
       <style dangerouslySetInnerHTML={{ __html: themeCss(tenant.brandColor, tenant.radius as Corners) }} />
       <TenantThemeDefault mode={tenant.themeMode} />
-      <script dangerouslySetInnerHTML={{ __html: themeScript(tenant.themeMode) }} />
+      <InlineScript html={themeScript(tenant.themeMode)} />
       <PortalChrome
         slug={slug}
         orgName={tenant.name}

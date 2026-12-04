@@ -41,8 +41,8 @@ type Perms = { canEdit: boolean; canCredit: boolean; canOrder: boolean };
 
 /** The dark-headed profile: KPIs, contact, saved addresses, orders, credits, messages. */
 export function CustomerProfilePanel({
-  slug, c, currency, perms, onEdit, onClose, compact,
-}: { slug: string; c: CustomerProfile; currency: string; perms: Perms; onEdit: () => void; onClose?: () => void; compact?: boolean }) {
+  cars = false, slug, c, currency, perms, onEdit, onClose, compact,
+}: { cars?: boolean; slug: string; c: CustomerProfile; currency: string; perms: Perms; onEdit: () => void; onClose?: () => void; compact?: boolean }) {
   const router = useRouter();
   const toast = useToast();
   const money = (cents: number) => formatMoney(cents, currency);
@@ -76,11 +76,11 @@ export function CustomerProfilePanel({
     <div className="flex min-h-full flex-col">
       <div className="ink-grid relative p-5 text-white sm:p-6">
         {onClose && (
-          <button type="button" onClick={onClose} aria-label="Close profile" className="absolute right-3 top-3 grid size-9 place-items-center rounded-[10px] text-white/70 hover:bg-white/10 hover:text-white">
+          <button type="button" onClick={onClose} aria-label="Close profile" className="absolute end-3 top-3 grid size-9 place-items-center rounded-[10px] text-white/70 hover:bg-white/10 hover:text-white">
             <span aria-hidden className="text-xl leading-none">×</span>
           </button>
         )}
-        <div className="flex items-center gap-4 pr-8">
+        <div className="flex items-center gap-4 pe-8">
           <span className="grid size-16 shrink-0 place-items-center rounded-full bg-[#E6ECFF] font-display text-xl font-bold text-[#233FB8]">{initialsOf(name)}</span>
           <div className="min-w-0">
             <h2 className="truncate font-display text-2xl font-bold">{name}</h2>
@@ -100,8 +100,8 @@ export function CustomerProfilePanel({
           ))}
         </div>
         {perms.canOrder && (
-          <LinkButton href={`/${slug}/orders/new?customer=${c.id}`} variant="volt" size="lg" className="mt-4 w-full">
-            New order for {c.firstName || name.split(' ')[0]}
+          <LinkButton href={cars ? `/${slug}/reservations/new?customer=${c.id}` : `/${slug}/orders/new?customer=${c.id}`} variant="volt" size="lg" className="mt-4 w-full">
+            {cars ? 'New booking' : 'New order'} for {c.firstName || name.split(' ')[0]}
           </LinkButton>
         )}
       </div>
@@ -175,7 +175,7 @@ export function CustomerProfilePanel({
                       <span className="mono text-[13px] text-fg-2">{o.number}</span>
                       <span className="truncate text-sm text-fg">{eventDate(o.eventStartsAt)}</span>
                       <Pill tone={(st?.tone ?? 'neutral') as 'neutral'}>{st?.label ?? o.status}</Pill>
-                      <span className="mono text-right text-sm font-semibold text-fg">{money(o.status === 'cancelled' ? 0 : o.totalCents)}</span>
+                      <span className="mono text-end text-sm font-semibold text-fg">{money(o.status === 'cancelled' ? 0 : o.totalCents)}</span>
                     </Link>
                   </li>
                 );
@@ -258,7 +258,7 @@ function AddressModal({ slug, customer, editing, onClose }: { slug: string; cust
       sub="Saved places show up when you pick the event address on an order."
       footer={
         <>
-          {existing && <Button variant="danger-ghost" className="mr-auto" onClick={remove}>Remove</Button>}
+          {existing && <Button variant="danger-ghost" className="me-auto" onClick={remove}>Remove</Button>}
           <Button variant="secondary" onClick={onClose}>Cancel</Button>
           <Button pending={form.pending} onClick={() => form.submit(() => saveCustomerAddressAction(slug, customer.id, existing?.id ?? null, form.values), (r) => { toast(r.message ?? 'Saved.'); onClose(); router.refresh(); })}>
             Save address
@@ -266,7 +266,7 @@ function AddressModal({ slug, customer, editing, onClose }: { slug: string; cust
         </>
       }
     >
-      <div className="flex max-h-[60dvh] flex-col gap-4 overflow-y-auto pr-1">
+      <div className="flex max-h-[60dvh] flex-col gap-4 overflow-y-auto pe-1">
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-[1fr_auto]">
           <Field label="Name" htmlFor="a-label" error={form.error('label')}>
             <Input id="a-label" value={form.values.label} onChange={(e) => form.set('label', e.target.value)} placeholder="Home · Cedar Park, Zilker Park…" />

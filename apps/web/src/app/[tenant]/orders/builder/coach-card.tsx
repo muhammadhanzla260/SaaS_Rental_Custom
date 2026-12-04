@@ -139,7 +139,7 @@ export function CoachCard({ slug, orderId, data, canEdit, tz }: { slug: string; 
                       </button>
                     ))}
                     {p.role === 'coach' && coachCount > 1 && (
-                      <label className="ml-auto flex items-center gap-1.5 text-[12px] font-semibold text-fg">
+                      <label className="ms-auto flex items-center gap-1.5 text-[12px] font-semibold text-fg">
                         <input type="radio" name="lead" checked={p.lead} onChange={() => setPicks((all) => Object.fromEntries(Object.entries(all).map(([k, v]) => [k, { ...v, lead: k === m.userId }])))} />
                         Lead
                       </label>

@@ -1,3 +1,4 @@
+import Link from 'next/link';
 import { getIntegrations, lastChange, listLocations } from '@rental/db';
 import { formatPhone, parseLocationSettings, resolveAgreement } from '@rental/core';
 import { timeAgo } from '@/lib/audit-text';
@@ -45,6 +46,8 @@ export default async function WorkspacePage({ params, searchParams }: { params: 
     payments: {
       provider: (pay?.provider as 'manual') ?? 'manual', publishableKey: pay?.publishableKey ?? '', secretKey: '', merchantId: pay?.merchantId ?? '',
       hasSecret: !!pay?.hasSecret, keyMode: pay?.keyMode ?? null,
+      webhookUrl: pay?.provider === 'stripe' && pay.webhookToken ? `${process.env.APP_URL || process.env.BETTER_AUTH_URL || ''}/api/webhooks/stripe/${pay.webhookToken}` : null,
+      webhookSecret: '', hasWebhookSecret: !!pay?.hasWebhookSecret, lastEventAt: pay?.lastEventAt?.toISOString() ?? null,
     },
     mailReady: mail?.mode === 'smtp' ? (mail.verifiedAt ? 'verified' : 'untested') : 'platform',
     smsReady: !!sms && sms.provider !== 'none',
@@ -57,16 +60,28 @@ export default async function WorkspacePage({ params, searchParams }: { params: 
   };
 
   return (
+    <>
+    {/* An event business finds car rental here (it is not in the menu until it is switched on: QA AM-05). */}
+    {!tenant.verticals.includes('cars') && ctx.role === 'owner' && (
+      <div className="mx-auto mb-4 w-full max-w-[1100px] px-[var(--gutter)] pt-4">
+        <Link href={`/${slug}/settings/cars`} className="flex items-center justify-between gap-3 rounded-[var(--radius-card)] border border-subtle bg-surface px-5 py-4 text-sm hover:border-accent">
+          <span><strong className="text-fg">Also rent out cars?</strong> <span className="text-fg-2">Switch on car rental for this workspace.</span></span>
+          <span className="font-semibold text-accent-text">Set up car rental →</span>
+        </Link>
+      </div>
+    )}
     <WorkspaceSettings
       slug={slug}
       // Old links (?tab=connect) land on Payments: mail and texts moved to Email & SMS.
-      tab={tab === 'connect' ? 'payments' : (TABS as readonly string[]).includes(tab ?? '') ? (tab as (typeof TABS)[number]) : 'brand'}
+      tab={tab === 'connect' ? 'payments' : (TABS as readonly string[]).includes(tab ?? '') && !(!tenant.verticals.includes('events') && (tab === 'rules' || tab === 'warehouses')) ? (tab as (typeof TABS)[number]) : 'brand'}
       initial={initial}
       orgName={tenant.name}
       currency={tenant.currency}
       logoUrl={fileUrl(tenant.id, tenant.logoFileId)}
       readOnly={ctx.readOnly}
+      carsOnly={!tenant.verticals.includes('events')}
       lastChanged={last ? `Last changed by ${last.actorName} · ${timeAgo(last.at)}` : null}
     />
+    </>
   );
 }

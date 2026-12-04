@@ -50,7 +50,7 @@ export function MonthView({
       />
       <PageBody wide>
         <div className="mb-5 flex flex-wrap items-center gap-3">
-          <h1 className="mr-1 font-display text-[26px] font-extrabold tracking-tight text-fg sm:text-[32px]">{month.title}</h1>
+          <h1 className="me-1 font-display text-[26px] font-extrabold tracking-tight text-fg sm:text-[32px]">{month.title}</h1>
           <div className="flex items-center gap-1.5">
             <Link aria-label="Previous month" href={href({ date: month.prev })} className="press grid size-10 place-items-center rounded-[var(--radius-control)] border border-control bg-surface text-fg hover:bg-hover"><ChevronLeft className="size-5" /></Link>
             <Link href={href({ date: today })} className="press inline-flex h-10 items-center rounded-[var(--radius-control)] border border-control bg-surface px-4 text-sm font-semibold text-fg hover:bg-hover">Today</Link>
@@ -81,7 +81,7 @@ export function MonthView({
                     const isToday = d.date === today;
                     return (
                       <div key={d.date} role="gridcell" aria-label={dayLabel(d.date)}
-                        className={cx('relative flex min-h-[78px] flex-col gap-1.5 border-r border-subtle p-1.5 last:border-r-0 sm:min-h-[104px] sm:p-2', !d.inMonth && 'bg-sunken/40', isToday && 'bg-[color-mix(in_srgb,var(--color-danger)_6%,transparent)]')}>
+                        className={cx('relative flex min-h-[78px] flex-col gap-1.5 border-e border-subtle p-1.5 last:border-e-0 sm:min-h-[104px] sm:p-2', !d.inMonth && 'bg-sunken/40', isToday && 'bg-[color-mix(in_srgb,var(--color-danger)_6%,transparent)]')}>
                         <div className="flex items-center justify-between">
                           {i === 0 ? <span className="mono text-[10px] text-fg-3 max-sm:hidden" title="Week">{wk.number}</span> : <span />}
                           <Link href={`/${slug}/calendar?${new URLSearchParams({ view: 'day', date: d.date, ...(locationId !== 'all' ? { loc: locationId } : {}) })}`}

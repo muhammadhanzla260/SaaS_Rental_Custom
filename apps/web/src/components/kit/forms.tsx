@@ -23,7 +23,7 @@ export function Field({
       <div className="flex items-center justify-between gap-2">
         <label htmlFor={htmlFor} className="text-[13px] font-semibold text-fg">
           {label}
-          {optional && <span className="ml-1 font-normal text-fg-2">(optional)</span>}
+          {optional && <span className="ms-1 font-normal text-fg-2">(optional)</span>}
         </label>
         {labelAction}
       </div>
@@ -55,9 +55,9 @@ export function AffixInput({ prefix, suffix, className, invalid, mono, ...rest }
         className,
       )}
     >
-      {prefix && <span className="flex shrink-0 items-center border-r border-subtle bg-sunken px-3 text-[13px] text-fg-2">{prefix}</span>}
+      {prefix && <span className="flex shrink-0 items-center border-e border-subtle bg-sunken px-3 text-[13px] text-fg-2">{prefix}</span>}
       <input aria-invalid={invalid || undefined} className={cx('min-w-0 flex-1 bg-transparent px-3 text-sm text-fg placeholder:text-fg-3 focus:outline-none', mono && 'mono')} {...rest} />
-      {suffix && <span className="mono flex shrink-0 items-center border-l border-subtle bg-sunken px-3 text-[13px] text-fg-2">{suffix}</span>}
+      {suffix && <span className="mono flex shrink-0 items-center border-s border-subtle bg-sunken px-3 text-[13px] text-fg-2">{suffix}</span>}
     </div>
   );
 }
@@ -72,7 +72,7 @@ export function Select({ className, children, invalid, ...rest }: SelectHTMLAttr
       aria-invalid={invalid || undefined}
       className={cx(
         sized(controlClass, className),
-        'cursor-pointer appearance-none bg-[length:16px] bg-[right_10px_center] bg-no-repeat pr-9',
+        'cursor-pointer appearance-none bg-[length:16px] bg-[right_10px_center] bg-no-repeat pe-9',
         "bg-[url(\"data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23535C6B' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E\")]",
         className,
       )}
@@ -142,7 +142,7 @@ export function Toggle({ checked, onChange, label, sub, disabled, id }: { checke
       onClick={() => onChange(!checked)}
       className={cx('relative h-6 w-10 shrink-0 rounded-full transition-colors duration-200 disabled:opacity-50', checked ? 'bg-accent' : 'bg-[#C5CAD3] dark:bg-control')}
     >
-      <span className={cx('absolute top-[3px] size-[18px] rounded-full bg-white shadow-[0_1px_3px_rgb(0_0_0/0.25)] transition-[left] duration-250 ease-[var(--ease-pop)]', checked ? 'left-[19px]' : 'left-[3px]')} />
+      <span className={cx('absolute top-[3px] size-[18px] rounded-full bg-white shadow-[0_1px_3px_rgb(0_0_0/0.25)] transition-[left] duration-250 ease-[var(--ease-pop)]', checked ? 'start-[19px]' : 'start-[3px]')} />
       {!label && <span className="sr-only">Toggle</span>}
     </button>
   );
@@ -162,7 +162,7 @@ export function Checkbox({ checked, onChange, children, id, invalid }: { checked
   const auto = useId();
   const cid = id ?? auto;
   return (
-    <label htmlFor={cid} className="flex cursor-pointer items-start gap-2.5 text-sm text-fg-2">
+    <label htmlFor={cid} className="flex min-h-11 cursor-pointer items-start gap-2.5 py-2.5 text-sm text-fg-2">
       <span className="relative mt-0.5 grid size-[18px] shrink-0 place-items-center">
         <input
           id={cid}
@@ -199,7 +199,7 @@ export function RadioCards<T extends string>({
             tabIndex={on ? 0 : -1}
             onClick={() => onChange(o.value)}
             className={cx(
-              'press relative flex flex-col items-start gap-1 rounded-[var(--radius-card)] border p-4 text-left transition-[border-color,background-color,box-shadow] duration-200',
+              'press relative flex flex-col items-start gap-1 rounded-[var(--radius-card)] border p-4 text-start transition-[border-color,background-color,box-shadow] duration-200',
               on ? 'border-accent bg-accent-soft/40 shadow-[0_0_0_1px_var(--accent)]' : 'border-subtle bg-surface hover:border-control',
             )}
           >
@@ -280,11 +280,11 @@ export function FilterChips<T extends string>({
         const inner = (
           <>
             {c.label}
-            {c.count !== undefined && <span className="mono text-[11px] opacity-70">{c.count}</span>}
+            {c.count !== undefined && <span className="mono text-[11px] opacity-90">{c.count}</span>}
           </>
         );
         return c.href ? (
-          <Link key={c.value} href={c.href} aria-pressed={on} className={cls} scroll={false}>{inner}</Link>
+          <Link key={c.value} href={c.href} aria-current={on ? "page" : undefined} className={cls} scroll={false}>{inner}</Link>
         ) : (
           <button key={c.value} type="button" aria-pressed={on} onClick={() => onChange?.(c.value)} className={cls}>{inner}</button>
         );

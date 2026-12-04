@@ -9,7 +9,9 @@ const globalForDb = globalThis as unknown as { rentalDb?: Db };
 /** Opened on first use, not on import: `next build` loads every route without a database. */
 function open(): Db {
   if (globalForDb.rentalDb) return globalForDb.rentalDb;
-  const db = createDb(process.env.DATABASE_URL ?? '', { max: 10 }).db;
+  // Connections per server process (DB_POOL_MAX, default 20; QA AC-09). Keep it under the database's limit / instances.
+  const max = Math.min(Math.max(Number(process.env.DB_POOL_MAX) || 20, 2), 100);
+  const db = createDb(process.env.DATABASE_URL ?? '', { max }).db;
   globalForDb.rentalDb = db;
   return db;
 }

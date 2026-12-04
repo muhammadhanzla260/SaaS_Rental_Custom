@@ -42,8 +42,8 @@ export function OrdersList({ slug, orders, currency, initialFilter }: { slug: st
       </div>
       <label className="relative block">
         <span className="sr-only">Search orders</span>
-        <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-fg-3" />
-        <Input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Customer or order #" className="pl-9" inputMode="search" />
+        <Search className="pointer-events-none absolute start-3 top-1/2 size-4 -translate-y-1/2 text-fg-3" />
+        <Input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Customer or order #" className="ps-9" inputMode="search" />
       </label>
       <div className="-mx-4 overflow-x-auto px-4 pb-1">
         <FilterChips
@@ -63,7 +63,7 @@ export function OrdersList({ slug, orders, currency, initialFilter }: { slug: st
               <>
                 <div className="flex items-start justify-between gap-2">
                   <div className="min-w-0">
-                    <p className="mono text-[13px] font-semibold text-fg">{o.number}{o.role === 'crew' && <span className="ml-2 font-sans text-[11px] font-semibold text-fg-3">Crew</span>}</p>
+                    <p className="mono text-[13px] font-semibold text-fg">{o.number}{o.role === 'crew' && <span className="ms-2 font-sans text-[11px] font-semibold text-fg-3">Crew</span>}</p>
                     <p className="truncate text-[15px] font-semibold text-fg">{o.customerName}</p>
                   </div>
                   <StatusPill label={o.statusLabel} />
@@ -79,7 +79,7 @@ export function OrdersList({ slug, orders, currency, initialFilter }: { slug: st
                 </div>
               </>
             );
-            const cls = 'lift anim-rise block w-full rounded-[var(--radius-card)] border border-subtle bg-surface p-3.5 text-left';
+            const cls = 'lift anim-rise block w-full rounded-[var(--radius-card)] border border-subtle bg-surface p-3.5 text-start';
             return (
               <li key={o.id}>
                 {o.workable ? (

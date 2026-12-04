@@ -8,10 +8,10 @@ import {
   coachPhase, formatMoney, formatPhone, phaseItems, type CoachPhaseKey, type CoachPhotoKind, type OrderSummary, type PhaseStatus,
 } from '@rental/core';
 import type { coachOrderDetail } from '@rental/db';
-import { Button, Card, cx, Notice, Sheet, Textarea, useToast } from '@/components/kit';
+import { Button, Card, cx, Field, Input, Notice, Segmented, Sheet, Textarea, useToast } from '@/components/kit';
 import type { ActionResult } from '@/lib/result';
 import {
-  arrivedAction, enRouteAction, eventStartAction, removePhotoAction, savePhaseAction, trackingAction, uploadPhotoAction,
+  arrivedAction, collectPaymentAction, enRouteAction, eventStartAction, removePhotoAction, savePhaseAction, trackingAction, uploadPhotoAction,
 } from '@/server/actions/coach';
 import { getFix } from '../../gps';
 import { useTracking } from '../../portal-chrome';
@@ -111,7 +111,7 @@ export function OrderView({ slug, tz, currency, readOnly, setupMapUrl, detail, p
                 <button
                   type="button"
                   onClick={() => setSheet(p.key)}
-                  className={cx('press flex w-full flex-col gap-1.5 rounded-[var(--radius-control)] border p-3 text-left', closed ? 'border-subtle bg-sunken/60' : p.percent >= 100 ? 'border-success/40 bg-success-bg/50' : 'border-subtle bg-surface')}
+                  className={cx('press flex w-full flex-col gap-1.5 rounded-[var(--radius-control)] border p-3 text-start', closed ? 'border-subtle bg-sunken/60' : p.percent >= 100 ? 'border-success/40 bg-success-bg/50' : 'border-subtle bg-surface')}
                 >
                   <span className="flex items-center justify-between gap-2">
                     <span className="text-[13px] font-semibold text-fg">{def.n}. {def.short}</span>
@@ -143,9 +143,9 @@ export function OrderView({ slug, tz, currency, readOnly, setupMapUrl, detail, p
           </div>
         ) : (
           <dl className="mt-3 grid grid-cols-2 gap-x-3 gap-y-2 text-[13px]">
-            <dt className="text-fg-3">Text 1 (en route)</dt><dd className="text-right font-semibold text-fg">{c.text1At ? `Sent ${fmtTime(c.text1At, tz)}` : '—'}</dd>
-            <dt className="text-fg-3">Text 2 (5 min away)</dt><dd className="text-right font-semibold text-fg">{c.text2At ? `Sent ${fmtTime(c.text2At, tz)}` : 'Waiting'}</dd>
-            <dt className="text-fg-3">ETA</dt><dd className="text-right font-semibold text-fg">{c.arrivedAt ? '—' : (live ? tracking.etaMinutes : c.etaMinutes) != null ? `~${live ? tracking.etaMinutes : c.etaMinutes} min` : '—'}</dd>
+            <dt className="text-fg-3">Text 1 (en route)</dt><dd className="text-end font-semibold text-fg">{c.text1At ? `Sent ${fmtTime(c.text1At, tz)}` : '—'}</dd>
+            <dt className="text-fg-3">Text 2 (5 min away)</dt><dd className="text-end font-semibold text-fg">{c.text2At ? `Sent ${fmtTime(c.text2At, tz)}` : 'Waiting'}</dd>
+            <dt className="text-fg-3">ETA</dt><dd className="text-end font-semibold text-fg">{c.arrivedAt ? '—' : (live ? tracking.etaMinutes : c.etaMinutes) != null ? `~${live ? tracking.etaMinutes : c.etaMinutes} min` : '—'}</dd>
             <dt className="text-fg-3">Live tracking</dt>
             <dd className={cx('flex items-center justify-end gap-1 font-semibold', live || c.tracking ? 'text-success' : 'text-fg-2')}>
               {live || c.tracking ? <><Radio className="size-3.5" /> On</> : 'Off'}
@@ -172,6 +172,8 @@ export function OrderView({ slug, tz, currency, readOnly, setupMapUrl, detail, p
           )}
         </div>
       </Card>
+
+      {order.totals.dueCents > 0 && !readOnly && <CollectPayment slug={slug} orderId={id} dueCents={order.totals.dueCents} money={money} />}
 
       {/* Order sections */}
       <Card className="divide-y divide-subtle">
@@ -215,14 +217,14 @@ export function OrderView({ slug, tz, currency, readOnly, setupMapUrl, detail, p
             ))}
           </ul>
           <dl className="mt-3 grid grid-cols-[1fr_auto] gap-y-1 border-t border-subtle pt-2 text-[13px]">
-            <dt className="text-fg-2">SubTotal</dt><dd className="mono text-right">{money(s.merchandiseCents ?? order.totals.merchandiseCents)}</dd>
-            {!!s.damageWaiverCents && <><dt className="text-fg-2">Damage waiver</dt><dd className="mono text-right">{money(s.damageWaiverCents)}</dd></>}
-            {!!s.travelFeeCents && <><dt className="text-fg-2">Travel fee</dt><dd className="mono text-right">{money(s.travelFeeCents)}</dd></>}
-            {!!order.totals.discountCents && <><dt className="text-fg-2">Discount</dt><dd className="mono text-right">−{money(order.totals.discountCents)}</dd></>}
-            <dt className="text-fg-2">Tax</dt><dd className="mono text-right">{money(order.totals.taxCents)}</dd>
-            <dt className="font-semibold text-fg">Total</dt><dd className="mono text-right font-semibold">{money(order.totals.totalCents)}</dd>
-            <dt className="text-fg-2">Deposit</dt><dd className="mono text-right">{money(order.totals.depositDueCents)}</dd>
-            <dt className="font-semibold text-fg">Due</dt><dd className={cx('mono text-right font-bold', order.totals.dueCents > 0 ? 'text-danger' : 'text-success')}>{money(order.totals.dueCents)}</dd>
+            <dt className="text-fg-2">SubTotal</dt><dd className="mono text-end">{money(s.merchandiseCents ?? order.totals.merchandiseCents)}</dd>
+            {!!s.damageWaiverCents && <><dt className="text-fg-2">Damage waiver</dt><dd className="mono text-end">{money(s.damageWaiverCents)}</dd></>}
+            {!!s.travelFeeCents && <><dt className="text-fg-2">Travel fee</dt><dd className="mono text-end">{money(s.travelFeeCents)}</dd></>}
+            {!!order.totals.discountCents && <><dt className="text-fg-2">Discount</dt><dd className="mono text-end">−{money(order.totals.discountCents)}</dd></>}
+            <dt className="text-fg-2">Tax</dt><dd className="mono text-end">{money(order.totals.taxCents)}</dd>
+            <dt className="font-semibold text-fg">Total</dt><dd className="mono text-end font-semibold">{money(order.totals.totalCents)}</dd>
+            <dt className="text-fg-2">Deposit</dt><dd className="mono text-end">{money(order.totals.depositDueCents)}</dd>
+            <dt className="font-semibold text-fg">Due</dt><dd className={cx('mono text-end font-bold', order.totals.dueCents > 0 ? 'text-danger' : 'text-success')}>{money(order.totals.dueCents)}</dd>
           </dl>
         </Section>
         <Section title="Notes for coach">
@@ -345,19 +347,19 @@ function PhaseSheet({ phase, slug, orderId, tz, detail, editable, dueCents, mone
                     disabled={!canEdit || final}
                     aria-pressed={on}
                     onClick={() => setTicked((s) => { const n = new Set(s); if (n.has(it.key)) n.delete(it.key); else n.add(it.key); return n; })}
-                    className={cx('press flex w-full items-start gap-3 rounded-[var(--radius-control)] border px-3 py-3 text-left text-sm disabled:cursor-default', on ? 'border-success/50 bg-success-bg/60' : 'border-subtle bg-surface', !on && view.status && (view.status as PhaseStatus).kind === 'saved' && 'border-warning/50')}
+                    className={cx('press flex w-full items-start gap-3 rounded-[var(--radius-control)] border px-3 py-3 text-start text-sm disabled:cursor-default', on ? 'border-success/50 bg-success-bg/60' : 'border-subtle bg-surface', !on && view.status && (view.status as PhaseStatus).kind === 'saved' && 'border-warning/50')}
                   >
                     <span className={cx('mt-0.5 grid size-6 shrink-0 place-items-center rounded-full border-2', on ? 'anim-pop border-success bg-success text-white' : 'border-strong/40')}>{on && <Check className="size-3.5" strokeWidth={3} />}</span>
                     <span className="flex-1 text-fg">{it.label}</span>
                     {final && <Lock className="mt-1 size-3.5 shrink-0 text-fg-3" aria-label="Saved" />}
                   </button>
                   {phase === 'arrival' && it.key === 'arrival_contract' && (
-                    <p className="ml-12 mt-1 text-[12px]">
+                    <p className="ms-12 mt-1 text-[12px]">
                       {detail.contract.signedAt ? <span className="font-semibold text-success">Contract signed</span> : detail.contract.url ? <a className="font-semibold text-accent-text" href={detail.contract.url} target="_blank" rel="noreferrer">Show Contract</a> : null}
                     </p>
                   )}
                   {phase === 'arrival' && it.key === 'arrival_payment' && (
-                    <p className="ml-12 mt-1 text-[12px] text-fg-2">{dueCents > 0 ? <><span className="font-semibold text-danger">Due {money(dueCents)}</span> · the portal takes no payment</> : <span className="font-semibold text-success">Paid in full</span>}</p>
+                    <p className="ms-12 mt-1 text-[12px] text-fg-2">{dueCents > 0 ? <><span className="font-semibold text-danger">Due {money(dueCents)}</span> · record it with Collect payment</> : <span className="font-semibold text-success">Paid in full</span>}</p>
                   )}
                 </li>
               );
@@ -454,7 +456,7 @@ function PhotoBlock({ kind, label, required, slug, orderId, photos, canEdit, pho
             {/* eslint-disable-next-line @next/next/no-img-element */}
             <img src={`${photoBase}${p.fileId}`} alt={label} className="size-20 rounded-[var(--radius-control)] object-cover" />
             {canEdit && (
-              <button type="button" onClick={() => remove(p.id)} aria-label="Remove photo" className="absolute -right-1.5 -top-1.5 grid size-6 place-items-center rounded-full bg-night text-white"><Trash2 className="size-3" /></button>
+              <button type="button" onClick={() => remove(p.id)} aria-label="Remove photo" className="absolute -end-1.5 -top-1.5 grid size-6 place-items-center rounded-full bg-night text-white"><Trash2 className="size-3" /></button>
             )}
           </div>
         ))}
@@ -469,5 +471,44 @@ function PhotoBlock({ kind, label, required, slug, orderId, photos, canEdit, pho
         onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ''; if (f) void upload(f); }}
       />
     </div>
+  );
+}
+
+/** Pay the driver: record the cash or check collected on site. */
+function CollectPayment({ slug, orderId, dueCents, money }: { slug: string; orderId: string; dueCents: number; money: (c: number) => string }) {
+  const router = useRouter();
+  const toast = useToast();
+  const [method, setMethod] = useState<'cash' | 'check'>('cash');
+  const [amount, setAmount] = useState((dueCents / 100).toFixed(2));
+  // A fresh key for every payment: a double tap is one payment, a second real payment is another.
+  const [requestKey, setRequestKey] = useState(() => crypto.randomUUID());
+  const [ref, setRef] = useState('');
+  const [busy, setBusy] = useState(false);
+  async function save() {
+    setBusy(true);
+    const r = await collectPaymentAction(slug, orderId, { method, amount, reference: ref, requestKey });
+    setBusy(false);
+    if (!r.ok) { toast(r.error, 'error'); return; }
+    toast(`Recorded ${r.data?.number ?? ''}. The customer gets a receipt.`);
+    setRequestKey(crypto.randomUUID());
+    router.refresh();
+  }
+  return (
+    <Card className="flex flex-col gap-3 p-4">
+      <div>
+        <h2 className="font-display text-base font-bold text-fg">Collect payment</h2>
+        <p className="text-[13px] text-fg-2"><span className="font-semibold text-danger">{money(dueCents)} due.</span> Took cash or a check from the customer? Record it here.</p>
+      </div>
+      <Segmented label="How they paid" value={method} onChange={(v) => setMethod(v as 'cash' | 'check')} options={[{ value: 'cash', label: 'Cash' }, { value: 'check', label: 'Check' }]} />
+      <Field label="Amount collected" htmlFor="collect-amount">
+        <Input id="collect-amount" inputMode="decimal" value={amount} onChange={(e) => setAmount(e.target.value)} />
+      </Field>
+      {method === 'check' && (
+        <Field label="Check number" htmlFor="collect-ref" optional>
+          <Input id="collect-ref" value={ref} maxLength={80} onChange={(e) => setRef(e.target.value)} />
+        </Field>
+      )}
+      <Button size="lg" className="w-full" pending={busy} onClick={save}>Record {method === 'cash' ? 'cash' : 'check'}</Button>
+    </Card>
   );
 }

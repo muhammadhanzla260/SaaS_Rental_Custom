@@ -1,4 +1,5 @@
 import { agreementSchema } from './agreement';
+import { paymentExtrasSchema } from './payment-options';
 import { messagingSettingsSchema } from './messaging';
 import { z } from 'zod';
 import { CORNERS, HEX_RE, checkAccent } from './theme';
@@ -26,12 +27,9 @@ const optionalUrl = z
 
 // --- workspace address (slug) ---------------------------------------------------
 
-export const SLUG_RE = /^[a-z0-9](?:[a-z0-9-]{1,38}[a-z0-9])$/;
-export const RESERVED_SLUGS = new Set([
-  'api', 'app', 'admin', 'auth', 'invite', 'onboarding', 'sign-in', 'sign-up', 'register', 'settings', 'www',
-  'help', 'support', 'status', 'billing', 'static', 'assets', 'files', 'l', 'crew', 'coach', 'public', 'docs',
-  'console', 'platform', 'orgs', 'mail', 'blog', 'pricing', 'terms', 'privacy', 'quote', 'pay', 'q', 'print',
-]);
+import { RESERVED_SLUGS, SLUG_RE } from './edge';
+
+export { RESERVED_SLUGS, SLUG_RE };
 
 export function slugify(name: string): string {
   return name
@@ -88,6 +86,8 @@ export const SIGNUP_COUNTRIES = [
   { code: 'GB', name: 'United Kingdom' },
   { code: 'AE', name: 'United Arab Emirates' },
   { code: 'CA', name: 'Canada' },
+  { code: 'QA', name: 'Qatar' },
+  { code: 'OM', name: 'Oman' },
 ] as const;
 
 export const PASSWORD_MIN = 8;
@@ -102,6 +102,8 @@ export const registerSchema = z.object({
   acceptTerms: z.literal(true, { error: 'Please agree to the Terms and Privacy Policy.' }),
   /** The browser's time zone: used until the first location's map pin sets it. */
   deviceTimezone: z.string().optional(),
+  /** What the business rents: a car rental workspace starts with its country's car setup. */
+  rents: z.enum(['events', 'cars']).default('events'),
 });
 export type RegisterInput = z.infer<typeof registerSchema>;
 
@@ -133,6 +135,9 @@ export const CURRENCIES = [
   { code: 'GBP', name: 'British pound' },
   { code: 'AED', name: 'UAE dirham' },
   { code: 'CAD', name: 'Canadian dollar' },
+  // Car rental in Qatar and Oman (OMR has three decimals; car money uses @rental/kernel, which knows that).
+  { code: 'QAR', name: 'Qatari riyal' },
+  { code: 'OMR', name: 'Omani rial' },
 ] as const;
 
 export const regionalSchema = z.object({
@@ -281,6 +286,30 @@ export const documentNumberingSchema = z.object({
   receiptPadding: z.coerce.number().int().min(3).max(8).default(5),
 });
 export type DocumentNumbering = z.infer<typeof documentNumberingSchema>;
+
+/**
+ * Number formats the car rental side uses (booking R-{LOC}-00001; INV-000001, CN-000001, RCT-000001).
+ * Event numbers must never look like them, or a customer could get two different documents with one number.
+ */
+const CAR_RESERVED = { startsWith: ['R-'], exact: ['INV-', 'CN-', 'RCT-'] };
+
+export function clashesWithCarNumbers(template: string): boolean {
+  const rendered = renderPrefix(template, { loc: 'X', year: 2000 });
+  return CAR_RESERVED.startsWith.some((p) => rendered.startsWith(p)) || CAR_RESERVED.exact.includes(rendered);
+}
+
+/** The prefix template to number with: a stored one that clashes with car numbers falls back to the default. */
+export function eventPrefixTemplate(n: DocumentNumbering, kind: DocumentKind): string {
+  const t = n[`${kind}Prefix`];
+  return clashesWithCarNumbers(t) ? documentNumberingSchema.parse({})[`${kind}Prefix`] : t;
+}
+
+/** The numbering form as saved: like documentNumberingSchema, and refusing formats the car side uses (QA JG-07). */
+export const documentNumberingSaveSchema = documentNumberingSchema.superRefine((v, ctx) => {
+  for (const k of ['quotePrefix', 'invoicePrefix', 'receiptPrefix'] as const) {
+    if (clashesWithCarNumbers(v[k])) ctx.addIssue({ code: 'custom', path: [k], message: 'Car rental numbers use R-, INV-, CN- and RCT-. Pick a different start, e.g. Q-, EV-INV- or PAY-.' });
+  }
+});
 export type DocumentKind = 'quote' | 'invoice' | 'receipt';
 
 export function renderPrefix(template: string, vars: { loc?: string | null; year?: number }): string {
@@ -368,6 +397,8 @@ export const tenantPreferencesSchema = z.object({
   messaging: messagingSettingsSchema.default(messagingSettingsSchema.parse({})),
   /** Phase 2b: the rental agreement and quote-page policies. Empty body/policies = the defaults. */
   agreement: agreementSchema.default(agreementSchema.parse({})),
+  /** Payment plan, release 2: wallets, bank debit, pay later, Cash App Pay and the card fee. */
+  payments: paymentExtrasSchema.default(paymentExtrasSchema.parse({})),
 });
 export type TenantPreferences = z.infer<typeof tenantPreferencesSchema>;
 
@@ -509,7 +540,12 @@ export const paymentAccountSchema = z.object({
     .trim()
     .max(512)
     .optional(),
+  /** Write-only: the signing secret Stripe shows for this account's webhook address. */
+  webhookSecret: z.string().trim().max(200).optional(),
 }).superRefine((v, ctx) => {
+  if (v.provider === 'stripe' && v.webhookSecret && !/^whsec_[A-Za-z0-9]+$/.test(v.webhookSecret)) {
+    ctx.addIssue({ code: 'custom', path: ['webhookSecret'], message: 'A Stripe signing secret starts with whsec_. Copy it from Stripe → Developers → Webhooks.' });
+  }
   if (v.provider === 'stripe' && v.secretKey && !/^(sk|rk)_(test|live)_[A-Za-z0-9]+$/.test(v.secretKey)) {
     ctx.addIssue({ code: 'custom', path: ['secretKey'], message: 'A Stripe secret key starts with sk_test_ or sk_live_.' });
   }

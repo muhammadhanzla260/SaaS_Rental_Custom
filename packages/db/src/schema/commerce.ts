@@ -277,6 +277,12 @@ export const orders = pgTable(
     tenantId: tenantId().references(() => tenants.id, { onDelete: 'cascade' }),
     id: id(),
     number: text('number').notNull(),
+    /** Shared order header (C0): which vertical owns the details. Never changes after creation. */
+    vertical: text('vertical').$type<'events' | 'cars'>().notNull().default('events'),
+    payerKind: text('payer_kind').$type<'customer' | 'company' | 'broker' | 'insurer'>().notNull().default('customer'),
+    billToCustomerId: uuid('bill_to_customer_id'),
+    /** ISO 4217; filled from the workspace by a trigger when left out. */
+    currency: text('currency'),
     locationId: uuid('location_id').notNull(),
     customerId: uuid('customer_id').notNull(),
     status: text('status').notNull().default('draft'),
@@ -525,6 +531,8 @@ export const payments = pgTable(
     amountCents: bigint('amount_cents', { mode: 'number' }).notNull(),
     /** Tip on top of the amount (not part of the order total). */
     tipCents: bigint('tip_cents', { mode: 'number' }).notNull().default(0),
+    /** Card fee the customer paid on top (payment plan, release 2); not part of the order total. */
+    feeCents: bigint('fee_cents', { mode: 'number' }).notNull().default(0),
     invoiceId: uuid('invoice_id'),
     /** manual, stripe or ipos; gatewayRef is the PaymentIntent / transaction id (unique per workspace). */
     gateway: text('gateway').notNull().default('manual'),

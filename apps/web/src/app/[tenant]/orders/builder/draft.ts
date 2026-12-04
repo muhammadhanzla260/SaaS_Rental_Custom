@@ -57,7 +57,7 @@ export function initialDraft(data: BuilderData): Draft {
       eventLocationFee: o.eventLocationFee, eventLocationFeeAmount: dollars(o.eventLocationFee ? o.eventLocationFeeCents : data.booking.locationFeeCents),
       contact: { ...o.contact, mobile: formatPhone(o.contact.mobile, data.country) },
       lines: o.lines.map((l) => ({
-        key: lineKey(), lineId: l.id, productId: l.productId, name: l.name, serviceMode: l.serviceMode, quantity: l.quantity, taxable: l.taxable, flatRate: l.flatRate,
+        key: l.id ? `l-${l.id}` : lineKey(), lineId: l.id, productId: l.productId, name: l.name, serviceMode: l.serviceMode, quantity: l.quantity, taxable: l.taxable, flatRate: l.flatRate,
         price: !l.productId || l.priceOverridden ? dollars(l.unitCents) : '', setupSurface: l.setupSurface,
         basePrice: l.productId && l.baseCents != null ? dollars(l.baseCents) : '', extraRate: l.productId && l.extraRateCents != null ? dollars(l.extraRateCents) : '',
       })),

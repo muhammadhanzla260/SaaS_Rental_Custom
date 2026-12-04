@@ -5,7 +5,7 @@ import { useRouter } from 'next/navigation';
 import { Plus } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
 import {
-  documentNumberingSchema, exampleNumber, LOCATION_PILL_COLORS, locationSchema, parseZipList, paymentAccountSchema,
+  documentNumberingSaveSchema, exampleNumber, LOCATION_PILL_COLORS, locationSchema, parseZipList, paymentAccountSchema,
   type DocumentNumbering, type LocationSettings,
 } from '@rental/core';
 import { AffixInput, Button, Card, cx, Field, Input, LinkButton, Modal, PageTitle, Pill, SaveBar, Tabs, Textarea, Toggle, useToast } from '@/components/kit';
@@ -83,7 +83,7 @@ export function LocationsSettings(props: Props) {
                   >
                     <CodeBadge code={r.code} color={r.settings.pillColor} />
                     <span className="min-w-0 flex-1">
-                      <span className="block truncate font-semibold text-fg">{r.name}{r.isPrimary && <span className="ml-1.5 text-xs font-medium text-fg-2">· primary</span>}</span>
+                      <span className="block truncate font-semibold text-fg">{r.name}{r.isPrimary && <span className="ms-1.5 text-xs font-medium text-fg-2">· primary</span>}</span>
                       <span className="block truncate text-[13px] text-fg-2">{[r.address.city, r.address.region].filter(Boolean).join(', ') || 'No address'}</span>
                     </span>
                     <StatusPill r={r} />
@@ -276,7 +276,7 @@ function TaxNumbering({ slug, row, numbering, nextNumbers, readOnly }: Props & {
   const form = useForm(initial);
   const v = form.values;
   const save = () => {
-    const p = documentNumberingSchema.safeParse(v.numbering);
+    const p = documentNumberingSaveSchema.safeParse(v.numbering);
     if (!p.success) { form.setErrors(Object.fromEntries(Object.entries(zodFieldErrors(p.error)).map(([k, m]) => [`numbering.${k}`, m]))); return; }
     form.submit(async () => {
       if (v.taxPercent !== row.taxPercent) {

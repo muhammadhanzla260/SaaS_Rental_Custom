@@ -9,7 +9,8 @@ export async function GET(req: Request, { params }: { params: Promise<{ tenantId
   const { tenantId, fileId } = await params;
   if (!UUID.test(tenantId) || !UUID.test(fileId)) return new Response('Not found', { status: 404 });
   const file = await getFile(db, tenantId, fileId);
-  if (!file) return new Response('Not found', { status: 404 });
+  // Driver ID documents only through /api/kyc (permission-checked and logged).
+  if (!file || file.purpose === 'kyc') return new Response('Not found', { status: 404 });
 
   if (!file.isPublic) {
     const session = await auth.api.getSession({ headers: req.headers });

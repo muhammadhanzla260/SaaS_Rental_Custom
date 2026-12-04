@@ -6,6 +6,7 @@ import { isPlatformAdmin, listUserTenants } from '@rental/db';
 import { Avatar, Pill, Wordmark } from '@/components/kit';
 import { fileUrl } from '@/lib/urls';
 import { requireUser } from '@/server/context';
+import { AccountSwitch } from './account-switch';
 import { db } from '@/server/db';
 
 export const metadata = { title: 'Your organizations' };
@@ -38,8 +39,11 @@ export default async function OrgsPage() {
               <Avatar name={o.name} src={fileUrl(o.tenant_id, o.logo_file_id)} size={44} round={false} color={o.brand_color} />
               <span className="min-w-0 flex-1">
                 <span className="block truncate font-semibold text-fg">{o.name}</span>
-                <span className="block text-sm text-fg-2">{ROLE_LABELS[o.role as Role]?.label ?? o.role} · {o.locations} location{o.locations === 1 ? '' : 's'}</span>
+                <span className="block text-sm text-fg-2">{ROLE_LABELS[o.role as Role]?.label ?? o.role} · {o.locations} {o.verticals.includes('cars') && !o.verticals.includes('events') ? 'branch' : 'location'}{o.locations === 1 ? '' : o.verticals.includes('cars') && !o.verticals.includes('events') ? 'es' : 's'}</span>
               </span>
+              {/* Cars or events at a glance (DR-15). */}
+              {o.verticals.includes('cars') && <Pill tone="info">Cars</Pill>}
+              {o.verticals.includes('events') && <Pill tone="neutral">Events</Pill>}
               {o.status === 'suspended' && <Pill tone="danger">Suspended</Pill>}
               {!o.onboarded && <Pill tone="info">Setup</Pill>}
               <ChevronRight aria-hidden className="size-5 text-fg-2" />
@@ -47,9 +51,12 @@ export default async function OrgsPage() {
           </li>
         ))}
       </ul>
-      <Link href="/register" className="mt-5 inline-flex items-center gap-2 self-start rounded-[var(--radius-control)] px-3 py-2 font-semibold text-accent-text hover:bg-sunken">
-        <Plus aria-hidden className="size-4" /> Create another workspace
-      </Link>
+      <div className="mt-5 flex flex-wrap items-center justify-between gap-3">
+        <Link href="/register" className="inline-flex min-h-11 items-center gap-2 rounded-[var(--radius-control)] px-3 font-semibold text-accent-text hover:bg-sunken">
+          <Plus aria-hidden className="size-4" /> Create another workspace
+        </Link>
+        <AccountSwitch />
+      </div>
     </main>
   );
 }

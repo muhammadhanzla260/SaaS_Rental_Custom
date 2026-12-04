@@ -43,20 +43,20 @@ export default async function ReportPrintPage({ params, searchParams }: { params
           <table className="mt-5 w-full border-collapse text-[11.5px]">
             <thead>
               <tr className="border-b border-control">
-                {r.columns.map((c) => <th key={c.key} scope="col" className={`px-2 py-1.5 font-semibold text-fg-2 ${numeric(c.kind) ? 'text-right' : 'text-left'}`}>{c.label}</th>)}
+                {r.columns.map((c) => <th key={c.key} scope="col" className={`px-2 py-1.5 font-semibold text-fg-2 ${numeric(c.kind) ? 'text-end' : 'text-start'}`}>{c.label}</th>)}
               </tr>
             </thead>
             <tbody>
               {r.rows.map((row, i) => (
                 <tr key={i} className="break-inside-avoid border-b border-subtle">
-                  {r.columns.map((c) => <td key={c.key} className={`px-2 py-1.5 text-fg ${numeric(c.kind) ? 'mono whitespace-nowrap text-right' : ''}`}>{formatCell(row[c.key] ?? null, c.kind, money)}</td>)}
+                  {r.columns.map((c) => <td key={c.key} className={`px-2 py-1.5 text-fg ${numeric(c.kind) ? 'mono whitespace-nowrap text-end' : ''}`}>{formatCell(row[c.key] ?? null, c.kind, money)}</td>)}
                 </tr>
               ))}
             </tbody>
             {r.totals && (
               <tfoot>
                 <tr className="border-t-2 border-control font-semibold">
-                  {r.columns.map((c, i) => <td key={c.key} className={`px-2 py-2 text-fg ${numeric(c.kind) ? 'mono whitespace-nowrap text-right' : ''}`}>{i === 0 ? 'Total' : formatCell(r.totals![c.key] ?? null, c.kind, money)}</td>)}
+                  {r.columns.map((c, i) => <td key={c.key} className={`px-2 py-2 text-fg ${numeric(c.kind) ? 'mono whitespace-nowrap text-end' : ''}`}>{i === 0 ? 'Total' : formatCell(r.totals![c.key] ?? null, c.kind, money)}</td>)}
                 </tr>
               </tfoot>
             )}

@@ -109,16 +109,28 @@ async function monthPage(slug: string, ctx: Ctx, locations: Loc[], locationId: s
   const [inRange, open] = await Promise.all([
     // A day of slack each side: an event's local day can differ from its UTC day.
     listOrders(db, ctx.tenant.id, { status: 'all', locationId: loc, from: wallTimeToUtc(addDays(gridStart, -1), '00:00', ctx.tenant.timezone), to: wallTimeToUtc(addDays(gridEnd, 1), '00:00', ctx.tenant.timezone), limit: 5000 }),
-    listOrders(db, ctx.tenant.id, { status: 'quotes', locationId: loc, limit: 2000 }),
+    // Follow-ups only matter for quotes whose event is still ahead: bounded, not every open quote (QA AC-06).
+    listOrders(db, ctx.tenant.id, { status: 'quotes', locationId: loc, from: new Date(Date.now() - 86_400_000), to: new Date(Date.now() + 120 * 86_400_000), limit: 300 }),
   ]);
   const tzOf = (id: string) => zone.get(id) ?? ctx.tenant.timezone;
   const counts = calendarDayCounts(inRange.map((o) => ({ id: o.id, status: o.status, startsAt: o.eventStartsAt, endsAt: o.eventEndsAt, timeZone: tzOf(o.locationId) })));
   const money = (c: number) => formatMoney(c, ctx.tenant.currency);
+  // One formatter per time zone, not two per order (Intl formatters are costly to build: QA AC-06).
+  const fmts = new Map<string, { time: Intl.DateTimeFormat; day: Intl.DateTimeFormat }>();
+  const fmtFor = (z: string) => {
+    let f = fmts.get(z);
+    if (!f) {
+      f = { time: new Intl.DateTimeFormat('en-US', { timeZone: z, hour: 'numeric', minute: '2-digit' }), day: new Intl.DateTimeFormat('en-US', { timeZone: z, month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }) };
+      fmts.set(z, f);
+    }
+    return f;
+  };
   const orders: Record<string, MonthOrder> = Object.fromEntries(inRange.map((o) => {
     const z = tzOf(o.locationId);
-    const t = (d: Date) => new Intl.DateTimeFormat('en-US', { timeZone: z, hour: 'numeric', minute: '2-digit' }).format(d);
+    const f = fmtFor(z);
+    const t = (d: Date) => f.time.format(d);
     const multi = utcToWallTime(o.eventStartsAt, z).date !== utcToWallTime(o.eventEndsAt, z).date;
-    const end = multi ? new Intl.DateTimeFormat('en-US', { timeZone: z, month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }).format(o.eventEndsAt) : t(o.eventEndsAt);
+    const end = multi ? f.day.format(o.eventEndsAt) : t(o.eventEndsAt);
     return [o.id, { id: o.id, number: o.number, status: o.status, customerName: o.customerName, when: `${t(o.eventStartsAt)} – ${end}`, items: o.items, location: o.locationName, total: money(o.totalCents) }];
   }));
   const followUps = quoteFollowUps(open.map((o) => ({

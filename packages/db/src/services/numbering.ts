@@ -1,5 +1,5 @@
 import { and, eq, inArray } from 'drizzle-orm';
-import { renderPrefix, sequenceScope, type DocumentKind, type DocumentNumbering } from '@rental/core';
+import { eventPrefixTemplate, renderPrefix, sequenceScope, type DocumentKind, type DocumentNumbering } from '@rental/core';
 import { withTenant, type Db } from '../client';
 import { numberSequences } from '../schema';
 import { audit, type Actor } from './audit';
@@ -10,7 +10,7 @@ const KINDS: DocumentKind[] = ['quote', 'invoice', 'receipt'];
 /** Next number per document kind for one location code ("Q-AUS-" → 1043). */
 export function getNextNumbers(db: Db, tenantId: string, numbering: DocumentNumbering, locCode: string) {
   return withTenant(db, tenantId, async (tx) => {
-    const prefixes = KINDS.map((k) => ({ kind: k, prefix: renderPrefix(numbering[`${k}Prefix`], { loc: locCode }) }));
+    const prefixes = KINDS.map((k) => ({ kind: k, prefix: renderPrefix(eventPrefixTemplate(numbering, k), { loc: locCode }) }));
     const scopes = prefixes.map((p) => sequenceScope(p.kind, p.prefix));
     const rows = await tx.select().from(numberSequences).where(inArray(numberSequences.scope, scopes));
     return Object.fromEntries(

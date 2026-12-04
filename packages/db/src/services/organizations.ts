@@ -47,7 +47,7 @@ export async function getTenantBySlug(db: Db, slug: string): Promise<Tenant | nu
 
 export type UserTenant = {
   tenant_id: string; slug: string; name: string; role: Role; brand_color: string; logo_file_id: string | null;
-  status: string; onboarded: boolean; locations: number;
+  status: string; onboarded: boolean; locations: number; verticals: string[];
 };
 
 /** Organizations a user belongs to (crosses tenants, so it uses a SECURITY DEFINER function). */
@@ -411,4 +411,22 @@ export async function saveImage(db: Db, tenantId: string, userId: string, file: 
   if (!(IMAGE_MIME as readonly string[]).includes(file.mime)) throw new OrgError('Upload a PNG, JPG or WebP photo.', 'invalid');
   if (file.bytes.length > IMAGE_MAX_BYTES) throw new OrgError('The photo must be 4 MB or smaller.', 'invalid');
   return withTenant(db, tenantId, (tx) => storeFile(tx, tenantId, userId, file, purpose, true));
+}
+
+/** Sign-up "Your business" screen: the business phone, so onboarding does not ask again (DR-19). */
+export async function setWorkspacePhone(db: Db, tenantId: string, actor: Actor, phone: string) {
+  return withTenant(db, tenantId, async (tx) => {
+    await tx.update(tenants).set({ phone, updatedAt: new Date() } as never).where(eq(tenants.id, tenantId));
+    await audit(tx, tenantId, actor, { type: 'tenant', id: tenantId }, 'tenant.phone_set', { phone });
+  });
+}
+
+/** A free workspace address from a business name: desert-wheels, then desert-wheels-2, -3 ... (DR-02). */
+export async function freeSlugFor(db: Db, base: string): Promise<string> {
+  const root = base.replace(/-+$/, '').slice(0, 34) || 'rental';
+  for (let i = 1; i <= 50; i++) {
+    const s = i === 1 ? root : `${root}-${i}`;
+    if (await isSlugAvailable(db, s)) return s;
+  }
+  return `${root}-${randomUUID().slice(0, 6)}`;
 }

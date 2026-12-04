@@ -1,5 +1,6 @@
 'use server';
 
+import { replanCarReminders } from '@rental/cars/server';
 import { revalidatePath } from 'next/cache';
 import { z } from 'zod';
 import {
@@ -28,6 +29,8 @@ export async function saveMessagingAction(slug: string, input: unknown): Promise
     if (!parsed.success) return invalid(parsed.error);
     await updatePreferences(db, ctx.tenant.id, ctx.actor, 'messaging', parsed.data);
     const r = await replanAll(db, ctx.tenant.id);
+    // Car bookings: reminders follow the new timing.
+    if (ctx.tenant.verticals.includes('cars')) await replanCarReminders(db, ctx.tenant.id);
     refresh(slug);
     return {
       ok: true,
