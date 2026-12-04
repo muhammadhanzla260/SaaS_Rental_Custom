@@ -1,5 +1,6 @@
 'use client';
 
+import type { QuickBooksBadgeData } from '@/components/accounting/quickbooks-badge';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import { Plus, Search, Upload } from 'lucide-react';
 import { useEffect, useRef, useState, useTransition } from 'react';
@@ -21,8 +22,9 @@ const AVATAR = [['#E6ECFF', '#233FB8'], ['#0B0D12', '#D4FF3A'], ['#F1EAFE', '#5B
 const avatarOf = (id: string) => AVATAR[parseInt(id.slice(0, 2), 16) % AVATAR.length]!;
 
 export function CustomersView({
-  slug, rows, counts, filter, q, profile, currency, country, perms, cars = false, both = false,
+  slug, rows, counts, filter, q, profile, currency, country, perms, cars = false, both = false, accounting = null,
 }: {
+  accounting?: QuickBooksBadgeData | null;
   cars?: boolean;
   both?: boolean;
   slug: string; rows: Row[]; counts: { all: number; people: number; organizations: number; repeat: number }; filter: string; q: string;
@@ -80,6 +82,7 @@ export function CustomersView({
       onEdit={() => setForm({ id: profile.id, draft: customerDraft(profile, profile.referredBy?.name ?? '') })}
       onClose={narrow ? undefined : () => go({ id: null })}
       compact={narrow}
+      accounting={accounting}
     />
   );
 

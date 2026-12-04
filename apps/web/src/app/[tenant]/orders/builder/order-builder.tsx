@@ -1,5 +1,6 @@
 'use client';
 
+import { QuickBooksBadge, type QuickBooksBadgeData } from '@/components/accounting/quickbooks-badge';
 import { Copy } from 'lucide-react';
 import { useRouter } from 'next/navigation';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
@@ -28,7 +29,7 @@ import type { BuilderCredit, BuilderCustomer, BuilderData, BuilderProduct, Draft
 // Line keys are UI ids, regenerated on every load, so they are left out too.
 const snap = (d: Draft) => JSON.stringify({ ...d, coupon: null, milesNote: null, lines: d.lines.map(({ key: _key, ...l }) => l) });
 
-export function OrderBuilder({ data, coach = null }: { data: BuilderData; coach?: CoachCardData | null }) {
+export function OrderBuilder({ data, coach = null, accounting = null }: { data: BuilderData; coach?: CoachCardData | null; accounting?: QuickBooksBadgeData | null }) {
   const router = useRouter();
   const toast = useToast();
   const money = useCallback((c: number) => formatMoney(c, data.currency), [data.currency]);
@@ -469,6 +470,7 @@ export function OrderBuilder({ data, coach = null }: { data: BuilderData; coach?
         }
       />
       <PageBody wide className="pb-32 lg:pb-16">
+        {meta.id && accounting && <div className="mb-4"><QuickBooksBadge data={accounting} kind="invoice" label={`Invoice ${meta.number}`} slug={data.slug} /></div>}
         {cancelled && <Notice kind="danger" className="mb-4">Cancelled{data.order?.cancelReason ? `: ${data.order.cancelReason}` : ''}. Reopen it to make changes.</Notice>}
         {booked && data.order?.unpaidReason && meta.paidCents === 0 && (
           <Notice kind="warning" className="mb-4">Booked without payment · {data.order.unpaidReason}{data.order.expectedPaymentOn ? ` · expected ${data.order.expectedPaymentOn}` : ''}{data.order.followUpNotes ? ` · ${data.order.followUpNotes}` : ''}</Notice>
