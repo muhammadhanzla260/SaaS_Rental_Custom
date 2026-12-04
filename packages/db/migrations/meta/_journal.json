@@ -477,6 +477,13 @@
       "when": 1795070258183,
       "tag": "0068_quickbooks",
       "breakpoints": true
+    },
+    {
+      "idx": 69,
+      "version": "7",
+      "when": 1795156658183,
+      "tag": "0069_activity_log",
+      "breakpoints": true
     }
   ]
 }

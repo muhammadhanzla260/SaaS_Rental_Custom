@@ -19,7 +19,7 @@ const dir = resolve(repoRoot, 'packages/db/migrations');
 const FIRST_CHECKED = 44;
 // Tables with RLS on and no tenant policy, reached only through definer functions.
 // Tables with no workspace: RLS on with no policy, reached only through definer functions (see check-policies EXEMPT).
-const LOGIN_TABLES = new Set(['two_factors', 'webhook_events', 'auth_throttle']);
+const LOGIN_TABLES = new Set(['two_factors', 'webhook_events', 'auth_throttle', 'activity_events']);
 const HOT = /\bON\s+"?(orders|order_lines|messages|audit_log)"?\b/i;
 
 const problems: string[] = [];

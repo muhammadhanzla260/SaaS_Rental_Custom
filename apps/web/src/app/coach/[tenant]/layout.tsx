@@ -5,6 +5,7 @@ import { TenantThemeDefault } from '@/components/theme';
 import { InlineScript } from '@/components/inline-script';
 import { themeScript } from '@/lib/theme-script';
 import { fileUrl } from '@/lib/urls';
+import { ActivityMount } from '@/components/activity-mount';
 import { getTenantContext } from '@/server/context';
 import { PortalChrome } from './portal-chrome';
 
@@ -25,6 +26,7 @@ export default async function CoachLayout({ children, params }: { children: Reac
       <style dangerouslySetInnerHTML={{ __html: themeCss(tenant.brandColor, tenant.radius as Corners) }} />
       <TenantThemeDefault mode={tenant.themeMode} />
       <InlineScript html={themeScript(tenant.themeMode)} />
+      <ActivityMount slug={slug} />
       <PortalChrome
         slug={slug}
         orgName={tenant.name}

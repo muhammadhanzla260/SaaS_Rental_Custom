@@ -27,12 +27,19 @@ export const onRequestError: Instrumentation.onRequestError = async (err, reques
   const { reportError } = await import('./server/log');
   const { scrubPath } = await import('@rental/core/observability');
   const header = request.headers['x-request-id'];
-  reportError(err, {
+  const digest = typeof err === 'object' && err !== null && 'digest' in err ? String((err as { digest: unknown }).digest) : undefined;
+  const reference = reportError(err, {
     requestId: Array.isArray(header) ? header[0] : header,
     path: scrubPath(request.path),
     method: request.method,
     routeType: context.routeType,
     routePath: context.routePath,
-    digest: typeof err === 'object' && err !== null && 'digest' in err ? String((err as { digest: unknown }).digest) : undefined,
+    digest,
+  });
+  // Platform activity log: who hit it, in which workspace (the path keeps its query; cleanPath blanks secrets).
+  const { logServerError } = await import('./server/error-activity');
+  await logServerError({
+    headers: request.headers, path: request.path, method: request.method, routeType: context.routeType, routePath: context.routePath, reference, digest,
+    message: err instanceof Error ? `${err.name}: ${err.message}` : String(err),
   });
 };

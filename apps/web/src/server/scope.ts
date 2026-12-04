@@ -7,8 +7,12 @@ import { setLocationScope } from '@rental/db';
  * Which locations the signed-in member may see, for this request only (QA B-14). getTenantContext
  * fills it in; withTenant passes it to the database, where row-level security does the limiting.
  * Server actions get their own holder from run(); pages share one per request through React cache.
+ *
+ * The holder also remembers who is acting in which workspace (set by getTenantContext after the
+ * membership check), so run() can write the action to the platform activity log afterwards.
  */
-type Holder = { locationIds: string[] | null };
+export type RequestWho = { tenantId: string; userId: string; sessionKey: string; support: boolean };
+export type Holder = { locationIds: string[] | null; who?: RequestWho };
 const actionScope = new AsyncLocalStorage<Holder>();
 const pageScope = cache((): Holder => ({ locationIds: null }));
 
@@ -18,8 +22,17 @@ export function setRequestLocations(ids: string[] | null) {
   holder().locationIds = ids;
 }
 
-export function inActionScope<T>(fn: () => Promise<T>) {
-  return actionScope.run({ locationIds: null }, fn);
+export function setRequestWho(who: RequestWho) {
+  try {
+    holder().who = who;
+  } catch {
+    // Outside a request (tests, scripts): nothing to remember.
+  }
+}
+
+/** Runs a server action in its own holder; pass one in to read it afterwards (run() does, for the activity log). */
+export function inActionScope<T>(fn: () => Promise<T>, h: Holder = { locationIds: null }) {
+  return actionScope.run(h, fn);
 }
 
 setLocationScope(() => {
