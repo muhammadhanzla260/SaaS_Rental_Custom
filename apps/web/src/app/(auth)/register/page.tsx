@@ -1,7 +1,7 @@
 import { AuthHero, AuthSplit } from '@/components/auth/split';
 import { authLang } from '@/components/auth/lang';
 import { getSession } from '@/server/context';
-import { pickVertical } from '@/lib/features';
+import { carsEnabled, pickVertical } from '@/lib/features';
 import { BusinessForm } from './business-form';
 import { StartForm } from './start-form';
 
@@ -22,7 +22,7 @@ export default async function RegisterPage({ searchParams }: { searchParams: Pro
       {session?.user.emailVerified ? (
         <BusinessForm copy={copy} domain={domain} vertical={vertical} signedIn={{ name: session.user.name, email: session.user.email }} />
       ) : (
-        <StartForm copy={copy} vertical={vertical} email={sp.email ?? ''} />
+        <StartForm copy={copy} vertical={vertical} email={sp.email ?? ''} chooseVertical={carsEnabled()} />
       )}
     </AuthSplit>
   );

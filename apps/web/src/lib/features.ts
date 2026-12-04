@@ -1,12 +1,12 @@
 import 'server-only';
 
 /**
- * Car rental is hidden unless CARS_ENABLED=true (owner, 4 Dec 2026: sell event rental first). Hidden means: sign-up and
- * sign-in are for event rental only, a new car rental business cannot be created, and the public car booking page is
- * off. The code is there; nothing reaches it until the switch is on.
+ * Car rental is on: each business chooses at sign-up whether it rents cars or event equipment (owner, 4 Dec 2026).
+ * CARS_ENABLED=false is an emergency off switch only: sign-up/sign-in become event rental only, no new car rental
+ * business can be created and the public car booking page is off. Unset (the normal case) means on.
  */
-export const carsEnabled = () => process.env.CARS_ENABLED === 'true';
+export const carsEnabled = () => process.env.CARS_ENABLED !== 'false';
 
-/** Which kind of business a sign-up/sign-in page is for: events always; cars only when car rental is switched on. */
+/** Which kind of business a sign-up/sign-in page is for: events always; cars unless car rental is switched off. */
 export const pickVertical = (asked: string | undefined | null): 'events' | 'cars' =>
   carsEnabled() ? (asked === 'events' ? 'events' : 'cars') : 'events';
