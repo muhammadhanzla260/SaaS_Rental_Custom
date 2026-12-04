@@ -2,7 +2,7 @@
 
 import { Check } from 'lucide-react';
 import type { OrderSummary } from '@rental/core';
-import { cx } from '@/components/kit';
+import { cx, decimalText } from '@/components/kit';
 import { num } from './draft';
 import type { BuilderCredit, Draft, DepositRule } from './types';
 
@@ -18,7 +18,7 @@ function Cell({ value, onChange, label, placeholder, width = 'w-20', disabled, t
       value={value}
       placeholder={placeholder}
       disabled={disabled}
-      onChange={(e) => onChange(e.target.value)}
+      onChange={(e) => onChange(decimalText(e.target.value))}
       className={cx(
         'mono h-8 rounded-[8px] border border-white/10 bg-white/[0.06] px-2 text-end text-[13px] text-white placeholder:text-white/35',
         'transition-[border-color,box-shadow] focus:border-volt focus:shadow-[0_0_0_3px_rgb(212_255_58/0.18)] focus:outline-none disabled:opacity-60',

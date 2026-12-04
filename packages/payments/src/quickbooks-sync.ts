@@ -185,11 +185,27 @@ async function removeRemote(ctx: Ctx, qboEntity: string, link: AccountingEntity,
   await deleteLink(ctx.db, ctx.tenantId, link, localId);
 }
 
+/**
+ * Our own payments and credits change the invoice (and credit memo) in QuickBooks: its balance, and so its SyncToken.
+ * Remember the new token, so the next update does not mistake our own change for someone editing it in QuickBooks.
+ */
+async function rememberToken(ctx: Ctx, qboEntity: string, link: AccountingEntity, localId: string) {
+  try {
+    const l = await getLink(ctx.db, ctx.tenantId, link, localId);
+    if (!l || l.fingerprint === 'void') return;
+    const cur = await ctx.qbo.get(qboEntity, l.remoteId);
+    if (cur.SyncToken !== l.syncToken) await saveLink(ctx.db, ctx.tenantId, { entity: link, localId, remoteId: l.remoteId, syncToken: cur.SyncToken, fingerprint: l.fingerprint });
+  } catch {
+    // Only a log note depends on it.
+  }
+}
+
 /** A credit memo applied to an invoice with a $0 payment (kept in step when the amount changes; removed at 0). */
-async function appliedCredit(ctx: Ctx, p: { key: string; customer: Ref; invoiceId: string; day: string; docNumber: string; item: Ref; cents: number; description: string; note: string; label: string }) {
+async function appliedCredit(ctx: Ctx, p: { orderId: string; key: string; customer: Ref; invoiceId: string; day: string; docNumber: string; item: Ref; cents: number; description: string; note: string; label: string }) {
   if (p.cents <= 0) {
     await removeRemote(ctx, 'Payment', 'apply_payment', p.key);
     await removeRemote(ctx, 'CreditMemo', 'credit_memo', p.key);
+    await rememberToken(ctx, 'Invoice', 'invoice', p.orderId);
     return null;
   }
   const memo = await put(ctx, {
@@ -197,11 +213,15 @@ async function appliedCredit(ctx: Ctx, p: { key: string; customer: Ref; invoiceI
     body: creditMemoBody({ customer: p.customer, day: p.day, docNumber: p.docNumber, item: p.item, cents: p.cents, description: p.description, note: p.note }),
     describe: (created) => `${created ? 'Credit memo created' : 'Credit memo updated'}: ${money(p.cents)}. ${p.description}.`,
   });
-  await put(ctx, {
+  const applied = await put(ctx, {
     qboEntity: 'Payment', link: 'apply_payment', localId: p.key, label: p.label, entityWord: 'credit_memo',
     body: applyCreditBody({ customer: p.customer, day: p.day, invoiceId: p.invoiceId, memoId: memo.id, cents: p.cents, note: `${p.note} (applies the credit memo to the invoice; no money moves)` }),
     describe: () => `Credit memo applied to the invoice (${money(p.cents)}).`,
   });
+  if (memo.sent || applied.sent) {
+    await rememberToken(ctx, 'Invoice', 'invoice', p.orderId);
+    await rememberToken(ctx, 'CreditMemo', 'credit_memo', p.key);
+  }
   return memo.id;
 }
 
@@ -265,7 +285,7 @@ async function sendOrder(ctx: Ctx, orderId: string): Promise<SentOrder | null> {
   // (refunds then come off as refund receipts).
   if (ord.status === 'cancelled') {
     await appliedCredit(ctx, {
-      key: `cancel:${ord.id}`, customer, invoiceId: inv.id, day: o.dates.booked, docNumber: `${ord.number}-C`.slice(0, 21), item: ctx.refs.items.cancellation,
+      orderId: ord.id, key: `cancel:${ord.id}`, customer, invoiceId: inv.id, day: o.dates.booked, docNumber: `${ord.number}-C`.slice(0, 21), item: ctx.refs.items.cancellation,
       cents: cancelledOpenCents(o, totalCents), description: `Order ${ord.number} cancelled: the unpaid balance is cleared`, note: `Rent Hatch order ${ord.number} cancelled`, label: ord.number,
     });
   }
@@ -297,6 +317,7 @@ async function sendPayment(ctx: Ctx, paymentId: string) {
     await saveLink(ctx.db, ctx.tenantId, { entity: 'payment', localId: p.id, remoteId: link.remoteId, fingerprint: 'void' });
     await logSync(ctx.db, ctx.tenantId, { entity: 'payment', localId: p.id, label, action: 'void', ok: true, message: 'Payment voided in Rent Hatch: voided in QuickBooks too.', userId: ctx.userId });
     ctx.out.sent++;
+    await rememberToken(ctx, 'Invoice', 'invoice', r.order.id);
     await ensureOrder(ctx, r.order.id); // its tip and card fee lines come off the invoice
     return;
   }
@@ -310,7 +331,7 @@ async function sendPayment(ctx: Ctx, paymentId: string) {
   if (p.method === 'gift_card') {
     const free = r.giftCard?.free ?? false;
     const memoId = await appliedCredit(ctx, {
-      key: `pay:${p.id}`, customer: inv.customer, invoiceId: inv.invoiceId, day: r.day, docNumber: `${p.number}-GC`.slice(0, 21),
+      orderId: r.order.id, key: `pay:${p.id}`, customer: inv.customer, invoiceId: inv.invoiceId, day: r.day, docNumber: `${p.number}-GC`.slice(0, 21),
       item: free ? ctx.refs.items.discount : ctx.refs.items.gift_card, cents: total,
       description: `Gift card${r.giftCard ? ` ending ${r.giftCard.last4}` : ''} used${free ? ' (giveaway card)' : ''}`, note: `Rent Hatch payment ${p.number}`, label,
     });
@@ -325,11 +346,12 @@ async function sendPayment(ctx: Ctx, paymentId: string) {
     const cur = await ctx.qbo.get<{ Balance?: number }>('Invoice', inv.invoiceId);
     applied = Math.min(total, Math.round((cur.Balance ?? dollars(total)) * 100));
   }
-  await put(ctx, {
+  const sent = await put(ctx, {
     qboEntity: 'Payment', link: 'payment', localId: p.id, label,
     body: paymentBody(r, inv.customer, inv.invoiceId, method, ctx.s.depositAccountId, applied),
     describe: (created) => `${created ? 'Payment' : 'Payment updated'}: ${money(total)}${p.tipCents ? ` (tip ${money(p.tipCents)})` : ''}${p.feeCents ? ` (card fee ${money(p.feeCents)})` : ''}${applied < total ? `; ${money(total - applied)} left as customer credit` : ''}.`,
   });
+  if (sent.sent) await rememberToken(ctx, 'Invoice', 'invoice', r.order.id);
 }
 
 async function sendRefund(ctx: Ctx, refundId: string) {

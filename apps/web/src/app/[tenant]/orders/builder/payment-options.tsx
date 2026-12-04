@@ -361,7 +361,7 @@ function Body(props: Props & { setLocked: (x: boolean) => void }) {
     </div>
   );
   const option = (key: Plan, label: string, value: React.ReactNode, className?: string) => (
-    <div role="radio" aria-checked={plan === key} tabIndex={0} onClick={() => choosePlan(key)} onKeyDown={(e) => { if (e.key === ' ' || e.key === 'Enter') { e.preventDefault(); choosePlan(key); } }}
+    <div role="radio" aria-checked={plan === key} tabIndex={0} onClick={() => choosePlan(key)} onKeyDown={(e) => { if (e.target !== e.currentTarget) return; /* keys typed in the amount box are the box's */ if (e.key === ' ' || e.key === 'Enter') { e.preventDefault(); choosePlan(key); } }}
       className={cx('press flex min-h-14 cursor-pointer items-center gap-3 rounded-[var(--radius-card)] border px-4 py-3', plan === key ? 'border-accent bg-accent-soft/25 shadow-[0_0_0_1px_var(--accent)]' : 'border-subtle bg-surface hover:border-control', className)}>
       <span className={cx('grid size-[18px] shrink-0 place-items-center rounded-full border', plan === key ? 'border-accent bg-accent' : 'border-control')}>{plan === key && <span className="size-1.5 rounded-full bg-on-accent" />}</span>
       <span className="flex-1 text-[14px] font-semibold text-fg">{label}</span>

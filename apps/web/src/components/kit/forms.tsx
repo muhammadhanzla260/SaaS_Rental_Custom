@@ -40,8 +40,33 @@ export function Field({
 // ComponentProps includes `ref` (a plain prop in React 19), so callers can focus or read the caret.
 type InputProps = ComponentProps<'input'> & { invalid?: boolean; mono?: boolean };
 
+/** Amount boxes (inputMode "decimal"): only digits and one decimal point get in ("$1,250.5a" -> "1250.5"). */
+export function decimalText(v: string) {
+  const digits = v.replace(/[^\d.]/g, '');
+  const dot = digits.indexOf('.');
+  return dot === -1 ? digits : `${digits.slice(0, dot + 1)}${digits.slice(dot + 1).replace(/\./g, '')}`;
+}
+
+function cleanDecimal(rest: InputProps): InputProps {
+  if (rest.inputMode !== 'decimal' || !rest.onChange) return rest;
+  const onChange = rest.onChange;
+  return {
+    ...rest,
+    onChange: (e) => {
+      const el = e.target;
+      const clean = decimalText(el.value);
+      if (clean !== el.value) {
+        const caret = Math.max(0, (el.selectionStart ?? clean.length) - (el.value.length - clean.length));
+        el.value = clean;
+        try { el.setSelectionRange(caret, caret); } catch { /* not focused */ }
+      }
+      onChange(e);
+    },
+  };
+}
+
 export function Input({ className, invalid, mono, ...rest }: InputProps) {
-  return <input aria-invalid={invalid || undefined} className={cx(sized(controlClass, className), mono && 'mono', className)} {...rest} />;
+  return <input aria-invalid={invalid || undefined} className={cx(sized(controlClass, className), mono && 'mono', className)} {...cleanDecimal(rest)} />;
 }
 
 /** Input with a fixed prefix/suffix (".renthatch.org", "mi", "$"). */
@@ -56,7 +81,7 @@ export function AffixInput({ prefix, suffix, className, invalid, mono, ...rest }
       )}
     >
       {prefix && <span className="flex shrink-0 items-center border-e border-subtle bg-sunken px-3 text-[13px] text-fg-2">{prefix}</span>}
-      <input aria-invalid={invalid || undefined} className={cx('min-w-0 flex-1 bg-transparent px-3 text-sm text-fg placeholder:text-fg-3 focus:outline-none', mono && 'mono')} {...rest} />
+      <input aria-invalid={invalid || undefined} className={cx('min-w-0 flex-1 bg-transparent px-3 text-sm text-fg placeholder:text-fg-3 focus:outline-none', mono && 'mono')} {...cleanDecimal(rest)} />
       {suffix && <span className="mono flex shrink-0 items-center border-s border-subtle bg-sunken px-3 text-[13px] text-fg-2">{suffix}</span>}
     </div>
   );
