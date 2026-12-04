@@ -159,6 +159,14 @@ export function ToastProvider({ children }: { children: ReactNode }) {
   const show = useCallback((text: ReactNode, kind: ToastMsg['kind'] = 'ok') => {
     if (timer.current) clearTimeout(timer.current);
     setMsg({ id: Date.now(), text, kind });
+    // The platform activity log records what people were told (components/activity-tracker.tsx).
+    if (typeof text === 'string' || typeof text === 'number') {
+      try {
+        window.dispatchEvent(new CustomEvent('rh:toast', { detail: { kind, text: String(text) } }));
+      } catch {
+        // Old browsers: nothing to record.
+      }
+    }
     timer.current = setTimeout(() => setMsg(null), kind === 'error' ? 5000 : 3000);
   }, []);
   return (

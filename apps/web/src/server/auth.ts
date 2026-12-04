@@ -9,6 +9,7 @@ import { twoFactor } from 'better-auth/plugins/two-factor';
 import { PASSWORD_MIN } from '@rental/core';
 import { clientAddress } from '@rental/core/edge';
 import { schema, THROTTLE, throttleClear, throttleHit, twoFactorEnabledFor } from '@rental/db';
+import { logAuthEvent } from './auth-activity';
 import { authUserByEmail } from './auth-users';
 import { db } from './db';
 import { platformEmail, sendPlatformEmail } from './mailer';
@@ -73,7 +74,10 @@ export const auth = betterAuth({
         const email = String((ctx.body as { email?: string } | undefined)?.email ?? '').trim().toLowerCase();
         const ip = ctx.headers ? clientAddress(ctx.headers, { header: 'x-rh-client-ip' }) : 'unknown';
         const wait = Math.max(await throttleHit(db, `login:${email}`, THROTTLE.loginAccount), await throttleHit(db, `login-ip:${ip}`, THROTTLE.loginAddress));
-        if (wait) throw new APIError('TOO_MANY_REQUESTS', { message: `Too many attempts. Try again in ${Math.ceil(wait / 60)} minute${wait > 60 ? 's' : ''}, or use Forgot password.` });
+        if (wait) {
+          logAuthEvent(ctx, { name: 'Sign-in blocked: too many attempts', outcome: 'fail', email, message: `Locked for ${Math.ceil(wait / 60)} min` });
+          throw new APIError('TOO_MANY_REQUESTS', { message: `Too many attempts. Try again in ${Math.ceil(wait / 60)} minute${wait > 60 ? 's' : ''}, or use Forgot password.` });
+        }
       }
     }),
     after: createAuthMiddleware(async (ctx) => {
@@ -81,6 +85,8 @@ export const auth = betterAuth({
       if (ctx.path === '/sign-in/email' && ctx.context.newSession) {
         await throttleClear(db, `login:${ctx.context.newSession.user.email.toLowerCase()}`);
       }
+      // Platform activity log: sign-ins, failed sign-ins, codes, links, sign-out (never throws).
+      logAuthEvent(ctx);
     }),
   },
   plugins: [

@@ -18,6 +18,7 @@ const EXEMPT: Record<string, string> = {
   platform_impersonations: 'RLS on with no policy = no access for the app role; only definer functions read it',
   released_slugs: 'RLS on with no policy = no access for the app role; only definer functions read it',
   auth_throttle: 'RLS on with no policy = no access for the app role; only app_throttle_* definer functions (0058)',
+  activity_events: 'platform activity log: RLS on with no policy; written by app_log_activity, read only by the platform owner through app_platform_activity* (0069)',
 };
 
 const sql = postgres(requireEnv('DATABASE_URL_OWNER'), { max: 1, onnotice: () => {} });

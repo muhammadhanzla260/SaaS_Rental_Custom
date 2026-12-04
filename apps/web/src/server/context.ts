@@ -7,7 +7,8 @@ import { can, FIELD_ROLES, LOCATION_SCOPED_ROLES, parsePreferences, SETTINGS_ROL
 import { activeImpersonation, isPlatformAdmin, memberLocationIds, resolveTenantMembership, type Actor } from '@rental/db';
 import { auth } from './auth';
 import { db } from './db';
-import { setRequestLocations } from './scope';
+import { sessionKeyOf } from './activity';
+import { setRequestLocations, setRequestWho } from './scope';
 
 export const getSession = cache(async () => auth.api.getSession({ headers: await headers() }));
 
@@ -64,6 +65,9 @@ export const getTenantContext = cache(async (slug: string) => {
     impersonation = await activeImpersonation(db, user.id, session.session.token, tenant.id);
     if (!impersonation) notFound();
   }
+
+  // Who is acting where, for the platform activity log (run() writes it after the action).
+  setRequestWho({ tenantId: tenant.id, userId: user.id, sessionKey: sessionKeyOf(session.session.token) ?? '', support: !!impersonation });
 
   const role: Role = membership ? (membership.role as Role) : 'viewer';
   // A Manager or Sales member limited to some locations sees only those (row-level security does it).
