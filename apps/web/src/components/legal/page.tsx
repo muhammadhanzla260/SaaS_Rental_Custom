@@ -30,8 +30,9 @@ export function LegalDocument({ title, intro, sections }: { title: string; intro
         <section className="mt-10 border-t border-black/10 pt-6">
           <h2 className="font-display text-xl font-bold text-fg">Contact</h2>
           <address className="legal-body mt-3 not-italic">
-            <p>{LEGAL.legalName ? `${LEGAL.legalName} (${LEGAL.brand})` : LEGAL.brand}{LEGAL.address && <><br />{LEGAL.address}</>}</p>
+            <p>{LEGAL.legalName || LEGAL.brand}{LEGAL.address && <><br />{LEGAL.address}</>}</p>
             <p>
+              Phone: <a href={`tel:${LEGAL.phone.replace(/[^+\d]/g, '')}`}>{LEGAL.phone}</a><br />
               Support: <a href={`mailto:${LEGAL.emails.support}`}>{LEGAL.emails.support}</a><br />
               Privacy requests: <a href={`mailto:${LEGAL.emails.privacy}`}>{LEGAL.emails.privacy}</a><br />
               Security reports: <a href={`mailto:${LEGAL.emails.security}`}>{LEGAL.emails.security}</a><br />
