@@ -11,7 +11,7 @@ import { fill, type AuthCopy } from '@/lib/auth-copy';
 import { registerStartAction } from '@/server/actions/auth';
 
 /** Sign-up screen 1: what you rent, email, password. Nothing technical (DR-02). */
-export function StartForm({ copy, vertical, email: initialEmail }: { copy: AuthCopy; vertical: 'cars' | 'events'; email: string }) {
+export function StartForm({ copy, vertical, email: initialEmail, chooseVertical = true }: { copy: AuthCopy; vertical: 'cars' | 'events'; email: string; chooseVertical?: boolean }) {
   const router = useRouter();
   const [rents, setRents] = useState<'cars' | 'events'>(vertical);
   const [email, setEmail] = useState(initialEmail);
@@ -57,6 +57,7 @@ export function StartForm({ copy, vertical, email: initialEmail }: { copy: AuthC
       <p className="mt-2 text-base text-fg-2">{copy.trialSub}</p>
       {error && <Notice kind="danger" className="mt-5">{error}</Notice>}
 
+      {chooseVertical && (
       <fieldset className="mt-6">
         <legend className="mb-2 text-sm font-semibold text-fg">{copy.whatRent}</legend>
         <div className="grid grid-cols-2 gap-2">
@@ -69,6 +70,7 @@ export function StartForm({ copy, vertical, email: initialEmail }: { copy: AuthC
           ))}
         </div>
       </fieldset>
+      )}
 
       <div className="mt-6 flex flex-col gap-5">
         <Field label={copy.email} htmlFor="r-email" error={errors.email}>
