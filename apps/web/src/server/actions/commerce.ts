@@ -615,7 +615,7 @@ export async function cancelOrderAction(slug: string, id: string, input: unknown
     const o = await getOrder(db, ctx.tenant.id, orderId);
     if (!o) return { ok: false, error: 'Order not found.' };
     if (c.outcome !== 'none' && Math.round(c.amount * 100) > o.paidCents) return { ok: false, error: 'That is more than was paid.' };
-    const done = c.outcome === 'refund' ? await refundToCards(db, ctx.tenant.id, ctx.actor, orderId, Math.round(c.amount * 100), `Cancelled ${o.number}: ${c.reason}`) : [];
+    const done = c.outcome === 'refund' ? await refundToCards(db, ctx.tenant.id, ctx.actor, orderId, Math.round(c.amount * 100), `Cancelled ${o.number}: ${c.reason}`, { refundCardFee: c.refundCardFee ?? ctx.prefs.payments.refundCardFee }) : [];
     const r = await cancelOrder(db, ctx.tenant.id, ctx.actor, orderId, ctx.prefs, c, done);
     // No revalidatePath: it would refresh this page mid-result (the new version remounts the editor).
     // Every page is rendered per request, so others are fresh anyway; Done reloads the order.

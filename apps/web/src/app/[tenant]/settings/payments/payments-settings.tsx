@@ -286,6 +286,10 @@ function CardExtras({ slug, initial, connected, readOnly, onDone }: {
           hint="Added on top of online card payments only (0 to 4%). Some states and card rules limit card fees, so check before you switch it on.">
           <Input id="card-fee" inputMode="decimal" value={fee} placeholder="No fee" onChange={(e) => setFee(e.target.value)} className="max-w-[160px]" />
         </Field>
+        {Number(fee || 0) > 0 && (
+          <Toggle checked={connected && v.refundCardFee} label="When refunding, give the card fee back by default"
+            sub="You choose on every refund; this only sets what the refund screen starts with. Some states expect the fee back, so check your rules." onChange={(on) => setV((p) => ({ ...p, refundCardFee: on }))} />
+        )}
         {!readOnly && connected && <Button size="sm" className="self-start" pending={pending} disabled={!dirty} onClick={save}>Save</Button>}
       </fieldset>
     </Card>

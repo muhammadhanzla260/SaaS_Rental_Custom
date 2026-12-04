@@ -100,6 +100,8 @@ export const paymentExtrasSchema = z.object({
   /** Percent added to online card payments. Off by default: some states and card rules restrict it. */
   cardFeePercent: z.coerce.number().min(0, 'Use 0 or more.').max(4, 'Keep the card fee at 4% or less.').default(0)
     .transform((v) => Math.round(v * 100) / 100),
+  /** When a card payment is refunded in full, give the card fee back too. Off: the business keeps the fee. */
+  refundCardFee: z.boolean().default(false),
 });
 export type PaymentExtras = z.infer<typeof paymentExtrasSchema>;
 

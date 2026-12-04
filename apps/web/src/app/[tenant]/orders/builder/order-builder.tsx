@@ -596,7 +596,7 @@ export function OrderBuilder({ data, coach = null }: { data: BuilderData; coach?
         <>
           <CancelOrderModal
             open={cancelOpen} onClose={() => setCancelOpen(false)} onDone={reloadOrder} slug={data.slug} orderId={meta.id} number={meta.number}
-            firstName={d.customer?.firstName || d.customer?.name.split(' ')[0] || 'The customer'} paidCents={meta.paidCents} cardPaidCents={data.order?.cardPaidCents ?? 0} giftCardPaidCents={data.order?.giftCardPaidCents ?? 0}
+            firstName={d.customer?.firstName || d.customer?.name.split(' ')[0] || 'The customer'} paidCents={meta.paidCents} cardPaidCents={data.order?.cardPaidCents ?? 0} giftCardPaidCents={data.order?.giftCardPaidCents ?? 0} cardFeeCents={data.order?.cardFeeCents ?? 0} refundCardFeeDefault={data.order?.refundCardFeeDefault ?? false}
             money={money} canSettle={data.perms.refund} rainCheckMonths={data.rainCheckMonths}
             walletCents={data.credits.filter((c) => c.kind !== 'rain_check').reduce((s, c) => s + c.balanceCents, 0)}
           />

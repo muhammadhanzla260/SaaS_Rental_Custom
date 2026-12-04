@@ -124,6 +124,8 @@ export async function loadBuilder(slug: string, orderId: string | null, opts: { 
           multiDay: order.multiDay, discountNote: order.discountNote, cancelOutcome: order.cancelOutcome,
           cardPaidCents: refundable.filter((p) => p.gateway !== 'manual' && p.gatewayRef).reduce((s, p) => s + p.refundableCents, 0),
           giftCardPaidCents: refundable.filter((p) => p.method === 'gift_card').reduce((s, p) => s + p.refundableCents, 0),
+          cardFeeCents: refundable.filter((p) => p.gateway !== 'manual' && p.gatewayRef).reduce((s, p) => s + (p.feeCents ?? 0), 0),
+          refundCardFeeDefault: prefs.payments.refundCardFee,
           setupMap: map ? { id: map.id, name: map.filename, url: `/api/files/${ctx.tenant.id}/${map.id}` } : null,
           policyAcks: (order.policyAcks ?? {}) as Record<string, { at: string; by: string | null }>,
           eventLocationName: order.eventLocationName,

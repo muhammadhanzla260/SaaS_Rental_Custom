@@ -462,7 +462,7 @@ export async function chargeCardOnFile(
  * is asked with each row's id as its idempotency key; cancelOrder then marks them
  * done. The rest of the amount comes from cash/check payments (handed back by staff).
  */
-export async function refundToCards(db: Db, tenantId: string, actor: Actor, orderId: string, amountCents: number, reason: string) {
+export async function refundToCards(db: Db, tenantId: string, actor: Actor, orderId: string, amountCents: number, reason: string, opts: { refundCardFee?: boolean } = {}) {
   const { getOrder, markRefundSent, prepareCardRefunds } = await import('@rental/db');
   const order = await getOrder(db, tenantId, orderId);
   if (!order) throw new OrgError('Order not found.', 'not_found');
@@ -473,7 +473,14 @@ export async function refundToCards(db: Db, tenantId: string, actor: Actor, orde
   const stripe = stripeClient(creds.secret, creds.stripeAccountId);
   const done: { paymentId: string | null; cents: number; gateway: string; method: string; ref: string; refundId: string }[] = [];
   for (const r of rows) {
-    const ref = r.gatewayRef ?? (await refundForRow(stripe, r.intentRef, r.id)) ?? (await refundIntent(stripe, r.intentRef, reason, r.cents, r.id));
+    // The owner's choice (Settings › Payments): a payment refunded in full can give back its card fee too.
+    // The refund row stays the order's money; only what goes back to the card includes the fee.
+    let toCard = r.cents;
+    if (opts.refundCardFee) {
+      const pay = await findGatewayPayment(db, tenantId, r.intentRef);
+      if (pay && pay.feeCents > 0 && r.cents >= pay.amountCents) toCard += pay.feeCents;
+    }
+    const ref = r.gatewayRef ?? (await refundForRow(stripe, r.intentRef, r.id)) ?? (await refundIntent(stripe, r.intentRef, toCard > r.cents ? `${reason} (card fee refunded too)` : reason, toCard, r.id));
     if (!r.gatewayRef) await markRefundSent(db, tenantId, r.id, ref);
     done.push({ paymentId: r.paymentId, cents: r.cents, gateway: 'stripe', method: 'card', ref, refundId: r.id });
   }

@@ -386,6 +386,8 @@ export const cancelSchema = z.object({
   validUntil: z.union([z.literal(''), z.null(), z.iso.date()]).optional().transform((v) => v || null),
   /** Off for a duplicate or test order: cancel without telling the customer. */
   notifyCustomer: z.boolean().default(true),
+  /** Give the card fee back too on card payments refunded in full (chosen on each refund; Settings › Payments sets the default). */
+  refundCardFee: z.boolean().optional(),
 });
 export type CancelInput = z.input<typeof cancelSchema>;
 

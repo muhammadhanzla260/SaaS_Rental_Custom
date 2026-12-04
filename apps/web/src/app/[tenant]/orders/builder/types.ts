@@ -29,7 +29,7 @@ export type BuilderOrder = {
   id: string; number: string; status: string; version: number; locationId: string; customerId: string; eventType: string | null;
   startsAt: string; endsAt: string; multiDay: boolean; cancelOutcome: string | null;
   /** Paid by card through the gateway (can go back to the card on cancel). */
-  cardPaidCents: number; giftCardPaidCents: number; discountNote: string | null; setupMap: SetupMap | null; policyAcks: Record<string, { at: string; by: string | null }>; eventLocationName: string | null; eventAddress: Addr; customerAddressId: string | null;
+  cardPaidCents: number; giftCardPaidCents: number; cardFeeCents: number; refundCardFeeDefault: boolean; discountNote: string | null; setupMap: SetupMap | null; policyAcks: Record<string, { at: string; by: string | null }>; eventLocationName: string | null; eventAddress: Addr; customerAddressId: string | null;
   contact: { name: string; mobile: string; email: string; confirmed: boolean };
   eventMiles: number | null; milesOverridden: boolean; travelInfo: Record<string, unknown> | null;
   setupSurface: string | null; eventLocationFee: boolean; eventLocationFeeCents: number; billing: Billing;

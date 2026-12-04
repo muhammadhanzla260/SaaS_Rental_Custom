@@ -20,7 +20,7 @@ describe('payment options (release 1)', () => {
 
 describe('card extras (release 2)', () => {
   it('defaults: wallets on, everything else off, no card fee', () => {
-    expect(parsePreferences({}).payments).toEqual({ wallets: true, bankDebit: false, payLater: false, cashAppPay: false, cardFeePercent: 0 });
+    expect(parsePreferences({}).payments).toEqual({ wallets: true, bankDebit: false, payLater: false, cashAppPay: false, cardFeePercent: 0, refundCardFee: false });
   });
   it('asks Stripe only for what the owner switched on', () => {
     const x = (o: object) => paymentExtrasSchema.parse(o);

@@ -58,9 +58,11 @@ const OUTCOMES: { id: Outcome; label: string; sub: string; icon: typeof Wallet }
  * Always releases the items, stops reminders and the balance charge, and emails the cancellation.
  */
 export function CancelOrderModal({
-  open, onClose, onDone, slug, orderId, number, firstName, paidCents, cardPaidCents, giftCardPaidCents = 0, money, canSettle, rainCheckMonths, walletCents,
+  open, onClose, onDone, slug, orderId, number, firstName, paidCents, cardPaidCents, giftCardPaidCents = 0, cardFeeCents = 0, refundCardFeeDefault = false, money, canSettle, rainCheckMonths, walletCents,
 }: {
   open: boolean; onClose: () => void; onDone: () => void; slug: string; orderId: string; number: string; firstName: string; paidCents: number; cardPaidCents: number; giftCardPaidCents?: number;
+  /** Card fees the customer paid on this order's card payments, and whether a refund gives them back by default. */
+  cardFeeCents?: number; refundCardFeeDefault?: boolean;
   money: (c: number) => string; canSettle: boolean; rainCheckMonths: number; walletCents: number;
 }) {
   const today = new Date().toISOString().slice(0, 10);
@@ -72,12 +74,13 @@ export function CancelOrderModal({
   const [goodwill, setGoodwill] = useState('');
   const [validUntil, setValidUntil] = useState('');
   const [err, setErr] = useState<string | null>(null);
+  const [refundFee, setRefundFee] = useState(refundCardFeeDefault);
   const paid = paidCents > 0;
   const steps = ['Releasing the reserved items', paid ? 'Settling what was paid' : 'Closing the order', 'Stopping reminders and the balance charge', 'Emailing the cancellation'];
   const { phase, setPhase, go } = useRun(steps);
   useEffect(() => {
     if (!open) return;
-    setPhase({ kind: 'form' }); setReason(''); setNote(''); setOutcome('wallet'); setAmount(dollars(paidCents)); setGoodwill(''); setErr(null);
+    setPhase({ kind: 'form' }); setReason(''); setNote(''); setOutcome('wallet'); setAmount(dollars(paidCents)); setGoodwill(''); setErr(null); setRefundFee(refundCardFeeDefault);
     setValidUntil(addDays(today, rainCheckMonths * 30));
   }, [open]); // eslint-disable-line react-hooks/exhaustive-deps
   const amt = cents(amount);
@@ -91,6 +94,7 @@ export function CancelOrderModal({
     await go(async () => {
       const r = await cancelOrderAction(slug, orderId, {
         reason, note: note || undefined, outcome: paid ? outcome : 'none', amount: paid ? amt / 100 : 0, goodwill: gw / 100, validUntil: outcome === 'rain_check' ? validUntil : null, notifyCustomer: notify,
+        refundCardFee: outcome === 'refund' && cardFeeCents > 0 ? refundFee : undefined,
       });
       return r.ok ? { ok: true, text: r.message ?? 'Cancelled.' } : { ok: false, text: r.error };
     });
@@ -161,6 +165,10 @@ export function CancelOrderModal({
                   ].filter(Boolean).join(', ') + (gw ? `, plus ${money(gw)} goodwill credit` : '') + '.'
                   : `${firstName}’s wallet: ${money(walletCents)} → ${money(walletCents + (outcome === 'wallet' ? credit : 0))}${outcome === 'rain_check' ? ` · rain check ${money(credit)} until ${longDate(validUntil)}` : ''}.`}
               </p>
+              {outcome === 'refund' && cardFeeCents > 0 && (
+                <Toggle checked={refundFee} onChange={setRefundFee} label={`Also refund the ${money(cardFeeCents)} card fee`}
+                  sub="Given back with card payments refunded in full. Your default is set in Settings › Payments." />
+              )}
             </>
           )}
           <Toggle checked={notify} onChange={setNotify} label={`Email ${firstName} that the order is cancelled`} sub="Turn off for a duplicate or test order, so the customer is not alarmed." />
