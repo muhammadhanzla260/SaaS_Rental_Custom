@@ -8,7 +8,7 @@ Architecture blueprint (stack, data model, roadmap): https://claude.ai/artifact/
 
 Car rental vertical (US + GCC), consolidated A–Z architecture and plan: https://claude.ai/artifact/QnN5ntZRtfcqaEToPX1Be7
 
-**Current priority: property management** (Texas; Broker, Owner and Tenant interfaces): [architecture](docs/property/architecture.md), [money flow](docs/property/money-flow.md), [data model](docs/property/data-model.md), [dev plan](docs/property/dev-plan.md).
+**Current priority: property management** (Texas; Broker, Owner and Tenant interfaces): [architecture](docs/property/architecture.md), [money flow](docs/property/money-flow.md), [data model](docs/property/data-model.md), [dev plan](docs/property/dev-plan.md), [website](docs/property/website.md).
 
 **To start building:** read [CLAUDE.md](CLAUDE.md), then [docs/property/build/README.md](docs/property/build/README.md), and begin with PF-00 and C0-01.
 

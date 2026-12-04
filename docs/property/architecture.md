@@ -8,6 +8,7 @@ Related:
 - [money-flow.md](./money-flow.md): tenant → broker → owner, with a worked example;
 - [dev-plan.md](./dev-plan.md): phases and tasks;
 - [build/README.md](./build/README.md): the order of work for Claude Code;
+- [website.md](./website.md): adding property management to the marketing site;
 - [../car-rental/architecture.md](../car-rental/architecture.md): the shared platform this builds
   on.
 
