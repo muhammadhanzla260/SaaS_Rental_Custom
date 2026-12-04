@@ -17,7 +17,7 @@ export async function startQuickbooksAction(slug: string): Promise<ActionResult<
     const ctx = await requireSettingsAccess(slug);
     if (!quickbooksConfigured()) return { ok: false, error: 'QuickBooks is not set up on this server yet (QBO_CLIENT_ID and QBO_CLIENT_SECRET).' };
     const base = process.env.APP_URL || process.env.BETTER_AUTH_URL || '';
-    return { ok: true, data: { url: qboAuthorizeUrl(signQboState({ tenantId: ctx.tenant.id, slug, userId: ctx.user.id }), `${base}/api/quickbooks/callback`) } };
+    return { ok: true, data: { url: await qboAuthorizeUrl(signQboState({ tenantId: ctx.tenant.id, slug, userId: ctx.user.id }), `${base}/api/quickbooks/callback`) } };
   });
 }
 

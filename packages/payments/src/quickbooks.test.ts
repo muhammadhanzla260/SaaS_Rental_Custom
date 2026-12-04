@@ -13,7 +13,7 @@ import {
   accountingTokens, cancelOrder, createCustomer, createDb, createOrder, createProduct, getLinks, listLocations, ordersToSync, recentSyncLog,
   saveAccountingConnection, saveAccountingSettings, schema, setupOrganization, transitionOrder,
 } from '@rental/db';
-import { invoiceLines, readQboState, signQboState, syncQuickBooks, type ItemRefs } from './quickbooks';
+import { exchangeQboCode, invoiceLines, QBO_FALLBACK_ENDPOINTS, qboClient, qboEndpoints, readQboState, signQboState, syncQuickBooks, type ItemRefs } from './quickbooks';
 
 try { process.loadEnvFile(resolve(import.meta.dirname, '../../../.env')); } catch { /* no .env */ }
 process.env.QBO_CLIENT_ID = 'qbo-test-client';
@@ -165,5 +165,25 @@ describe('QuickBooks: sync', () => {
     const r = await syncQuickBooks(db, tenantId, { fetch: q.f });
     expect(r.message).toMatch(/switched off/);
     expect(q.created).toHaveLength(0);
+  });
+});
+
+describe('QuickBooks: discovery document and intuit_tid', () => {
+  const doc = { authorization_endpoint: 'https://a.intuit.com/auth', token_endpoint: 'https://t.intuit.com/token', revocation_endpoint: 'https://r.intuit.com/revoke' };
+  const reply = (body: unknown, status = 200, headers: Record<string, string> = {}) => (async () => new Response(JSON.stringify(body), { status, headers })) as typeof fetch;
+  const day = 25 * 3_600_000;
+
+  it('takes the endpoints from the document, and only ever trusts intuit.com', async () => {
+    const t0 = Date.now() + 10 * day;
+    expect(await qboEndpoints(reply({ ...doc, token_endpoint: 'https://intuit.com.evil.test/token' }), t0)).toEqual(QBO_FALLBACK_ENDPOINTS);
+    expect(await qboEndpoints(reply(doc), t0 + day)).toEqual({ authorize: doc.authorization_endpoint, token: doc.token_endpoint, revoke: doc.revocation_endpoint });
+    // Unreachable later: the last good answer is kept.
+    expect((await qboEndpoints(reply({}, 500), t0 + 3 * day)).token).toBe(doc.token_endpoint);
+  });
+
+  it('keeps intuit_tid on failed API and sign-in calls', async () => {
+    const bad = reply({ Fault: { Error: [{ Detail: 'Bad account' }] } }, 400, { intuit_tid: '1-abc-123' });
+    await expect(qboClient({ env: 'sandbox', realmId: '1', token: async () => 'x', fetch: bad }).accounts()).rejects.toThrow('Bad account (intuit_tid 1-abc-123)');
+    await expect(exchangeQboCode('c', 'https://app.test/cb', bad)).rejects.toThrow('intuit_tid 1-abc-123');
   });
 });

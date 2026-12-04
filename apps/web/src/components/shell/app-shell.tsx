@@ -2,11 +2,12 @@
 
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
-import { LogOut, ShieldCheck, Menu, Moon, Search, Sun, X } from 'lucide-react';
+import { LifeBuoy, LogOut, ShieldCheck, Menu, Moon, Search, Sun, X } from 'lucide-react';
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { authClient } from '@/lib/auth-client';
 import { Avatar, BrandMark, cx, PRODUCT_NAME } from '@/components/kit';
 import { ICONS, type NavGroup, type NavItem } from './nav';
+import { SupportContact } from './support';
 
 type ShellCtx = { openNav: () => void };
 const ShellContext = createContext<ShellCtx>({ openNav: () => {} });
@@ -121,6 +122,14 @@ function Sidebar({ base, groups, header, user, sidebar = 'dark', product = false
           </div>
         ))}
       </div>
+
+      <details className="shrink-0 text-[13px]" data-testid="help-support">
+        <summary className={cx('flex h-[38px] cursor-pointer list-none items-center gap-3 rounded-[10px] px-2.5 text-sm font-medium', s.item)}>
+          <LifeBuoy className="size-[18px] shrink-0" aria-hidden="true" />
+          Help &amp; support
+        </summary>
+        <p className="break-words px-2.5 py-2 leading-relaxed"><SupportContact /></p>
+      </details>
 
       <div className={cx('flex items-center gap-2.5 border-t px-1.5 pt-3', s.line)}>
         <Avatar name={user.name} src={user.image} size={32} color="#2C4FE0" />

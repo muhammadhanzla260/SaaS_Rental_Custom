@@ -19,13 +19,62 @@ import {
 export const quickbooksConfigured = () => !!(process.env.QBO_CLIENT_ID?.trim() && process.env.QBO_CLIENT_SECRET?.trim());
 export const quickbooksEnvironment = (): 'sandbox' | 'production' => (process.env.QBO_ENVIRONMENT === 'production' ? 'production' : 'sandbox');
 
-const AUTH_URL = 'https://appcenter.intuit.com/connect/oauth2';
-const TOKEN_URL = 'https://oauth.platform.intuit.com/oauth2/v1/tokens/bearer';
-const REVOKE_URL = 'https://developer.api.intuit.com/v2/oauth2/tokens/revoke';
 const apiBase = (env: 'sandbox' | 'production') => (env === 'production' ? 'https://quickbooks.api.intuit.com' : 'https://sandbox-quickbooks.api.intuit.com');
 const MINOR = '75';
 
 type Fetch = typeof fetch;
+
+// ---- Intuit's discovery document ----------------------------------------------------------------------------------
+
+export type QboEndpoints = { authorize: string; token: string; revoke: string };
+/** Used only when Intuit's discovery document cannot be read or looks wrong. */
+export const QBO_FALLBACK_ENDPOINTS: QboEndpoints = {
+  authorize: 'https://appcenter.intuit.com/connect/oauth2',
+  token: 'https://oauth.platform.intuit.com/oauth2/v1/tokens/bearer',
+  revoke: 'https://developer.api.intuit.com/v2/oauth2/tokens/revoke',
+};
+const discoveryUrl = () => `https://developer.api.intuit.com/.well-known/openid_${quickbooksEnvironment() === 'production' ? '' : 'sandbox_'}configuration`;
+const cache = new Map<string, { until: number; endpoints: QboEndpoints }>();
+
+/** The client secret is sent to these addresses, so only https on intuit.com is accepted. */
+const intuitUrl = (v: unknown) => {
+  if (typeof v !== 'string') return null;
+  try {
+    const u = new URL(v);
+    return u.protocol === 'https:' && (u.hostname === 'intuit.com' || u.hostname.endsWith('.intuit.com')) ? v : null;
+  } catch {
+    return null;
+  }
+};
+
+/** The current OAuth endpoints, from the discovery document, kept for a day (five minutes after a failure). */
+export async function qboEndpoints(f: Fetch = fetch, now = Date.now()): Promise<QboEndpoints> {
+  const url = discoveryUrl();
+  const hit = cache.get(url);
+  if (hit && hit.until > now) return hit.endpoints;
+  try {
+    const r = await f(url, { headers: { Accept: 'application/json' }, signal: AbortSignal.timeout(4000) });
+    if (!r.ok) throw new Error(`discovery ${r.status}`);
+    const d = (await r.json()) as Record<string, unknown>;
+    const authorize = intuitUrl(d.authorization_endpoint);
+    const token = intuitUrl(d.token_endpoint);
+    const revoke = intuitUrl(d.revocation_endpoint);
+    if (!authorize || !token || !revoke) throw new Error('discovery document incomplete');
+    const endpoints = { authorize, token, revoke };
+    cache.set(url, { until: now + 24 * 3_600_000, endpoints });
+    return endpoints;
+  } catch {
+    const endpoints = hit?.endpoints ?? QBO_FALLBACK_ENDPOINTS;
+    cache.set(url, { until: now + 5 * 60_000, endpoints });
+    return endpoints;
+  }
+}
+
+/** Intuit's id for a request: their support finds the call with it. */
+const tid = (r: Response) => {
+  const v = r.headers.get('intuit_tid');
+  return v ? ` (intuit_tid ${v.slice(0, 100)})` : '';
+};
 
 // ---- the sign-in round trip ---------------------------------------------------------------------------------------
 
@@ -53,8 +102,8 @@ export function readQboState(state: string | null | undefined, now = Date.now())
   }
 }
 
-export function qboAuthorizeUrl(state: string, redirectUri: string) {
-  const u = new URL(AUTH_URL);
+export async function qboAuthorizeUrl(state: string, redirectUri: string, f: Fetch = fetch) {
+  const u = new URL((await qboEndpoints(f)).authorize);
   u.searchParams.set('client_id', process.env.QBO_CLIENT_ID!);
   u.searchParams.set('response_type', 'code');
   u.searchParams.set('scope', 'com.intuit.quickbooks.accounting');
@@ -72,8 +121,8 @@ const toTokens = (t: TokenReply) => ({
 });
 
 async function tokenCall(body: Record<string, string>, f: Fetch) {
-  const r = await f(TOKEN_URL, { method: 'POST', headers: { Authorization: basic(), Accept: 'application/json', 'Content-Type': 'application/x-www-form-urlencoded' }, body: new URLSearchParams(body).toString() });
-  if (!r.ok) throw new Error(`QuickBooks sign-in failed (${r.status}).`);
+  const r = await f((await qboEndpoints(f)).token, { method: 'POST', headers: { Authorization: basic(), Accept: 'application/json', 'Content-Type': 'application/x-www-form-urlencoded' }, body: new URLSearchParams(body).toString() });
+  if (!r.ok) throw new Error(`QuickBooks sign-in failed (${r.status}).${tid(r)}`);
   return toTokens((await r.json()) as TokenReply);
 }
 
@@ -81,7 +130,8 @@ export const exchangeQboCode = (code: string, redirectUri: string, f: Fetch = fe
 export const refreshQboTokens = (refreshToken: string, f: Fetch = fetch) => tokenCall({ grant_type: 'refresh_token', refresh_token: refreshToken }, f);
 
 export async function revokeQbo(refreshToken: string, f: Fetch = fetch) {
-  await f(REVOKE_URL, { method: 'POST', headers: { Authorization: basic(), Accept: 'application/json', 'Content-Type': 'application/json' }, body: JSON.stringify({ token: refreshToken }) });
+  const r = await f((await qboEndpoints(f)).revoke, { method: 'POST', headers: { Authorization: basic(), Accept: 'application/json', 'Content-Type': 'application/json' }, body: JSON.stringify({ token: refreshToken }) });
+  if (!r.ok) throw new Error(`QuickBooks did not revoke the token (${r.status}).${tid(r)}`);
 }
 
 // ---- the API ------------------------------------------------------------------------------------------------------
@@ -109,7 +159,7 @@ export function qboClient(p: { env: 'sandbox' | 'production'; realmId: string; t
         const j = JSON.parse(text) as { Fault?: { Error?: { Message?: string; Detail?: string }[] } };
         detail = j.Fault?.Error?.map((e) => e.Detail || e.Message).filter(Boolean).join('; ') || detail;
       } catch { /* not JSON */ }
-      throw new QboError(`QuickBooks said: ${detail}`, r.status, detail);
+      throw new QboError(`QuickBooks said: ${detail.slice(0, 1500)}${tid(r)}`, r.status, detail);
     }
     return JSON.parse(text) as T;
   }

@@ -4,6 +4,7 @@ import { useRouter } from 'next/navigation';
 import { AlertTriangle, Check, RefreshCw } from 'lucide-react';
 import { useEffect, useState, useTransition } from 'react';
 import { Button, Card, Field, Input, Notice, PageTitle, Pill, Select, Toggle, useToast } from '@/components/kit';
+import { SupportContact } from '@/components/shell/support';
 import { PageBody, Topbar } from '@/components/shell/app-shell';
 import {
   disconnectQuickbooksAction, quickbooksAccountsAction, saveAccountingSettingsAction, startQuickbooksAction, syncQuickbooksNowAction,
@@ -45,6 +46,7 @@ export function AccountingSettingsView({ slug, configured, readOnly, result, con
       <PageBody wide>
         <PageTitle title="Accounting" sub="Send invoices, payments and refunds to QuickBooks automatically, so nobody types them in twice." />
         {result && <Notice kind={result.kind} className="mb-6">{result.text}</Notice>}
+        <p className="mb-6 text-[13px] text-fg-2">Trouble with QuickBooks? <SupportContact /> If the sync log shows an intuit_tid, include it.</p>
 
         {!connection ? (
           <Card className="flex max-w-3xl flex-col gap-4 p-5 sm:p-6">
