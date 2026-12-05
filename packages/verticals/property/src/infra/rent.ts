@@ -9,6 +9,8 @@ import { sql } from 'drizzle-orm';
 import { z } from 'zod';
 import { audit, OrgError, postLedgerEntriesTx, withTenant, type Actor, type Db, type Tx, type TrustEntry } from '@rental/db';
 import { managementFee, splitByShares, type Share } from '../domain/money-rules';
+import { P } from '../domain/settings';
+import { settingTx } from './config';
 import { insertChargeTx } from './setup';
 
 type Lease = { id: string; property_id: string; tenant_party_id: string };
@@ -21,8 +23,6 @@ const today = () => new Date().toISOString().slice(0, 10);
 const who = (a: Actor) => a.userId ?? a.type;
 /** Where the money is before it is in the trust bank account. */
 const ARRIVES_IN: Record<string, string> = { ach: '1020', check: '1010', money_order: '1010', cashiers_check: '1010', transfer_in: '1000' };
-/** Holds are lifted by clearing, not by the clock; this is only when someone should look. */
-const CLEARING_DAYS = 5;
 
 const run = <T>(db: Db, tenantId: string, fn: (tx: Tx) => Promise<T>) => withTenant(db, tenantId, fn, { verticals: 'all' });
 
@@ -43,9 +43,12 @@ async function trustBook(tx: Tx) {
 
 const post = async (tx: Tx, entry: TrustEntry) => (await postLedgerEntriesTx(tx, [entry]))[0]!;
 
-/** Apply any money waiting on this lease to what it owes: deposit first, then the oldest rent. */
+/** Apply any money waiting on this lease to what it owes, in the configured order, oldest first. */
 async function applyReceiptsTx(tx: Tx, tenantId: string, actor: Actor, lease: Lease) {
   const book = await trustBook(tx);
+  const order = await settingTx(tx, P.allocationOrder, lease.property_id);
+  // Holds are lifted by clearing, not by the clock; this is only when someone should look.
+  const clearingDays = await settingTx(tx, P.clearingDays, lease.property_id);
   const receipts = await tx.execute<{ id: string; status: string; free: string }>(sql`
     select r.id, r.status, (r.amount_minor - coalesce((select sum(amount_minor) from property.allocations a where a.receipt_id = r.id and a.reversed_at is null), 0))::text as free
     from property.receipts r where r.lease_id = ${lease.id} and r.status <> 'returned' order by r.received_at, r.id`);
@@ -54,7 +57,7 @@ async function applyReceiptsTx(tx: Tx, tenantId: string, actor: Actor, lease: Le
     if (free <= 0) continue;
     const charges = await tx.execute<{ id: string; code: 'rent' | 'deposit'; due_on: string; open: string }>(sql`
       select c.id, c.code, c.due_on::text, (c.amount_minor - coalesce((select sum(amount_minor) from property.allocations a where a.charge_id = c.id and a.reversed_at is null), 0))::text as open
-      from property.charges c where c.lease_id = ${lease.id} order by (c.code = 'deposit') desc, c.due_on, c.id`);
+      from property.charges c where c.lease_id = ${lease.id} order by (c.code = ${order[0]!}) desc, c.due_on, c.id`);
     for (const c of charges) {
       const amount = Math.min(free, Number(c.open));
       if (amount <= 0) continue;
@@ -64,7 +67,7 @@ async function applyReceiptsTx(tx: Tx, tenantId: string, actor: Actor, lease: Le
       const holds: NonNullable<TrustEntry['holds']> = [];
       const hold = (accountId: string, amountMinor: number, dims: { partyId: string; subjectType: string; subjectId: string }) => {
         if (r.status === 'pending' && amountMinor > 0) {
-          holds.push({ accountId, amountMinor, reason: 'uncleared_receipt', releaseAt: new Date(Date.now() + CLEARING_DAYS * 86_400_000).toISOString(), ...dims });
+          holds.push({ accountId, amountMinor, reason: 'uncleared_receipt', releaseAt: new Date(Date.now() + clearingDays * 86_400_000).toISOString(), ...dims });
         }
       };
       if (c.code === 'deposit') {
@@ -129,6 +132,10 @@ export async function recordReceiptTx(tx: Tx, tenantId: string, actor: Actor, in
   if (again) {
     if (again.lease_id !== r.leaseId || Number(again.amount_minor) !== r.amountMinor) throw new OrgError('That payment reference was already used.', 'conflict');
     return again.id;
+  }
+  // A processor payment already happened at the bank, so it is recorded even if the method was since switched off.
+  if (!r.processor && !(await settingTx(tx, P.paymentMethods, lease.property_id)).includes(r.method)) {
+    throw new OrgError('That payment method is not accepted for this property.', 'invalid');
   }
   const book = await trustBook(tx);
   const id = randomUUID();

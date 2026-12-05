@@ -10,7 +10,7 @@
 import { z } from 'zod';
 
 /** From general to specific. The first six ship first; the rest are added when a customer needs them. */
-export const SETTING_LEVELS = ['platform', 'country', 'workspace', 'branch', 'vehicle_class', 'vehicle_model', 'vehicle', 'channel', 'rate_plan', 'corporate', 'booking'] as const;
+export const SETTING_LEVELS = ['platform', 'country', 'workspace', 'branch', 'property', 'vehicle_class', 'vehicle_model', 'vehicle', 'channel', 'rate_plan', 'corporate', 'booking'] as const;
 export type SettingLevel = (typeof SETTING_LEVELS)[number];
 export const SHIPPED_LEVELS: readonly SettingLevel[] = ['platform', 'country', 'workspace', 'branch', 'vehicle_class', 'booking'];
 
@@ -21,6 +21,7 @@ export const LEVEL_LABELS: Record<SettingLevel, string> = {
   country: 'country rules',
   workspace: 'business',
   branch: 'branch',
+  property: 'property',
   vehicle_class: 'class',
   vehicle_model: 'model',
   vehicle: 'vehicle',
