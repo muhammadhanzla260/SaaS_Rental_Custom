@@ -40,6 +40,7 @@ function isActive(path: string, base: string, item: NavItem) {
   if (item.href === undefined) return false;
   const full = `${base}${item.href}`;
   if (item.href === '') return path === base || path === `${base}/`;
+  if (item.exact) return path === full;
   if (path === full) return true;
   if (item.id === 'pos') return false;
   return path.startsWith(`${full}/`) && !(item.id === 'orders' && path === `${base}/orders/new`);

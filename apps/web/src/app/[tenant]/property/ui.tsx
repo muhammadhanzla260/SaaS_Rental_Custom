@@ -9,7 +9,7 @@ export const formRow = 'flex flex-wrap items-start gap-3 [&>button]:mt-[26px]';
 
 export function Text({ label, name, hint, ...rest }: { label: string; name: string; hint?: string } & ComponentProps<typeof Input>) {
   return (
-    <Field label={label} hint={hint} htmlFor={rest.id ?? name} className="w-52">
+    <Field label={label} hint={hint} htmlFor={rest.id ?? name} className="w-52 [.stack_&]:w-full">
       <Input id={rest.id ?? name} name={name} required {...rest} />
     </Field>
   );
@@ -17,7 +17,7 @@ export function Text({ label, name, hint, ...rest }: { label: string; name: stri
 
 export function Choose({ label, name, id, defaultValue, children }: { label: string; name: string; id?: string; defaultValue?: string; children: ReactNode }) {
   return (
-    <Field label={label} htmlFor={id ?? name} className="w-44">
+    <Field label={label} htmlFor={id ?? name} className="w-44 [.stack_&]:w-full">
       <Select id={id ?? name} name={name} defaultValue={defaultValue}>{children}</Select>
     </Field>
   );

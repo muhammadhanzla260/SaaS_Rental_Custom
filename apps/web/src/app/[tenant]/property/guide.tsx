@@ -23,7 +23,8 @@ export function Guide({ steps, userId }: { steps: Step[]; userId: string }) {
   const [all, setAll] = useState(false);
   useEffect(() => {
     try {
-      if (!localStorage.getItem(key)) setSlide(0);
+      // Not on top of a side panel the person just asked for.
+      if (!localStorage.getItem(key) && !location.search.includes('new=')) setSlide(0);
     } catch {
       // Storage switched off: no automatic tour, the button still works.
     }
@@ -38,6 +39,13 @@ export function Guide({ steps, userId }: { steps: Step[]; userId: string }) {
 
   return (
     <div className="mx-auto w-full max-w-[1100px] px-[var(--gutter)] pt-5">
+      {!current ? (
+        <p className="flex flex-wrap items-center gap-2 text-sm text-fg-2" data-testid="guide">
+          <span aria-hidden="true" className="grid size-5 place-items-center rounded-full bg-success-bg text-[11px] font-bold text-success-fg">✓</span>
+          Setup complete. Each month: bill rent, record payments, pay owners, then close the month.
+          <Button variant="ghost" size="sm" onClick={() => setSlide(0)}>Take the tour</Button>
+        </p>
+      ) : (
       <Card className="border-accent/40 p-4" data-testid="guide">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div className="min-w-0 flex-1">
@@ -65,6 +73,7 @@ export function Guide({ steps, userId }: { steps: Step[]; userId: string }) {
           </ol>
         )}
       </Card>
+      )}
 
       <Modal
         open={slide !== null}

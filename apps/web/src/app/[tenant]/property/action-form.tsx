@@ -8,11 +8,13 @@ import type { ActionResult } from '@/lib/result';
 type Action = (prev: unknown, form: FormData) => Promise<ActionResult>;
 
 /** A form that runs a server action, shows what happened, and blocks double presses. */
-export function ActionForm({ action, submit, variant = 'primary', hidden, children, className, reset, testId, confirm }: {
+export function ActionForm({ action, submit, variant = 'primary', hidden, children, className, reset, testId, confirm, onDone }: {
   action: Action; submit: string; variant?: 'primary' | 'secondary' | 'danger' | 'ghost'; hidden?: Record<string, string>;
   children?: ReactNode; className?: string; reset?: boolean; testId?: string;
   /** Asked before something that cannot be undone. */
   confirm?: string;
+  /** Called after a successful action, e.g. to close a side panel. */
+  onDone?: () => void;
 }) {
   const toast = useToast();
   const ref = useRef<HTMLFormElement>(null);
@@ -30,6 +32,7 @@ export function ActionForm({ action, submit, variant = 'primary', hidden, childr
         setError(result.ok ? null : result.error);
         toast(result.ok ? (result.message ?? 'Saved') : result.error, result.ok ? 'ok' : 'error');
         if (result.ok && reset) ref.current?.reset();
+        if (result.ok) onDone?.();
       });
     }}>
       {Object.entries(hidden ?? {}).map(([k, v]) => <input key={k} type="hidden" name={k} value={v} />)}

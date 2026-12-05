@@ -21,7 +21,7 @@ export function trustSummary(db: Db, tenantId: string): Promise<TrustSummary> {
   });
 }
 
-export type PropertyRow = { id: string; code: string; name: string; line1: string; city: string; owners: { name: string; shareBp: number }[]; managementBp: number; reserve: number; leaseId: string | null };
+export type PropertyRow = { id: string; code: string; name: string; line1: string; city: string; owners: { name: string; shareBp: number }[]; tenant: string | null; managementBp: number; reserve: number; leaseId: string | null };
 
 export function listProperties(db: Db, tenantId: string) {
   return run(db, tenantId, (tx) => rows<PropertyRow>(tx, sql`
@@ -32,7 +32,9 @@ export function listProperties(db: Db, tenantId: string) {
         where o.property_id = p.id and o.effective @> current_date), '[]') as owners,
       coalesce((select management_bp from property.management_agreements m where m.property_id = p.id and m.status = 'active' limit 1), 0) as "managementBp",
       coalesce((select reserve_target_minor from property.management_agreements m where m.property_id = p.id and m.status = 'active' limit 1), 0)::int as reserve,
-      (select id from property.leases l where l.property_id = p.id and l.status = 'active' limit 1) as "leaseId"
+      (select id from property.leases l where l.property_id = p.id and l.status = 'active' limit 1) as "leaseId",
+      (select c.display_name from property.leases l join public.customers c on c.id = l.tenant_party_id and c.tenant_id = l.tenant_id
+        where l.property_id = p.id and l.status = 'active' limit 1) as tenant
     from property.properties p order by p.code limit 500`));
 }
 
@@ -114,5 +116,23 @@ export function setupProgress(db: Db, tenantId: string): Promise<Progress> {
       exists (select 1 from property.payout_batches where status in ('approved', 'sent')) as payout,
       exists (select 1 from platform.reconciliations where status = 'approved') as "monthEnd"`);
     return p!;
+  });
+}
+
+export type Attention = Record<'late' | 'clearing' | 'payouts' | 'months' | 'deposits' | 'overdue' | 'accounts', number>;
+
+/** What is waiting on someone, for the Overview. */
+export function attention(db: Db, tenantId: string): Promise<Attention> {
+  return run(db, tenantId, async (tx) => {
+    const [a] = await rows<Attention>(tx, sql`select
+      (select count(distinct c.lease_id) from property.charges c join property.leases l on l.id = c.lease_id and l.tenant_id = c.tenant_id and l.status = 'active'
+        where c.due_on < current_date and c.amount_minor > coalesce((select sum(x.amount_minor) from property.allocations x where x.charge_id = c.id and x.reversed_at is null), 0))::int as late,
+      (select count(id) from property.receipts where status = 'pending')::int as clearing,
+      (select count(id) from property.payout_batches where status = 'prepared')::int as payouts,
+      (select count(id) from platform.reconciliations where status = 'prepared')::int as months,
+      (select count(id) from property.deposit_dispositions where sent_at is null)::int as deposits,
+      (select count(id) from property.deposit_dispositions where sent_at is null and due_on < current_date)::int as overdue,
+      (select count(id) from platform.party_bank_accounts where status = 'pending_verification')::int as accounts`);
+    return a!;
   });
 }

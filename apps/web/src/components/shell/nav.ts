@@ -44,6 +44,8 @@ export type NavItem = {
   hideFor?: readonly Role[];
   /** Matches these extra path prefixes as active. */
   match?: string[];
+  /** Active only on this exact page (not its sub-pages). */
+  exact?: boolean;
   /** Shown only in workspaces that run this vertical. */
   vertical?: 'events' | 'cars' | 'property';
 };
@@ -91,7 +93,8 @@ export const ORG_NAV: NavGroup[] = [
   {
     label: 'Property management',
     items: [
-      { id: 'properties', label: 'Properties', icon: 'locations', href: '/property', permission: 'property.view', vertical: 'property' },
+      { id: 'property-overview', label: 'Overview', icon: 'overview', href: '/property', permission: 'property.view', vertical: 'property', exact: true },
+      { id: 'properties', label: 'Properties', icon: 'locations', href: '/property/properties', permission: 'property.view', vertical: 'property' },
       { id: 'property-rent', label: 'Rent', icon: 'payments', href: '/property/rent', permission: 'property.view', vertical: 'property' },
       { id: 'property-payouts', label: 'Owner payouts', icon: 'invoices', href: '/property/payouts', permission: 'property.view', vertical: 'property' },
       { id: 'property-move-out', label: 'Move-out', icon: 'orgs', href: '/property/move-out', permission: 'property.view', vertical: 'property' },

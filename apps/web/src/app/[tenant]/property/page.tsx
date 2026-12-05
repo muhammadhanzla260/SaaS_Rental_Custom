@@ -1,116 +1,113 @@
 import Link from 'next/link';
-import { P } from '@rental/property';
-import { listProperties, trustSummary, workspaceSettings } from '@rental/property/server';
-import { Card, CardHeader, EmptyState, Kpi, LinkButton, Notice, PageTitle } from '@/components/kit/core';
-import { addLeaseAction, addPropertyAction, setupTrustAction } from '@/server/actions/property';
+import { ArrowRight, Check } from 'lucide-react';
+import { attention, listProperties, trustSummary } from '@rental/property/server';
+import { Card, CardHeader, Kpi, LinkButton, Notice, PageTitle } from '@/components/kit/core';
+import { setupTrustAction } from '@/server/actions/property';
 import { db } from '@/server/db';
 import { pageContext } from '@/server/guards';
-import { ActionForm } from './action-form';
-import { formRow, Page, Table, Text, today, usd } from './ui';
+import { Panel } from './panel';
+import { Page, Text, usd } from './ui';
 
-export const metadata = { title: 'Properties' };
+export const metadata = { title: 'Overview' };
 
-export default async function PropertiesPage({ params, searchParams }: { params: Promise<{ tenant: string }>; searchParams: Promise<{ setup?: string }> }) {
+export default async function OverviewPage({ params, searchParams }: { params: Promise<{ tenant: string }>; searchParams: Promise<{ setup?: string }> }) {
   const { tenant: slug } = await params;
   const later = (await searchParams).setup === 'later';
   const ctx = await pageContext(slug, 'property.view');
-  const [trust, properties, settings] = await Promise.all([
-    trustSummary(db, ctx.tenant.id), listProperties(db, ctx.tenant.id), workspaceSettings(db, ctx.tenant.id),
-  ]);
-  const vacant = properties.filter((p) => !p.leaseId);
+  const [trust, a, properties] = await Promise.all([trustSummary(db, ctx.tenant.id), attention(db, ctx.tenant.id), listProperties(db, ctx.tenant.id)]);
+  const base = `/${slug}/property`;
+  const rented = properties.filter((p) => p.leaseId).length;
+  const s = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
+
+  const todo = [
+    { n: a.late, text: s(a.late, 'tenant is behind on rent', 'tenants are behind on rent'), href: `${base}/rent`, cta: 'See rent', urgent: true },
+    { n: a.overdue, text: s(a.overdue, 'deposit refund is past its deadline', 'deposit refunds are past their deadline'), href: `${base}/move-out`, cta: 'Send refunds', urgent: true },
+    { n: a.payouts, text: s(a.payouts, 'owner payout is waiting for a second approver', 'owner payouts are waiting for a second approver'), href: `${base}/payouts`, cta: 'Review' },
+    { n: a.months, text: s(a.months, 'month is waiting for approval', 'months are waiting for approval'), href: `${base}/month-end`, cta: 'Review' },
+    { n: a.clearing, text: s(a.clearing, 'payment is still clearing', 'payments are still clearing'), href: `${base}/rent#payments`, cta: 'Check payments' },
+    { n: a.accounts, text: s(a.accounts, 'owner bank account needs verifying', 'owner bank accounts need verifying'), href: `${base}/payouts`, cta: 'Verify' },
+    { n: a.deposits - a.overdue, text: s(a.deposits - a.overdue, 'deposit to settle after a move-out', 'deposits to settle after move-outs'), href: `${base}/move-out`, cta: 'Settle' },
+  ].filter((t) => t.n > 0);
 
   return (
     <Page>
-      <PageTitle title="Properties" sub="Homes you manage, who owns them and who rents them." />
-      {!trust.ready && later ? (
+      <PageTitle title="Overview" sub="What needs you today, and where the money stands." />
+
+      {!trust.ready && !later && (
+        <Card className="p-5" id="accounts">
+          <CardHeader
+            title="First, tell us about your two bank accounts"
+            sub="A trust account for money that belongs to owners and tenants, and an operating account for your own. Rent Hatch only keeps the records; the money stays at your bank."
+          />
+          <div className="mt-4 flex flex-wrap items-center gap-3">
+            {ctx.can('property.approve') ? (
+              <Panel label="Set up accounts" title="Your bank accounts" sub="Details from your bank statement. To try it out, use routing number 111000025." action={setupTrustAction.bind(null, slug)} submit="Save accounts" testId="trust-form" plus={false}>
+                {(['trust', 'operating'] as const).map((k) => (
+                  <fieldset key={k} className="stack flex flex-col gap-3 rounded-xl border border-subtle p-4">
+                    <legend className="px-1 text-sm font-bold">{k === 'trust' ? 'Trust account (client money)' : 'Operating account (your money)'}</legend>
+                    <Text label="Bank name" name={`${k}Institution`} />
+                    <Text label="Account name at the bank" name={`${k}Title`} />
+                    <Text label="Routing number" name={`${k}Routing`} inputMode="numeric" hint="9 digits, printed on your checks" />
+                    <Text label="Account number" name={`${k}Account`} inputMode="numeric" autoComplete="off" />
+                  </fieldset>
+                ))}
+              </Panel>
+            ) : <Notice>Ask the broker or an admin to set up the accounts.</Notice>}
+            <LinkButton href={`${base}?setup=later`} variant="ghost">Skip for now</LinkButton>
+          </div>
+        </Card>
+      )}
+      {!trust.ready && later && (
         <Notice>
           Bank accounts are not set up yet. You can add properties, tenants and bills; recording payments and paying owners need the accounts.{' '}
-          <Link href={`/${slug}/property`} className="font-semibold underline">Set them up</Link>
+          <Link href={base} className="font-semibold underline">Set them up</Link>
         </Notice>
-      ) : !trust.ready ? (
-        <Card className="scroll-mt-20 p-4" id="accounts">
-          <CardHeader
-            title="Set up your bank accounts"
-            sub="A trust account for client money and an operating account for your own. Rent Hatch records them; it never holds money."
-            actions={<LinkButton href={`/${slug}/property?setup=later`} variant="ghost" size="sm">Skip for now</LinkButton>}
-          />
-          {ctx.can('property.approve') ? (
-            <ActionForm action={setupTrustAction.bind(null, slug)} submit="Set up accounts" className="mt-3 flex flex-col items-start gap-3" testId="trust-form">
-              {(['trust', 'operating'] as const).map((k) => (
-                <fieldset key={k} className={formRow}>
-                  <legend className="mb-1 text-[13px] font-semibold capitalize">{k} account</legend>
-                  <Text label="Bank" name={`${k}Institution`} />
-                  <Text label="Account title" name={`${k}Title`} />
-                  <Text label="Routing number" name={`${k}Routing`} inputMode="numeric" hint="9 digits, on your checks" />
-                  <Text label="Account number" name={`${k}Account`} inputMode="numeric" autoComplete="off" />
-                </fieldset>
-              ))}
-            </ActionForm>
-          ) : <Notice className="mt-3">Ask the broker or an admin to set up the accounts.</Notice>}
-        </Card>
-      ) : (
-        <div className="grid grid-cols-2 gap-3 md:grid-cols-5" data-testid="trust-summary">
-          <Kpi label="In trust bank" value={usd(trust.cash)} sub="Cleared client money" />
-          <Kpi label="Held for owners" value={usd(trust.ownerFunds)} sub="Including money still clearing" />
+      )}
+      {trust.problems > 0 && <Notice kind="danger">{trust.problems} money problem(s) need attention. Owners affected cannot be paid until they are resolved.</Notice>}
+
+      {trust.ready && (
+        <div className="grid grid-cols-2 gap-3 lg:grid-cols-4" data-testid="trust-summary">
+          <Kpi label="Cash in the trust bank" value={usd(trust.cash)} sub="Money that has cleared" />
+          <Kpi label="Money you hold for owners" value={usd(trust.ownerFunds)} sub="Including what is still clearing" />
           <Kpi label="Tenant deposits" value={usd(trust.deposits)} sub="Returned at move-out" />
-          <Kpi label="Prepaid rent" value={usd(trust.prepaid)} sub="Paid before it was billed" />
-          <Kpi label="Your fees" value={usd(trust.feesDue)} sub="Still in the trust account" />
+          <Kpi label="Your fees, not yet moved" value={usd(trust.feesDue)} sub="Still in the trust account" />
         </div>
       )}
-      {trust.problems > 0 && <Notice kind="danger">{trust.problems} money problem(s) need attention. Affected owners cannot be paid.</Notice>}
 
-      <Card className="p-0">
-        {properties.length === 0 ? <EmptyState title="No properties yet" sub="Add the first one below." /> : (
-          <Table head={['Code', 'Property', 'Owners', 'Fee', 'Reserve', 'Tenant']}>
-            {properties.map((p) => (
-              <tr key={p.id}>
-                <td className="mono">{p.code}</td>
-                <td>{p.name}<span className="block text-fg-3">{p.line1}, {p.city}</span></td>
-                <td>{p.owners.map((o) => `${o.name}${p.owners.length > 1 ? ` ${o.shareBp / 100}%` : ''}`).join(', ')}</td>
-                <td>{p.managementBp / 100}%</td>
-                <td className="mono">{usd(p.reserve)}</td>
-                <td>{p.leaseId ? 'Occupied' : 'Vacant'}</td>
-              </tr>
-            ))}
-          </Table>
-        )}
-      </Card>
-
-      {ctx.can('property.manage') && (
-        <Card className="scroll-mt-20 p-4" id="add-property">
-          <CardHeader title="Add a property" sub="One home and the person who owns it." />
-          <ActionForm action={addPropertyAction.bind(null, slug)} submit="Add property" reset className={`mt-3 ${formRow}`} testId="property-form">
-            <Text label="Short code" name="code" maxLength={20} placeholder="ELM" hint="Your own nickname, used in lists" />
-            <Text label="Property name" name="name" placeholder="Elm House" />
-            <Text label="Street" name="line1" />
-            <Text label="City" name="city" defaultValue="San Antonio" />
-            <Text label="State" name="region" defaultValue="TX" maxLength={2} />
-            <Text label="Owner name" name="ownerName" />
-            <Text label="Owner email" name="ownerEmail" type="email" />
-            <Text label="Management fee %" name="fee" hint="Your share of rent collected" inputMode="decimal" defaultValue={String((settings[P.managementBp.key] as number) / 100)} />
-            <Text label="Minimum monthly fee $" name="minimum" inputMode="decimal" hint="0 for none" defaultValue={String((settings[P.minimumFeeMinor.key] as number) / 100)} />
-            <Text label="Repair reserve $" name="reserve" hint="Kept back from payouts for repairs" inputMode="decimal" defaultValue={String((settings[P.reserveMinor.key] as number) / 100)} />
-            <Text label="Managed from" name="startsOn" type="date" defaultValue={today(ctx.tenant.timezone)} />
-          </ActionForm>
+      <div className="grid gap-5 lg:grid-cols-[1fr_320px]">
+        <Card className="p-5" data-testid="attention">
+          <CardHeader title="Needs your attention" />
+          {todo.length === 0 ? (
+            <p className="mt-4 flex items-center gap-2 text-sm text-fg-2"><Check className="size-4 text-success-fg" aria-hidden="true" /> Nothing needs you right now.</p>
+          ) : (
+            <ul className="mt-3 flex flex-col">
+              {todo.map((t) => (
+                <li key={t.text} className="flex items-center justify-between gap-3 border-t border-subtle py-3 first:border-0">
+                  <span className="flex items-center gap-3 text-sm">
+                    <span aria-hidden="true" className={`size-2 shrink-0 rounded-full ${t.urgent ? 'bg-danger' : 'bg-accent'}`} />
+                    {t.text}
+                  </span>
+                  <Link href={t.href} className="flex shrink-0 items-center gap-1 text-sm font-semibold text-accent-text hover:underline">{t.cta} <ArrowRight className="size-3.5" aria-hidden="true" /></Link>
+                </li>
+              ))}
+            </ul>
+          )}
         </Card>
-      )}
 
-      {ctx.can('property.manage') && vacant.length > 0 && (
-        <Card className="scroll-mt-20 p-4" id="add-tenant">
-          <CardHeader title="Add a tenant" sub="Choose a vacant home and set the monthly rent." />
-          <ActionForm action={addLeaseAction.bind(null, slug)} submit="Add lease" reset className={`mt-3 ${formRow}`} testId="lease-form">
-            <label className="flex flex-col gap-1.5 text-[13px] font-semibold">Property
-              <select name="propertyId" className="h-9 rounded-lg border border-control bg-surface px-2 font-normal">
-                {vacant.map((p) => <option key={p.id} value={p.id}>{p.code} - {p.name}</option>)}
-              </select>
-            </label>
-            <Text label="Tenant name" name="tenantName" />
-            <Text label="Tenant email" name="tenantEmail" type="email" />
-            <Text label="Monthly rent $" name="rent" inputMode="decimal" />
-            <Text label="Lease starts" name="startsOn" id="leaseStartsOn" type="date" defaultValue={today(ctx.tenant.timezone)} />
-          </ActionForm>
+        <Card className="p-5">
+          <CardHeader title="Quick actions" />
+          <div className="mt-3 flex flex-col gap-2">
+            {ctx.can('property.manage') && <LinkButton href={`${base}/properties?new=property`} variant="secondary">Add a property</LinkButton>}
+            {ctx.can('property.money') && <LinkButton href={`${base}/rent#record`} variant="secondary">Record a payment</LinkButton>}
+            {ctx.can('property.money') && <LinkButton href={`${base}/payouts`} variant="secondary">Pay owners</LinkButton>}
+            <LinkButton href={`${base}/month-end`} variant="secondary">Close a month</LinkButton>
+          </div>
+          <p className="mt-4 border-t border-subtle pt-3 text-sm text-fg-2">
+            <Link href={`${base}/properties`} className="font-semibold text-fg hover:underline">{s(properties.length, 'property', 'properties')}</Link>
+            {' '}· {rented} rented · {properties.length - rented} vacant
+          </p>
         </Card>
-      )}
+      </div>
     </Page>
   );
 }

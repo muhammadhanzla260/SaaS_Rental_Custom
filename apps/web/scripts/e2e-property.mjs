@@ -77,9 +77,9 @@ check(await waitText('NEXT STEP · 1 OF 8'), 'guide starts at step 1');
 await jordan.shot('guide');
 
 await go(`/${SLUG}`);
-check(jordan.page.url().endsWith(`/${SLUG}/property`), 'Home of a property workspace is Properties');
+check(jordan.page.url().endsWith(`/${SLUG}/property`), 'Home of a property workspace is the Overview');
 const nav = await jordan.page.$$eval('nav a', (as) => as.map((a) => a.textContent?.trim()));
-check(['Properties', 'Rent', 'Owner payouts', 'Move-out', 'Month end', 'Property settings'].every((x) => nav.includes(x)), 'property workspace shows its menu');
+check(['Overview', 'Properties', 'Rent', 'Owner payouts', 'Move-out', 'Month end', 'Property settings'].every((x) => nav.includes(x)), 'property workspace shows its menu');
 
 // Setup can be skipped, and every screen stays reachable, also on a narrow window.
 await jordan.page.evaluate(() => [...document.querySelectorAll('main a')].find((a) => a.textContent.trim() === 'Skip for now').click());
@@ -95,27 +95,31 @@ await jordan.shot('0-narrow');
 await jordan.page.setViewport({ width: 1440, height: 1100 });
 await go(`/${SLUG}/property`);
 
+await press('Set up accounts');
 for (const k of ['trust', 'operating']) {
   await fill('[data-testid=trust-form]', `${k}Institution`, 'Test Bank');
   await fill('[data-testid=trust-form]', `${k}Title`, `M&G ${k}`);
   await fill('[data-testid=trust-form]', `${k}Routing`, '111000025');
   await fill('[data-testid=trust-form]', `${k}Account`, '000123456');
 }
-await press('Set up accounts');
-check(await waitText('In trust bank'), 'bank accounts set up');
+await press('Save accounts');
+check(await waitText('Cash in the trust bank'), 'bank accounts set up');
 
+await go(`/${SLUG}/property/properties`);
+await press('Add property');
 const p = '[data-testid=property-form]';
 for (const [k, v] of Object.entries({ code: 'ELM', name: 'Elm House', line1: '1 Elm St', ownerName: 'Olive Owner', ownerEmail: 'olive@example.test' })) await fill(p, k, v);
 await fill(p, 'startsOn', '2026-01-01');
-await press('Add property');
+await press('Save property');
 check(await waitText('Elm House'), 'property added with its owner');
 check(await waitText('NEXT STEP · 3 OF 8'), 'guide moves on to the tenant');
 
+await press('Add tenant');
 const l = '[data-testid=lease-form]';
 await fill(l, 'startsOn', '2026-01-01');
 for (const [k, v] of Object.entries({ tenantName: 'Terry Tenant', tenantEmail: 'terry@example.test', rent: '1800' })) await fill(l, k, v);
-await press('Add lease');
-check(await waitText('Occupied'), 'tenant added');
+await press('Save tenant');
+check(await waitText('Rented to'), 'tenant added');
 await jordan.shot('1-properties');
 
 await go(`/${SLUG}/property/rent`);
