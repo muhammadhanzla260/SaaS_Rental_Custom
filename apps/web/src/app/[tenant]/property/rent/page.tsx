@@ -39,8 +39,8 @@ export default async function RentPage({ params }: { params: Promise<{ tenant: s
 
       {money && leases.length > 0 && (
         <>
-          <Card className="p-4">
-            <CardHeader title="Bill rent or a deposit" />
+          <Card className="scroll-mt-20 p-4" id="bill">
+            <CardHeader title="Bill rent or a deposit" sub="This records what the tenant owes. No money moves." />
             <ActionForm action={billAction.bind(null, slug)} submit="Bill" reset className={`mt-3 ${formRow}`} testId="bill-form">
               <Choose label="Lease" name="leaseId" id="billLease">{options}</Choose>
               <Choose label="What" name="code"><option value="rent">Rent</option><option value="deposit">Security deposit</option></Choose>
@@ -51,7 +51,7 @@ export default async function RentPage({ params }: { params: Promise<{ tenant: s
           {!trust.ready ? (
             <Notice kind="warning">To record payments, first <Link href={`/${slug}/property`} className="font-semibold underline">set up your bank accounts</Link>.</Notice>
           ) : (
-          <Card className="p-4">
+          <Card className="scroll-mt-20 p-4" id="record">
             <CardHeader title="Record a payment" sub="Checks stay on hold until you mark them cleared. A bank transfer you can see in the account counts at once." />
             <ActionForm key={receipts.length} action={recordPaymentAction.bind(null, slug)} submit="Record payment" hidden={{ key: randomUUID() }} className={`mt-3 ${formRow}`} testId="payment-form">
               <Choose label="Lease" name="leaseId" id="payLease">{options}</Choose>
@@ -65,7 +65,7 @@ export default async function RentPage({ params }: { params: Promise<{ tenant: s
         </>
       )}
 
-      <Card className="p-0">
+      <Card className="scroll-mt-20 p-0" id="payments">
         {receipts.length === 0 ? <EmptyState title="No payments yet" /> : (
           <Table head={['Date', 'Lease', 'Tenant', 'How', 'Amount', 'Status', '']}>
             {receipts.map((r) => (

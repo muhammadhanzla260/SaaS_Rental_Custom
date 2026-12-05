@@ -62,6 +62,19 @@ async function person(email) {
 
 const jordan = await person('jordan@demo.tentpole.test');
 const { go, fill, press, waitText, text } = jordan;
+/** Close the first-visit tour, which covers the page. */
+const skipTour = async (who) => {
+  await who.page.waitForSelector('[data-testid=tour-buttons]', { visible: true, timeout: 20000 });
+  await who.page.evaluate(() => [...document.querySelectorAll('[data-testid=tour-buttons] button')].find((b) => b.textContent.trim() === 'Skip tour').click());
+};
+await go(`/${SLUG}/property`);
+check(await waitText('Welcome to property management'), 'first visit shows the tour');
+await jordan.shot('tour');
+await skipTour(jordan);
+await go(`/${SLUG}/property`);
+check(!(await jordan.page.$('[data-testid=tour-buttons]')) && (await text()) !== '', 'tour does not come back');
+check(await waitText('NEXT STEP · 1 OF 8'), 'guide starts at step 1');
+await jordan.shot('guide');
 
 await go(`/${SLUG}`);
 check(jordan.page.url().endsWith(`/${SLUG}/property`), 'Home of a property workspace is Properties');
@@ -95,6 +108,7 @@ const p = '[data-testid=property-form]';
 for (const [k, v] of Object.entries({ code: 'ELM', name: 'Elm House', line1: '1 Elm St', ownerName: 'Olive Owner', ownerEmail: 'olive@example.test' })) await fill(p, k, v);
 await press('Add property');
 check(await waitText('Elm House'), 'property added with its owner');
+check(await waitText('NEXT STEP · 3 OF 8'), 'guide moves on to the tenant');
 
 const l = '[data-testid=lease-form]';
 for (const [k, v] of Object.entries({ tenantName: 'Terry Tenant', tenantEmail: 'terry@example.test', rent: '1800' })) await fill(l, k, v);
@@ -127,6 +141,7 @@ check(!(await text()).includes('Verify account'), 'the person who entered it can
 
 const alex = await person('alex@demo.tentpole.test');
 await alex.go(`/${SLUG}/property/payouts`);
+await skipTour(alex);
 await alex.page.type('[id^=note-]', 'Spoke to Olive');
 await alex.press('Verify account');
 check(await alex.waitText('verified, usable from'), 'second person verified the account');

@@ -4,11 +4,11 @@ import { Field, Input, Select } from '@/components/kit/forms';
 
 export const usd = (n: number | string) => format(money(Number(n), 'USD'), 'en-US');
 export const today = () => new Date().toISOString().slice(0, 10);
-export const formRow = 'flex flex-wrap items-end gap-2';
+export const formRow = 'flex flex-wrap items-start gap-3 [&>button]:mt-[26px]';
 
-export function Text({ label, name, ...rest }: { label: string; name: string } & ComponentProps<typeof Input>) {
+export function Text({ label, name, hint, ...rest }: { label: string; name: string; hint?: string } & ComponentProps<typeof Input>) {
   return (
-    <Field label={label} htmlFor={rest.id ?? name} className="w-44">
+    <Field label={label} hint={hint} htmlFor={rest.id ?? name} className="w-52">
       <Input id={rest.id ?? name} name={name} required {...rest} />
     </Field>
   );

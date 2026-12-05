@@ -28,7 +28,7 @@ export default async function PropertiesPage({ params, searchParams }: { params:
           <Link href={`/${slug}/property`} className="font-semibold underline">Set them up</Link>
         </Notice>
       ) : !trust.ready ? (
-        <Card className="p-4">
+        <Card className="scroll-mt-20 p-4" id="accounts">
           <CardHeader
             title="Set up your bank accounts"
             sub="A trust account for client money and an operating account for your own. Rent Hatch records them; it never holds money."
@@ -41,7 +41,7 @@ export default async function PropertiesPage({ params, searchParams }: { params:
                   <legend className="mb-1 text-[13px] font-semibold capitalize">{k} account</legend>
                   <Text label="Bank" name={`${k}Institution`} />
                   <Text label="Account title" name={`${k}Title`} />
-                  <Text label="Routing number" name={`${k}Routing`} inputMode="numeric" />
+                  <Text label="Routing number" name={`${k}Routing`} inputMode="numeric" hint="9 digits, on your checks" />
                   <Text label="Account number" name={`${k}Account`} inputMode="numeric" autoComplete="off" />
                 </fieldset>
               ))}
@@ -50,11 +50,11 @@ export default async function PropertiesPage({ params, searchParams }: { params:
         </Card>
       ) : (
         <div className="grid grid-cols-2 gap-3 md:grid-cols-5" data-testid="trust-summary">
-          <Kpi label="In trust bank" value={usd(trust.cash)} />
-          <Kpi label="Held for owners" value={usd(trust.ownerFunds)} />
-          <Kpi label="Tenant deposits" value={usd(trust.deposits)} />
-          <Kpi label="Prepaid rent" value={usd(trust.prepaid)} />
-          <Kpi label="Fees not moved" value={usd(trust.feesDue)} />
+          <Kpi label="In trust bank" value={usd(trust.cash)} sub="Cleared client money" />
+          <Kpi label="Held for owners" value={usd(trust.ownerFunds)} sub="Including money still clearing" />
+          <Kpi label="Tenant deposits" value={usd(trust.deposits)} sub="Returned at move-out" />
+          <Kpi label="Prepaid rent" value={usd(trust.prepaid)} sub="Paid before it was billed" />
+          <Kpi label="Your fees" value={usd(trust.feesDue)} sub="Still in the trust account" />
         </div>
       )}
       {trust.problems > 0 && <Notice kind="danger">{trust.problems} money problem(s) need attention. Affected owners cannot be paid.</Notice>}
@@ -77,26 +77,26 @@ export default async function PropertiesPage({ params, searchParams }: { params:
       </Card>
 
       {ctx.can('property.manage') && (
-        <Card className="p-4">
-          <CardHeader title="Add a property" />
+        <Card className="scroll-mt-20 p-4" id="add-property">
+          <CardHeader title="Add a property" sub="One home and the person who owns it." />
           <ActionForm action={addPropertyAction.bind(null, slug)} submit="Add property" reset className={`mt-3 ${formRow}`} testId="property-form">
-            <Text label="Code" name="code" maxLength={20} />
-            <Text label="Name" name="name" />
+            <Text label="Short code" name="code" maxLength={20} placeholder="ELM" hint="Your own nickname, used in lists" />
+            <Text label="Property name" name="name" placeholder="Elm House" />
             <Text label="Street" name="line1" />
             <Text label="City" name="city" defaultValue="San Antonio" />
             <Text label="State" name="region" defaultValue="TX" maxLength={2} />
             <Text label="Owner name" name="ownerName" />
             <Text label="Owner email" name="ownerEmail" type="email" />
-            <Text label="Management fee %" name="fee" inputMode="decimal" defaultValue={String((settings[P.managementBp.key] as number) / 100)} />
-            <Text label="Repair reserve $" name="reserve" inputMode="decimal" defaultValue={String((settings[P.reserveMinor.key] as number) / 100)} />
+            <Text label="Management fee %" name="fee" hint="Your share of rent collected" inputMode="decimal" defaultValue={String((settings[P.managementBp.key] as number) / 100)} />
+            <Text label="Repair reserve $" name="reserve" hint="Kept back from payouts for repairs" inputMode="decimal" defaultValue={String((settings[P.reserveMinor.key] as number) / 100)} />
             <Text label="Managed from" name="startsOn" type="date" defaultValue={today()} />
           </ActionForm>
         </Card>
       )}
 
       {ctx.can('property.manage') && vacant.length > 0 && (
-        <Card className="p-4">
-          <CardHeader title="Add a tenant" />
+        <Card className="scroll-mt-20 p-4" id="add-tenant">
+          <CardHeader title="Add a tenant" sub="Choose a vacant home and set the monthly rent." />
           <ActionForm action={addLeaseAction.bind(null, slug)} submit="Add lease" reset className={`mt-3 ${formRow}`} testId="lease-form">
             <label className="flex flex-col gap-1.5 text-[13px] font-semibold">Property
               <select name="propertyId" className="h-9 rounded-lg border border-control bg-surface px-2 font-normal">

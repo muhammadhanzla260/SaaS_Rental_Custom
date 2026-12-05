@@ -98,3 +98,21 @@ export function workspaceSettings(db: Db, tenantId: string): Promise<Record<stri
     return out;
   });
 }
+
+export type Progress = Record<'accounts' | 'property' | 'tenant' | 'billed' | 'paid' | 'cleared' | 'payout' | 'monthEnd', boolean>;
+
+/** How far a workspace has come, for the "next step" guide. */
+export function setupProgress(db: Db, tenantId: string): Promise<Progress> {
+  return run(db, tenantId, async (tx) => {
+    const [p] = await rows<Progress>(tx, sql`select
+      exists (select 1 from platform.books) as accounts,
+      exists (select 1 from property.properties) as property,
+      exists (select 1 from property.leases) as tenant,
+      exists (select 1 from property.charges) as billed,
+      exists (select 1 from property.receipts) as paid,
+      exists (select 1 from property.receipts where status = 'cleared') as cleared,
+      exists (select 1 from property.payout_batches where status in ('approved', 'sent')) as payout,
+      exists (select 1 from platform.reconciliations where status = 'approved') as "monthEnd"`);
+    return p!;
+  });
+}
