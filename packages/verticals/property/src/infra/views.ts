@@ -1,0 +1,100 @@
+/** Read models for the staff screens. */
+import { sql } from 'drizzle-orm';
+import { withTenant, type Db, type Tx } from '@rental/db';
+import { propertySettings } from '../domain/settings';
+import { settingTx } from './config';
+
+const rows = async <T extends Record<string, unknown>>(tx: Tx, q: ReturnType<typeof sql>) => Array.from(await tx.execute<T>(q)) as T[];
+const run = <T>(db: Db, tenantId: string, fn: (tx: Tx) => Promise<T>) => withTenant(db, tenantId, fn, { verticals: 'all' });
+
+export type TrustSummary = { ready: boolean; cash: number; ownerFunds: number; deposits: number; prepaid: number; feesDue: number; problems: number };
+
+export function trustSummary(db: Db, tenantId: string): Promise<TrustSummary> {
+  return run(db, tenantId, async (tx) => {
+    const balances = await rows<{ code: string; n: string }>(tx, sql`
+      select a.code, coalesce(sum(b.balance_minor), 0)::text as n from platform.ledger_accounts a
+      join platform.books k on k.id = a.book_id and k.tenant_id = a.tenant_id and k.kind = 'trust'
+      left join platform.ledger_balances b on b.account_id = a.id and b.tenant_id = a.tenant_id group by a.code`);
+    const v = (code: string) => Number(balances.find((r) => r.code === code)?.n ?? 0);
+    const [p] = await rows<{ n: number }>(tx, sql`select count(*)::int as n from platform.ledger_exceptions where status = 'open'`);
+    return { ready: balances.length > 0, cash: v('1000'), ownerFunds: v('2000'), deposits: v('2100'), prepaid: v('2110'), feesDue: v('2400'), problems: p!.n };
+  });
+}
+
+export type PropertyRow = { id: string; code: string; name: string; line1: string; city: string; owners: { name: string; shareBp: number }[]; managementBp: number; reserve: number; leaseId: string | null };
+
+export function listProperties(db: Db, tenantId: string) {
+  return run(db, tenantId, (tx) => rows<PropertyRow>(tx, sql`
+    select p.id, p.code, p.name, p.line1, p.city,
+      coalesce((select json_agg(json_build_object('name', c.display_name, 'shareBp', s.share_bp)) from property.ownership_sets o
+        join property.ownership_shares s on s.ownership_set_id = o.id and s.tenant_id = o.tenant_id
+        join public.customers c on c.id = s.owner_party_id and c.tenant_id = s.tenant_id
+        where o.property_id = p.id and o.effective @> current_date), '[]') as owners,
+      coalesce((select management_bp from property.management_agreements m where m.property_id = p.id and m.status = 'active' limit 1), 0) as "managementBp",
+      coalesce((select reserve_target_minor from property.management_agreements m where m.property_id = p.id and m.status = 'active' limit 1), 0)::int as reserve,
+      (select id from property.leases l where l.property_id = p.id and l.status = 'active' limit 1) as "leaseId"
+    from property.properties p order by p.code limit 500`));
+}
+
+export type LeaseRow = { id: string; number: string; property: string; tenant: string; rent: number; owed: number; credit: number };
+
+export function listLeases(db: Db, tenantId: string) {
+  return run(db, tenantId, async (tx) => {
+    const r = await rows<Omit<LeaseRow, 'rent' | 'owed' | 'credit'> & { rent: string; billed: string; applied: string; received: string }>(tx, sql`
+      select l.id, l.number, p.name as property, c.display_name as tenant, l.rent_minor::text as rent,
+        coalesce((select sum(amount_minor) from property.charges x where x.lease_id = l.id), 0)::text as billed,
+        coalesce((select sum(a.amount_minor) from property.allocations a join property.charges x on x.id = a.charge_id and x.tenant_id = a.tenant_id
+                  where x.lease_id = l.id and a.reversed_at is null), 0)::text as applied,
+        coalesce((select sum(amount_minor) from property.receipts y where y.lease_id = l.id and y.status <> 'returned'), 0)::text as received
+      from property.leases l join property.properties p on p.id = l.property_id and p.tenant_id = l.tenant_id
+      join public.customers c on c.id = l.tenant_party_id and c.tenant_id = l.tenant_id
+      where l.status = 'active' order by l.number limit 500`);
+    return r.map((x): LeaseRow => ({ id: x.id, number: x.number, property: x.property, tenant: x.tenant, rent: Number(x.rent), owed: Number(x.billed) - Number(x.applied), credit: Number(x.received) - Number(x.applied) }));
+  });
+}
+
+export type ReceiptRow = { id: string; lease: string; tenant: string; method: string; source: string; amount: string; status: 'pending' | 'cleared' | 'returned'; receivedAt: string };
+
+export function listReceipts(db: Db, tenantId: string) {
+  return run(db, tenantId, (tx) => rows<ReceiptRow>(tx, sql`
+    select r.id, l.number as lease, c.display_name as tenant, r.method, r.source, r.amount_minor::text as amount, r.status,
+      to_char(r.received_at, 'YYYY-MM-DD') as "receivedAt"
+    from property.receipts r join property.leases l on l.id = r.lease_id and l.tenant_id = r.tenant_id
+    join public.customers c on c.id = l.tenant_party_id and c.tenant_id = l.tenant_id
+    order by r.received_at desc, r.id limit 100`));
+}
+
+export type OwnerRow = { partyId: string; name: string; phone: string | null; verifiedPhone: string | null; accountId: string | null; last4: string | null; accountStatus: string | null; requestedBy: string | null; usableFrom: string | null };
+
+/** Every current owner with their newest bank account. */
+export function listOwners(db: Db, tenantId: string) {
+  return run(db, tenantId, (tx) => rows<OwnerRow>(tx, sql`
+    select c.id as "partyId", c.display_name as name, c.phone, c.verified_phone as "verifiedPhone",
+      b.id as "accountId", b.account_number_last4 as last4, b.status as "accountStatus", b.requested_by as "requestedBy", b.usable_from::text as "usableFrom"
+    from platform.party_roles r join public.customers c on c.id = r.party_id and c.tenant_id = r.tenant_id
+    left join lateral (select id, account_number_last4, status, requested_by, usable_from from platform.party_bank_accounts x
+      where x.party_id = c.id and x.status in ('active','pending_verification') order by x.requested_at desc limit 1) b on true
+    where r.role = 'owner' and r.until is null order by c.display_name limit 500`));
+}
+
+export type BatchRow = { id: string; status: string; total: string; count: number; preparedBy: string; preparedByName: string; preparedAt: string; lines: { owner: string; property: string; amount: number; method: string }[] };
+
+export function listPayoutBatches(db: Db, tenantId: string) {
+  return run(db, tenantId, (tx) => rows<BatchRow>(tx, sql`
+    select b.id, b.status, b.total_minor::text as total, b.item_count as count, b.prepared_by as "preparedBy",
+      coalesce(u.name, 'someone') as "preparedByName", to_char(b.prepared_at, 'YYYY-MM-DD HH24:MI') as "preparedAt",
+      coalesce((select json_agg(json_build_object('owner', c.display_name, 'property', p.name, 'amount', i.amount_minor, 'method', i.method) order by c.display_name)
+        from property.payout_items i join public.customers c on c.id = i.owner_party_id and c.tenant_id = i.tenant_id
+        join property.properties p on p.id = i.property_id and p.tenant_id = i.tenant_id where i.batch_id = b.id), '[]') as lines
+    from property.payout_batches b left join public.users u on u.id = b.prepared_by
+    where b.status <> 'void' order by b.prepared_at desc limit 30`));
+}
+
+/** The values in force for the whole business. */
+export function workspaceSettings(db: Db, tenantId: string): Promise<Record<string, unknown>> {
+  return run(db, tenantId, async (tx) => {
+    const out: Record<string, unknown> = {};
+    for (const def of propertySettings.list('property')) out[def.key] = await settingTx(tx, def);
+    return out;
+  });
+}

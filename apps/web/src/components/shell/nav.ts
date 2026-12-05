@@ -45,7 +45,7 @@ export type NavItem = {
   /** Matches these extra path prefixes as active. */
   match?: string[];
   /** Shown only in workspaces that run this vertical. */
-  vertical?: 'events' | 'cars';
+  vertical?: 'events' | 'cars' | 'property';
 };
 
 export type NavGroup = { label: string; items: NavItem[] };
@@ -86,6 +86,15 @@ export const ORG_NAV: NavGroup[] = [
       { id: 'fleet', label: 'Fleet', icon: 'car', href: '/fleet', permission: 'orders.view', vertical: 'cars', match: ['/fleet/vehicles'] },
       { id: 'rates', label: 'Rates & extras', icon: 'plans', href: '/fleet/rates', permission: 'orders.view', vertical: 'cars' },
       { id: 'car-documents', label: 'Invoices & receipts', icon: 'invoices', href: '/documents', permission: 'orders.view', vertical: 'cars' },
+    ],
+  },
+  {
+    label: 'Property management',
+    items: [
+      { id: 'properties', label: 'Properties', icon: 'locations', href: '/property', permission: 'property.view', vertical: 'property' },
+      { id: 'property-rent', label: 'Rent', icon: 'payments', href: '/property/rent', permission: 'property.view', vertical: 'property' },
+      { id: 'property-payouts', label: 'Owner payouts', icon: 'invoices', href: '/property/payouts', permission: 'property.view', vertical: 'property' },
+      { id: 'property-settings', label: 'Property settings', icon: 'plans', href: '/property/settings', permission: 'settings.manage', vertical: 'property' },
     ],
   },
   {

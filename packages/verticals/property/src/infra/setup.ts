@@ -96,3 +96,12 @@ export async function insertChargeTx(tx: Tx, tenantId: string, leaseId: string, 
     on conflict (tenant_id, lease_id, code, due_on) do nothing returning id`);
   return rows[0]?.id ?? null;
 }
+
+/** The (single) unit of a property. */
+export function unitOf(db: Db, tenantId: string, propertyId: string) {
+  return withTenant(db, tenantId, async (tx) => {
+    const rows = await tx.execute<{ id: string }>(sql`select id from property.units where property_id = ${propertyId} limit 1`);
+    if (!rows[0]) throw new OrgError('Property not found.', 'not_found');
+    return rows[0].id;
+  }, { verticals: 'all' });
+}

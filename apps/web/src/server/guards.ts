@@ -20,7 +20,7 @@ export async function pageContext(slug: string, permission?: Permission) {
  * A section that belongs to one vertical: a workspace that does not run it gets "not found", so car-only
  * workspaces never open event pages and event-only workspaces never open car pages (QA AM-05).
  */
-export async function requireVertical(slug: string, vertical: 'events' | 'cars') {
+export async function requireVertical(slug: string, vertical: 'events' | 'cars' | 'property') {
   const ctx = await getTenantContext(slug);
   if (!ctx.tenant.verticals.includes(vertical)) notFound();
   return ctx;

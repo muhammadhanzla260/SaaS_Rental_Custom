@@ -526,6 +526,13 @@
       "when": 1795243358183,
       "tag": "0075_property_payouts",
       "breakpoints": true
+    },
+    {
+      "idx": 76,
+      "version": "7",
+      "when": 1795243418183,
+      "tag": "0076_property_vertical",
+      "breakpoints": true
     }
   ]
 }

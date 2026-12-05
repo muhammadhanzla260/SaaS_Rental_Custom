@@ -1,4 +1,5 @@
 import Link from 'next/link';
+import { redirect } from 'next/navigation';
 import { ArrowRight, CalendarDays, Plus } from 'lucide-react';
 import { formatEventTime, parseLocationSettings } from '@rental/core';
 import { getIntegrations, listLocations, listOrders, listProducts, listTeam, orderStats } from '@rental/db';
@@ -17,6 +18,8 @@ export default async function Home({ params, searchParams }: { params: Promise<{
   const ctx = await getTenantContext(slug);
   // A cars-only workspace gets the car rental Home; a workspace running both switches between them (QA AM-07).
   const both = ctx.tenant.verticals.includes('events') && ctx.tenant.verticals.includes('cars');
+  // A property-only workspace has no event or car home: its Properties page is where the day starts.
+  if (ctx.tenant.verticals.every((v) => v === 'property')) redirect(`/${slug}/property`);
   if (!ctx.tenant.verticals.includes('events')) return <CarHome slug={slug} ctx={ctx} />;
   if (both && (await searchParams).view === 'cars') return <CarHome slug={slug} ctx={ctx} switcher />;
   const { tenant, prefs, user } = ctx;

@@ -158,6 +158,9 @@ importers:
       '@rental/payments':
         specifier: workspace:*
         version: link:../../packages/payments
+      '@rental/property':
+        specifier: workspace:*
+        version: link:../../packages/verticals/property
       '@stripe/react-stripe-js':
         specifier: 7.0.0
         version: 7.0.0(@stripe/stripe-js@10.1.0)(react-dom@19.3.0(react@19.3.0))(react@19.3.0)

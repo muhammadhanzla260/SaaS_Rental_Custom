@@ -50,6 +50,10 @@ export const PERMISSIONS = {
   'rules.manage': 'Edit and publish settings and booking rules',
   'kyc.view': 'See driver ID documents and licences (every view is logged)',
   'kyc.verify': 'Verify or reject driver ID documents',
+  'property.view': 'See properties, rent and owner payouts',
+  'property.manage': 'Add properties and leases',
+  'property.money': 'Record rent and prepare owner payouts',
+  'property.approve': 'Approve owner payouts and verify bank accounts',
 } as const;
 export type Permission = keyof typeof PERMISSIONS;
 
@@ -74,6 +78,11 @@ const MATRIX: Record<Permission, readonly Role[]> = {
   'kyc.view': ['owner', 'admin', 'manager', 'sales'],
   // Booking and checking an ID are separate duties; an owner can grant it to a trusted counter person (QA JG-20).
   'kyc.verify': ['owner', 'admin', 'manager'],
+  'property.view': ['owner', 'admin', 'manager', 'accountant', 'viewer'],
+  'property.manage': ['owner', 'admin', 'manager'],
+  'property.money': ['owner', 'admin', 'manager', 'accountant'],
+  // Releasing client money is the broker's call.
+  'property.approve': ['owner', 'admin'],
 };
 
 /** Rows of the read-only permission matrix shown on the Team screen. */

@@ -1,0 +1,161 @@
+/**
+ * Property money flow in a real browser: bank accounts, a home, a tenant, rent billed and paid by check,
+ * fee moved, owner bank account verified by a second person, payout prepared and approved by two people.
+ * Needs a started web app, seed-demo then seed-property on a LOCAL database. The owner database is used
+ * once, to skip the 72-hour wait after verification.
+ *
+ *   E2E_BASE_URL=http://localhost:3020 node apps/web/scripts/e2e-property.mjs
+ */
+import { createRequire } from 'node:module';
+import { mkdirSync, readFileSync } from 'node:fs';
+import puppeteer from 'puppeteer-core';
+
+const BASE = process.env.E2E_BASE_URL ?? 'http://localhost:3000';
+const CHROME = process.env.CHROME_PATH ?? 'C:/Program Files/Google/Chrome/Application/chrome.exe';
+const SLUG = 'mg-property-demo';
+const SHOTS = process.env.E2E_SHOTS;
+if (SHOTS) mkdirSync(SHOTS, { recursive: true });
+
+let failures = 0;
+const check = (ok, label) => {
+  console.log(`${ok ? 'PASS' : 'FAIL'}  ${label}`);
+  if (!ok) failures++;
+};
+const errors = [];
+
+const browser = await puppeteer.launch({ executablePath: CHROME, headless: true, args: ['--no-first-run'], protocolTimeout: 60000 });
+
+async function person(email) {
+  const context = await browser.createBrowserContext();
+  const page = await context.newPage();
+  await page.setViewport({ width: 1440, height: 1100 });
+  await page.setExtraHTTPHeaders({ 'x-forwarded-for': `198.21.${Math.floor(Math.random() * 250)}.${Math.floor(Math.random() * 250)}` });
+  page.on('pageerror', (e) => errors.push(e.message));
+  const go = (p) => page.goto(BASE + p, { waitUntil: 'networkidle2', timeout: 60000 });
+  await go('/sign-in');
+  await page.type('#si-email', email);
+  await page.keyboard.press('Enter');
+  await page.waitForSelector('#si-pass', { visible: true });
+  await page.type('#si-pass', 'Tentpole-2026!');
+  await page.keyboard.press('Enter');
+  await page.waitForFunction(() => !location.pathname.startsWith('/sign-in'), { timeout: 30000 });
+  const text = () => page.evaluate(() => document.querySelector('main')?.innerText ?? '');
+  const waitText = (needle) => page.waitForFunction((n) => document.body.innerText.includes(n), { timeout: 20000 }, needle).then(() => true, () => false);
+  const fill = async (form, name, value) => {
+    const sel = `${form} [name="${name}"]`;
+    await page.waitForSelector(sel);
+    // Works for date and select fields too.
+    await page.$eval(sel, (el, v) => {
+      const set = Object.getOwnPropertyDescriptor(Object.getPrototypeOf(el), 'value').set;
+      set.call(el, v);
+      el.dispatchEvent(new Event('input', { bubbles: true }));
+      el.dispatchEvent(new Event('change', { bubbles: true }));
+    }, value);
+  };
+  const press = async (label) => {
+    await page.waitForFunction((l) => [...document.querySelectorAll('main button')].some((b) => b.textContent.trim() === l && !b.disabled), { timeout: 20000 }, label);
+    await page.evaluate((l) => [...document.querySelectorAll('main button')].find((b) => b.textContent.trim() === l && !b.disabled).click(), label);
+  };
+  const shot = (name) => (SHOTS ? page.screenshot({ path: `${SHOTS}/${name}.png`, fullPage: true }) : null);
+  return { page, go, text, waitText, fill, press, shot };
+}
+
+const jordan = await person('jordan@demo.tentpole.test');
+const { go, fill, press, waitText, text } = jordan;
+
+await go(`/${SLUG}`);
+check(jordan.page.url().endsWith(`/${SLUG}/property`), 'Home of a property workspace is Properties');
+const nav = await jordan.page.$$eval('nav a', (as) => as.map((a) => a.textContent?.trim()));
+check(['Properties', 'Rent', 'Owner payouts', 'Property settings'].every((x) => nav.includes(x)), 'property workspace shows its menu');
+
+for (const k of ['trust', 'operating']) {
+  await fill('[data-testid=trust-form]', `${k}Institution`, 'Test Bank');
+  await fill('[data-testid=trust-form]', `${k}Title`, `M&G ${k}`);
+  await fill('[data-testid=trust-form]', `${k}Routing`, '111000025');
+  await fill('[data-testid=trust-form]', `${k}Account`, '000123456');
+}
+await press('Set up accounts');
+check(await waitText('In trust bank'), 'bank accounts set up');
+
+const p = '[data-testid=property-form]';
+for (const [k, v] of Object.entries({ code: 'ELM', name: 'Elm House', line1: '1 Elm St', ownerName: 'Olive Owner', ownerEmail: 'olive@example.test' })) await fill(p, k, v);
+await press('Add property');
+check(await waitText('Elm House'), 'property added with its owner');
+
+const l = '[data-testid=lease-form]';
+for (const [k, v] of Object.entries({ tenantName: 'Terry Tenant', tenantEmail: 'terry@example.test', rent: '1800' })) await fill(l, k, v);
+await press('Add lease');
+check(await waitText('Occupied'), 'tenant added');
+await jordan.shot('1-properties');
+
+await go(`/${SLUG}/property/rent`);
+await fill('[data-testid=bill-form]', 'amount', '1,800');
+await press('Bill');
+check(await waitText('$1,800.00'), 'rent billed');
+await fill('[data-testid=payment-form]', 'amount', '1800');
+await press('Record payment');
+check(await waitText('Clearing'), 'check recorded and clearing');
+await press('Mark cleared');
+check(await jordan.page.waitForFunction(() => { const cells = [...document.querySelectorAll('main td')].map((td) => td.textContent.trim()); return cells.includes('Cleared') && !cells.includes('Clearing'); }, { timeout: 20000 }).then(() => true, () => false), 'check marked cleared');
+await jordan.shot('2-rent');
+
+await go(`/${SLUG}/property/payouts`);
+await press('Move cleared fees to operating');
+check(await waitText('Fees recorded as moved'), 'fee moved');
+await jordan.page.type('[id^=phone-]', '+1 210 555 0100');
+await press('Save trusted phone');
+check(await waitText('Phone +1 210 555 0100'), 'trusted phone saved');
+await jordan.page.type('[id^=routing-]', '111000025');
+await jordan.page.type('[id^=account-]', '55512345');
+await press('Add account');
+check(await waitText('waiting for verification'), 'bank account added');
+check(!(await text()).includes('Verify account'), 'the person who entered it cannot verify it');
+
+const alex = await person('alex@demo.tentpole.test');
+await alex.go(`/${SLUG}/property/payouts`);
+await alex.page.type('[id^=note-]', 'Spoke to Olive');
+await alex.press('Verify account');
+check(await alex.waitText('verified, usable from'), 'second person verified the account');
+
+// Skip the waiting period (test only, local database).
+const require = createRequire(new URL('../../../packages/db/package.json', import.meta.url));
+const postgres = require('postgres');
+const env = readFileSync(new URL('../../../.env', import.meta.url), 'utf8');
+const url = /^DATABASE_URL_OWNER=["']?([^"'\r\n]+)/m.exec(env)[1];
+if (!['localhost', '127.0.0.1'].includes(new URL(url).hostname)) throw new Error('Local databases only.');
+const sql = postgres(url, { max: 1 });
+await sql`update platform.party_bank_accounts set verified_at = now() - interval '4 days', usable_from = now() - interval '1 minute'
+  where tenant_id = (select id from tenants where slug = ${SLUG})`;
+
+await go(`/${SLUG}/property/payouts`);
+await press('Prepare payout batch');
+check(await waitText('Waiting for approval') && await waitText('$1,156.00'), 'batch prepared: $1,800 - $144 fee - $500 reserve = $1,156');
+check(await jordan.page.evaluate(() => ![...document.querySelectorAll('main button')].some((b) => b.textContent.trim() === 'Approve')), 'preparer has no Approve button');
+await alex.go(`/${SLUG}/property/payouts`);
+await alex.press('Approve');
+check(await alex.waitText('Mark sent'), 'second person approved');
+await alex.press('Mark sent');
+check(await alex.waitText('sent'), 'marked sent');
+await alex.shot('3-payouts');
+
+await go(`/${SLUG}/property`);
+const summary = await jordan.page.$eval('[data-testid=trust-summary]', (e) => e.innerText);
+check((summary.match(/\$500\.00/g) ?? []).length === 2, 'trust holds exactly the $500 reserve, all of it the owner\'s');
+
+await go(`/${SLUG}/property/settings`);
+await fill('[data-testid=settings-form]', 'payoutDay', '15');
+await press('Save settings');
+check(await waitText('Settings saved'), 'settings saved');
+await go(`/${SLUG}/property/payouts`);
+check((await text()).includes('day 15'), 'new payout day shown');
+await go(`/${SLUG}/property/settings`);
+await jordan.shot('4-settings');
+
+await go('/freedom-fun-demo/property');
+check(await jordan.page.evaluate(() => /not found|404/i.test(document.body.innerText)), 'an events workspace has no property pages');
+
+check(errors.length === 0, `no page errors${errors.length ? `: ${errors.slice(0, 3).join(' | ')}` : ''}`);
+await sql.end();
+await browser.close();
+console.log(failures ? `${failures} FAILED` : 'ALL PASS');
+process.exit(failures ? 1 : 0);

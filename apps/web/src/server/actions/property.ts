@@ -1,0 +1,214 @@
+'use server';
+
+import { randomUUID } from 'node:crypto';
+import { revalidatePath } from 'next/cache';
+import { z } from 'zod';
+import { customerSchema, type Permission } from '@rental/core';
+import { createCustomer, setVerifiedPhone } from '@rental/db';
+import { parseMajor } from '@rental/kernel';
+import { P, propertySettings } from '@rental/property';
+import {
+  addPayoutAccount, approvePayoutBatch, clearReceipt, createLease, createProperty, listProperties, markPayoutBatchSent, postCharge,
+  preparePayoutBatch, recordManualReceipt, returnReceipt, setPropertySetting, setupTrustAccounting, transferEarnedFees, unitOf, verifyPayoutAccount,
+  voidPayoutBatch,
+} from '@rental/property/server';
+import type { ActionResult } from '@/lib/result';
+import { ActionError, requirePermission } from '../context';
+import { db } from '../db';
+import { run } from './run';
+
+type Ctx = Awaited<ReturnType<typeof requirePermission>>;
+const text = (f: FormData, k: string) => String(f.get(k) ?? '').trim();
+const uuid = (f: FormData, k: string) => z.uuid().parse(text(f, k));
+
+/** "1,800.00" as cents. */
+function cents(f: FormData, k: string): number {
+  const v = text(f, k).replaceAll(',', '').replace(/^\$/, '');
+  if (!/^\d{1,9}(\.\d{1,2})?$/.test(v)) throw new ActionError('Enter an amount like 1800 or 1800.50.');
+  return parseMajor(v, 'USD').amount;
+}
+
+/** A percentage typed by a person, as hundredths of a percent. */
+function basisPoints(f: FormData, k: string): number {
+  const v = text(f, k);
+  if (!/^\d{1,3}(\.\d{1,2})?$/.test(v) || Number(v) > 100) throw new ActionError('Enter a percentage from 0 to 100.');
+  return parseMajor(v, 'USD').amount;
+}
+
+async function act(slug: string, permission: Permission, fn: (ctx: Ctx) => Promise<string>): Promise<ActionResult> {
+  return run(async () => {
+    const ctx = await requirePermission(slug, permission);
+    if (!ctx.tenant.verticals.includes('property')) throw new ActionError('This workspace does not manage property.');
+    try {
+      const message = await fn(ctx);
+      revalidatePath(`/${slug}/property`, 'layout');
+      return { ok: true, message };
+    } catch (e) {
+      if (e instanceof z.ZodError) return { ok: false, error: e.issues[0]?.message ?? 'Check the values and try again.' };
+      throw e;
+    }
+  });
+}
+
+const newPerson = (ctx: Ctx, name: string, email: string) => {
+  const [firstName, ...rest] = name.split(/\s+/);
+  return createCustomer(db, ctx.tenant.id, ctx.actor, customerSchema.parse({ firstName, lastName: rest.join(' ') || '-', email, address: { country: 'US' } }));
+};
+
+export async function setupTrustAction(slug: string, _: unknown, f: FormData) {
+  return act(slug, 'property.approve', async (ctx) => {
+    const bank = (p: string) => ({
+      institution: text(f, `${p}Institution`), title: text(f, `${p}Title`), routingNumber: text(f, `${p}Routing`), accountNumber: text(f, `${p}Account`),
+    });
+    await setupTrustAccounting(db, ctx.tenant.id, ctx.actor, { trust: bank('trust'), operating: bank('operating') });
+    return 'Accounts set up';
+  });
+}
+
+export async function addPropertyAction(slug: string, _: unknown, f: FormData) {
+  return act(slug, 'property.manage', async (ctx) => {
+    const code = text(f, 'code').toUpperCase();
+    const input = {
+      code, name: text(f, 'name'), line1: text(f, 'line1'), city: text(f, 'city'), region: text(f, 'region') || 'TX',
+      managementBp: basisPoints(f, 'fee'), reserveTargetMinor: cents(f, 'reserve'), startsOn: text(f, 'startsOn'),
+    };
+    if (!code || !input.name || !input.line1 || !input.city || !text(f, 'ownerName') || !text(f, 'ownerEmail')) throw new ActionError('Fill in every field.');
+    // Checked before the owner is created, so a repeated code leaves nobody behind.
+    if ((await listProperties(db, ctx.tenant.id)).some((p) => p.code === code)) throw new ActionError('That property code is already used.');
+    const owner = await newPerson(ctx, text(f, 'ownerName'), text(f, 'ownerEmail'));
+    await createProperty(db, ctx.tenant.id, ctx.actor, { ...input, owners: [{ partyId: owner.id, shareBp: 10_000 }] });
+    return 'Property added';
+  });
+}
+
+export async function addLeaseAction(slug: string, _: unknown, f: FormData) {
+  return act(slug, 'property.manage', async (ctx) => {
+    const propertyId = uuid(f, 'propertyId');
+    const rentMinor = cents(f, 'rent');
+    const property = (await listProperties(db, ctx.tenant.id)).find((p) => p.id === propertyId);
+    if (!property) throw new ActionError('Property not found.');
+    if (property.leaseId) throw new ActionError('This property already has a tenant.');
+    if (!rentMinor || !text(f, 'tenantName') || !text(f, 'tenantEmail')) throw new ActionError('Fill in every field.');
+    const tenant = await newPerson(ctx, text(f, 'tenantName'), text(f, 'tenantEmail'));
+    await createLease(db, ctx.tenant.id, ctx.actor, { unitId: await unitOf(db, ctx.tenant.id, propertyId), tenantPartyId: tenant.id, startsOn: text(f, 'startsOn'), rentMinor });
+    return 'Lease added';
+  });
+}
+
+export async function billAction(slug: string, _: unknown, f: FormData) {
+  return act(slug, 'property.money', async (ctx) => {
+    const code = z.enum(['rent', 'deposit']).parse(text(f, 'code'));
+    const id = await postCharge(db, ctx.tenant.id, ctx.actor, { leaseId: uuid(f, 'leaseId'), code, amountMinor: cents(f, 'amount'), dueOn: text(f, 'dueOn') });
+    return id ? 'Billed' : 'Already billed for that date';
+  });
+}
+
+export async function recordPaymentAction(slug: string, _: unknown, f: FormData) {
+  return act(slug, 'property.money', async (ctx) => {
+    await recordManualReceipt(db, ctx.tenant.id, ctx.actor, {
+      leaseId: uuid(f, 'leaseId'), amountMinor: cents(f, 'amount'),
+      method: z.enum(['check', 'money_order', 'cashiers_check', 'transfer_in']).parse(text(f, 'method')),
+      // Made when the form was shown, so pressing twice records once.
+      idempotencyKey: `manual:${text(f, 'key') || randomUUID()}`,
+    });
+    return 'Payment recorded';
+  });
+}
+
+export async function clearPaymentAction(slug: string, _: unknown, f: FormData) {
+  return act(slug, 'property.money', async (ctx) => ((await clearReceipt(db, ctx.tenant.id, ctx.actor, uuid(f, 'id'))) ? 'Marked cleared' : 'Nothing to change'));
+}
+
+export async function bouncePaymentAction(slug: string, _: unknown, f: FormData) {
+  return act(slug, 'property.money', async (ctx) => ((await returnReceipt(db, ctx.tenant.id, ctx.actor, uuid(f, 'id'), 'MANUAL')) ? 'Marked bounced and reversed' : 'Nothing to change'));
+}
+
+export async function transferFeesAction(slug: string, _: unknown, _f: FormData) {
+  return act(slug, 'property.money', async (ctx) => {
+    const moved = await transferEarnedFees(db, ctx.tenant.id, ctx.actor);
+    return moved ? 'Fees recorded as moved. Make the same transfer at the bank.' : 'No cleared fees to move';
+  });
+}
+
+export async function prepareBatchAction(slug: string, _: unknown, _f: FormData) {
+  return act(slug, 'property.money', async (ctx) => {
+    const r = await preparePayoutBatch(db, ctx.tenant.id, ctx.actor);
+    const skipped = r.skipped.length ? ` ${r.skipped.length} skipped: ${r.skipped[0]!.reason}.` : '';
+    if (!r.count) return `Nothing to pay.${skipped}`;
+    return `Prepared ${r.count}; another person approves it.${skipped}`;
+  });
+}
+
+export async function approveBatchAction(slug: string, _: unknown, f: FormData) {
+  return act(slug, 'property.approve', async (ctx) => {
+    await approvePayoutBatch(db, ctx.tenant.id, ctx.actor, uuid(f, 'id'));
+    return 'Approved. Now pay at the bank, then mark it sent.';
+  });
+}
+
+export async function voidBatchAction(slug: string, _: unknown, f: FormData) {
+  return act(slug, 'property.money', async (ctx) => {
+    await voidPayoutBatch(db, ctx.tenant.id, ctx.actor, uuid(f, 'id'));
+    return 'Batch voided';
+  });
+}
+
+export async function markSentAction(slug: string, _: unknown, f: FormData) {
+  return act(slug, 'property.money', async (ctx) => {
+    await markPayoutBatchSent(db, ctx.tenant.id, ctx.actor, uuid(f, 'id'));
+    return 'Marked sent';
+  });
+}
+
+export async function verifyPhoneAction(slug: string, _: unknown, f: FormData) {
+  return act(slug, 'property.money', async (ctx) => {
+    await setVerifiedPhone(db, ctx.tenant.id, ctx.actor, uuid(f, 'partyId'), text(f, 'phone'));
+    return 'Phone number recorded';
+  });
+}
+
+export async function addBankAction(slug: string, _: unknown, f: FormData) {
+  return act(slug, 'property.money', async (ctx) => {
+    const r = await addPayoutAccount(db, ctx.tenant.id, ctx.actor, {
+      partyId: uuid(f, 'partyId'), holderName: text(f, 'holderName'), routingNumber: text(f, 'routing'), accountNumber: text(f, 'account'),
+      accountType: z.enum(['checking', 'savings']).parse(text(f, 'accountType')),
+    });
+    return r.usedByAnotherPerson ? 'Saved. Warning: this account number is also on another person.' : 'Saved. Another person must verify it.';
+  });
+}
+
+export async function verifyBankAction(slug: string, _: unknown, f: FormData) {
+  return act(slug, 'property.approve', async (ctx) => {
+    await verifyPayoutAccount(db, ctx.tenant.id, ctx.actor, uuid(f, 'id'), { method: 'callback_known_number', note: text(f, 'note') });
+    return 'Account verified; the waiting period has started';
+  });
+}
+
+export async function saveSettingsAction(slug: string, _: unknown, f: FormData) {
+  return act(slug, 'settings.manage', async (ctx) => {
+    const whole = (k: string) => {
+      const v = text(f, k);
+      if (!/^\d{1,4}$/.test(v)) throw new ActionError('Enter a whole number.');
+      return Number(v);
+    };
+    const first = z.enum(['deposit', 'rent']).parse(text(f, 'first'));
+    const values: [string, unknown][] = [
+      [P.paymentMethods.key, f.getAll('methods').map(String)],
+      [P.allocationOrder.key, first === 'deposit' ? ['deposit', 'rent'] : ['rent', 'deposit']],
+      [P.clearingDays.key, whole('clearingDays')],
+      [P.managementBp.key, basisPoints(f, 'fee')],
+      [P.reserveMinor.key, cents(f, 'reserve')],
+      [P.payoutDay.key, whole('payoutDay')],
+      [P.minimumPayoutMinor.key, cents(f, 'minimumPayout')],
+      [P.payoutMethod.key, text(f, 'payoutMethod')],
+      [P.coolingOffHours.key, whole('coolingOff')],
+    ];
+    // Check every value before saving any, so a mistake changes nothing.
+    for (const [key, value] of values) {
+      const check = propertySettings.checkChange({ key, value, level: 'workspace', role: ctx.role });
+      if (!check.ok) throw new ActionError(`${propertySettings.get(key)!.label}: ${check.message}`);
+    }
+    for (const [key, value] of values) await setPropertySetting(db, ctx.tenant.id, ctx.actor, key, value);
+    return 'Settings saved';
+  });
+}
