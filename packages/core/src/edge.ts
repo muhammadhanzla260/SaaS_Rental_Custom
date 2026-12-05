@@ -13,19 +13,19 @@ export const SLUG_RE = /^[a-z0-9](?:[a-z0-9-]{1,38}[a-z0-9])$/;
 export const RESERVED_SLUGS = new Set([
   'api', 'app', 'admin', 'auth', 'invite', 'onboarding', 'sign-in', 'sign-up', 'register', 'settings', 'www',
   'help', 'support', 'status', 'billing', 'static', 'assets', 'files', 'l', 'crew', 'coach', 'public', 'docs',
-  'owner', 'owner-invite', 'console', 'platform', 'orgs', 'mail', 'blog', 'pricing', 'terms', 'privacy', 'quote', 'pay', 'q', 'print',
+  'owner', 'owner-invite', 'tenant', 'tenant-invite', 'console', 'platform', 'orgs', 'mail', 'blog', 'pricing', 'terms', 'privacy', 'quote', 'pay', 'q', 'print',
   'access', 'account', 'login', 'logout', 'verify-email', 'reset-password', 'book', 'signin', 'signup', 'wp-admin', 'wp-login.php', 'xmlrpc.php', 'phpmyadmin',
 ]);
 
 /** First path segments the app serves itself (everything else must be a workspace address). */
 export const APP_ROUTES = new Set([
-  'sign-in', 'sign-up', 'register', 'reset-password', 'verify-email', 'book', 'api', 'account', 'coach', 'console', 'invite', 'owner', 'owner-invite', 'onboarding', 'orgs',
+  'sign-in', 'sign-up', 'register', 'reset-password', 'verify-email', 'book', 'api', 'account', 'coach', 'console', 'invite', 'owner', 'owner-invite', 'tenant', 'tenant-invite', 'onboarding', 'orgs',
   'print', 'privacy', 'q', 'terms', '_next', 'icon.svg', 'favicon.ico', 'robots.txt', 'sitemap.xml',
   'manifest.webmanifest', '.well-known',
 ]);
 
 /** Routes that need no session (public pages and the auth API). */
-const PUBLIC_ROUTES = new Set(['', 'sign-in', 'sign-up', 'register', 'reset-password', 'verify-email', 'book', 'invite', 'owner-invite', 'privacy', 'terms', 'q', 'api', '_next', 'icon.svg', 'favicon.ico', 'robots.txt', 'sitemap.xml', 'manifest.webmanifest', '.well-known']);
+const PUBLIC_ROUTES = new Set(['', 'sign-in', 'sign-up', 'register', 'reset-password', 'verify-email', 'book', 'invite', 'owner-invite', 'tenant-invite', 'privacy', 'terms', 'q', 'api', '_next', 'icon.svg', 'favicon.ico', 'robots.txt', 'sitemap.xml', 'manifest.webmanifest', '.well-known']);
 
 export type PathClass =
   /** A route the app serves; `public` means it works without signing in. */

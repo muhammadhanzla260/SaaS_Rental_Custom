@@ -3,7 +3,7 @@
 import { headers } from 'next/headers';
 import { z } from 'zod';
 import { PASSWORD_MIN } from '@rental/core';
-import { acceptPortalInvite, findPortalInvite, inviteOwner, removeOwnerAccess } from '@rental/property/server';
+import { acceptPortalInvite, findPortalInvite, invitePortal, removePortalAccess, type PortalKind } from '@rental/property/server';
 import { invalid, type ActionResult } from '@/lib/result';
 import { auth } from '../auth';
 import { authUserByEmail } from '../auth-users';
@@ -13,26 +13,27 @@ import { appUrl, platformEmail, sendPlatformEmailOrLink } from '../mailer';
 import { run } from './run';
 
 /** Emails the invitation. The link is shown to staff only when email could not be sent. */
-export async function inviteOwnerAction(slug: string, partyId: string): Promise<ActionResult<{ url: string | null }>> {
+export async function invitePortalAction(slug: string, partyId: string, kind: PortalKind): Promise<ActionResult<{ url: string | null }>> {
   return run<{ url: string | null }>(async () => {
     const ctx = await requirePermission(slug, 'property.manage');
     if (!ctx.tenant.verticals.includes('property')) throw new ActionError('This workspace does not manage property.');
-    const invite = await inviteOwner(db, ctx.tenant.id, ctx.actor, z.uuid().parse(partyId));
-    const url = appUrl(`/owner-invite/${invite.token}`);
+    const k = z.enum(['owner', 'tenant']).parse(kind);
+    const invite = await invitePortal(db, ctx.tenant.id, ctx.actor, z.uuid().parse(partyId), k);
+    const url = appUrl(`/${k}-invite/${invite.token}`);
     const mail = platformEmail({
-      title: `Your owner account with ${ctx.tenant.name}`,
-      lines: [`Hi ${invite.name.split(' ')[0]}, ${ctx.tenant.name} invited you to see your properties, balances, payouts and statements.`, 'The link works once and expires in 7 days.'],
-      cta: { label: 'Open my owner account', url },
+      title: `Your ${k} account with ${ctx.tenant.name}`,
+      lines: [`Hi ${invite.name.split(' ')[0]}, ${ctx.tenant.name} invited you to see ${k === 'owner' ? 'your properties, balances, payouts and statements' : 'your rent, payments and deposit'}.`, 'The link works once and expires in 7 days.'],
+      cta: { label: 'Open my account', url },
     });
-    const sent = await sendPlatformEmailOrLink({ to: invite.email, subject: `Your owner account with ${ctx.tenant.name}`, ...mail });
-    return { ok: true, message: sent.delivered ? `Invitation emailed to ${invite.email}` : 'Email is not set up here. Copy the link and send it to the owner.', data: { url: sent.delivered ? null : url } };
+    const sent = await sendPlatformEmailOrLink({ to: invite.email, subject: `Your ${k} account with ${ctx.tenant.name}`, ...mail });
+    return { ok: true, message: sent.delivered ? `Invitation emailed to ${invite.email}` : 'Email is not set up here. Copy the link and send it to them.', data: { url: sent.delivered ? null : url } };
   });
 }
 
-export async function removeOwnerAccessAction(slug: string, partyId: string): Promise<ActionResult> {
+export async function removePortalAccessAction(slug: string, partyId: string, kind: PortalKind): Promise<ActionResult> {
   return run(async () => {
     const ctx = await requirePermission(slug, 'property.manage');
-    await removeOwnerAccess(db, ctx.tenant.id, ctx.actor, z.uuid().parse(partyId));
+    await removePortalAccess(db, ctx.tenant.id, ctx.actor, z.uuid().parse(partyId), z.enum(['owner', 'tenant']).parse(kind));
     return { ok: true, message: 'Access removed' };
   });
 }
@@ -43,8 +44,9 @@ export async function acceptOwnerInviteAction(token: string): Promise<ActionResu
   return run<{ href: string }>(async () => {
     const session = await getSession();
     if (!session) return { ok: false, error: 'Sign in first.' };
+    const invite = await findPortalInvite(db, token);
     const slug = await acceptPortalInvite(db, token, session.user.id);
-    return slug ? { ok: true, data: { href: `/owner/${slug}` } } : { ok: false, error: GONE };
+    return slug && invite ? { ok: true, data: { href: `/${invite.kind}/${slug}` } } : { ok: false, error: GONE };
   });
 }
 
@@ -76,6 +78,6 @@ export async function createOwnerAccountAction(token: string, input: unknown): P
     }
     await auth.api.signInEmail({ body: { email: invite.email, password: parsed.data.password }, headers: await headers() });
     const slug = await acceptPortalInvite(db, token, userId);
-    return slug ? { ok: true, data: { href: `/owner/${slug}` } } : { ok: false, error: GONE };
+    return slug ? { ok: true, data: { href: `/${invite.kind}/${slug}` } } : { ok: false, error: GONE };
   });
 }

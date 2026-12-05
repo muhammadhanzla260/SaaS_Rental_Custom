@@ -8,7 +8,7 @@ import { customerSchema } from '@rental/core';
 import { createCustomer, createDb, schema, setupOrganization } from '@rental/db';
 import { createLease, createProperty, setupTrustAccounting } from './setup';
 import { postCharge, recordManualReceipt } from './rent';
-import { acceptPortalInvite, asOwner, findPortalInvite, inviteOwner, ownerOverview, portalFor, removeOwnerAccess } from './portal';
+import { acceptPortalInvite, asPortal, findPortalInvite, invitePortal, ownerOverview, portalFor, removePortalAccess } from './portal';
 
 config({ path: resolve(import.meta.dirname, '../../../../../.env'), quiet: true });
 const app = createDb(process.env.DATABASE_URL!, { max: 4 });
@@ -51,15 +51,15 @@ afterAll(async () => {
 
 describe('owner portal', () => {
   it('opens only for the invited email, once, until removed', async () => {
-    const invite = await inviteOwner(db, tenantId, staff, homes[0]!.partyId);
+    const invite = await invitePortal(db, tenantId, staff, homes[0]!.partyId, 'owner');
     expect((await findPortalInvite(db, invite.token))!.state).toBe('open');
     expect(await acceptPortalInvite(db, invite.token, staff.userId)).toBeNull();
-    expect(await portalFor(db, `olive-${run}`, slug)).toBeNull();
+    expect(await portalFor(db, `olive-${run}`, slug, 'owner')).toBeNull();
     expect(await acceptPortalInvite(db, invite.token, `olive-${run}`)).toBe(slug);
     expect(await acceptPortalInvite(db, invite.token, `olive-${run}`)).toBeNull();
-    expect((await portalFor(db, `olive-${run}`, slug))!.party_id).toBe(homes[0]!.partyId);
-    await removeOwnerAccess(db, tenantId, staff, homes[0]!.partyId);
-    expect(await portalFor(db, `olive-${run}`, slug)).toBeNull();
+    expect((await portalFor(db, `olive-${run}`, slug, 'owner'))!.party_id).toBe(homes[0]!.partyId);
+    await removePortalAccess(db, tenantId, staff, homes[0]!.partyId, 'owner');
+    expect(await portalFor(db, `olive-${run}`, slug, 'owner')).toBeNull();
   });
 
   it('shows each owner only their own homes and money', async () => {
@@ -71,12 +71,12 @@ describe('owner portal', () => {
   });
 
   it('hides tenants, bank details and the journal, and refuses every write', async () => {
-    await asOwner(db, tenantId, homes[0]!.partyId, async (tx) => {
+    await asPortal(db, tenantId, 'owner', homes[0]!.partyId, async (tx) => {
       for (const t of ['public.customers', 'property.leases', 'property.receipts', 'platform.journal_lines', 'platform.bank_accounts', 'platform.party_bank_accounts', 'property.portal_access']) {
         const r = await tx.execute<{ n: number }>(sql.raw(`select count(*)::int as n from ${t === 'platform.party_bank_accounts' ? `(select id from ${t}) x` : t}`));
         expect(r[0]!.n, t).toBe(0);
       }
     });
-    await expect(asOwner(db, tenantId, homes[0]!.partyId, (tx) => tx.execute(sql`update property.properties set name = 'mine'`))).rejects.toThrow();
+    await expect(asPortal(db, tenantId, 'owner', homes[0]!.partyId, (tx) => tx.execute(sql`update property.properties set name = 'mine'`))).rejects.toThrow();
   });
 });

@@ -10,7 +10,7 @@ export const metadata = { title: 'My properties' };
 export default async function OwnerPage({ params }: { params: Promise<{ tenant: string }> }) {
   const { tenant: slug } = await params;
   const user = await requireUser(`/owner/${slug}`);
-  const me = /^[a-z0-9-]{1,60}$/.test(slug) ? await portalFor(db, user.id, slug) : null;
+  const me = /^[a-z0-9-]{1,60}$/.test(slug) ? await portalFor(db, user.id, slug, 'owner') : null;
   if (!me) notFound();
   const { properties, payouts, statements } = await ownerOverview(db, me.tenant_id, me.party_id);
   const sum = (k: 'balance' | 'clearing') => properties.reduce((s, p) => s + Number(p[k]), 0);

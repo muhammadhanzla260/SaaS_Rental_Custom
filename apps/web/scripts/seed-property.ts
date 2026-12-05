@@ -18,7 +18,7 @@ const jordan = users.find((u) => u.email.startsWith('jordan'));
 const alex = users.find((u) => u.email.startsWith('alex'));
 if (!jordan || !alex) throw new Error('Run seed-demo first.');
 
-await owner.client`delete from users where email = 'olive@example.test'`;
+await owner.client`delete from users where email in ('olive@example.test', 'terry@example.test')`;
 await owner.client`delete from audit_log where tenant_id in (select id from tenants where slug = ${SLUG})`;
 await owner.client`delete from tenants where slug = ${SLUG}`;
 await owner.client`delete from released_slugs where slug = ${SLUG}`;

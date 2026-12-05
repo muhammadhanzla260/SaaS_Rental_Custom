@@ -8,7 +8,7 @@ import {
 import { db } from '@/server/db';
 import { pageContext } from '@/server/guards';
 import { ActionForm } from '../action-form';
-import { InviteOwner } from '../invite-owner';
+import { Invite } from '../invite-owner';
 import { Choose, formRow, Page, Table, Text, usd } from '../ui';
 
 export const metadata = { title: 'Owner payouts' };
@@ -17,7 +17,7 @@ export default async function PayoutsPage({ params }: { params: Promise<{ tenant
   const { tenant: slug } = await params;
   const ctx = await pageContext(slug, 'property.view');
   const [trust, batches, owners, settings, portal] = await Promise.all([
-    trustSummary(db, ctx.tenant.id), listPayoutBatches(db, ctx.tenant.id), listOwners(db, ctx.tenant.id), workspaceSettings(db, ctx.tenant.id), portalStates(db, ctx.tenant.id),
+    trustSummary(db, ctx.tenant.id), listPayoutBatches(db, ctx.tenant.id), listOwners(db, ctx.tenant.id), workspaceSettings(db, ctx.tenant.id), portalStates(db, ctx.tenant.id, 'owner'),
   ]);
   const money = ctx.can('property.money');
   const approver = ctx.can('property.approve');
@@ -69,7 +69,7 @@ export default async function PayoutsPage({ params }: { params: Promise<{ tenant
                 {o.verifiedPhone ? ` · Phone ${o.verifiedPhone}` : ''}
               </span>
             </p>
-            {ctx.can('property.manage') && <InviteOwner slug={slug} partyId={o.partyId} state={portal.get(o.partyId) ?? null} />}
+            {ctx.can('property.manage') && <Invite slug={slug} kind="owner" partyId={o.partyId} state={portal.get(o.partyId) ?? null} />}
             {money && !o.verifiedPhone && (
               <ActionForm action={verifyPhoneAction.bind(null, slug)} submit="Save trusted phone" variant="secondary" hidden={{ partyId: o.partyId }} className={formRow}>
                 <Text label="Trusted phone" name="phone" id={`phone-${o.partyId}`} type="tel" />

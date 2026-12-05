@@ -221,6 +221,22 @@ if (SHOTS) await op.screenshot({ path: `${SHOTS}/6-owner.png`, fullPage: true })
 await op.goto(`${BASE}/${SLUG}/property`, { waitUntil: 'networkidle2' });
 check(await op.evaluate(() => !document.body.innerText.includes('Elm House')), 'owner cannot open the staff screens');
 
+// The tenant gets theirs.
+await go(`/${SLUG}/property/rent`);
+await press('Invite tenant');
+await jordan.page.waitForSelector('[data-testid=invite-link]', { timeout: 20000 });
+const tlink = await jordan.page.$eval('[data-testid=invite-link]', (e) => e.value);
+const tp = await (await browser.createBrowserContext()).newPage();
+await tp.setViewport({ width: 420, height: 900 });
+tp.on('pageerror', (e) => errors.push(e.message));
+await tp.goto(BASE + new URL(tlink).pathname, { waitUntil: 'networkidle2', timeout: 60000 });
+await tp.type('#password', 'Tenant-Pass-2026!x');
+await tp.evaluate(() => document.querySelector('[data-testid=owner-accept] button').click());
+const has = (n) => tp.waitForFunction((x) => document.body.innerText.includes(x), { timeout: 30000 }, n).then(() => true, () => false);
+check(await has('Hello, Terry') && await has('$1,800.00'), 'tenant sees their rent and payment');
+check(!(await tp.evaluate(() => /Olive|1,156|\$144/.test(document.body.innerText))), 'tenant sees nothing of the owner');
+if (SHOTS) await tp.screenshot({ path: `${SHOTS}/7-tenant.png`, fullPage: true });
+
 await go('/freedom-fun-demo/property');
 check(await jordan.page.evaluate(() => /not found|404/i.test(document.body.innerText)), 'an events workspace has no property pages');
 

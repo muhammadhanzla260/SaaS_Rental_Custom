@@ -1,4 +1,5 @@
-/** The owner portal: invitations, and what a signed-in owner may see. Read-only by design. */
+/** Owner and tenant portals: invitations, and what each may see. Read-only by design. */
+export type PortalKind = 'owner' | 'tenant';
 import { createHash, randomBytes } from 'node:crypto';
 import { sql } from 'drizzle-orm';
 import { audit, OrgError, withTenant, type Actor, type Db, type Tx } from '@rental/db';
@@ -9,43 +10,43 @@ const hash = (token: string) => createHash('sha256').update(token).digest('hex')
 const DAYS = 7;
 
 /** A new link replaces any earlier unused one. The token is returned once and only its hash is stored. */
-export function inviteOwner(db: Db, tenantId: string, actor: Actor, partyId: string) {
+export function invitePortal(db: Db, tenantId: string, actor: Actor, partyId: string, kind: PortalKind) {
   return run(db, tenantId, async (tx) => {
     if (actor.type !== 'user' || !actor.userId) throw new OrgError('A team member must send invitations.', 'forbidden');
     const [owner] = await rows<{ email: string | null; name: string }>(tx, sql`
       select c.email::text as email, c.display_name as name from public.customers c
-      join platform.party_roles r on r.party_id = c.id and r.tenant_id = c.tenant_id and r.role = 'owner' and r.until is null
+      join platform.party_roles r on r.party_id = c.id and r.tenant_id = c.tenant_id and r.role = ${kind} and r.until is null
       where c.id = ${partyId}`);
-    if (!owner) throw new OrgError('Owner not found.', 'not_found');
-    if (!owner.email) throw new OrgError('Add an email address for this owner first.', 'invalid');
+    if (!owner) throw new OrgError('Person not found.', 'not_found');
+    if (!owner.email) throw new OrgError('Add an email address for this person first.', 'invalid');
     const token = randomBytes(32).toString('base64url');
-    await tx.execute(sql`update property.portal_access set revoked_at = now() where party_id = ${partyId} and accepted_at is null and revoked_at is null`);
-    await tx.execute(sql`insert into property.portal_access (tenant_id, party_id, email, token_hash, expires_at, invited_by)
-      values (${tenantId}, ${partyId}, ${owner.email}, ${hash(token)}, now() + make_interval(days => ${DAYS}), ${actor.userId})`);
-    await audit(tx, tenantId, actor, { type: 'customer', id: partyId }, 'portal.invited');
+    await tx.execute(sql`update property.portal_access set revoked_at = now() where party_id = ${partyId} and kind = ${kind} and accepted_at is null and revoked_at is null`);
+    await tx.execute(sql`insert into property.portal_access (tenant_id, party_id, kind, email, token_hash, expires_at, invited_by)
+      values (${tenantId}, ${partyId}, ${kind}, ${owner.email}, ${hash(token)}, now() + make_interval(days => ${DAYS}), ${actor.userId})`);
+    await audit(tx, tenantId, actor, { type: 'customer', id: partyId }, 'portal.invited', { kind });
     return { token, email: owner.email, name: owner.name };
   });
 }
 
-export function removeOwnerAccess(db: Db, tenantId: string, actor: Actor, partyId: string) {
+export function removePortalAccess(db: Db, tenantId: string, actor: Actor, partyId: string, kind: PortalKind) {
   return run(db, tenantId, async (tx) => {
-    await tx.execute(sql`update property.portal_access set revoked_at = now() where party_id = ${partyId} and revoked_at is null`);
-    await audit(tx, tenantId, actor, { type: 'customer', id: partyId }, 'portal.removed');
+    await tx.execute(sql`update property.portal_access set revoked_at = now() where party_id = ${partyId} and kind = ${kind} and revoked_at is null`);
+    await audit(tx, tenantId, actor, { type: 'customer', id: partyId }, 'portal.removed', { kind });
   });
 }
 
-/** Per owner: do they have access, or an invitation waiting? */
-export function portalStates(db: Db, tenantId: string) {
+/** Per person: do they have access, or an invitation waiting? */
+export function portalStates(db: Db, tenantId: string, kind: PortalKind) {
   return run(db, tenantId, async (tx) => {
     const r = await rows<{ partyId: string; state: 'active' | 'invited' }>(tx, sql`
       select party_id as "partyId", case when bool_or(accepted_at is not null) then 'active' else 'invited' end as state
-      from property.portal_access where revoked_at is null and (accepted_at is not null or expires_at > now()) group by party_id`);
+      from property.portal_access where kind = ${kind} and revoked_at is null and (accepted_at is not null or expires_at > now()) group by party_id`);
     return new Map(r.map((x) => [x.partyId, x.state]));
   });
 }
 
 export async function findPortalInvite(db: Db, token: string) {
-  const [r] = await rows<{ email: string; party_name: string; business: string; slug: string; state: 'open' | 'used' | 'expired' | 'invalid' }>(
+  const [r] = await rows<{ email: string; party_name: string; business: string; slug: string; state: 'open' | 'used' | 'expired' | 'invalid'; kind: PortalKind }>(
     db, sql`select * from property.portal_invite(${hash(token)})`);
   return r ?? null;
 }
@@ -56,16 +57,16 @@ export async function acceptPortalInvite(db: Db, token: string, userId: string):
   return r?.slug ?? null;
 }
 
-export async function portalFor(db: Db, userId: string, slug: string) {
+export async function portalFor(db: Db, userId: string, slug: string, kind: PortalKind) {
   const [r] = await rows<{ tenant_id: string; party_id: string; party_name: string; business: string; timezone: string }>(
-    db, sql`select * from property.portal_for(${userId}, ${slug})`);
+    db, sql`select * from property.portal_for(${userId}, ${slug}, ${kind})`);
   return r ?? null;
 }
 
-/** A transaction that can only read, and only this owner's rows. */
-export function asOwner<T>(db: Db, tenantId: string, partyId: string, fn: (tx: Tx) => Promise<T>) {
+/** A transaction that can only read, and only this person's rows. */
+export function asPortal<T>(db: Db, tenantId: string, kind: PortalKind, partyId: string, fn: (tx: Tx) => Promise<T>) {
   return withTenant(db, tenantId, async (tx) => {
-    await tx.execute(sql`select set_config('app.portal_kind', 'owner', true), set_config('app.party_id', ${partyId}, true),
+    await tx.execute(sql`select set_config('app.portal_kind', ${kind}, true), set_config('app.party_id', ${partyId}, true),
       set_config('TimeZone', coalesce((select timezone from public.tenants where id = ${tenantId}), 'UTC'), true)`);
     await tx.execute(sql`set local transaction_read_only = on`);
     return fn(tx);
@@ -73,7 +74,7 @@ export function asOwner<T>(db: Db, tenantId: string, partyId: string, fn: (tx: T
 }
 
 export function ownerOverview(db: Db, tenantId: string, partyId: string) {
-  return asOwner(db, tenantId, partyId, async (tx) => ({
+  return asPortal(db, tenantId, 'owner', partyId, async (tx) => ({
     properties: await rows<{ id: string; name: string; line1: string; city: string; balance: string; clearing: string }>(tx, sql`
       with funds as (select id from platform.ledger_accounts where code = '2000')
       select p.id, p.name, p.line1, p.city,
@@ -88,5 +89,23 @@ export function ownerOverview(db: Db, tenantId: string, partyId: string) {
       select id, period, beginning_minor::text as beginning, receipts_minor::text as receipts, fees_minor::text as fees,
         payouts_minor::text as payouts, other_minor::text as other, ending_minor::text as ending, lines
       from property.owner_statements order by period desc limit 36`),
+  }));
+}
+
+export function tenantOverview(db: Db, tenantId: string, partyId: string) {
+  return asPortal(db, tenantId, 'tenant', partyId, async (tx) => ({
+    leases: await rows<{ property: string; line1: string; rent: string; owed: string; deposit: string }>(tx, sql`
+      select p.name as property, p.line1, l.rent_minor::text as rent,
+        (coalesce((select sum(amount_minor) from property.charges c where c.lease_id = l.id), 0)
+          - coalesce((select sum(a.amount_minor) from property.allocations a join property.charges c on c.id = a.charge_id where c.lease_id = l.id and a.reversed_at is null), 0))::text as owed,
+        coalesce((select sum(b.balance_minor) from platform.ledger_balances b
+          where b.account_id in (select id from platform.ledger_accounts where code = '2100') and split_part(b.dim_key, ':', 4) = l.id::text), 0)::text as deposit
+      from property.leases l join property.properties p on p.id = l.property_id where l.status = 'active' order by l.number`),
+    charges: await rows<{ due: string; code: string; amount: string; paid: string }>(tx, sql`
+      select c.due_on::text as due, c.code, c.amount_minor::text as amount,
+        coalesce((select sum(a.amount_minor) from property.allocations a where a.charge_id = c.id and a.reversed_at is null), 0)::text as paid
+      from property.charges c order by c.due_on desc, c.code limit 60`),
+    payments: await rows<{ date: string; method: string; amount: string; status: 'pending' | 'cleared' | 'returned' }>(tx, sql`
+      select received_at::date::text as date, method, amount_minor::text as amount, status from property.receipts order by received_at desc limit 60`),
   }));
 }

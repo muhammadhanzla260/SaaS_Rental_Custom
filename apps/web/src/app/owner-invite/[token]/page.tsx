@@ -5,7 +5,7 @@ import { getSession } from '@/server/context';
 import { db } from '@/server/db';
 import { Accept } from './accept';
 
-export const metadata = { title: 'Owner account' };
+export const metadata = { title: 'Your account' };
 
 export default async function OwnerInvitePage({ params }: { params: Promise<{ token: string }> }) {
   const { token } = await params;
@@ -14,7 +14,7 @@ export default async function OwnerInvitePage({ params }: { params: Promise<{ to
     : inv.state === 'used' ? 'This invitation has already been used. Sign in instead.'
     : inv.state === 'expired' ? 'This invitation has expired. Ask for a new one.' : null;
   const hasLogin = inv && !problem && !session ? await loginExists(db, inv.email) : false;
-  const back = `/owner-invite/${token}`;
+  const back = `/${inv?.kind ?? 'owner'}-invite/${token}`;
 
   return (
     <main id="main" className="mx-auto flex min-h-dvh w-full max-w-md flex-col justify-center px-5 py-10">
@@ -26,8 +26,8 @@ export default async function OwnerInvitePage({ params }: { params: Promise<{ to
         </>
       ) : (
         <>
-          <h1 className="font-display text-2xl font-extrabold">Your owner account with {inv.business}</h1>
-          <p className="mt-2 text-fg-2">See your properties, balances, payouts and monthly statements. Signing in as <strong>{inv.email}</strong>.</p>
+          <h1 className="font-display text-2xl font-extrabold">Your {inv.kind} account with {inv.business}</h1>
+          <p className="mt-2 text-fg-2">{inv.kind === 'owner' ? 'See your properties, balances, payouts and monthly statements.' : 'See your rent, payments and deposit.'} Signing in as <strong>{inv.email}</strong>.</p>
           {session && session.user.email.toLowerCase() !== inv.email.toLowerCase() ? (
             <Notice kind="warning" className="mt-5">You are signed in as {session.user.email}. Sign out, then open this link again.</Notice>
           ) : session ? (

@@ -25,7 +25,7 @@ export function Accept({ token, mode, defaultName }: { token: string; mode: 'acc
         </>
       )}
       {error && <p role="alert" className="text-sm font-medium text-danger">{error}</p>}
-      <Button type="submit" size="lg" pending={pending}>{mode === 'accept' ? 'Open my owner account' : 'Create my account'}</Button>
+      <Button type="submit" size="lg" pending={pending}>{mode === 'accept' ? 'Open my account' : 'Create my account'}</Button>
     </form>
   );
 }

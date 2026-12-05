@@ -36,12 +36,12 @@ export function listProperties(db: Db, tenantId: string) {
     from property.properties p order by p.code limit 500`));
 }
 
-export type LeaseRow = { id: string; number: string; property: string; tenant: string; rent: number; owed: number; credit: number };
+export type LeaseRow = { tenantPartyId: string; id: string; number: string; property: string; tenant: string; rent: number; owed: number; credit: number };
 
 export function listLeases(db: Db, tenantId: string) {
   return run(db, tenantId, async (tx) => {
     const r = await rows<Omit<LeaseRow, 'rent' | 'owed' | 'credit'> & { rent: string; billed: string; applied: string; received: string }>(tx, sql`
-      select l.id, l.number, p.name as property, c.display_name as tenant, l.rent_minor::text as rent,
+      select l.id, l.tenant_party_id as "tenantPartyId", l.number, p.name as property, c.display_name as tenant, l.rent_minor::text as rent,
         coalesce((select sum(amount_minor) from property.charges x where x.lease_id = l.id), 0)::text as billed,
         coalesce((select sum(a.amount_minor) from property.allocations a join property.charges x on x.id = a.charge_id and x.tenant_id = a.tenant_id
                   where x.lease_id = l.id and a.reversed_at is null), 0)::text as applied,
@@ -49,7 +49,7 @@ export function listLeases(db: Db, tenantId: string) {
       from property.leases l join property.properties p on p.id = l.property_id and p.tenant_id = l.tenant_id
       join public.customers c on c.id = l.tenant_party_id and c.tenant_id = l.tenant_id
       where l.status = 'active' order by l.number limit 500`);
-    return r.map((x): LeaseRow => ({ id: x.id, number: x.number, property: x.property, tenant: x.tenant, rent: Number(x.rent), owed: Number(x.billed) - Number(x.applied), credit: Number(x.received) - Number(x.applied) }));
+    return r.map((x): LeaseRow => ({ tenantPartyId: x.tenantPartyId, id: x.id, number: x.number, property: x.property, tenant: x.tenant, rent: Number(x.rent), owed: Number(x.billed) - Number(x.applied), credit: Number(x.received) - Number(x.applied) }));
   });
 }
 

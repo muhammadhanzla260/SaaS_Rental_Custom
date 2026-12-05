@@ -1,11 +1,12 @@
 import { randomUUID } from 'node:crypto';
-import { listLeases, listReceipts, trustSummary } from '@rental/property/server';
+import { listLeases, listReceipts, portalStates, trustSummary } from '@rental/property/server';
 import Link from 'next/link';
 import { Card, CardHeader, EmptyState, Notice, PageTitle, Pill } from '@/components/kit/core';
 import { billAction, bouncePaymentAction, clearPaymentAction, recordPaymentAction } from '@/server/actions/property';
 import { db } from '@/server/db';
 import { pageContext } from '@/server/guards';
 import { ActionForm } from '../action-form';
+import { Invite } from '../invite-owner';
 import { Choose, formRow, Page, Table, Text, today, usd } from '../ui';
 
 export const metadata = { title: 'Rent' };
@@ -17,7 +18,9 @@ const LABEL = { pending: 'Clearing', cleared: 'Cleared', returned: 'Bounced' } a
 export default async function RentPage({ params }: { params: Promise<{ tenant: string }> }) {
   const { tenant: slug } = await params;
   const ctx = await pageContext(slug, 'property.view');
-  const [leases, receipts, trust] = await Promise.all([listLeases(db, ctx.tenant.id), listReceipts(db, ctx.tenant.id), trustSummary(db, ctx.tenant.id)]);
+  const [leases, receipts, trust, portal] = await Promise.all([
+    listLeases(db, ctx.tenant.id), listReceipts(db, ctx.tenant.id), trustSummary(db, ctx.tenant.id), portalStates(db, ctx.tenant.id, 'tenant'),
+  ]);
   const money = ctx.can('property.money');
   const options = leases.map((l) => <option key={l.id} value={l.id}>{l.number} - {l.tenant}</option>);
 
@@ -36,6 +39,18 @@ export default async function RentPage({ params }: { params: Promise<{ tenant: s
           </Table>
         )}
       </Card>
+
+      {ctx.can('property.manage') && leases.length > 0 && (
+        <Card className="p-4">
+          <CardHeader title="Tenant logins" sub="Tenants can see what they owe, their payments and their deposit." />
+          {leases.map((l) => (
+            <div key={l.id} className="mt-2 flex flex-col gap-1 border-t border-subtle pt-2">
+              <p className="text-sm font-semibold">{l.tenant}</p>
+              <Invite slug={slug} kind="tenant" partyId={l.tenantPartyId} state={portal.get(l.tenantPartyId) ?? null} />
+            </div>
+          ))}
+        </Card>
+      )}
 
       {money && leases.length > 0 && (
         <>
