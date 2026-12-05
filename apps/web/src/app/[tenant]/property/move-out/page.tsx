@@ -29,7 +29,7 @@ export default async function MoveOutPage({ params }: { params: Promise<{ tenant
       <Notice kind="warning">The refund deadline and what may be deducted are legal rules: confirm them with counsel. Ordinary wear is not a deduction. Keep your photos and invoices.</Notice>
 
       {moves.length === 0 ? <Card className="p-0"><EmptyState title="No move-outs yet" /></Card> : (
-        <div className="grid gap-4 md:grid-cols-2">
+        <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
           {moves.map((m) => (
             <Card key={m.id} className="flex flex-col gap-3 p-5" data-testid="moveout">
               <div className="flex items-start justify-between gap-3">

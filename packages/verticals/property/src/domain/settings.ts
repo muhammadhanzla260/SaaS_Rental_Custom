@@ -8,6 +8,9 @@ import { z } from 'zod';
 import { PROPERTY_MESSAGE_TYPES } from '@rental/core';
 
 /** Notices the law or the process needs (FCRA adverse action, the signing link, the receipt): never switched off. */
+/** A percentage kept in basis points (800 = 8%); the error speaks in percent (QA AM-07). */
+const pct = (maxBp: number) => z.number().int().min(0, 'Cannot be below 0%.').max(maxBp, `Up to ${maxBp * 0.01}%.`);
+
 export const REQUIRED_NOTICES = ['prop_application_received', 'prop_application_decision', 'prop_sign_request'] as const;
 
 const EDITORS = ['owner', 'admin'] as const;
@@ -35,7 +38,7 @@ export const P = {
   }),
   managementBp: propertySettings.define({
     ...base, key: 'property.management_fee_bp', label: 'Management fee for new properties', description: 'In hundredths of a percent: 800 is 8%.',
-    schema: z.number().int().min(0).max(10_000), default: 800, levels: ['workspace'],
+    schema: pct(10_000), default: 800, levels: ['workspace'],
   }),
   reserveMinor: propertySettings.define({
     ...base, key: 'property.reserve_minor', label: 'Repair reserve for new properties', description: 'Kept back from each owner payout, per home.',
@@ -67,11 +70,11 @@ export const P = {
   }),
   lateFeeMaxBp: propertySettings.define({
     ...base, key: 'property.late_fee_max_bp', label: 'Largest late fee as a share of rent', description: 'In hundredths of a percent: 1000 is 10%. A placeholder until counsel confirms.',
-    schema: z.number().int().min(0).max(2_000), default: 1_000, levels: perProperty,
+    schema: pct(2_000), default: 1_000, levels: perProperty,
   }),
   lateFeeCompanyBp: propertySettings.define({
     ...base, key: 'property.late_fee_company_bp', label: 'Your share of late fees', description: 'The rest goes to the owner.',
-    schema: z.number().int().min(0).max(10_000), default: 0, levels: perProperty,
+    schema: pct(10_000), default: 0, levels: perProperty,
   }),
   depositRefundDays: propertySettings.define({
     ...base, key: 'property.deposit_refund_days', label: 'Days to refund a deposit after move-out', description: 'Legal deadline: confirm with counsel.',
@@ -99,7 +102,7 @@ export const P = {
   }),
   placementFeeBp: propertySettings.define({
     ...base, key: 'property.placement_fee_bp', label: 'Placement fee, share of a month\'s rent', description: 'In hundredths of a percent: 5000 is 50%. 0 means none.',
-    schema: z.number().int().min(0).max(20_000), default: 5_000, levels: perProperty,
+    schema: pct(20_000), default: 5_000, levels: perProperty,
   }),
   placementFeeMinor: propertySettings.define({
     ...base, key: 'property.placement_fee_minor', label: 'Placement fee, flat amount', description: 'Used when the placement fee is flat. 0 means none.',
@@ -165,7 +168,7 @@ export const P = {
   }),
   maintenanceMarkupBp: propertySettings.define({
     ...base, key: 'property.maintenance_markup_bp', label: 'Maintenance fee on vendor bills', description: 'Added to what the owner pays, in hundredths of a percent: 1000 is 10%. 0 means none. Must be in the management agreement.',
-    schema: z.number().int().min(0).max(5_000), default: 0, levels: perProperty,
+    schema: pct(5_000), default: 0, levels: perProperty,
   }),
   jobLinkDays: propertySettings.define({
     ...base, key: 'property.job_link_days', label: 'Days a vendor job link works', description: 'After this the vendor needs a new link.',
@@ -197,7 +200,7 @@ export const P = {
   }),
   onlineFeeBp: propertySettings.define({
     ...base, key: 'property.online_fee_bp', label: 'Online fee: percentage part', description: 'In hundredths of a percent.',
-    schema: z.number().int().min(0).max(1_000), default: 0, levels: perProperty,
+    schema: pct(1_000), default: 0, levels: perProperty,
   }),
   returnedFeeMinor: propertySettings.define({
     ...base, key: 'property.returned_fee_minor', label: 'Fee for a bounced payment', description: 'In cents; 0 means none. Texas allows up to $30: confirm with counsel.',
@@ -205,7 +208,7 @@ export const P = {
   }),
   returnedFeeCompanyBp: propertySettings.define({
     ...base, key: 'property.returned_fee_company_bp', label: 'Your share of bounced-payment fees', description: 'The rest goes to the owner.',
-    schema: z.number().int().min(0).max(10_000), default: 10_000, levels: perProperty,
+    schema: pct(10_000), default: 10_000, levels: perProperty,
   }),
   certifiedAfterReturns: propertySettings.define({
     ...base, key: 'property.certified_after_returns', label: 'Certified funds only after this many bounced payments', description: 'Counted over the last 12 months. 0 means never.',
@@ -233,7 +236,7 @@ export const P = {
   }),
   incomeMultipleBp: propertySettings.define({
     ...base, key: 'property.income_multiple_bp', label: 'Income needed, as times the rent', description: 'Shown on the application and the screening summary. 30000 is 3 times.',
-    schema: z.number().int().min(0).max(100_000), default: 30_000, levels: ['workspace'],
+    schema: z.number().int().min(0).max(100_000, 'Up to 10 times the rent.'), default: 30_000, levels: ['workspace'],
   }),
   signLinkDays: propertySettings.define({
     ...base, key: 'property.sign_link_days', label: 'Days a lease signing link works', description: 'A new link can be sent at any time.',
@@ -251,7 +254,7 @@ export const P = {
   }),
   lateFeeNoticeText: propertySettings.define({
     ...base, key: 'property.late_fee_notice_text', label: 'Late-fee wording in the rent-late notice', description: 'Added to the rent-late email. {late_fee} and {grace_days} are filled in. Leave blank to leave it out. Have counsel check it matches your leases.',
-    schema: z.string().trim().max(600), default: 'Under your lease, a late fee of {late_fee} is charged when rent is still unpaid {grace_days} days after it is due.', levels: perProperty,
+    schema: z.string().trim().max(600).refine((v) => (v.match(/{[^}]*}/g) ?? []).every((p) => p === '{late_fee}' || p === '{grace_days}'), 'Only {late_fee} and {grace_days} can be filled in.'), default: 'Under your lease, a late fee of {late_fee} is charged when rent is still unpaid {grace_days} days after it is due.', levels: perProperty,
   }),
   staffMfaAll: propertySettings.define({
     ...base, key: 'property.staff_mfa_all', label: 'Everyone on the team uses two-step sign-in', description: 'Trust money and tenant records: recommended on. Owners and admins always need it.',

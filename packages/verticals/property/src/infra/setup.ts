@@ -118,10 +118,14 @@ export async function createLeaseTx(tx: Tx, tenantId: string, actor: Actor, inpu
 }
 
 export async function insertChargeTx(tx: Tx, tenantId: string, leaseId: string, code: 'rent' | 'deposit', amountMinor: number, dueOn: string) {
+  const day = z.iso.date().parse(dueOn);
+  // A bill dated inside the locked books would change a closed period (QA AM-01; the database refuses too).
+  const [lock] = await tx.execute<{ d: string }>(sql`select locked_through::text as d from property.book_locks`);
+  if (lock && day <= lock.d) throw new OrgError(`The books are locked through ${lock.d}. Use a later due date.`, 'invalid');
   // The same charge asked for twice is one charge: rent is never billed twice for a day.
   const rows = await tx.execute<{ id: string }>(sql`insert into property.charges (tenant_id, lease_id, code, amount_minor, due_on)
-    values (${tenantId}, ${leaseId}, ${code}, ${money.positive().parse(amountMinor)}, ${z.iso.date().parse(dueOn)})
-    on conflict (tenant_id, lease_id, code, due_on) do nothing returning id`);
+    values (${tenantId}, ${leaseId}, ${code}, ${money.positive().parse(amountMinor)}, ${day})
+    on conflict (tenant_id, lease_id, code, due_on) where code <> 'returned_fee' do nothing returning id`);
   return rows[0]?.id ?? null;
 }
 

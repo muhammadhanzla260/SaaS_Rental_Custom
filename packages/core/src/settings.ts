@@ -115,6 +115,10 @@ export function passwordScore(pw: string): 0 | 1 | 2 | 3 | 4 {
     (/[0-9]/.test(pw) ? 1 : 0) +
     (/[^A-Za-z0-9]/.test(pw) || pw.length >= 14 ? 1 : 0)) as 0 | 1 | 2 | 3 | 4;
 }
+/** Passwords that appear at the top of every breach list: refused for new portal logins (QA AM-10). */
+const COMMON = new Set(['password', 'password1', 'password12', 'password123', 'password1234', '12345678', '123456789', '1234567890', 'qwerty123', 'qwertyuiop', '11111111', 'iloveyou', 'letmein123', 'welcome1', 'welcome123', 'abc12345', 'admin123', 'changeme', 'sunshine1', 'football1']);
+export const isCommonPassword = (pw: string) => COMMON.has(pw.trim().toLowerCase()) || /^(.)\1+$/.test(pw);
+
 export const PASSWORD_LABELS = ['Too short', 'Weak', 'Okay', 'Good', 'Strong'] as const;
 
 // --- business profile (onboarding 1 / Workspace · Business profile) ------------------

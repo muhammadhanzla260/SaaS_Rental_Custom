@@ -154,7 +154,8 @@ const createSchema = z.object({
   priority: z.enum(WO_PRIORITIES).default('normal'),
   source: z.enum(['staff', 'tenant', 'owner', 'inspection']).default('staff'),
   reportedByParty: z.uuid().nullish(),
-  estimateMinor: z.number().int().min(0).nullish(),
+  // $0 means no estimate yet (QA AM-13); $1,000,000 is the most one repair can be.
+  estimateMinor: z.number().int().min(0).max(100_000_000, 'Up to $1,000,000.').nullish().transform((v) => v || null),
   entryNote: z.string().trim().max(1000).nullish().transform((v) => v || null),
 });
 
@@ -191,7 +192,7 @@ async function estimateTx(tx: Tx, tenantId: string, actor: Actor, id: string, am
 
 /** Set or change the expected cost. Asks for approvals again if the rules need them. */
 export function setEstimate(db: Db, tenantId: string, actor: Actor, id: string, amountMinor: number) {
-  return run(db, tenantId, (tx) => estimateTx(tx, tenantId, actor, id, z.number().int().min(0).parse(amountMinor)));
+  return run(db, tenantId, (tx) => estimateTx(tx, tenantId, actor, id, z.number().int().positive('Enter an estimate above $0.').max(100_000_000, 'Up to $1,000,000.').parse(amountMinor)));
 }
 
 /** Send the job to a vendor with a private link. Returns the link. */

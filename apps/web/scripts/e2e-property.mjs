@@ -162,11 +162,6 @@ const fees = await jordan.page.$eval('[data-testid=owner-fees]', (e) => e.innerT
 check(/Placement/.test(fees) && fees.includes('$900.00') && /Paid/.test(fees), 'placement fee (half a month) taken when the rent cleared');
 await press('Move cleared fees to operating');
 check(await waitText('Fees recorded as moved'), 'fee moved');
-await press('Add trusted phone');
-await jordan.page.waitForSelector('[id^=phone-]');
-await jordan.page.type('[id^=phone-]', '+1 210 555 0100');
-await press('Save trusted phone');
-check(await waitText('Phone +1 210 555 0100'), 'trusted phone saved');
 await press('Add bank account');
 await jordan.page.waitForSelector('[id^=routing-]');
 await jordan.page.type('[id^=routing-]', '111000025');
@@ -178,6 +173,12 @@ check(!(await text()).includes('Verify account'), 'the person who entered it can
 const alex = await person('alex@demo.tentpole.test');
 await alex.go(`/${SLUG}/property/payouts`);
 await skipTour(alex);
+// The number to call comes from someone other than the person who entered the account.
+await alex.press('Add trusted phone');
+await alex.page.waitForSelector('[id^=phone-]');
+await alex.page.type('[id^=phone-]', '+1 210 555 0100');
+await alex.press('Save trusted phone');
+check(await alex.waitText('Phone +1 210 555 0100'), 'trusted phone saved by the second person');
 await alex.press('Verify account');
 await alex.page.waitForSelector('[id^=note-]');
 await alex.page.type('[id^=note-]', 'Spoke to Olive');

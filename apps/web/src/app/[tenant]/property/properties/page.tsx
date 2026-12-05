@@ -6,7 +6,7 @@ import { addLeaseAction, addPropertyAction, feeTermsAction, saveCustomValuesActi
 import { db } from '@/server/db';
 import { pageContext } from '@/server/guards';
 import { Panel } from '../panel';
-import { Choose, Page, Text, today, usd } from '../ui';
+import { Choose, Page, Text, today, usd, dollars } from '../ui';
 
 const feeText = (p: { feeMode: string; managementBp: number; feeFlat: number }) => {
   const pct = `${p.managementBp / 100}%`;
@@ -38,9 +38,9 @@ export default async function PropertiesPage({ params, searchParams }: { params:
       <Text label="Owner's email" name="ownerEmail" type="email" hint="Used for their owner login and statements" />
       <div className="grid grid-cols-2 gap-3">
         <Text label="Your fee %" name="fee" inputMode="decimal" defaultValue={String((settings[P.managementBp.key] as number) / 100)} hint="Of rent collected" />
-        <Text label="Minimum fee $" name="minimum" inputMode="decimal" defaultValue={String((settings[P.minimumFeeMinor.key] as number) / 100)} hint="Per month, 0 for none" />
+        <Text label="Minimum fee $" name="minimum" inputMode="decimal" defaultValue={dollars(settings[P.minimumFeeMinor.key] as number)} hint="Per month, 0 for none" />
       </div>
-      <Text label="Repair reserve $" name="reserve" inputMode="decimal" defaultValue={String((settings[P.reserveMinor.key] as number) / 100)} hint="Kept back from owner payouts for repairs" />
+      <Text label="Repair reserve $" name="reserve" inputMode="decimal" defaultValue={dollars(settings[P.reserveMinor.key] as number)} hint="Kept back from owner payouts for repairs" />
       <Text label="You manage it from" name="startsOn" type="date" defaultValue={today(ctx.tenant.timezone)} />
     </Panel>
   );
@@ -51,7 +51,7 @@ export default async function PropertiesPage({ params, searchParams }: { params:
       {properties.length === 0 ? (
         <Card className="p-0"><EmptyState title="No properties yet" sub="Add your first home to start collecting rent." /></Card>
       ) : (
-        <div className="grid gap-4 md:grid-cols-2">
+        <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
           {properties.map((p) => (
             <Card key={p.id} className="flex flex-col gap-4 p-5" data-testid="property-card">
               <div className="flex items-start justify-between gap-3">

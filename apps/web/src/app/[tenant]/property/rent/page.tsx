@@ -59,7 +59,7 @@ export default async function RentPage({ params, searchParams }: { params: Promi
       {leases.length === 0 ? (
         <Card className="p-0"><EmptyState title="No tenants yet" sub="Add a property and a tenant first." action={<Link href={`/${slug}/property/properties`} className="font-semibold text-accent-text underline">Go to Properties</Link>} /></Card>
       ) : (
-        <div className="grid gap-4 md:grid-cols-2">
+        <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
           {leases.map((l) => (
             <Card key={l.id} className="flex flex-col gap-3 p-5" data-testid="lease-card">
               <div className="flex items-start justify-between gap-3">
@@ -89,7 +89,7 @@ export default async function RentPage({ params, searchParams }: { params: Promi
           )}
         </div>
         {receipts.length === 0 ? <EmptyState title="No payments yet" /> : (
-          <Table head={['Received', 'Tenant', 'How', 'Amount', 'Status', '']}>
+          <Table fit head={['Received', 'Tenant', 'How', 'Amount', 'Status', '']}>
             {receipts.map((r) => (
               <tr key={r.id}>
                 <td>{r.receivedAt}</td><td>{r.tenant}</td>
@@ -98,7 +98,7 @@ export default async function RentPage({ params, searchParams }: { params: Promi
                 <td><Pill tone={TONE[r.status]}>{LABEL[r.status]}</Pill></td>
                 <td>
                   {money && r.status !== 'returned' && (
-                    <div className="flex justify-end gap-2">
+                    <div className="flex flex-wrap justify-end gap-2">
                       {r.status === 'pending' && <ActionForm action={clearPaymentAction.bind(null, slug)} submit="Mark cleared" variant="secondary" hidden={{ id: r.id }} />}
                       <ActionForm action={bouncePaymentAction.bind(null, slug)} submit="Mark bounced" confirm="Mark this payment bounced? Everything it paid is reversed, and this cannot be undone." variant="ghost" hidden={{ id: r.id }} />
                     </div>

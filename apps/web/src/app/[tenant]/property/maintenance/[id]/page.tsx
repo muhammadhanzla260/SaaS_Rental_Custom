@@ -12,7 +12,7 @@ import { ActionForm } from '../../action-form';
 import { DocumentsTable, UploadDocument } from '../../documents-table';
 import { APPROVAL, BILL_STATUS, PRIORITY, STATUS } from '../../maintenance-labels';
 import { Panel } from '../../panel';
-import { Choose, Page, Table, Text, today, usd } from '../../ui';
+import { Choose, Page, Table, Text, today, usd, dollars } from '../../ui';
 
 export const metadata = { title: 'Work order' };
 
@@ -135,7 +135,7 @@ export default async function WorkOrderPage({ params }: { params: Promise<{ tena
             <Card className="flex flex-col gap-3 p-4">
               <p className="text-sm font-semibold">Next steps</p>
               <Panel label={w.estimate ? 'Change cost' : 'Set cost'} title="Expected cost" sub="Approvals are asked for again if the new cost needs them." action={setEstimateAction.bind(null, slug)} submit="Save cost" hidden={{ id }} variant="secondary" plus={false} testId="estimate-form">
-                <Text label="Expected cost $" name="estimate" inputMode="decimal" defaultValue={w.estimate ? Number(w.estimate) / 100 : undefined} />
+                <Text label="Expected cost $" name="estimate" inputMode="decimal" defaultValue={w.estimate ? dollars(w.estimate) : undefined} />
               </Panel>
               {ready.length === 0 ? <p className="text-sm text-fg-3">Add a vendor on the <Link href={`/${slug}/property/vendors`} className="text-accent-text hover:underline">Vendors</Link> page to send this job.</p> : (
                 <Panel label={w.vendor ? 'Send again' : 'Send to vendor'} title="Send the job to a vendor" sub="They get an email (and a text, if set up) with a private link to the job." action={assignVendorAction.bind(null, slug)} submit="Send job" hidden={{ id }} plus={false} testId="assign-form">

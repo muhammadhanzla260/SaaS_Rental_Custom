@@ -90,6 +90,7 @@ describe('books lock', () => {
     expect((await bookLock(db, tenantId))!.locked_through).toBe(yesterday);
     await expect(recordManualReceipt(db, tenantId, actor, { leaseId, amountMinor: 1_000, method: 'transfer_in', idempotencyKey: `lock-${run}`, receivedOn: yesterday })).rejects.toThrow(/locked through/);
     await expect(setBookLock(db, tenantId, { ...actor, role: 'admin' }, null)).rejects.toThrow(/business owner/);
+    await expect(postCharge(db, tenantId, actor, { leaseId, code: 'rent', amountMinor: 1_000, dueOn: yesterday })).rejects.toThrow(/locked through/);
     // The database refuses too, whatever the app says (QA JG-12).
     const twoDaysAgo = new Date(Date.now() - 2 * 86_400_000).toISOString().slice(0, 10);
     const raw = (s: ReturnType<typeof sql>) => withTenant(db, tenantId, (tx) => tx.execute(s));

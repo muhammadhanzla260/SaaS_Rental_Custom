@@ -48,7 +48,7 @@ export default async function ListingPage({ params }: { params: Promise<{ slug: 
       </Card>
       <div className="flex flex-wrap items-center gap-3">
         <Link href={`/apply/${slug}/${l.slug}`} className="rounded-lg bg-accent px-5 py-2.5 font-semibold text-on-accent hover:opacity-90" data-testid="apply-link">Apply now</Link>
-        <span className="text-sm text-fg-3">Questions? {[found.phone, found.email].filter(Boolean).join(' · ')}</span>
+        {(found.phone || found.email) && <span className="text-sm text-fg-3">Questions? {[found.phone, found.email].filter(Boolean).join(' · ')}</span>}
       </div>
       <p className="text-xs text-fg-3">We do business in accordance with the Fair Housing Act.</p>
     </main>

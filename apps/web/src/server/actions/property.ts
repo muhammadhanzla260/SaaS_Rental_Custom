@@ -860,7 +860,7 @@ export async function checkImportAction(slug: string, _: unknown, f: FormData) {
     const checks = checkImport(text(f, 'csv'));
     const bad = checks.filter((c) => c.errors.length);
     if (!bad.length) return `All ${checks.length} lines look right. Press Import to add them.`;
-    throw new ActionError(`${checks.length - bad.length} of ${checks.length} lines are ready. Fix these first or they will be skipped: ${bad.slice(0, 5).map((b) => `line ${b.line}: ${b.errors.join(', ')}`).join('; ')}${bad.length > 5 ? ' …' : ''}`);
+    throw new ActionError(`${checks.length - bad.length} of ${checks.length} lines are ready. Fix these first or they will be skipped: ${bad.slice(0, 50).map((b) => `line ${b.line}: ${b.errors.join(', ')}`).join('; ')}${bad.length > 50 ? `; and ${bad.length - 50} more lines` : ''}`);
   });
 }
 

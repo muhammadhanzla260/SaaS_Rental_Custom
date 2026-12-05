@@ -6,7 +6,7 @@ import { db } from '@/server/db';
 import { pageContext } from '@/server/guards';
 import { ActionForm } from '../action-form';
 import { Panel } from '../panel';
-import { Choose, Page, Table, Text, usd } from '../ui';
+import { Choose, Page, Table, Text, usd, dollars } from '../ui';
 
 export const metadata = { title: 'Leases and renewals' };
 
@@ -33,7 +33,7 @@ export default async function LeasesPage({ params }: { params: Promise<{ tenant:
           {buckets.map((b) => (
           <section key={b.key} data-testid={`renewal-bucket-${b.key}`}>
           <h3 className="mb-2 text-sm font-bold uppercase tracking-wide text-fg-3">{b.label} · {b.items.length}</h3>
-          <div className="grid gap-4 md:grid-cols-2">
+          <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
             {b.items.map((r) => (
               <div key={r.leaseId} className="flex flex-col gap-3 rounded-xl border border-subtle p-4" data-testid="renewal">
                 <div className="flex items-start justify-between gap-3">
@@ -64,7 +64,7 @@ export default async function LeasesPage({ params }: { params: Promise<{ tenant:
                   <div className="flex flex-wrap gap-2 border-t border-subtle pt-3">
                     {!r.offer && (
                       <Panel label="Offer renewal" title={`Renewal for ${r.tenant}`} sub={`The current lease ends ${r.endsOn}. The new term starts the day after unless you choose another date.`} action={offerRenewalAction.bind(null, slug)} submit="Save offer" testId="offer-form" hidden={{ leaseId: r.leaseId }} variant="secondary" plus={false}>
-                        <Text label="New monthly rent $" name="rent" inputMode="decimal" defaultValue={Number(r.rent) / 100} />
+                        <Text label="New monthly rent $" name="rent" inputMode="decimal" defaultValue={dollars(r.rent)} />
                         <Text label="New term ends" name="endsOn" type="date" required={false} defaultValue={r.endsOn ? plusYear(r.endsOn) : undefined} />
                         <label className="flex items-center gap-2 text-sm"><input type="checkbox" name="monthly" /> Month to month instead (no end date)</label>
                         <Text label="Note for the file" name="note" required={false} />

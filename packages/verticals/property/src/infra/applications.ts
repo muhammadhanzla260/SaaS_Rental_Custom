@@ -241,6 +241,7 @@ export async function submitApplication(db: Db, slug: string, listingSlug: strin
   const a = applySchema.parse(input);
   const tenantId = found.tenantId;
   return run(db, tenantId, async (tx) => {
+    if (a.moveInOn && a.moveInOn < (await today(tx))) throw new OrgError('Choose a move-in date from today on.', 'invalid');
     const disclosures = acknowledge(await disclosuresTx(tx, tenantId, 'application'), a.acknowledged);
     const screening = await settingTx(tx, P.screeningRequired);
     if (screening && !a.screeningConsent) throw new OrgError('Please agree to the screening check to apply.', 'invalid');
@@ -305,7 +306,7 @@ export function applicationDetail(db: Db, tenantId: string, id: string) {
       decided_at: string | null; adverse_action_sent_at: string | null; lease_id: string | null; listing_id: string; headline: string; rent: string; deposit: string; unit_id: string; property: string; submitted: string;
     }>(tx, sql`
       select a.id, a.number, a.status, c.display_name as name, c.email::text as email, c.phone, a.party_id, a.details, a.move_in_on::text, a.monthly_income_minor::text as income,
-        a.disclosures, a.screening_consent_text as consent, to_char(a.screening_consent_at, 'YYYY-MM-DD HH24:MI') as consent_at, a.ip, a.fee_minor::text as fee, a.fee_status,
+        a.disclosures, a.screening_consent_text as consent, to_char(a.screening_consent_at, 'YYYY-MM-DD HH24:MI TZ') as consent_at, a.ip, a.fee_minor::text as fee, a.fee_status,
         a.screening_status, a.screening_provider, a.screening_result, a.decision_reason, to_char(a.decided_at, 'YYYY-MM-DD') as decided_at, to_char(a.adverse_action_sent_at, 'YYYY-MM-DD') as adverse_action_sent_at,
         a.lease_id, a.listing_id, l.headline, l.rent_minor::text as rent, l.deposit_minor::text as deposit, l.unit_id, p.name as property, a.created_at::date::text as submitted
       from property.applications a join property.listings l on l.id = a.listing_id and l.tenant_id = a.tenant_id
@@ -508,7 +509,7 @@ export async function signingView(db: Db, token: string) {
   if (!ref) return null;
   return run(db, ref.tenant_id, async (tx) => {
     const [e] = await rows<{ id: string; status: string; provider: string; signed_at: string | null; signer_name: string | null; tenant: string; property: string; title: string; business: string; lease_id: string }>(tx, sql`
-      select e.id, e.status, e.provider, to_char(e.signed_at, 'YYYY-MM-DD HH24:MI') as signed_at, e.signer_name, c.display_name as tenant, p.name as property, d.title, t.name as business, e.lease_id
+      select e.id, e.status, e.provider, to_char(e.signed_at, 'YYYY-MM-DD HH24:MI TZ') as signed_at, e.signer_name, c.display_name as tenant, p.name as property, d.title, t.name as business, e.lease_id
       from property.esign_requests e join public.customers c on c.id = e.party_id and c.tenant_id = e.tenant_id
       join property.leases l on l.id = e.lease_id and l.tenant_id = e.tenant_id join property.properties p on p.id = l.property_id and p.tenant_id = l.tenant_id
       join property.documents d on d.id = e.document_id and d.tenant_id = e.tenant_id join public.tenants t on t.id = e.tenant_id where e.id = ${ref.request_id}`);
@@ -566,6 +567,8 @@ export async function signLease(db: Db, token: string, input: { name: string; ac
       from property.leases l where l.id = ${e.lease_id} returning id`);
     await tx.execute(sql`update property.esign_requests set status = 'signed', signer_name = ${name}, signer_ip = ${input.ip}, signed_at = now(), disclosures = ${JSON.stringify(disclosures)}::jsonb,
       certificate_document_id = ${cert!.id} where id = ${e.id}`);
+    // The tenant keeps a copy of what they signed, next to the certificate (QA AM-14).
+    await tx.execute(sql`update property.documents set share_tenant = true where id = (select document_id from property.esign_requests where id = ${e.id})`);
     await audit(tx, ref.tenant_id, { type: 'customer' }, { type: 'lease', id: e.lease_id }, 'lease.signed', { requestId: e.id, provider: 'test' });
     return { leaseId: e.lease_id };
   });
@@ -573,7 +576,7 @@ export async function signLease(db: Db, token: string, input: { name: string; ac
 
 export function leaseSigning(db: Db, tenantId: string, leaseId: string) {
   return run(db, tenantId, (tx) => rows<{ id: string; status: string; provider: string; title: string; signer_name: string | null; signed_at: string | null; sent_at: string; note: string | null; certificate_document_id: string | null }>(tx, sql`
-    select e.id, e.status, e.provider, d.title, e.signer_name, to_char(e.signed_at, 'YYYY-MM-DD HH24:MI') as signed_at, to_char(e.created_at, 'YYYY-MM-DD') as sent_at, e.note, e.certificate_document_id
+    select e.id, e.status, e.provider, d.title, e.signer_name, to_char(e.signed_at, 'YYYY-MM-DD HH24:MI TZ') as signed_at, to_char(e.created_at, 'YYYY-MM-DD') as sent_at, e.note, e.certificate_document_id
     from property.esign_requests e join property.documents d on d.id = e.document_id and d.tenant_id = e.tenant_id where e.lease_id = ${leaseId} order by e.created_at desc`));
 }
 

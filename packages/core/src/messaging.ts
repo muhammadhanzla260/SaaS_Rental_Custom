@@ -605,12 +605,22 @@ export function legalFooterHtml(b: EmailBrand) {
 export type RenderedMessage = { subject: string; html: string | null; text: string };
 
 /** Render one message from its template (builder or uploaded), with fields filled. */
+/** With no business phone on file, wording that offers a call is dropped instead of reading "call ." (QA AM-08). */
+function withoutBlankPhone(text: string, v: FieldValues): string {
+  if ((v as Record<string, unknown>)['org.phone']) return text;
+  return text
+    .replace(/Questions\? Call \{org\.phone\}\./g, 'Questions? Reply to this email.')
+    .replace(/Please call \{org\.phone\}\./g, 'Please contact us.')
+    .replace(/,? or call \{org\.phone\}( to talk it through)?/g, '')
+    .replace(/ ?\{org\.phone\}/g, '');
+}
+
 export function renderMessage(opts: {
   channel: Channel; template: TemplateInput & { button?: Default['button'] }; values: FieldValues; brand: EmailBrand; summary?: EmailSummary;
   links: { pay_link?: string | null; review_link?: string | null };
 }): RenderedMessage {
   const v = { ...opts.values, pay_link: opts.links.pay_link ?? opts.values.pay_link, review_link: opts.links.review_link ?? opts.values.review_link };
-  if (opts.channel === 'sms') return { subject: '', html: null, text: fillFields(opts.template.body, v) };
+  if (opts.channel === 'sms') return { subject: '', html: null, text: fillFields(withoutBlankPhone(opts.template.body, v), v) };
   const subject = fillFields(opts.template.subject, v);
   if (opts.template.mode === 'raw') {
     const filled = fillFields(opts.template.rawSource, v, escapeHtml);
@@ -621,7 +631,7 @@ export function renderMessage(opts: {
     return { subject, html, text: htmlToText(html) };
   }
   // A field left blank (optional wording) must not leave a gap of empty lines.
-  const body = fillFields(opts.template.body, v).replace(/\n{3,}/g, '\n\n');
+  const body = fillFields(withoutBlankPhone(opts.template.body, v), v).replace(/\n{3,}/g, '\n\n');
   const target = opts.template.button === 'review_link' ? v.review_link : opts.template.button === 'pay_link' ? v.pay_link : null;
   const button = opts.template.buttonText && target ? { text: fillFields(opts.template.buttonText, v), url: target } : null;
   const html = builderEmail({ brand: opts.brand, body, summary: opts.summary, button, preheader: body.split('\n').find((l) => l.trim() && !/^hi\b/i.test(l)) });

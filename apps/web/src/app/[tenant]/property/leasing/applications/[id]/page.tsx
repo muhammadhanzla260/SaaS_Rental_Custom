@@ -10,7 +10,7 @@ import { db } from '@/server/db';
 import { pageContext } from '@/server/guards';
 import { ActionForm } from '../../../action-form';
 import { Panel } from '../../../panel';
-import { Page, Text, today, usd } from '../../../ui';
+import { Page, Text, today, usd, dollars } from '../../../ui';
 
 export const metadata = { title: 'Application' };
 
@@ -58,7 +58,7 @@ export default async function ApplicationPage({ params }: { params: Promise<{ te
         <Card className="p-5" data-testid="application-record">
           <CardHeader title="What they agreed to" sub="Kept as a record." />
           <ul className="mt-3 flex flex-col gap-1 text-sm">
-            {a.disclosures.map((x) => <li key={x.title}>✓ {x.title} <span className="text-xs text-fg-3">v{x.version} · {x.at.slice(0, 16).replace('T', ' ')}</span></li>)}
+            {a.disclosures.map((x) => <li key={x.title}>✓ {x.title} <span className="text-xs text-fg-3">v{x.version} · {new Date(x.at).toLocaleString('en-US', { timeZone: ctx.tenant.timezone, year: 'numeric', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit', timeZoneName: 'short' })}</span></li>)}
             {a.consent_at ? <li>✓ Screening consent <span className="text-xs text-fg-3">{a.consent_at}</span></li> : <li className="text-fg-3">No screening consent</li>}
           </ul>
           {a.ip && <p className="mt-2 text-xs text-fg-3">From internet address {a.ip}</p>}
@@ -104,8 +104,8 @@ export default async function ApplicationPage({ params }: { params: Promise<{ te
             <Panel label="Make the lease" title="Make the lease" sub="The unit's listing is closed and a move-in checklist is started." action={leaseFromApplicationAction.bind(null, slug)} submit="Make lease" hidden={id1} testId="lease-from-application">
               <Text label="Starts" name="startsOn" type="date" defaultValue={a.move_in_on ?? today(ctx.tenant.timezone)} />
               <Text label="Term ends" name="termEndsOn" type="date" required={false} hint="Blank means month to month" />
-              <Text label="Rent a month $" name="rent" inputMode="decimal" defaultValue={String(Number(a.rent) / 100)} />
-              <Text label="Deposit $" name="deposit" inputMode="decimal" required={false} defaultValue={String(Number(a.deposit) / 100)} />
+              <Text label="Rent a month $" name="rent" inputMode="decimal" defaultValue={dollars(a.rent)} />
+              <Text label="Deposit $" name="deposit" inputMode="decimal" required={false} defaultValue={dollars(a.deposit)} />
             </Panel>
           </div>
         ) : a.status === 'leased' && a.lease_id ? (

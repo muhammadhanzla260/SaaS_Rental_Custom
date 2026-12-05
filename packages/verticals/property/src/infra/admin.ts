@@ -212,11 +212,13 @@ export function checkImport(csv: string): ImportCheck[] {
     if (!row.name) errors.push('name is needed');
     if (!row.address || !row.city) errors.push('address and city are needed');
     if (row.state && row.state.length !== 2) errors.push('state is two letters');
-    if (!row.owner_name || !EMAIL.test(row.owner_email)) errors.push('owner name and email are needed');
+    if (!row.owner_name || !row.owner_email) errors.push('owner name and email are needed');
+    else if (!EMAIL.test(row.owner_email)) errors.push('owner email is not valid');
     if (!/^\d{1,2}(\.\d{1,2})?$/.test(row.fee_percent)) errors.push('fee_percent like 8 or 8.5');
     const tenant = row.tenant_name || row.tenant_email || row.rent || row.lease_start;
     if (tenant) {
-      if (!row.tenant_name || !EMAIL.test(row.tenant_email)) errors.push('tenant name and email are needed');
+      if (!row.tenant_name || !row.tenant_email) errors.push('tenant name and email are needed');
+      else if (!EMAIL.test(row.tenant_email)) errors.push('tenant email is not valid');
       if (!/^\d{1,7}(\.\d{1,2})?$/.test(row.rent.replace(/[$,]/g, ''))) errors.push('rent like 1800');
       if (!DATE.test(row.lease_start)) errors.push('lease_start like 2026-01-01');
       if (row.lease_end && (!DATE.test(row.lease_end) || row.lease_end <= row.lease_start)) errors.push('lease_end after lease_start');

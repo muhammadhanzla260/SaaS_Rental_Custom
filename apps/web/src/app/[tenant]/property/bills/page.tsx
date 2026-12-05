@@ -10,7 +10,7 @@ import { pageContext } from '@/server/guards';
 import { ActionForm } from '../action-form';
 import { BILL_STATUS } from '../maintenance-labels';
 import { Panel } from '../panel';
-import { Choose, Page, Table, Text, today, usd } from '../ui';
+import { Choose, Page, Table, Text, today, usd, dollars } from '../ui';
 
 export const metadata = { title: 'Bills' };
 
@@ -124,7 +124,7 @@ export default async function BillsPage({ params, searchParams }: { params: Prom
                 <td><div className="flex justify-end gap-2">
                   {money && c.status === 'requested' && (
                     <Panel label="Money came in" title={`Money from ${c.owner}`} action={recordContributionAction.bind(null, slug)} submit="Record" hidden={{ id: c.id }} plus={false}>
-                      <Text label="Amount $" name="amount" inputMode="decimal" defaultValue={Number(c.amount) / 100} />
+                      <Text label="Amount $" name="amount" inputMode="decimal" defaultValue={dollars(c.amount)} />
                       <Choose label="How" name="method" defaultValue="check"><option value="check">Check (held until it clears)</option><option value="transfer_in">Bank transfer (already in)</option><option value="money_order">Money order</option><option value="cashiers_check">Cashier&apos;s check</option></Choose>
                     </Panel>
                   )}

@@ -8,7 +8,7 @@ import { db } from '@/server/db';
 import { pageContext } from '@/server/guards';
 import { ActionForm } from '../action-form';
 import { Panel } from '../panel';
-import { Choose, Page, Table, Text, usd } from '../ui';
+import { Choose, Page, Table, Text, usd, dollars } from '../ui';
 
 export const metadata = { title: 'Leasing' };
 
@@ -17,7 +17,7 @@ const APP_STATUS: Record<string, ['info' | 'warning' | 'success' | 'danger' | 'n
   submitted: ['info', 'New'], screening: ['warning', 'Screening'], approved: ['success', 'Approved'], denied: ['danger', 'Declined'], withdrawn: ['neutral', 'Withdrawn'], leased: ['success', 'Leased'],
 };
 const SCREEN: Record<string, string> = { accept: 'Recommended', conditional: 'With conditions', decline: 'Not recommended' };
-const major = (v: string | null | undefined) => (v == null ? '' : String(Number(v) / 100));
+const major = (v: string | null | undefined) => (v == null ? '' : dollars(v));
 
 type ListingRow = Awaited<ReturnType<typeof listListings>>[number];
 type Unit = Awaited<ReturnType<typeof leasingUnits>>[number];

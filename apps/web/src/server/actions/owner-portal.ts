@@ -2,7 +2,7 @@
 
 import { headers } from 'next/headers';
 import { z } from 'zod';
-import { PASSWORD_MIN } from '@rental/core';
+import { isCommonPassword, PASSWORD_MIN } from '@rental/core';
 import { acceptPortalInvite, findPortalInvite, invitePortal, removePortalAccess, type PortalKind } from '@rental/property/server';
 import { invalid, type ActionResult } from '@/lib/result';
 import { auth } from '../auth';
@@ -52,7 +52,8 @@ export async function acceptOwnerInviteAction(token: string): Promise<ActionResu
 
 const newAccount = z.object({
   name: z.string().trim().min(2, 'Enter your name.').max(120),
-  password: z.string().min(PASSWORD_MIN, `Use at least ${PASSWORD_MIN} characters.`).max(128),
+  password: z.string().min(PASSWORD_MIN, `Use at least ${PASSWORD_MIN} characters.`).max(128)
+    .refine((p) => !isCommonPassword(p), 'This password is too easy to guess. Choose another.'),
 });
 
 /** Same rules as a staff invitation: the link proves the email; a confirmed login is never overwritten. */

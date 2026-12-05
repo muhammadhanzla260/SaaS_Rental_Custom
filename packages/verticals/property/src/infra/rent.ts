@@ -273,8 +273,9 @@ async function bouncedPaymentTx(tx: Tx, tenantId: string, actor: Actor, lease: L
   const notes: string[] = [];
   const fee = await settingTx(tx, P.returnedFeeMinor, lease.property_id);
   if (fee > 0) {
-    const [row] = await tx.execute<{ id: string }>(sql`insert into property.charges (tenant_id, lease_id, code, amount_minor, due_on)
-      values (${tenantId}, ${lease.id}, 'returned_fee', ${fee}, current_date) on conflict (tenant_id, lease_id, code, due_on) do nothing returning id`);
+    // One fee per bounced payment, even two on the same day (QA AM-02).
+    const [row] = await tx.execute<{ id: string }>(sql`insert into property.charges (tenant_id, lease_id, code, amount_minor, due_on, source_key)
+      values (${tenantId}, ${lease.id}, 'returned_fee', ${fee}, current_date, ${'returned:' + receiptId}) on conflict (tenant_id, source_key) where source_key is not null do nothing returning id`);
     if (row) {
       await audit(tx, tenantId, actor, { type: 'lease', id: lease.id }, 'returned_fee.charged', { amountMinor: fee, receiptId });
       notes.push(`A returned-payment fee of ${usdText(fee)} was added.`);

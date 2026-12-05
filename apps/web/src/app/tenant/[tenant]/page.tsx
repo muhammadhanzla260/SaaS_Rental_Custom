@@ -7,7 +7,7 @@ import { PortalDocuments } from '../../[tenant]/property/portal-documents';
 import { Card, CardHeader, EmptyState, Kpi, Notice, PageTitle, Pill } from '@/components/kit/core';
 import { requireUser } from '@/server/context';
 import { db } from '@/server/db';
-import { Choose, Table, Text, usd } from '../../[tenant]/property/ui';
+import { Choose, dollars, Table, Text, usd } from '../../[tenant]/property/ui';
 
 export const metadata = { title: 'My rent' };
 
@@ -41,7 +41,7 @@ export default async function TenantPage({ params }: { params: Promise<{ tenant:
             {l.blocked ? <Notice>{l.blocked} Pay {me.business} by {l.certified ? "money order, cashier's check or bank transfer" : 'check or bank transfer'}; it appears here once they record it.</Notice> : (
               <div className="flex flex-wrap gap-2">
                 <Panel label="Pay now" title="Pay online" sub={`You owe ${usd(Math.max(l.owed, 0))}.${fee}`} action={startPaymentAction.bind(null, slug)} submit="Continue to payment" hidden={{ leaseId: l.leaseId }} testId="pay-now" plus={false}>
-                  <Text label="Amount $" name="amount" inputMode="decimal" defaultValue={(Math.max(l.owed, 0) || l.rent) / 100} />
+                  <Text label="Amount $" name="amount" inputMode="decimal" defaultValue={dollars(Math.max(l.owed, 0) || l.rent)} />
                 </Panel>
               </div>
             )}

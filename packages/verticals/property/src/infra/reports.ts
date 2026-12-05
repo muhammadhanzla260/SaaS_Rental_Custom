@@ -301,7 +301,9 @@ const money = (v: unknown) => (v === null || v === undefined || v === '' ? '' : 
  */
 export function csvCell(v: unknown, numeric = false): string {
   let s = v === null || v === undefined ? '' : String(v);
-  if (/^\s*[=+\-@\t\r]/.test(s) && !(numeric && /^-?\d+(\.\d+)?$/.test(s))) s = `'${s}`;
+  // A phone number (+1 210 555 0100) cannot run as a formula, so it is left as typed (QA AM-09).
+  const harmless = (numeric && /^-?\d+(\.\d+)?$/.test(s)) || /^\+[\d\s().-]+$/.test(s);
+  if (/^\s*[=+\-@\t\r]/.test(s) && !harmless) s = `'${s}`;
   return /[",\n\r]/.test(s) ? `"${s.replaceAll('"', '""')}"` : s;
 }
 

@@ -58,7 +58,7 @@ const billSchema = z.object({
   invoiceNumber: z.string().trim().max(60).nullish().transform((v) => v || null),
   billDate: z.iso.date().optional(),
   dueOn: z.iso.date().nullish(),
-  amountMinor: z.number().int().positive('Enter the amount.'),
+  amountMinor: z.number().int().positive('Enter the amount.').max(100_000_000, 'Up to $1,000,000.'),
   description: z.string().trim().max(300).nullish().transform((v) => v || null),
 });
 
@@ -340,7 +340,7 @@ export function listVendorBatches(db: Db, tenantId: string) {
 // --- owner contributions --------------------------------------------------------------------------
 
 const askSchema = z.object({
-  propertyId: z.uuid(), ownerPartyId: z.uuid().nullish(), amountMinor: z.number().int().positive('Enter the amount.'),
+  propertyId: z.uuid(), ownerPartyId: z.uuid().nullish(), amountMinor: z.number().int().positive('Enter the amount.').max(100_000_000, 'Up to $1,000,000.'),
   reason: z.string().trim().min(3, 'Say what the money is for.').max(300), workOrderId: z.uuid().nullish(),
 });
 

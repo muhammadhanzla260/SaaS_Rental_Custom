@@ -104,3 +104,17 @@ describe('SMS segments and settings', () => {
     expect(r.instant.quote).toBe(true);
   });
 });
+
+describe('blank business phone', () => {
+  it('drops the offer to call instead of printing "call ."', () => {
+    const brand = { orgName: 'M and G', brandColor: '#C2410C', onBrand: '#fff' };
+    const values = { ...SAMPLE_FIELDS, 'org.phone': '' };
+    const vendor = renderMessage({ channel: 'email', template: defaultTemplate('prop_job_assigned', 'email'), values, brand, links: {} });
+    expect(vendor.text).toContain('Questions? Reply to this email.');
+    const applicant = renderMessage({ channel: 'email', template: defaultTemplate('prop_application_received', 'email'), values, brand, links: {} });
+    expect(applicant.text).toContain('Questions? Reply to this email.');
+    expect(applicant.text).not.toMatch(/call\s*\./i);
+    const withPhone = renderMessage({ channel: 'email', template: defaultTemplate('prop_application_received', 'email'), values: { ...SAMPLE_FIELDS, 'org.phone': '210-555-0100' }, brand, links: {} });
+    expect(withPhone.text).toContain('or call 210-555-0100');
+  });
+});

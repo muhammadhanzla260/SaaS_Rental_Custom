@@ -126,6 +126,9 @@ describe('paying the broker and the owner', () => {
     await clearReceipt(db, tenantId, bookkeeper, r);
     expect(await transferEarnedFees(db, tenantId, bookkeeper)).toBe(14_400);
     await returnReceipt(db, tenantId, bookkeeper, r, 'R01');
+    // Two bounces today (r2 and r4), two returned-payment fees (QA AM-02).
+    const fees = await withTenant(db, tenantId, (tx) => tx.execute(sql`select 1 from property.charges where lease_id = ${leaseId} and code = 'returned_fee'`));
+    expect(fees.length).toBe(2);
     const problems = await listMoneyProblems(db, tenantId);
     expect(problems).toEqual([expect.objectContaining({ kind: 'fee_owed_to_trust', amount: 14_400 })]);
     await rejectsWith(transferEarnedFees(db, tenantId, bookkeeper), /Pay them back/);

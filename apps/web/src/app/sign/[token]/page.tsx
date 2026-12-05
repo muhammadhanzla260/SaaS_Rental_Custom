@@ -24,7 +24,7 @@ export default async function SignPage({ params }: { params: Promise<{ token: st
         <a href={`/sign/${token}/document`} target="_blank" rel="noopener" className="self-start font-semibold text-accent-text hover:underline" data-testid="sign-document">Open the lease to read it</a>
       </Card>
       {signed ? (
-        <Notice kind="success">Signed by {v.signer_name} on {v.signed_at} (UTC). The signature certificate is in your tenant portal.</Notice>
+        <Notice kind="success">Signed by {v.signer_name} on {v.signed_at}. The signature certificate is in your tenant portal.</Notice>
       ) : (
         <ActionForm action={signLeaseAction.bind(null, token)} submit="Sign the lease" testId="sign-form" className="stack flex flex-col gap-4 [&>button]:self-start">
           <Card className="flex flex-col gap-3 p-5">

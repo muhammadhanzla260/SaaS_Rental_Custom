@@ -89,7 +89,7 @@ export default async function PayoutsPage({ params }: { params: Promise<{ tenant
       <div>
         <CardHeader title="Owners" sub="A bank account is used only after a second person confirms it by calling the owner on a phone number you already trust." />
         {owners.length === 0 && <Card className="mt-3 p-0"><EmptyState title="No owners yet" /></Card>}
-        <div className="mt-3 grid gap-4 md:grid-cols-2">
+        <div className="mt-3 grid grid-cols-1 gap-4 md:grid-cols-2">
           {owners.map((o) => {
             const verified = o.accountStatus === 'active';
             return (

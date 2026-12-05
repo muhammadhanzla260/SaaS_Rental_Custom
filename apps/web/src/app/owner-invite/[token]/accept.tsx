@@ -15,7 +15,7 @@ export function Accept({ token, mode, defaultName }: { token: string; mode: 'acc
       start(async () => {
         const r = mode === 'accept' ? await acceptOwnerInviteAction(token) : await createOwnerAccountAction(token, { name: f.get('name'), password: f.get('password') });
         if (r.ok) window.location.assign(r.data!.href);
-        else setError(r.error || Object.values(r.fieldErrors ?? {})[0] || 'Check the values and try again.');
+        else setError(Object.values(r.fieldErrors ?? {})[0] || r.error || 'Check the values and try again.');
       });
     }}>
       {mode === 'create' && (

@@ -43,7 +43,7 @@ export function chargeLateFees(db: Db, tenantId: string, actor: Actor) {
       if (!amount) continue;
       const lease = await lockLease(tx, c.lease_id);
       const [row] = await tx.execute<{ id: string }>(sql`insert into property.charges (tenant_id, lease_id, code, amount_minor, due_on)
-        values (${tenantId}, ${c.lease_id}, 'late_fee', ${amount}, ${c.due_on}) on conflict (tenant_id, lease_id, code, due_on) do nothing returning id`);
+        values (${tenantId}, ${c.lease_id}, 'late_fee', ${amount}, ${c.due_on}) on conflict (tenant_id, lease_id, code, due_on) where code <> 'returned_fee' do nothing returning id`);
       if (!row) continue;
       await audit(tx, tenantId, actor, { type: 'lease', id: lease.id }, 'late_fee.charged', { amountMinor: amount, rentDue: c.due_on, graceDays: grace });
       await applyReceiptsTx(tx, tenantId, actor, lease);

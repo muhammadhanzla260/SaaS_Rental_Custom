@@ -210,6 +210,10 @@ export function approvePayoutBatch(db: Db, tenantId: string, actor: Actor, batch
     const [batch] = await tx.execute<{ status: string; prepared_by: string }>(sql`select status, prepared_by from property.payout_batches where id = ${batchId} for update`);
     if (!batch || batch.status !== 'prepared') throw new OrgError('This batch is not waiting for approval.', 'conflict');
     if (batch.prepared_by === by) throw new OrgError('Someone else must approve a batch you prepared.', 'forbidden');
+    // A bank account replaced or still waiting since the batch was prepared (the database refuses it too; QA JG-13).
+    const [stale] = await tx.execute(sql`select 1 from property.payout_items i join platform.party_bank_accounts b on b.id = i.bank_account_id and b.tenant_id = i.tenant_id
+      where i.batch_id = ${batchId} and (b.status <> 'active' or b.usable_from > now() or b.party_id <> i.owner_party_id)`);
+    if (stale) throw new OrgError("An owner's bank account changed since this batch was prepared. Void it and prepare again.", 'conflict');
     const free = new Map((await availableTx(tx)).map((a) => [`${a.ownerPartyId}/${a.propertyId}`, a.amountMinor]));
     const items = await tx.execute<{ id: string; owner_party_id: string; property_id: string; amount_minor: string }>(
       sql`select id, owner_party_id, property_id, amount_minor::text from property.payout_items where batch_id = ${batchId} order by id`);

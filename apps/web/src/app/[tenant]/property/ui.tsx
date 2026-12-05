@@ -1,8 +1,10 @@
 import type { ComponentProps, ReactNode } from 'react';
-import { format, money } from '@rental/kernel';
+import { format, fromCents, money, toMajorString } from '@rental/kernel';
 import { Field, Input, Select } from '@/components/kit/forms';
 
 export const usd = (n: number | string) => format(money(Number(n), 'USD'), 'en-US');
+/** Cents as the value of a dollar input: 1250.50, never 1250.5 (QA AM-15). */
+export const dollars = (n: number | string) => toMajorString(fromCents(Number(n), 'USD'));
 /** Today where the business is, for form defaults. */
 export const today = (timeZone: string) => new Intl.DateTimeFormat('en-CA', { timeZone }).format(new Date());
 export const formRow = 'flex flex-wrap items-start gap-3 [&>button]:mt-[26px]';

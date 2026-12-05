@@ -645,6 +645,13 @@
       "when": 1796485878366,
       "tag": "0092_disclosure_history",
       "breakpoints": true
+    },
+    {
+      "idx": 93,
+      "version": "7",
+      "when": 1796485938366,
+      "tag": "0093_charge_rules",
+      "breakpoints": true
     }
   ]
 }
