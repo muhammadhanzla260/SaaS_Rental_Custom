@@ -123,11 +123,13 @@ check(await waitText('Rented to'), 'tenant added');
 await jordan.shot('1-properties');
 
 await go(`/${SLUG}/property/rent`);
+await press('Bill rent');
 await fill('[data-testid=bill-form]', 'amount', '1,800');
-await press('Bill');
+await press('Save bill');
 check(await waitText('$1,800.00'), 'rent billed');
-await fill('[data-testid=payment-form]', 'amount', '1800');
 await press('Record payment');
+await fill('[data-testid=payment-form]', 'amount', '1800');
+await press('Save payment');
 check(await waitText('Clearing'), 'check recorded and clearing');
 await press('Mark cleared');
 check(await jordan.page.waitForFunction(() => { const cells = [...document.querySelectorAll('main td')].map((td) => td.textContent.trim()); return cells.includes('Cleared') && !cells.includes('Clearing'); }, { timeout: 20000 }).then(() => true, () => false), 'check marked cleared');
@@ -136,20 +138,26 @@ await jordan.shot('2-rent');
 await go(`/${SLUG}/property/payouts`);
 await press('Move cleared fees to operating');
 check(await waitText('Fees recorded as moved'), 'fee moved');
+await press('Add trusted phone');
+await jordan.page.waitForSelector('[id^=phone-]');
 await jordan.page.type('[id^=phone-]', '+1 210 555 0100');
 await press('Save trusted phone');
 check(await waitText('Phone +1 210 555 0100'), 'trusted phone saved');
+await press('Add bank account');
+await jordan.page.waitForSelector('[id^=routing-]');
 await jordan.page.type('[id^=routing-]', '111000025');
 await jordan.page.type('[id^=account-]', '55512345');
-await press('Add account');
+await press('Save account');
 check(await waitText('waiting for verification'), 'bank account added');
 check(!(await text()).includes('Verify account'), 'the person who entered it cannot verify it');
 
 const alex = await person('alex@demo.tentpole.test');
 await alex.go(`/${SLUG}/property/payouts`);
 await skipTour(alex);
-await alex.page.type('[id^=note-]', 'Spoke to Olive');
 await alex.press('Verify account');
+await alex.page.waitForSelector('[id^=note-]');
+await alex.page.type('[id^=note-]', 'Spoke to Olive');
+await alex.press('Confirm it is correct');
 check(await alex.waitText('verified, usable from'), 'second person verified the account');
 
 // Skip the waiting period (test only, local database).
@@ -189,6 +197,7 @@ await jordan.shot('4-settings');
 // Month end for last month: nothing moved in it, so an empty statement at zero reconciles.
 const last = new Date(Date.UTC(new Date().getUTCFullYear(), new Date().getUTCMonth() - 1, 1)).toISOString().slice(0, 7);
 await go(`/${SLUG}/property/month-end`);
+await press('Import bank statement');
 const s = '[data-testid=statement-form]';
 for (const [k, v] of Object.entries({ period: last, opening: '0', closing: '5', csv: '' })) await fill(s, k, v);
 await press('Import');
@@ -245,6 +254,7 @@ check(!(await tp.evaluate(() => /Olive|1,156|\$144/.test(document.body.innerText
 if (SHOTS) await tp.screenshot({ path: `${SHOTS}/7-tenant.png`, fullPage: true });
 
 await go(`/${SLUG}/property/month-end`);
+await press('Minimum fees');
 await press('Charge minimum fees');
 check(await waitText('Nothing to top up'), 'minimum fee run is harmless for a quiet month');
 await go(`/${SLUG}/property/settings`);
@@ -256,14 +266,18 @@ check(await waitText('Settings saved'), 'late fee set');
 await go(`/${SLUG}/property/move-out`);
 jordan.page.on('dialog', (d) => d.accept());
 const yesterday = new Date(Date.now() - 86_400_000).toISOString().slice(0, 10);
+await press('Record a move-out');
+await jordan.page.waitForSelector('[data-testid=moveout-form]');
 await jordan.page.$eval('[data-testid=moveout-form] [name=surrenderedOn]', (el, v) => { el.value = v; }, yesterday);
 await press('Record move-out');
 const moved = await waitText('Move-out recorded') || await waitText('before the lease started');
 check(moved, 'move-out form answers');
-if (await jordan.page.$('[data-testid=moveout]')) {
-  await press('Prepare');
-  check(await waitText('A second person approves'), 'deposit prepared');
-}
+check(await jordan.page.waitForSelector('[data-testid=moveout]', { timeout: 20000 }).then(() => true, () => false), 'move-out listed');
+await press('Prepare refund');
+await jordan.page.type('textarea[name=deductions]', '300.00, Broken window');
+await press('Prepare');
+check(await waitText('A second person approves') && await waitText('Broken window'), 'deposit prepared with a deduction');
+await jordan.shot('8-move-out');
 
 await go('/freedom-fun-demo/property');
 check(await jordan.page.evaluate(() => /not found|404/i.test(document.body.innerText)), 'an events workspace has no property pages');

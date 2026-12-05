@@ -1,15 +1,25 @@
+import type { ReactNode } from 'react';
 import { P, PAYMENT_METHODS } from '@rental/property';
 import { workspaceSettings } from '@rental/property/server';
-import { Card, PageTitle } from '@/components/kit/core';
+import { Card, CardHeader, PageTitle } from '@/components/kit/core';
 import { saveSettingsAction } from '@/server/actions/property';
 import { db } from '@/server/db';
 import { pageContext } from '@/server/guards';
 import { ActionForm } from '../action-form';
-import { Choose, formRow, Page, Text } from '../ui';
+import { Choose, Page, Text } from '../ui';
 
 export const metadata = { title: 'Property settings' };
 
 const METHOD = { ach: 'Online (processor)', check: 'Check', money_order: 'Money order', cashiers_check: "Cashier's check", transfer_in: 'Bank transfer' } as const;
+
+function Section({ title, sub, children }: { title: string; sub: string; children: ReactNode }) {
+  return (
+    <Card className="w-full p-5">
+      <CardHeader title={title} sub={sub} />
+      <div className="stack mt-4 grid gap-4 sm:grid-cols-2">{children}</div>
+    </Card>
+  );
+}
 
 export default async function PropertySettingsPage({ params }: { params: Promise<{ tenant: string }> }) {
   const { tenant: slug } = await params;
@@ -20,39 +30,49 @@ export default async function PropertySettingsPage({ params }: { params: Promise
 
   return (
     <Page>
-      <PageTitle title="Property settings" sub="How your business collects and pays out. A second approver and the no-overdraft rule are always on." />
-      <Card className="p-4">
-        <ActionForm action={saveSettingsAction.bind(null, slug)} submit="Save settings" className="flex flex-col items-start gap-4" testId="settings-form">
-          <fieldset className="flex flex-wrap gap-4">
-            <legend className="mb-1 text-[13px] font-semibold">Accepted payment methods</legend>
-            {PAYMENT_METHODS.map((m) => (
-              <label key={m} className="flex items-center gap-2 text-sm"><input type="checkbox" name="methods" value={m} defaultChecked={methods.includes(m)} /> {METHOD[m]}</label>
-            ))}
+      <PageTitle title="Property settings" sub="Your business rules. A second approver for money going out and the no-overdraft rule are always on." />
+      <ActionForm action={saveSettingsAction.bind(null, slug)} submit="Save settings" className="flex flex-col items-start gap-5" testId="settings-form">
+        <Section title="Collecting rent" sub="How tenants may pay and what a payment pays first.">
+          <fieldset className="flex flex-col gap-2 sm:col-span-2">
+            <legend className="mb-1 text-[13px] font-semibold">Payment methods you accept</legend>
+            <div className="flex flex-wrap gap-x-5 gap-y-2">
+              {PAYMENT_METHODS.map((m) => (
+                <label key={m} className="flex items-center gap-2 text-sm"><input type="checkbox" name="methods" value={m} defaultChecked={methods.includes(m)} /> {METHOD[m]}</label>
+              ))}
+            </div>
           </fieldset>
-          <div className={formRow}>
-            <Choose label="A payment pays first" name="first" defaultValue={(s[P.allocationOrder.key] as string[])[0]}>
-              <option value="deposit">Security deposit</option><option value="rent">Rent</option>
-            </Choose>
-            <Text label="Days to clear" name="clearingDays" inputMode="numeric" defaultValue={num(P.clearingDays.key)} />
-            <Text label="New property fee %" name="fee" inputMode="decimal" defaultValue={num(P.managementBp.key) / 100} />
-            <Text label="New property reserve $" name="reserve" inputMode="decimal" defaultValue={num(P.reserveMinor.key) / 100} />
-            <Text label="Owner payout day" name="payoutDay" inputMode="numeric" defaultValue={num(P.payoutDay.key)} />
-            <Text label="Smallest payout $" name="minimumPayout" inputMode="decimal" defaultValue={num(P.minimumPayoutMinor.key) / 100} />
-            <Choose label="Owners are paid by" name="payoutMethod" defaultValue={s[P.payoutMethod.key] as string}>
-              <option value="bank_transfer">Bank transfer</option><option value="check">Check</option>
-            </Choose>
-            <Text label="Bank change wait (hours)" name="coolingOff" inputMode="numeric" defaultValue={num(P.coolingOffHours.key)} />
-          </div>
-          <div className={formRow}>
-            <Text label="New property minimum fee $" name="minimumFee" inputMode="decimal" defaultValue={num(P.minimumFeeMinor.key) / 100} />
-            <Text label="Late fee $" name="lateFee" inputMode="decimal" hint="0 means no late fee" defaultValue={num(P.lateFeeMinor.key) / 100} />
-            <Text label="Grace days" name="graceDays" inputMode="numeric" hint="At least 2" defaultValue={num(P.lateFeeGraceDays.key)} />
-            <Text label="Late fee limit % of rent" name="lateFeeMax" inputMode="decimal" hint="Confirm with counsel" defaultValue={num(P.lateFeeMaxBp.key) / 100} />
-            <Text label="Days to refund a deposit" name="refundDays" inputMode="numeric" hint="30 at most; confirm with counsel" defaultValue={num(P.depositRefundDays.key)} />
-            <Text label="Your share of late fees %" name="lateFeeShare" inputMode="decimal" defaultValue={num(P.lateFeeCompanyBp.key) / 100} />
-          </div>
-        </ActionForm>
-      </Card>
+          <Choose label="A payment pays first" name="first" defaultValue={(s[P.allocationOrder.key] as string[])[0]}>
+            <option value="deposit">The security deposit</option><option value="rent">Rent</option>
+          </Choose>
+          <Text label="Days a check takes to clear" name="clearingDays" inputMode="numeric" defaultValue={num(P.clearingDays.key)} hint="When to look at money still on hold" />
+        </Section>
+
+        <Section title="Late fees" sub="Off while the amount is 0. The legal limits here are placeholders: confirm them with counsel.">
+          <Text label="Late fee $" name="lateFee" inputMode="decimal" hint="0 means no late fee" defaultValue={num(P.lateFeeMinor.key) / 100} />
+          <Text label="Grace days" name="graceDays" inputMode="numeric" hint="Full days after the due date, at least 2" defaultValue={num(P.lateFeeGraceDays.key)} />
+          <Text label="Largest late fee, % of rent" name="lateFeeMax" inputMode="decimal" defaultValue={num(P.lateFeeMaxBp.key) / 100} />
+          <Text label="Your share of late fees %" name="lateFeeShare" inputMode="decimal" hint="The rest goes to the owner" defaultValue={num(P.lateFeeCompanyBp.key) / 100} />
+        </Section>
+
+        <Section title="New properties" sub="Starting values when you add a property. Each property keeps its own after that.">
+          <Text label="Management fee %" name="fee" inputMode="decimal" defaultValue={num(P.managementBp.key) / 100} />
+          <Text label="Minimum monthly fee $" name="minimumFee" inputMode="decimal" defaultValue={num(P.minimumFeeMinor.key) / 100} />
+          <Text label="Repair reserve $" name="reserve" inputMode="decimal" defaultValue={num(P.reserveMinor.key) / 100} />
+        </Section>
+
+        <Section title="Paying owners" sub="When and how owners receive their money.">
+          <Text label="Payout day of the month" name="payoutDay" inputMode="numeric" defaultValue={num(P.payoutDay.key)} hint="1 to 28" />
+          <Choose label="Owners are paid by" name="payoutMethod" defaultValue={s[P.payoutMethod.key] as string}>
+            <option value="bank_transfer">Bank transfer</option><option value="check">Check</option>
+          </Choose>
+          <Text label="Smallest payout $" name="minimumPayout" inputMode="decimal" defaultValue={num(P.minimumPayoutMinor.key) / 100} hint="Smaller amounts wait for next time" />
+          <Text label="Wait after verifying a bank account (hours)" name="coolingOff" inputMode="numeric" defaultValue={num(P.coolingOffHours.key)} hint="At least 24, protects against fraud" />
+        </Section>
+
+        <Section title="Deposits" sub="After a tenant moves out.">
+          <Text label="Days to refund a deposit" name="refundDays" inputMode="numeric" hint="30 at most; confirm with counsel" defaultValue={num(P.depositRefundDays.key)} />
+        </Section>
+      </ActionForm>
     </Page>
   );
 }

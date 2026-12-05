@@ -98,7 +98,7 @@ export default async function OverviewPage({ params, searchParams }: { params: P
           <CardHeader title="Quick actions" />
           <div className="mt-3 flex flex-col gap-2">
             {ctx.can('property.manage') && <LinkButton href={`${base}/properties?new=property`} variant="secondary">Add a property</LinkButton>}
-            {ctx.can('property.money') && <LinkButton href={`${base}/rent#record`} variant="secondary">Record a payment</LinkButton>}
+            {ctx.can('property.money') && <LinkButton href={`${base}/rent?new=payment`} variant="secondary">Record a payment</LinkButton>}
             {ctx.can('property.money') && <LinkButton href={`${base}/payouts`} variant="secondary">Pay owners</LinkButton>}
             <LinkButton href={`${base}/month-end`} variant="secondary">Close a month</LinkButton>
           </div>

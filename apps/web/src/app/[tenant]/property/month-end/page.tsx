@@ -1,11 +1,13 @@
 import Link from 'next/link';
 import { listOwnerStatements, reconciliationOverview } from '@rental/property/server';
-import { Card, CardHeader, EmptyState, Notice, PageTitle, Pill } from '@/components/kit/core';
+import { Card, CardHeader, EmptyState, PageTitle, Pill } from '@/components/kit/core';
 import { approveReconciliationAction, importStatementAction, issueStatementsAction, matchAction, minimumFeesAction, prepareReconciliationAction } from '@/server/actions/property';
 import { db } from '@/server/db';
 import { pageContext } from '@/server/guards';
 import { ActionForm } from '../action-form';
-import { formRow, Page, Table, Text, today, usd } from '../ui';
+import { Panel } from '../panel';
+import { Step, Steps } from '../steps';
+import { Page, Table, Text, today, usd } from '../ui';
 
 export const metadata = { title: 'Month end' };
 
@@ -17,39 +19,43 @@ export default async function MonthEndPage({ params }: { params: Promise<{ tenan
   const [{ months, openBank, openCash }, statements] = await Promise.all([reconciliationOverview(db, ctx.tenant.id), listOwnerStatements(db, ctx.tenant.id)]);
   const money = ctx.can('property.money');
   const approver = ctx.can('property.approve');
+  const last = lastMonth(today(ctx.tenant.timezone));
+  const latest = months[0];
 
   return (
     <Page>
-      <PageTitle title="Month end" sub="Match the trust account to the bank, have a second person approve it, then send owners their statements. Owners cannot be paid until last month is approved." />
+      <PageTitle title="Month end" sub="Once a month ends, check the trust account against your bank. Owners cannot be paid until last month is closed." />
 
-      {money && (
-        <Card className="p-4">
-          <CardHeader title="Minimum management fee" sub="For a finished month: tops up your fee where the percentage came to less than the agreed minimum. Safe to run again." />
-          <ActionForm action={minimumFeesAction.bind(null, slug)} submit="Charge minimum fees" variant="secondary" className={`mt-3 ${formRow}`} testId="minimum-form">
-            <Text label="Month" name="period" id="feePeriod" type="month" defaultValue={lastMonth(today(ctx.tenant.timezone))} />
-          </ActionForm>
-        </Card>
-      )}
-
-      {money && (
-        <Card className="p-4">
-          <CardHeader title="1. Import the trust bank statement" sub="One line each: date,amount,description. Money in is positive, money out negative. No $ or thousands commas in amounts." />
-          <ActionForm action={importStatementAction.bind(null, slug)} submit="Import" className="mt-3 flex flex-col items-start gap-3" testId="statement-form">
-            <div className={formRow}>
-              <Text label="Month" name="period" type="month" defaultValue={lastMonth(today(ctx.tenant.timezone))} />
-              <Text label="Opening balance $" name="opening" inputMode="decimal" />
-              <Text label="Closing balance $" name="closing" inputMode="decimal" />
-            </div>
-            <label className="flex w-full max-w-xl flex-col gap-1.5 text-[13px] font-semibold">Statement lines
-              <textarea name="csv" rows={6} className="mono rounded-lg border border-control bg-surface p-2 text-sm font-normal" placeholder="2026-11-03,1800.00,Deposit" />
-            </label>
-          </ActionForm>
-        </Card>
-      )}
+      <Steps>
+        <Step n={1} title="Charge minimum fees" text="Tops up your fee where rent was collected but the percentage came to less than the agreed minimum. Safe to run again.">
+          {money && (
+            <Panel label="Minimum fees" title="Charge minimum fees" sub="For a month that has ended." action={minimumFeesAction.bind(null, slug)} submit="Charge minimum fees" testId="minimum-form" variant="secondary" plus={false}>
+              <Text label="Month" name="period" id="feePeriod" type="month" defaultValue={last} />
+            </Panel>
+          )}
+        </Step>
+        <Step n={2} title="Import the trust bank statement" text="Copy the lines from your bank statement. Most match by themselves." done={latest?.period === last}>
+          {money && (
+            <Panel label="Import bank statement" title="Import the bank statement" sub="One line each: date,amount,description. Money in positive, money out negative. No $ or commas in amounts." action={importStatementAction.bind(null, slug)} submit="Import" testId="statement-form" plus={false}>
+              <Text label="Month" name="period" type="month" defaultValue={last} />
+              <div className="grid grid-cols-2 gap-3">
+                <Text label="Opening balance $" name="opening" inputMode="decimal" />
+                <Text label="Closing balance $" name="closing" inputMode="decimal" />
+              </div>
+              <label className="flex flex-col gap-1.5 text-[13px] font-semibold">Statement lines
+                <textarea name="csv" rows={8} className="mono rounded-lg border border-control bg-surface p-2 text-sm font-normal" placeholder={`${last}-03,1800.00,Deposit\n${last}-10,-1156.00,Owner payout`} />
+              </label>
+            </Panel>
+          )}
+        </Step>
+        <Step n={3} title="Match anything left over" text={openBank.length ? `${openBank.length} bank line(s) still need matching below.` : 'Nothing left to match.'} done={openBank.length === 0} />
+        <Step n={4} title="Prepare, then a second person approves" text="The bank, your books and what you owe clients must agree to the cent. Approving closes the month." done={latest?.status === 'approved'} />
+        <Step n={5} title="Send owner statements" text="One statement per owner. Statements never change once issued." />
+      </Steps>
 
       {openBank.length > 0 && (
-        <Card className="p-4" data-testid="unmatched">
-          <CardHeader title="Bank lines not matched" sub="Tick the book lines that make up each one. One payment at the bank may cover several." />
+        <Card className="p-5" data-testid="unmatched">
+          <CardHeader title="Bank lines to match" sub="Tick the entries that make up each bank line. One bank payment may cover several." />
           {openBank.map((b) => (
             <ActionForm key={b.id} action={matchAction.bind(null, slug)} submit="Match" variant="secondary" hidden={{ bankLineId: b.id }} className="mt-3 flex flex-col items-start gap-2 border-t border-subtle pt-3">
               <p className="text-sm font-semibold">{b.date} · {usd(b.amount)} · {b.description || 'no description'}</p>
@@ -64,8 +70,9 @@ export default async function MonthEndPage({ params }: { params: Promise<{ tenan
       )}
 
       <Card className="p-0">
-        {months.length === 0 ? <EmptyState title="No bank statements yet" /> : (
-          <Table head={['Month', 'Bank (adjusted)', 'Books', 'Owed to clients', 'Status', '']}>
+        <div className="p-5 pb-2"><CardHeader title="Months" /></div>
+        {months.length === 0 ? <EmptyState title="No months yet" sub="Import a bank statement to start." /> : (
+          <Table head={['Month', 'Bank', 'Your books', 'Owed to clients', 'Status', '']}>
             {months.map((m) => (
               <tr key={m.statementId}>
                 <td className="mono">{m.period}</td>
@@ -73,13 +80,13 @@ export default async function MonthEndPage({ params }: { params: Promise<{ tenan
                 <td className="mono">{m.cash ? usd(m.cash) : '-'}</td>
                 <td className="mono">{m.clients ? usd(m.clients) : '-'}</td>
                 <td>
-                  <Pill tone={m.status === 'approved' ? 'success' : 'warning'}>{m.status === 'approved' ? 'Approved' : m.id ? 'Prepared' : 'Imported'}</Pill>
+                  <Pill tone={m.status === 'approved' ? 'success' : 'warning'}>{m.status === 'approved' ? 'Closed' : m.id ? 'Waiting for approval' : 'Imported'}</Pill>
                   {m.status === 'prepared' && (m.unmatched! > 0 || m.adjusted !== m.cash || m.assets !== m.clients) && (
                     <span className="block text-xs text-danger">Does not agree{m.unmatched ? `: ${m.unmatched} bank line(s) unmatched` : ''}</span>
                   )}
                 </td>
                 <td>
-                  <div className="flex flex-wrap gap-2">
+                  <div className="flex flex-wrap justify-end gap-2">
                     {m.status !== 'approved' && money && <ActionForm action={prepareReconciliationAction.bind(null, slug)} submit="Prepare" variant="secondary" hidden={{ statementId: m.statementId }} />}
                     {m.status === 'prepared' && approver && m.preparedBy !== ctx.user.id && (
                       <ActionForm action={approveReconciliationAction.bind(null, slug)} submit="Approve month" hidden={{ id: m.id! }} confirm={`Approve ${m.period}? The month is then closed for good.`} />
@@ -95,7 +102,8 @@ export default async function MonthEndPage({ params }: { params: Promise<{ tenan
       </Card>
 
       <Card className="p-0">
-        {statements.length === 0 ? <div className="p-4"><Notice>Owner statements appear here after a month is approved. They never change once issued.</Notice></div> : (
+        <div className="p-5 pb-2"><CardHeader title="Owner statements" /></div>
+        {statements.length === 0 ? <EmptyState title="No statements yet" sub="They appear after a month is closed." /> : (
           <Table head={['Month', 'Owner', 'Rent', 'Fees', 'Paid out', 'Balance']}>
             {statements.map((s) => (
               <tr key={s.id}>
