@@ -34,3 +34,4 @@ export * from './services/webhooks';
 export * from './services/throttle';
 export * from './services/commerce-events';
 export * from './services/party-roles';
+export * from './services/trust-ledger';

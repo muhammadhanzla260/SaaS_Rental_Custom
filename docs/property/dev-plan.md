@@ -145,7 +145,7 @@ Branch: `property/phase-pm0`. Everything here is used by more than one vertical.
 - Done when: an event creates exactly one obligation with the right due date across a weekend
   and a holiday; a missed obligation alerts and stays visible.
 
-#### [ ] PM0-05 · Ledger engine: tables, triggers, grants
+#### [x] PM0-05 · Ledger engine: tables, triggers, grants
 - Size: L
 - Change: all tables in data-model §3.1 with every constraint, trigger and grant listed; seed
   functions for charts of accounts.
@@ -154,7 +154,7 @@ Branch: `property/phase-pm0`. Everything here is used by more than one vertical.
   - `update` fails even as owner;
   - a trust-book income account is refused.
 
-#### [ ] PM0-06 · Ledger engine: posting, reversal, holds, periods
+#### [x] PM0-06 · Ledger engine: posting, reversal, holds, periods
 - Size: L
 - Depends on: PM0-05
 - Change: `platform.post_entries`, `reverse_entry`, `release_hold`, `close_period` exactly as in
@@ -167,7 +167,7 @@ Branch: `property/phase-pm0`. Everything here is used by more than one vertical.
   - idempotent retry returns the first entry;
   - posting into a closed period fails.
 
-#### [ ] PM0-07 · Ledger verification job and exceptions
+#### [x] PM0-07 · Ledger verification job and exceptions
 - Size: M
 - Depends on: PM0-06
 - Change: `verify_ledger` per book, run nightly through `scheduled_work`; exceptions list;

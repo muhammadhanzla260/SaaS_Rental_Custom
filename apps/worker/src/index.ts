@@ -22,7 +22,7 @@ import { resolve } from 'node:path';
 import { sql } from 'drizzle-orm';
 import { parsePreferences, resolveMessaging, utcToWallTime } from '@rental/core';
 import {
-  createDb, enqueueMessage, ensureJobForLiveWorkspaces, purgeClosedWorkspaces, purgeOldGpsPings, queueWeeklyReports, relayOutbox, runDueJobs, tomorrowsEvents, withTenant,
+  createDb, enqueueMessage, ensureJobForLiveWorkspaces, purgeClosedWorkspaces, purgeOldGpsPings, queueWeeklyReports, relayOutbox, runDueJobs, tomorrowsEvents, verifyWorkspaceBooks, withTenant,
 } from '@rental/db';
 import { dispatchDue } from '@rental/messaging';
 import { balanceCharger, expireLapsedHolds, reconcileStripe, syncQuickBooks } from '@rental/payments';
@@ -41,9 +41,15 @@ const app = createDb(process.env.DATABASE_URL!, { max: 5 });
 const hooks = { chargeBalance: balanceCharger(app.db) };
 
 /** Jobs that run per workspace (seconds between runs). */
-const WORKSPACE_JOBS: Record<string, number> = { reconcile_payments: 900, cars_expire_holds: 60, sync_accounting: 600 };
+const WORKSPACE_JOBS: Record<string, number> = { reconcile_payments: 900, cars_expire_holds: 60, sync_accounting: 600, verify_ledger: 86_400 };
 
 const workspaceJobHandlers: Record<string, (tenantId: string) => Promise<void>> = {
+  /** Client money: balances must equal the journal lines. A difference fails the job, which logs an error. */
+  verify_ledger: async (tenantId) => {
+    const problems = await verifyWorkspaceBooks(app.db, tenantId);
+    if (problems) throw new Error(`Ledger check found ${problems} problem(s); see platform.ledger_exceptions`);
+  },
+
   /** Car holds that were never confirmed give their car back (only workspaces running car rental). */
   cars_expire_holds: async (tenantId) => {
     if (!(await carsEnabled(app.db, tenantId)).enabled) return;

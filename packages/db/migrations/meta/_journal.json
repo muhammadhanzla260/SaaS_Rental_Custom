@@ -498,6 +498,20 @@
       "when": 1795243118183,
       "tag": "0071_party_roles",
       "breakpoints": true
+    },
+    {
+      "idx": 72,
+      "version": "7",
+      "when": 1795243178183,
+      "tag": "0072_trust_ledger",
+      "breakpoints": true
+    },
+    {
+      "idx": 73,
+      "version": "7",
+      "when": 1795243238183,
+      "tag": "0073_trust_ledger_posting",
+      "breakpoints": true
     }
   ]
 }
