@@ -15,8 +15,7 @@ import { P } from '../domain/settings';
 import { settingTx } from './config';
 import { appUrl, notifyApproversTx, notifyPartyTx } from './notices';
 import { renderPdf } from './pdf';
-import { postCharge } from './rent';
-import { createLease } from './setup';
+import { createLeaseTx, insertChargeTx } from './setup';
 import { run, today } from './run';
 
 const hash = (t: string) => createHash('sha256').update(t).digest('hex');
@@ -241,7 +240,10 @@ export async function submitApplication(db: Db, slug: string, listingSlug: strin
     const [l] = await rows<{ id: string; property_id: string; fee: string; headline: string }>(tx, sql`select id, property_id, application_fee_minor::text as fee, headline from property.listings where id = ${found.listing.id} and status = 'published'`);
     if (!l) throw new OrgError('This home is no longer listed.', 'not_found');
     const actor: Actor = { type: 'customer' };
-    const party = await createCustomerTx(tx, tenantId, actor, customerSchema.parse({ firstName: a.firstName, lastName: a.lastName, email: a.email, phone: a.phone, address: { country: 'US' } }));
+    // The same person applying again (same name and email) stays one person; anyone else is a new record.
+    const [same] = await rows<{ id: string }>(tx, sql`select id from public.customers where lower(email::text) = lower(${a.email})
+      and lower(coalesce(first_name, '')) = lower(${a.firstName}) and lower(coalesce(last_name, '')) = lower(${a.lastName}) order by created_at limit 1`);
+    const party = same ?? await createCustomerTx(tx, tenantId, actor, customerSchema.parse({ firstName: a.firstName, lastName: a.lastName, email: a.email, phone: a.phone, address: { country: 'US' } }));
     await addPartyRoleTx(tx, tenantId, actor, party.id, 'applicant');
     const token = newToken();
     const [num] = await rows<{ n: string }>(tx, sql`select app_next_number('application', 'APP-', 5) as n`);
@@ -412,25 +414,21 @@ const convertSchema = z.object({ startsOn: z.iso.date(), termEndsOn: z.iso.date(
 
 /** An approved applicant becomes the tenant: the lease, the deposit bill, the move-in checklist; the listing closes. */
 export async function leaseFromApplication(db: Db, tenantId: string, actor: Actor, id: string, input: z.input<typeof convertSchema>) {
-  member(actor);
-  const c = convertSchema.parse(input);
-  const a = await run(db, tenantId, async (tx) => {
-    const x = await loadApplicationTx(tx, id);
-    if (x.status !== 'approved') throw new OrgError('Approve the application first.', 'invalid');
-    const [l] = await rows<{ unit_id: string }>(tx, sql`select unit_id from property.listings where id = ${x.listing_id}`);
-    return { ...x, unit_id: l!.unit_id };
-  });
-  const leaseId = await createLease(db, tenantId, actor, { unitId: a.unit_id, tenantPartyId: a.party_id, startsOn: c.startsOn, termEndsOn: c.termEndsOn ?? undefined, rentMinor: c.rentMinor, chargePlacementFee: true });
-  if (c.depositMinor > 0) await postCharge(db, tenantId, actor, { leaseId, code: 'deposit', amountMinor: c.depositMinor, dueOn: c.startsOn });
-  await run(db, tenantId, async (tx) => {
-    // If two people convert at once, the lease rule (one tenant per unit at a time) stops the second.
-    const r = await tx.execute(sql`update property.applications set status = 'leased', lease_id = ${leaseId}, updated_at = now() where id = ${id} and status = 'approved' returning id`);
-    if (!r.length) throw new OrgError('This application was already turned into a lease.', 'conflict');
+  return run(db, tenantId, async (tx) => {
+    member(actor);
+    const c = convertSchema.parse(input);
+    // All or nothing: the application row is locked, so a second press waits and then sees "leased".
+    const a = await loadApplicationTx(tx, id);
+    if (a.status !== 'approved') throw new OrgError(a.status === 'leased' ? 'This application was already turned into a lease.' : 'Approve the application first.', a.status === 'leased' ? 'conflict' : 'invalid');
+    const [l] = await rows<{ unit_id: string }>(tx, sql`select unit_id from property.listings where id = ${a.listing_id}`);
+    const leaseId = await createLeaseTx(tx, tenantId, actor, { unitId: l!.unit_id, tenantPartyId: a.party_id, startsOn: c.startsOn, termEndsOn: c.termEndsOn ?? undefined, rentMinor: c.rentMinor, chargePlacementFee: true });
+    if (c.depositMinor > 0) await insertChargeTx(tx, tenantId, leaseId, 'deposit', c.depositMinor, c.startsOn);
+    await tx.execute(sql`update property.applications set status = 'leased', lease_id = ${leaseId}, updated_at = now() where id = ${id}`);
     await tx.execute(sql`update property.listings set status = 'closed', updated_at = now() where id = ${a.listing_id}`);
     await checklistTx(tx, tenantId, leaseId);
     await audit(tx, tenantId, actor, { type: 'application', id }, 'application.leased', { leaseId });
+    return leaseId;
   });
-  return leaseId;
 }
 
 // --- signing ----------------------------------------------------------------------------------------

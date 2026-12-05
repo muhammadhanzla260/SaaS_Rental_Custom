@@ -90,7 +90,13 @@ const leaseSchema = z.object({
 
 export function createLease(db: Db, tenantId: string, actor: Actor, input: z.input<typeof leaseSchema>) {
   const l = leaseSchema.parse(input);
-  return withTenant(db, tenantId, async (tx) => {
+  return withTenant(db, tenantId, (tx) => createLeaseTx(tx, tenantId, actor, l), { verticals: 'all' });
+}
+
+/** The lease, its first term and the placement fee, inside the caller's transaction. */
+export async function createLeaseTx(tx: Tx, tenantId: string, actor: Actor, input: z.input<typeof leaseSchema>) {
+  const l = leaseSchema.parse(input);
+  {
     const unit = await tx.execute<{ property_id: string }>(sql`select property_id from property.units where id = ${l.unitId}`);
     if (!unit[0]) throw new OrgError('Unit not found.', 'not_found');
     await addPartyRoleTx(tx, tenantId, actor, l.tenantPartyId, 'tenant');
@@ -108,7 +114,7 @@ export function createLease(db: Db, tenantId: string, actor: Actor, input: z.inp
       await insertOwnerFeeTx(tx, tenantId, actor, { propertyId: p, leaseId, kind: 'placement', description: `Placement fee, lease ${num[0]!.number}`, amountMinor: fee, sourceKey: `placement:${leaseId}` });
     }
     return leaseId;
-  }, { verticals: 'all' });
+  }
 }
 
 export async function insertChargeTx(tx: Tx, tenantId: string, leaseId: string, code: 'rent' | 'deposit', amountMinor: number, dueOn: string) {

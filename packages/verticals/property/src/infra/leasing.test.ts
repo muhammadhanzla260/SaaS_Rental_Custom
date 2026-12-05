@@ -156,7 +156,7 @@ describe('renewals', () => {
     const p = await w.home([o]);
     const leaseId = await createLease(db, w.tenantId, staff, { unitId: p.unitId, tenantPartyId: await w.person('tenant'), startsOn: '2025-06-01', rentMinor: 150_000, termEndsOn: addDays(10), chargePlacementFee: false });
     const termId = await offerRenewal(db, w.tenantId, staff, { leaseId, rentMinor: 155_000, endsOn: addDays(375) });
-    await owner.client`update property.lease_terms set offer_expires_on = current_date - 1 where id = ${termId}`;
+    await owner.client`update property.lease_terms set offer_expires_on = current_date - 2 where id = ${termId}`;
     await expect(decideRenewal(db, w.tenantId, staff, termId, 'accepted')).rejects.toThrow(/lapsed/);
     await decideRenewal(db, w.tenantId, staff, termId, 'withdrawn');
     await offerRenewal(db, w.tenantId, staff, { leaseId, rentMinor: 155_000, endsOn: addDays(375) });

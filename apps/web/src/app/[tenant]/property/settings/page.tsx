@@ -114,7 +114,7 @@ export default async function PropertySettingsPage({ params }: { params: Promise
             <legend className="mb-1 text-[13px] font-semibold">Send these</legend>
             {PROPERTY_MESSAGE_TYPES.map((t) => (
               <label key={t} className="flex items-start gap-2 text-sm">
-                <input type="checkbox" name="notices" value={t} defaultChecked={(s[P.notices.key] as string[]).includes(t)} className="mt-1" />
+                <input type="checkbox" name="notices" value={t} defaultChecked={!(s[P.noticesOff.key] as string[]).includes(t)} className="mt-1" />
                 <span>{MESSAGE_TYPES[t].label}<span className="block text-xs text-fg-3">{MESSAGE_TYPES[t].when}</span></span>
               </label>
             ))}

@@ -7,7 +7,7 @@
 import { sql } from 'drizzle-orm';
 import { format, money } from '@rental/kernel';
 import { enqueueMessage, type Tx } from '@rental/db';
-import type { MessageType } from '@rental/core';
+import { PROPERTY_MESSAGE_TYPES, type MessageType } from '@rental/core';
 import { lateFeeAmount } from '../domain/late-fee';
 import { P } from '../domain/settings';
 import { settingTx } from './config';
@@ -15,7 +15,7 @@ import { run, today } from './run';
 import { insuranceDueTx } from './vendors';
 import type { Db } from '@rental/db';
 
-type PropertyNotice = (typeof P.notices.default)[number];
+type PropertyNotice = (typeof PROPERTY_MESSAGE_TYPES)[number];
 /** Notices that have a text version. */
 const HAS_TEXT = new Set<PropertyNotice>(['prop_rent_due', 'prop_rent_late', 'prop_payment_returned', 'prop_job_assigned', 'prop_repair_update']);
 
@@ -29,7 +29,7 @@ async function slugOf(tx: Tx) {
 }
 
 async function enabled(tx: Tx, type: PropertyNotice, propertyId?: string | null) {
-  return (await settingTx(tx, P.notices, propertyId ?? undefined)).includes(type);
+  return !(await settingTx(tx, P.noticesOff, propertyId ?? undefined)).includes(type);
 }
 
 async function smsReady(tx: Tx) {

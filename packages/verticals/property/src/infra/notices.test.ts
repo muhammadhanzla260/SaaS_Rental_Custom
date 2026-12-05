@@ -3,7 +3,7 @@ import { resolve } from 'node:path';
 import { config } from 'dotenv';
 import { afterAll, describe, expect, it } from 'vitest';
 import { sql } from 'drizzle-orm';
-import { customerSchema } from '@rental/core';
+import { customerSchema, PROPERTY_MESSAGE_TYPES } from '@rental/core';
 import { createCustomer, createDb, schema, setupOrganization, withTenant } from '@rental/db';
 import { P } from '../domain/settings';
 import { setPropertySetting } from './config';
@@ -69,7 +69,7 @@ describe('notices', () => {
     const w = await workspace();
     await setPropertySetting(db, w.tenantId, jordan, P.payoutMethod.key, 'check');
     await postCharge(db, w.tenantId, jordan, { leaseId: w.leaseId, code: 'rent', amountMinor: 180_000, dueOn: day(-1) });
-    await setPropertySetting(db, w.tenantId, jordan, P.notices.key, ['prop_approval_needed', 'prop_deadline']);
+    await setPropertySetting(db, w.tenantId, jordan, P.noticesOff.key, PROPERTY_MESSAGE_TYPES.filter((t) => t !== 'prop_approval_needed' && t !== 'prop_deadline'));
     await recordManualReceipt(db, w.tenantId, jordan, { leaseId: w.leaseId, amountMinor: 180_000, method: 'transfer_in', idempotencyKey: `n2-${run}` });
     expect(await w.messages()).toHaveLength(0);
     await preparePayoutBatch(db, w.tenantId, jordan);

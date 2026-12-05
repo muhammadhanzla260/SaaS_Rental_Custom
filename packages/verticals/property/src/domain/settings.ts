@@ -114,9 +114,10 @@ export const P = {
     ...base, key: 'property.renewal_offer_days', label: 'Days a renewal offer stays open', description: 'After this the offer lapses unless accepted.',
     schema: z.number().int().min(1).max(90), default: 30, levels: perProperty,
   }),
-  notices: propertySettings.define({
-    ...base, key: 'property.notices', label: 'Notices that are sent', description: 'Emails and texts to tenants, owners and approvers. Texts need an SMS provider and the person\'s consent.',
-    schema: z.array(z.enum(PROPERTY_MESSAGE_TYPES)), default: [...PROPERTY_MESSAGE_TYPES], levels: perProperty,
+  // Stored as the notices turned OFF, so a notice added in a later release is sent unless someone turns it off.
+  noticesOff: propertySettings.define({
+    ...base, key: 'property.notices_off', label: 'Notices that are not sent', description: 'Emails and texts to tenants, owners and approvers. Texts need an SMS provider and the person\'s consent.',
+    schema: z.array(z.enum(PROPERTY_MESSAGE_TYPES)), default: [] as (typeof PROPERTY_MESSAGE_TYPES)[number][], levels: perProperty,
   }),
   noticeTexts: propertySettings.define({
     ...base, key: 'property.notice_texts', label: 'Also send texts', description: 'For notices that have a text version, when an SMS provider is connected.',

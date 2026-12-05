@@ -98,7 +98,7 @@ describe('listings and applications', () => {
     expect(a).toEqual({ status: 'leased', lease_id: leaseId });
     const [l] = await q<{ status: string }>(sql`select status from property.listings where slug = ${listingSlug}`);
     expect(l!.status).toBe('closed');
-    await expect(leaseFromApplication(db, tenantId, actor, appId, { startsOn: today, rentMinor: 180_000, depositMinor: 0 })).rejects.toThrow(/Approve/);
+    await expect(leaseFromApplication(db, tenantId, actor, appId, { startsOn: today, rentMinor: 180_000, depositMinor: 0 })).rejects.toThrow(/already turned into a lease/);
   });
 
   it('declines with the adverse action notice when the screening report was used', async () => {
@@ -111,6 +111,10 @@ describe('listings and applications', () => {
     expect((await decideApplication(db, tenantId, actor, r.id, { decision: 'denied', reason: 'Prior eviction' })).adverseAction).toBe(true);
     const [m] = await q<{ meta: { fields: Record<string, string> } }>(sql`select meta from public.messages where type = 'prop_application_decision' and idempotency_key like ${'%' + r.id + '%'}`);
     expect(m!.meta.fields['decision.text']).toMatch(/consumer report from Test Screening Co.*free copy.*60 days.*dispute/);
+    // The same person applying again stays one person.
+    const again = await apply(s, 'Decline');
+    const parties = await q<{ party_id: string }>(sql`select party_id from property.applications where id in (${r.id}, ${again.id})`);
+    expect(new Set(parties.map((p) => p.party_id)).size).toBe(1);
   });
 });
 

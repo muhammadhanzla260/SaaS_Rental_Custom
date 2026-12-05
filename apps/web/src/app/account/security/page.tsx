@@ -13,7 +13,8 @@ export default async function AccountSecurityPage({ searchParams }: { searchPara
   const user = await requireUser('/account/security');
   const sp = await searchParams;
   const [enabled, orgs] = await Promise.all([twoFactorEnabledFor(db, { userId: user.id }), listUserTenants(db, user.id)]);
-  const need = mfaRequirement(orgs.map((o) => o.role as Role), mfaMode(process.env));
+  // Sent here by a workspace that requires it (some require it of every team member, whatever the role).
+  const need = sp.required ? 'required' : mfaRequirement(orgs.map((o) => o.role as Role), mfaMode(process.env));
   const back = safeNextPath(sp.next) ?? '/';
   const forced = !!sp.required && !enabled;
   return (

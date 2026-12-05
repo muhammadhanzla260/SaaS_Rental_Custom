@@ -3,7 +3,7 @@
 import { randomUUID } from 'node:crypto';
 import { revalidatePath } from 'next/cache';
 import { z } from 'zod';
-import { customerSchema, type Permission } from '@rental/core';
+import { customerSchema, PROPERTY_MESSAGE_TYPES, type Permission } from '@rental/core';
 import { createCustomer, setVerifiedPhone } from '@rental/db';
 import { parseMajor } from '@rental/kernel';
 import { P, propertySettings } from '@rental/property';
@@ -235,7 +235,7 @@ export async function saveSettingsAction(slug: string, _: unknown, f: FormData) 
       [P.renewalNoticeDays.key, whole('renewalNotice')],
       [P.renewalOfferDays.key, whole('offerDays')],
       [P.minimumFeeAuto.key, f.get('minimumAuto') === 'on'],
-      [P.notices.key, f.getAll('notices').map(String)],
+      [P.noticesOff.key, PROPERTY_MESSAGE_TYPES.filter((t) => !f.getAll('notices').map(String).includes(t))],
       [P.noticeTexts.key, f.get('noticeTexts') === 'on'],
       [P.rentReminderDays.key, whole('rentReminderDays')],
       [P.deadlineAlertDays.key, whole('deadlineAlertDays')],
