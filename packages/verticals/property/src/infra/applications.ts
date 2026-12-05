@@ -78,10 +78,17 @@ export function saveDisclosure(db: Db, tenantId: string, actor: Actor, input: z.
   });
 }
 
-/** Checks a list of acknowledged ids against what is required now, and returns the record to keep. */
+/**
+ * Checks what was ticked against what is required now, and returns the record to keep. Forms send
+ * "id:version" for the wording they showed; if the wording changed since, the person must read it again
+ * (QA JG-08). Every version's text is kept in property.disclosure_versions.
+ */
 function acknowledge(required: Disclosure[], given: string[]) {
-  const missing = required.filter((d) => !given.includes(d.id));
+  const seen = new Map(given.map((g) => { const [id, v] = g.split(':'); return [id!, v ? Number(v) : null] as const; }));
+  const missing = required.filter((d) => !seen.has(d.id));
   if (missing.length) throw new OrgError(`Please read and tick: ${missing.map((d) => d.title).join(', ')}.`, 'invalid');
+  const changed = required.filter((d) => seen.get(d.id) != null && seen.get(d.id) !== d.version);
+  if (changed.length) throw new OrgError(`This wording was updated while you were reading: ${changed.map((d) => d.title).join(', ')}. Please read it again and tick it.`, 'conflict');
   const at = new Date().toISOString();
   return required.map((d) => ({ id: d.id, title: d.title, version: d.version, sha256: hash(d.body), at }));
 }
@@ -386,16 +393,20 @@ export function decideApplication(db: Db, tenantId: string, actor: Actor, id: st
     if (!['submitted', 'screening'].includes(a.status)) throw new OrgError('This application was already decided.', 'conflict');
     if (decision === 'approved' && (await settingTx(tx, P.screeningRequired)) && a.screening_status !== 'complete') throw new OrgError('Screen the applicant before approving.', 'invalid');
     if (decision === 'denied' && !reason) throw new OrgError('Write the reason for declining. It goes to the applicant.', 'invalid');
+    const [who] = await rows<{ email: string | null }>(tx, sql`select email::text as email from public.customers where id = ${a.party_id}`);
+    if (!who?.email) throw new OrgError('The applicant has no email address. Add one first: the decision notice must reach them.', 'invalid');
     const [t] = await rows<{ name: string }>(tx, sql`select name from public.tenants where id = ${tenantId}`);
     const usedReport = decision === 'denied' && a.screening_status === 'complete' && a.screening_result;
     const text = decision === 'approved'
       ? `Good news: your application ${a.number} for ${a.headline} has been approved. We will send you the lease to sign shortly.`
       : usedReport ? adverseActionText(t!.name, (a.screening_result as ScreeningResult).provider, reason) : `We are sorry: your application ${a.number} for ${a.headline} was not approved. Reason: ${reason}.`;
+    const queued = await notifyPartyTx(tx, tenantId, { type: 'prop_application_decision', partyId: a.party_id, key: `decision:${id}`, propertyId: a.property_id, portal: null,
+      fields: { 'application.number': a.number, 'listing.headline': a.headline, 'decision.text': text } });
+    // The adverse action notice is recorded as sent only when it is really on its way (QA JG-04).
+    if (usedReport && !queued) throw new OrgError('The decline notice could not be queued, so nothing was changed. Try again.', 'invalid');
     await tx.execute(sql`update property.applications set status = ${decision}, decision_reason = ${reason || null}, decided_by = ${by}, decided_at = now(),
       adverse_action_sent_at = ${usedReport ? sql`now()` : null}, updated_at = now() where id = ${id}`);
     await audit(tx, tenantId, actor, { type: 'application', id }, `application.${decision}`, { adverseAction: !!usedReport });
-    await notifyPartyTx(tx, tenantId, { type: 'prop_application_decision', partyId: a.party_id, key: `decision:${id}`, propertyId: a.property_id, portal: null,
-      fields: { 'application.number': a.number, 'listing.headline': a.headline, 'decision.text': text } });
     return { adverseAction: !!usedReport };
   });
 }
@@ -405,6 +416,11 @@ export function withdrawApplication(db: Db, tenantId: string, actor: Actor, id: 
     member(actor);
     const a = await loadApplicationTx(tx, id);
     if (!['submitted', 'screening', 'approved'].includes(a.status)) throw new OrgError('This application is closed.', 'invalid');
+    // Dropping an applicant after a bad report is acting on it: decline instead, so the FCRA notice goes out (QA JG-04).
+    const rec = (a.screening_result as { recommendation?: string } | null)?.recommendation;
+    if (a.status !== 'approved' && a.screening_status === 'complete' && rec && rec !== 'accept') {
+      throw new OrgError('The screening report did not recommend accepting. Decline with a reason instead, so the applicant gets the notice the law requires.', 'invalid');
+    }
     await tx.execute(sql`update property.applications set status = 'withdrawn', updated_at = now() where id = ${id}`);
     await audit(tx, tenantId, actor, { type: 'application', id }, 'application.withdrawn');
   });
@@ -457,7 +473,7 @@ export function sendForSignature(db: Db, tenantId: string, actor: Actor, leaseId
       values (${tenantId}, ${leaseId}, ${l.tenant_party_id}, ${documentId}, 'test', ${hash(token)}, now() + make_interval(days => ${days}), ${createHash('sha256').update(bytes).digest('hex')}, ${by}) returning id`);
     await audit(tx, tenantId, actor, { type: 'lease', id: leaseId }, 'lease.sent_for_signature', { documentId });
     const link = `${appUrl()}/sign/${token}`;
-    await notifyPartyTx(tx, tenantId, { type: 'prop_sign_request', partyId: l.tenant_party_id, key: `sign:${r!.id}`, propertyId: l.property_id, portal: null, fields: { 'property.name': l.name, sign_link: link } });
+    await notifyPartyTx(tx, tenantId, { type: 'prop_sign_request', partyId: l.tenant_party_id, key: `sign:${r!.id}`, propertyId: l.property_id, portal: null, fields: { 'property.name': l.name, sign_link: link, 'sign.days': String(days) } });
     return { id: r!.id, link };
   });
 }

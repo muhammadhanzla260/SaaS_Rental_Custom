@@ -37,12 +37,11 @@ export function chargeFee(rentMinor: number, t: FeeTerms): number {
 }
 
 /**
- * The fee to take from one payment towards a rent charge. Percent works on the payment itself; the
- * other modes take the charge's fee in proportion to how much of the rent is now paid, so partial
- * payments add up to exactly the full fee.
+ * The fee to take from one payment towards a rent charge. Every mode, percent included (QA JG-11),
+ * takes the charge's fee in proportion to how much of the rent is now paid, so partial payments add
+ * up to exactly the full fee, with no rounding drift.
  */
 export function feeSlice(totalMinor: number, paidBeforeMinor: number, payingMinor: number, t: FeeTerms): number {
-  if (t.mode === 'percent') return managementFee(payingMinor, t.bp);
   const full = BigInt(chargeFee(totalMinor, t));
   const total = BigInt(totalMinor);
   const upTo = (x: number) => (total === 0n ? 0n : (full * BigInt(Math.min(x, totalMinor)) + total / 2n) / total);

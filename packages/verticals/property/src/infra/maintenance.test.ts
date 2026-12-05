@@ -80,7 +80,8 @@ describe('repairs', () => {
     expect((await workOrderDetail(db, w.tenantId, big.id))!.approval).toBe('approved');
     const midAsk = (await pendingApprovals(db, w.tenantId)).find((a) => a.workOrderId === mid.id)!;
     await expect(recordOwnerApproval(db, w.tenantId, jordan, midAsk.id, { decision: 'declined', note: '' })).rejects.toThrow(/how the owner/);
-    await recordOwnerApproval(db, w.tenantId, jordan, midAsk.id, { decision: 'declined', note: 'Owner called, wants to wait' });
+    await expect(recordOwnerApproval(db, w.tenantId, jordan, midAsk.id, { decision: 'declined', note: 'Owner called, wants to wait' })).rejects.toThrow(/Someone other/);
+    await recordOwnerApproval(db, w.tenantId, alex, midAsk.id, { decision: 'declined', note: 'Owner called, wants to wait' });
     await expect(assignVendor(db, w.tenantId, jordan, mid.id, { vendorPartyId: w.vince })).rejects.toThrow(/declined/);
     await expect(assignVendor(db, w.tenantId, jordan, urgent.id, { vendorPartyId: w.vince })).rejects.toThrow(/waiting for approval/);
   });

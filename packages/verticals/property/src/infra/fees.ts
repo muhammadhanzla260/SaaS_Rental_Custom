@@ -26,6 +26,8 @@ export function chargeLateFees(db: Db, tenantId: string, actor: Actor) {
       select c.id as charge_id, c.lease_id, l.property_id, c.due_on::text, c.amount_minor::text as rent, (current_date - c.due_on) as days
       from property.charges c join property.leases l on l.id = c.lease_id and l.tenant_id = c.tenant_id and l.status = 'active'
       where c.code = 'rent'
+        -- This month and last only: turning late fees on, or raising them, never bills old months (QA JG-17).
+        and c.due_on >= (date_trunc('month', current_date) - interval '1 month')::date
         and not exists (select 1 from property.charges f where f.lease_id = c.lease_id and f.code = 'late_fee' and f.due_on = c.due_on)
       order by c.lease_id, c.due_on`);
     let charged = 0;

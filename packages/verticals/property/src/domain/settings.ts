@@ -7,6 +7,9 @@ import { SettingsRegistry } from '@rental/kernel';
 import { z } from 'zod';
 import { PROPERTY_MESSAGE_TYPES } from '@rental/core';
 
+/** Notices the law or the process needs (FCRA adverse action, the signing link, the receipt): never switched off. */
+export const REQUIRED_NOTICES = ['prop_application_received', 'prop_application_decision', 'prop_sign_request'] as const;
+
 const EDITORS = ['owner', 'admin'] as const;
 const minor = z.number().int().min(0);
 export const PAYMENT_METHODS = ['ach', 'check', 'money_order', 'cashiers_check', 'transfer_in'] as const;
@@ -117,7 +120,8 @@ export const P = {
   // Stored as the notices turned OFF, so a notice added in a later release is sent unless someone turns it off.
   noticesOff: propertySettings.define({
     ...base, key: 'property.notices_off', label: 'Notices that are not sent', description: 'Emails and texts to tenants, owners and approvers. Texts need an SMS provider and the person\'s consent.',
-    schema: z.array(z.enum(PROPERTY_MESSAGE_TYPES)), default: [] as (typeof PROPERTY_MESSAGE_TYPES)[number][], levels: perProperty,
+    schema: z.array(z.enum(PROPERTY_MESSAGE_TYPES)).refine((v) => !v.some((t) => (REQUIRED_NOTICES as readonly string[]).includes(t)), 'Application, decision and signing notices are always sent.'),
+    default: [] as (typeof PROPERTY_MESSAGE_TYPES)[number][], levels: perProperty,
   }),
   noticeTexts: propertySettings.define({
     ...base, key: 'property.notice_texts', label: 'Also send texts', description: 'For notices that have a text version, when an SMS provider is connected.',

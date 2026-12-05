@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react';
 import { MESSAGE_TYPES, PROPERTY_MESSAGE_TYPES } from '@rental/core';
-import { P, PAYMENT_METHODS } from '@rental/property';
+import { P, PAYMENT_METHODS, REQUIRED_NOTICES } from '@rental/property';
 import { bookLock, CUSTOM_ENTITIES, listCustomFields, workspaceSettings } from '@rental/property/server';
 import { Card, CardHeader, PageTitle } from '@/components/kit/core';
 import { bookLockAction, saveCustomFieldAction, saveSettingsAction } from '@/server/actions/property';
@@ -114,8 +114,8 @@ export default async function PropertySettingsPage({ params }: { params: Promise
             <legend className="mb-1 text-[13px] font-semibold">Send these</legend>
             {PROPERTY_MESSAGE_TYPES.map((t) => (
               <label key={t} className="flex items-start gap-2 text-sm">
-                <input type="checkbox" name="notices" value={t} defaultChecked={!(s[P.noticesOff.key] as string[]).includes(t)} className="mt-1" />
-                <span>{MESSAGE_TYPES[t].label}<span className="block text-xs text-fg-3">{MESSAGE_TYPES[t].when}</span></span>
+                <input type="checkbox" name="notices" value={t} defaultChecked={!(s[P.noticesOff.key] as string[]).includes(t)} disabled={(REQUIRED_NOTICES as readonly string[]).includes(t)} className="mt-1" />
+                <span>{MESSAGE_TYPES[t].label}{(REQUIRED_NOTICES as readonly string[]).includes(t) && <span className="text-xs text-fg-3"> (always sent)</span>}<span className="block text-xs text-fg-3">{MESSAGE_TYPES[t].when}</span></span>
               </label>
             ))}
           </fieldset>

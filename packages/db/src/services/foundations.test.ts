@@ -182,7 +182,7 @@ describe('one job per workspace', () => {
         ran.push(tid);
         if (tid === tenantId) throw new Error('slow workspace');
       },
-    }, { limit: 1000 });
+    }, { limit: 1000, job: `c0_test_${run}` });
     expect(ran.sort()).toEqual([tenantId, otherTenantId].sort());
     expect(r.failed).toBeGreaterThanOrEqual(1);
     // Claimed rows moved forward: nothing due right now for this job.

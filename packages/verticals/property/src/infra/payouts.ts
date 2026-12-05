@@ -62,12 +62,16 @@ export function addPayoutAccount(db: Db, tenantId: string, actor: Actor, input: 
 export function verifyPayoutAccount(db: Db, tenantId: string, actor: Actor, id: string, v: { method: 'callback_known_number' | 'micro_deposits' | 'bank_letter'; note: string }) {
   return run(db, tenantId, async (tx) => {
     const by = member(actor);
-    const [a] = await tx.execute<{ party_id: string; requested_by: string; status: string; verified_phone: string | null }>(sql`
-      select b.party_id, b.requested_by, b.status, c.verified_phone from platform.party_bank_accounts b
+    const [a] = await tx.execute<{ party_id: string; requested_by: string; status: string; verified_phone: string | null; phone_by: string | null }>(sql`
+      select b.party_id, b.requested_by, b.status, c.verified_phone, c.verified_phone_by as phone_by from platform.party_bank_accounts b
       join public.customers c on c.id = b.party_id and c.tenant_id = b.tenant_id where b.id = ${id} for update of b`);
     if (!a || a.status !== 'pending_verification') throw new OrgError('There is nothing to verify.', 'not_found');
     if (a.requested_by === by) throw new OrgError('Someone else must verify an account you entered.', 'forbidden');
     if (v.method === 'callback_known_number' && !a.verified_phone) throw new OrgError('Record a verified phone number for this person first.', 'invalid');
+    // The number called must not come from the person who entered the account (QA JG-10).
+    if (v.method === 'callback_known_number' && a.phone_by === a.requested_by) {
+      throw new OrgError('The phone number was recorded by the person who entered this account. Someone else must confirm the number first.', 'forbidden');
+    }
     const note = z.string().trim().min(3).max(500).parse(v.note);
     const hours = await settingTx(tx, P.coolingOffHours);
     await tx.execute(sql`update platform.party_bank_accounts set status = 'superseded' where party_id = ${a.party_id} and status = 'active'`);
@@ -86,6 +90,8 @@ export function transferEarnedFees(db: Db, tenantId: string, actor: Actor) {
     await lockPayouts(tx, tenantId);
     const trust = await accounts(tx, 'trust');
     const op = await accounts(tx, 'operating');
+    const [owed] = await tx.execute(sql`select 1 from platform.ledger_exceptions where status = 'open' and kind = 'fee_owed_to_trust'`);
+    if (owed) throw new OrgError('Fees already moved came back with a bounced payment. Pay them back to the trust account first.', 'invalid');
     // Fees on money that has not cleared stay in trust: it could still bounce.
     const [r] = await tx.execute<{ due: string; pending: string }>(sql`select
       coalesce((select sum(balance_minor) from platform.ledger_balances where account_id = ${trust.acc['2400']!}), 0)::text as due,
@@ -102,6 +108,30 @@ export function transferEarnedFees(db: Db, tenantId: string, actor: Actor) {
       { ...common, bookId: op.bookId, idempotencyKey: key, lines: [{ accountId: op.acc['1000']!, debit: amount }, { accountId: op.acc['4000']!, credit: amount }] },
     ]);
     await audit(tx, tenantId, actor, { type: 'book', id: trust.bookId }, 'fees.transferred', { amountMinor: amount });
+    return amount;
+  });
+}
+
+/**
+ * A bounce after the fees were moved leaves the trust account owed money by the company. This records
+ * the repayment from operating; the exception closes itself when fees payable is back at zero.
+ */
+export function repayFeesToTrust(db: Db, tenantId: string, actor: Actor) {
+  return run(db, tenantId, async (tx) => {
+    const by = member(actor);
+    await lockPayouts(tx, tenantId);
+    const trust = await accounts(tx, 'trust');
+    const op = await accounts(tx, 'operating');
+    const [r] = await tx.execute<{ due: string }>(sql`select coalesce(sum(balance_minor), 0)::text as due from platform.ledger_balances where account_id = ${trust.acc['2400']!}`);
+    const amount = -Number(r!.due);
+    if (amount <= 0) return 0;
+    const key = `fee-repay:${randomUUID()}`;
+    const common = { effectiveOn: await today(tx), kind: 'fee_transfer', memo: 'Fees repaid to trust', postedBy: by };
+    await postLedgerEntriesTx(tx, [
+      { ...common, bookId: trust.bookId, idempotencyKey: key, lines: [{ accountId: trust.acc['1000']!, debit: amount }, { accountId: trust.acc['2400']!, credit: amount }] },
+      { ...common, bookId: op.bookId, idempotencyKey: key, lines: [{ accountId: op.acc['4000']!, debit: amount }, { accountId: op.acc['1000']!, credit: amount }] },
+    ]);
+    await audit(tx, tenantId, actor, { type: 'book', id: trust.bookId }, 'fees.repaid', { amountMinor: amount });
     return amount;
   });
 }

@@ -1,6 +1,5 @@
 'use server';
 
-import { headers } from 'next/headers';
 import { revalidatePath } from 'next/cache';
 import { redirect } from 'next/navigation';
 import { z } from 'zod';
@@ -9,7 +8,7 @@ import { cancelAutopay, portalFor, tenantCancelPayment, tenantEnrollAutopay, ten
 import type { ActionResult } from '@/lib/result';
 import { db } from '@/server/db';
 import { readUpload, run } from '@/server/actions/run';
-import { ActionError, getSession } from '@/server/context';
+import { ActionError, clientIp, getSession } from '@/server/context';
 
 const text = (f: FormData, k: string) => String(f.get(k) ?? '').trim();
 
@@ -70,10 +69,9 @@ export async function cancelPaymentAction(slug: string, id: string, _: unknown, 
 
 export async function enrollAutopayAction(slug: string, _: unknown, f: FormData): Promise<ActionResult> {
   return act(slug, async (who) => {
-    const h = await headers();
     await tenantEnrollAutopay(db, who.tenant_id, who.party_id, {
       leaseId: text(f, 'leaseId'), day: Number(text(f, 'day')), maxMinor: cents(f, 'max'), accountLast4: text(f, 'last4'),
-      agree: (f.get('agree') === 'on') as true, ip: (h.get('x-forwarded-for') ?? '').split(',')[0]?.trim() || null,
+      agree: (f.get('agree') === 'on') as true, ip: await clientIp(),
     });
     return 'Autopay is set up. You can cancel it here at any time.';
   });

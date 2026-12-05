@@ -11,8 +11,10 @@ import { postCharge, recordManualReceipt } from './rent';
 import { uploadDocument } from './documents';
 import {
   applicationByToken, completeMoveIn, decideApplication, leaseFromApplication, listDisclosures, moveInChecklist, publicListing, publicListings, runScreening,
-  saveDisclosure, saveListing, sendForSignature, setApplicationFee, setListingStatus, signingView, signLease, submitApplication, tickMoveInItem,
+  saveDisclosure, saveListing, sendForSignature, setApplicationFee, setListingStatus, signingView, signLease, submitApplication, tickMoveInItem, withdrawApplication,
 } from './applications';
+import { setPropertySetting } from './config';
+import { P } from '../domain/settings';
 
 config({ path: resolve(import.meta.dirname, '../../../../../.env'), quiet: true });
 const app = createDb(process.env.DATABASE_URL!, { max: 4 });
@@ -63,6 +65,10 @@ describe('listings and applications', () => {
     const flood = list.find((d) => d.title === 'Flood disclosure')!;
     await saveDisclosure(db, tenantId, actor, { id: flood.id, stage: 'lease', title: flood.title, body: flood.body + ' Updated.', active: true });
     expect((await listDisclosures(db, tenantId)).find((d) => d.id === flood.id)!.version).toBe(2);
+    // Both wordings are kept (QA JG-08).
+    const kept = await q<{ version: number; body: string }>(sql`select version, body from property.disclosure_versions where disclosure_id = ${flood.id} order by version`);
+    expect(kept.map((k) => k.version)).toEqual([1, 2]);
+    expect(kept[0]!.body).toBe(flood.body);
   });
 
   it('shows only published listings to the public', async () => {
@@ -78,6 +84,8 @@ describe('listings and applications', () => {
   it('needs every disclosure ticked and the screening consent', async () => {
     await expect(apply(listingSlug, 'Smith', { acknowledged: [] })).rejects.toThrow(/Please read and tick/);
     await expect(apply(listingSlug, 'Smith', { screeningConsent: false })).rejects.toThrow(/screening/);
+    const shown = (await publicListing(db, slug, listingSlug))!.disclosures;
+    await expect(apply(listingSlug, 'Smith', { acknowledged: shown.map((d) => `${d.id}:${d.version + 1}`) })).rejects.toThrow(/updated while you were reading/);
     const r = await apply(listingSlug, 'Smith');
     appId = r.id;
     token = r.token;
@@ -108,6 +116,9 @@ describe('listings and applications', () => {
     const r = await apply(s, 'Decline');
     expect((await runScreening(db, tenantId, actor, r.id)).recommendation).toBe('decline');
     await expect(decideApplication(db, tenantId, actor, r.id, { decision: 'denied' })).rejects.toThrow(/reason/);
+    // A bad report cannot be acted on quietly, and the decision notice cannot be switched off.
+    await expect(withdrawApplication(db, tenantId, actor, r.id)).rejects.toThrow(/Decline with a reason/);
+    await expect(setPropertySetting(db, tenantId, actor, P.noticesOff.key, ['prop_application_decision'])).rejects.toThrow(/always sent/);
     expect((await decideApplication(db, tenantId, actor, r.id, { decision: 'denied', reason: 'Prior eviction' })).adverseAction).toBe(true);
     const [m] = await q<{ meta: { fields: Record<string, string> } }>(sql`select meta from public.messages where type = 'prop_application_decision' and idempotency_key like ${'%' + r.id + '%'}`);
     expect(m!.meta.fields['decision.text']).toMatch(/consumer report from Test Screening Co.*free copy.*60 days.*dispute/);

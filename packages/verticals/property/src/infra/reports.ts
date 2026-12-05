@@ -209,7 +209,9 @@ async function build(tx: Tx, key: ReportKey, p: ReportParams): Promise<Report> {
         key, title: 'Trust account check (three-way)', sub: `On ${t}`, rows: r,
         columns: [{ key: 'line', label: 'Line', width: 6 }, { key: 'amount', label: 'Amount', kind: 'money', width: 2 }],
         notes: [rec ? `Last bank reconciliation: ${rec.period} (${rec.status}). The bank side is checked against the bank statement in Month end.` : 'No bank reconciliation yet: do one in Month end.',
-          bank - owed === 0 ? 'The books balance.' : 'The books do not balance: tell your administrator at once.'],
+          bank - owed === 0 ? 'The books balance.' : 'The books do not balance: tell your administrator at once.',
+          ...(n(by['2400']) < 0 ? [`Fees moved to operating came back with a bounced payment: your company owes the trust account ${usdText(-n(by['2400']))}. Pay it back under Owner payouts.`] : []),
+          ...(Object.entries(by).some(([c, v]) => ['2000', '2100', '2110'].includes(c) && v < 0) || bank < 0 ? ['Some client balances are below zero: see the money problems under Owner payouts.'] : [])],
       };
     }
     case 'company_income': {
@@ -293,14 +295,19 @@ export async function runReport(db: Db, tenantId: string, key: string, params: R
 const major = (v: number) => toMajorString(fromCents(v, 'USD'));
 const money = (v: unknown) => (v === null || v === undefined || v === '' ? '' : major(n(v)));
 
+/**
+ * One CSV cell. Text a spreadsheet could run as a formula (even after leading spaces) gets a leading
+ * apostrophe first, then the cell is quoted if needed: neutralise before quoting (QA JG-06).
+ */
+export function csvCell(v: unknown, numeric = false): string {
+  let s = v === null || v === undefined ? '' : String(v);
+  if (/^\s*[=+\-@\t\r]/.test(s) && !(numeric && /^-?\d+(\.\d+)?$/.test(s))) s = `'${s}`;
+  return /[",\n\r]/.test(s) ? `"${s.replaceAll('"', '""')}"` : s;
+}
+
 /** CSV for spreadsheets: amounts as plain numbers, and text that could run as a formula made safe. */
 export function reportCsv(r: Report): string {
-  const cell = (c: ReportColumn, v: unknown) => {
-    if (c.kind === 'money') return money(v);
-    let s = v === null || v === undefined ? '' : String(v);
-    if (/^[=+\-@\t\r]/.test(s) && !(c.kind === 'number' && /^-?\d+(\.\d+)?$/.test(s))) s = `'${s}`;
-    return /[",\n\r]/.test(s) ? `"${s.replaceAll('"', '""')}"` : s;
-  };
+  const cell = (c: ReportColumn, v: unknown) => (c.kind === 'money' ? money(v) : csvCell(v, c.kind === 'number'));
   const lines = [r.columns.map((c) => cell({ key: '', label: '' }, c.label)).join(',')];
   for (const row of r.rows) lines.push(r.columns.map((c) => cell(c, row[c.key])).join(','));
   if (r.totals) lines.push(r.columns.map((c) => cell(c, r.totals![c.key])).join(','));
@@ -415,7 +422,7 @@ export function forms1099Csv(db: Db, tenantId: string, actor: Actor, year: numbe
     const [payer] = await rows<{ name: string; legal: string | null; tax_id: string | null; line1: string | null; city: string | null; region: string | null; postal: string | null }>(tx, sql`
       select name, legal_name as legal, tax_id, line1, city, region, postal_code as postal from public.tenants where id = ${tenantId}`);
     const head = ['Tax year', 'Form', 'Box', 'Payer name', 'Payer TIN', 'Recipient name', 'TIN type', 'Recipient TIN', 'Address', 'City', 'State', 'ZIP', 'Amount'];
-    const q = (s: string) => (/[",\n\r]/.test(s) ? `"${s.replaceAll('"', '""')}"` : /^[=+\-@]/.test(s) ? `'${s}` : s);
+    const q = (s: string) => csvCell(s);
     const lines = [head.join(',')];
     for (const r of list.filter((x) => x.meets)) {
       const [p] = await rows<{ enc: string | null; line1: string | null; city: string | null; region: string | null; postal: string | null }>(tx, sql`

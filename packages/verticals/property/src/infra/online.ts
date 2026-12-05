@@ -37,9 +37,17 @@ export function gatewayState(db: Db, tenantId: string): Promise<GatewayState> {
   });
 }
 
+/**
+ * The test processor moves no real money, so a live server refuses it (QA JG-09) unless the operator
+ * turns it on for a test environment with PROPERTY_TEST_PROCESSOR=on.
+ */
+export const testProcessorAllowed = () => process.env.NODE_ENV !== 'production' || process.env.PROPERTY_TEST_PROCESSOR === 'on';
+const NO_TEST = 'The test processor is turned off on this server: it moves no real money.';
+
 /** Connect (or reconnect with a fresh secret) the test processor. Returns the secret once. */
 export function connectTestGateway(db: Db, tenantId: string, actor: Actor) {
   return run(db, tenantId, async (tx) => {
+    if (!testProcessorAllowed()) throw new OrgError(NO_TEST, 'forbidden');
     const by = member(actor);
     const secret = randomBytes(24).toString('base64url');
     await tx.execute(sql`insert into property.payment_gateways (tenant_id, provider, enabled, secret_enc, updated_by)
@@ -62,6 +70,7 @@ export function setGatewayEnabled(db: Db, tenantId: string, actor: Actor, enable
 async function processorTx(tx: Tx, tenantId: string, provider?: string) {
   const [g] = await tx.execute<{ provider: Provider; enabled: boolean; secret_enc: string }>(sql`select provider, enabled, secret_enc from property.payment_gateways`);
   if (!g || (provider && g.provider !== provider)) return null;
+  if (g.provider === 'test' && !testProcessorAllowed()) return null;
   return { ...g, processor: testProcessor(decryptSecret(g.secret_enc, undefined, context(tenantId))) };
 }
 
@@ -96,6 +105,7 @@ async function testDeliver(db: Db, tenantId: string, event: ProcessorEvent) {
 /** Staff, test processor only: pretend the bank settled or returned a payment. */
 export function testBankEvent(db: Db, tenantId: string, actor: Actor, requestId: string, outcome: 'settled' | 'returned') {
   member(actor);
+  if (!testProcessorAllowed()) return Promise.reject(new OrgError(NO_TEST, 'forbidden'));
   const kind = z.enum(['settled', 'returned']).parse(outcome);
   return run(db, tenantId, async (tx) => {
     const [r] = await tx.execute<{ lease_id: string; ref: string; amount_minor: string; provider: string; status: string }>(
@@ -308,9 +318,10 @@ export async function runAutopay(db: Db, tenantId: string) {
     const period = t.slice(0, 7);
     const list = await tx.execute<{ id: string; lease_id: string; party_id: string; max_minor: string; property_id: string; certified_funds_only: boolean; owed: string }>(sql`
       select a.id, a.lease_id, a.party_id, a.max_minor::text, l.property_id, l.certified_funds_only,
-        (coalesce((select sum(amount_minor) from property.charges c where c.lease_id = l.id), 0)
+        -- Only what is already due: a bill dated next month is not taken early (QA JG-07).
+        (coalesce((select sum(amount_minor) from property.charges c where c.lease_id = l.id and c.due_on <= current_date), 0)
           - coalesce((select sum(x.amount_minor) from property.allocations x join property.charges c on c.id = x.charge_id and c.tenant_id = x.tenant_id
-                      where c.lease_id = l.id and x.reversed_at is null), 0)
+                      where c.lease_id = l.id and c.due_on <= current_date and x.reversed_at is null), 0)
           - coalesce((select sum(r.amount_minor) from property.payment_requests r where r.lease_id = l.id and r.status = 'pending' and r.receipt_id is null), 0))::text as owed
       from property.autopay_enrollments a join property.leases l on l.id = a.lease_id and l.tenant_id = a.tenant_id and l.status = 'active'
       where a.status = 'active' and a.day_of_month <= ${Number(t.slice(8, 10))} and (a.last_period is null or a.last_period < ${period})

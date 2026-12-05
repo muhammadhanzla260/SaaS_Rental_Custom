@@ -5,7 +5,7 @@ import { afterAll, describe, expect, it } from 'vitest';
 import { sql } from 'drizzle-orm';
 import { customerSchema, PROPERTY_MESSAGE_TYPES } from '@rental/core';
 import { createCustomer, createDb, schema, setupOrganization, withTenant } from '@rental/db';
-import { P } from '../domain/settings';
+import { P, REQUIRED_NOTICES } from '../domain/settings';
 import { setPropertySetting } from './config';
 import { offerRenewal } from './leasing';
 import { queueScheduledNotices } from './notices';
@@ -69,7 +69,7 @@ describe('notices', () => {
     const w = await workspace();
     await setPropertySetting(db, w.tenantId, jordan, P.payoutMethod.key, 'check');
     await postCharge(db, w.tenantId, jordan, { leaseId: w.leaseId, code: 'rent', amountMinor: 180_000, dueOn: day(-1) });
-    await setPropertySetting(db, w.tenantId, jordan, P.noticesOff.key, PROPERTY_MESSAGE_TYPES.filter((t) => t !== 'prop_approval_needed' && t !== 'prop_deadline'));
+    await setPropertySetting(db, w.tenantId, jordan, P.noticesOff.key, PROPERTY_MESSAGE_TYPES.filter((t) => t !== 'prop_approval_needed' && t !== 'prop_deadline' && !(REQUIRED_NOTICES as readonly string[]).includes(t)));
     await recordManualReceipt(db, w.tenantId, jordan, { leaseId: w.leaseId, amountMinor: 180_000, method: 'transfer_in', idempotencyKey: `n2-${run}` });
     expect(await w.messages()).toHaveLength(0);
     await preparePayoutBatch(db, w.tenantId, jordan);

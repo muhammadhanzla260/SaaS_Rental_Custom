@@ -6,10 +6,10 @@ import { z } from 'zod';
 import { customerSchema, PROPERTY_MESSAGE_TYPES, type Permission } from '@rental/core';
 import { createCustomer, setVerifiedPhone } from '@rental/db';
 import { parseMajor } from '@rental/kernel';
-import { P, propertySettings } from '@rental/property';
+import { P, propertySettings, REQUIRED_NOTICES } from '@rental/property';
 import {
   addPayoutAccount, approveDisposition, markRefundSent, prepareDisposition, recordMoveOut, chargeLateFees, chargeMinimumFees, approvePayoutBatch, approveReconciliation, importBankStatement, issueOwnerStatements, matchByHand, prepareReconciliation, clearReceipt, createLease, createProperty, listProperties, markPayoutBatchSent, postCharge,
-  preparePayoutBatch, recordManualReceipt, returnReceipt, setPropertySetting, setupTrustAccounting, transferEarnedFees, unitOf, verifyPayoutAccount,
+  preparePayoutBatch, recordManualReceipt, returnReceipt, setPropertySetting, repayFeesToTrust, setupTrustAccounting, transferEarnedFees, unitOf, verifyPayoutAccount,
   voidPayoutBatch, offerRenewal, decideRenewal, addOwnerFee, waiveOwnerFee, collectOwnerFees,
   uploadDocument, updateDocument, removeDocument, saveVendor, DOCUMENT_SUBJECTS, DOCUMENT_KINDS, W9_STATUSES,
   createWorkOrder, setEstimate, assignVendor, scheduleWorkOrder, completeWorkOrder, cancelWorkOrder, addWorkOrderNote, decideStaffApproval, recordOwnerApproval,
@@ -142,6 +142,13 @@ export async function transferFeesAction(slug: string, _: unknown, _f: FormData)
   });
 }
 
+export async function repayFeesAction(slug: string, _: unknown, _f: FormData) {
+  return act(slug, 'property.money', async (ctx) => {
+    const paid = await repayFeesToTrust(db, ctx.tenant.id, ctx.actor);
+    return paid ? 'Repayment recorded. Make the same transfer from operating to trust at the bank.' : 'Nothing is owed to the trust account';
+  });
+}
+
 export async function prepareBatchAction(slug: string, _: unknown, _f: FormData) {
   return act(slug, 'property.money', async (ctx) => {
     const r = await preparePayoutBatch(db, ctx.tenant.id, ctx.actor);
@@ -235,7 +242,7 @@ export async function saveSettingsAction(slug: string, _: unknown, f: FormData) 
       [P.renewalNoticeDays.key, whole('renewalNotice')],
       [P.renewalOfferDays.key, whole('offerDays')],
       [P.minimumFeeAuto.key, f.get('minimumAuto') === 'on'],
-      [P.noticesOff.key, PROPERTY_MESSAGE_TYPES.filter((t) => !f.getAll('notices').map(String).includes(t))],
+      [P.noticesOff.key, PROPERTY_MESSAGE_TYPES.filter((t) => !(REQUIRED_NOTICES as readonly string[]).includes(t) && !f.getAll('notices').map(String).includes(t))],
       [P.noticeTexts.key, f.get('noticeTexts') === 'on'],
       [P.rentReminderDays.key, whole('rentReminderDays')],
       [P.deadlineAlertDays.key, whole('deadlineAlertDays')],

@@ -81,6 +81,13 @@ async function insertBillTx(tx: Tx, tenantId: string, actor: Actor, input: z.inp
   const day = b.billDate ?? (await today(tx));
   const markup = managementFee(b.amountMinor, await settingTx(tx, P.maintenanceMarkupBp, propertyId));
   const description = b.description ?? (wo ? `${wo.number} ${wo.title}` : `Bill from ${v.name}`);
+  if (!b.invoiceNumber) {
+    // No invoice number to catch a double submit, so the same vendor, amount and job within ten minutes is refused (QA JG-23).
+    await tx.execute(sql`select pg_advisory_xact_lock(hashtextextended(${'bill/' + b.vendorPartyId}, 0))`);
+    const [dup] = await tx.execute(sql`select 1 from property.vendor_bills where vendor_party_id = ${b.vendorPartyId} and amount_minor = ${b.amountMinor}
+      and property_id = ${propertyId} and work_order_id is not distinct from ${b.workOrderId ?? null}::uuid and status <> 'void' and created_at > now() - interval '10 minutes'`);
+    if (dup) throw new OrgError(`A bill for ${usdText(b.amountMinor)} from ${v.name} was entered a few minutes ago. If this is a second bill, add its invoice number.`, 'conflict');
+  }
   let documentId: string | null = null;
   if (file) {
     documentId = await uploadDocumentTx(tx, tenantId, actor, {

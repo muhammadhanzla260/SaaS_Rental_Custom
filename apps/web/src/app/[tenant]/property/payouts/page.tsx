@@ -1,9 +1,9 @@
 import Link from 'next/link';
 import { P } from '@rental/property';
-import { listOwnerFees, listOwners, listPayoutBatches, listProperties, portalStates, trustSummary, workspaceSettings } from '@rental/property/server';
+import { listMoneyProblems, listOwnerFees, listOwners, listPayoutBatches, listProperties, portalStates, trustSummary, workspaceSettings } from '@rental/property/server';
 import { Card, CardHeader, EmptyState, Notice, PageTitle, Pill } from '@/components/kit/core';
 import {
-  addBankAction, addOwnerFeeAction, collectOwnerFeesAction, waiveOwnerFeeAction, approveBatchAction, markSentAction, prepareBatchAction, transferFeesAction, verifyBankAction, verifyPhoneAction, voidBatchAction,
+  addBankAction, addOwnerFeeAction, collectOwnerFeesAction, waiveOwnerFeeAction, approveBatchAction, markSentAction, prepareBatchAction, repayFeesAction, transferFeesAction, verifyBankAction, verifyPhoneAction, voidBatchAction,
 } from '@/server/actions/property';
 import { db } from '@/server/db';
 import { pageContext } from '@/server/guards';
@@ -18,9 +18,9 @@ export const metadata = { title: 'Owner payouts' };
 export default async function PayoutsPage({ params }: { params: Promise<{ tenant: string }> }) {
   const { tenant: slug } = await params;
   const ctx = await pageContext(slug, 'property.view');
-  const [trust, batches, owners, settings, portal, fees, properties] = await Promise.all([
+  const [trust, batches, owners, settings, portal, fees, properties, problems] = await Promise.all([
     trustSummary(db, ctx.tenant.id), listPayoutBatches(db, ctx.tenant.id), listOwners(db, ctx.tenant.id), workspaceSettings(db, ctx.tenant.id), portalStates(db, ctx.tenant.id, 'owner'),
-    listOwnerFees(db, ctx.tenant.id), listProperties(db, ctx.tenant.id),
+    listOwnerFees(db, ctx.tenant.id), listProperties(db, ctx.tenant.id), listMoneyProblems(db, ctx.tenant.id),
   ]);
   const money = ctx.can('property.money');
   const approver = ctx.can('property.approve');
@@ -33,9 +33,26 @@ export default async function PayoutsPage({ params }: { params: Promise<{ tenant
       <PageTitle title="Owner payouts" sub={`Owners are normally paid on day ${settings[P.payoutDay.key] as number} of the month.`} />
       {!trust.ready && <Notice kind="warning">To pay owners, first <Link href={`/${slug}/property`} className="font-semibold underline">set up your bank accounts</Link>.</Notice>}
 
+      {problems.length > 0 && (
+        <Card data-testid="money-problems">
+          <CardHeader title="Money problems" sub="Owners with a problem are left out of payouts until it is fixed. Each problem closes on its own once the balance is back at zero." />
+          <ul className="mt-3 space-y-3">
+            {problems.map((p) => (
+              <li key={p.id} className="flex flex-wrap items-start justify-between gap-3 rounded-lg border border-danger/40 bg-danger-bg p-3 text-sm">
+                <div>
+                  <p className="font-semibold">{usd(p.amount)}{p.owner ? ` · ${p.owner}` : ''}{p.property ? ` · ${p.property}` : ''}</p>
+                  <p className="text-fg-3">{p.what} Since {p.openedAt}.</p>
+                </div>
+                {p.kind === 'fee_owed_to_trust' && money && <ActionForm action={repayFeesAction.bind(null, slug)} submit="Record repayment from operating" variant="secondary" testId="repay-fees-form" />}
+              </li>
+            ))}
+          </ul>
+        </Card>
+      )}
+
       {trust.ready && (
         <Steps>
-          <Step n={1} title="Move your fees" text={`Your cleared fees go to your operating account. ${usd(trust.feesDue)} is still in trust.`} done={trust.feesDue === 0}>
+          <Step n={1} title="Move your fees" text={trust.feesDue < 0 ? `Your company owes the trust account ${usd(-trust.feesDue)} (see Money problems).` : `Your cleared fees go to your operating account. ${usd(trust.feesDue)} is still in trust.`} done={trust.feesDue === 0}>
             {money && <ActionForm action={transferFeesAction.bind(null, slug)} submit="Move cleared fees to operating" variant="secondary" testId="fees-form" />}
           </Step>
           <Step n={2} title="Prepare the payout" text="Each owner's cleared balance, less their repair reserve. Last month must be closed under Month end first.">

@@ -21,6 +21,28 @@ export function trustSummary(db: Db, tenantId: string): Promise<TrustSummary> {
   });
 }
 
+export type MoneyProblem = { id: string; kind: string; what: string; amount: number; openedAt: string; owner: string | null; property: string | null };
+
+/** Open ledger exceptions in plain words. Each closes on its own once the balance is back at zero or more. */
+export function listMoneyProblems(db: Db, tenantId: string): Promise<MoneyProblem[]> {
+  return run(db, tenantId, async (tx) => {
+    const r = await rows<{ id: string; kind: string; amount: string; opened_at: string; owner: string | null; property: string | null }>(tx, sql`
+      select x.id, x.kind, x.amount_minor::text as amount, x.opened_at::text,
+        (select display_name from public.customers c where x.dim_key like 'p:%' and c.id::text = split_part(split_part(x.dim_key, '|', 1), ':', 2)) as owner,
+        (select name from property.properties p where x.dim_key like '%|s:property:%' and p.id::text = split_part(x.dim_key, ':', 4)) as property
+      from platform.ledger_exceptions x where x.status = 'open' order by x.opened_at`);
+    const WHAT: Record<string, string> = {
+      negative_client_balance: 'An owner balance is below zero (a payment bounced after money was paid out). It clears when the owner adds money or more rent comes in.',
+      fee_owed_to_trust: 'Fees moved to operating came back with a bounced payment. Pay them back to the trust account.',
+      reconciliation_difference: 'The bank and the books did not agree at the last reconciliation.',
+      aged_suspense: 'Money has been waiting too long to be matched to a tenant.',
+      late_deposit: 'Money was not deposited in time.',
+      return_after_payout: 'A payment bounced after the owner was paid.',
+    };
+    return r.map((x) => ({ id: x.id, kind: x.kind, what: WHAT[x.kind] ?? x.kind, amount: Number(x.amount), openedAt: x.opened_at.slice(0, 10), owner: x.owner, property: x.property }));
+  });
+}
+
 export type PropertyRow = { id: string; code: string; name: string; line1: string; city: string; owners: { name: string; shareBp: number }[]; tenant: string | null; managementBp: number; feeMode: 'percent' | 'flat' | 'flat_plus_percent' | 'greater_of'; feeFlat: number; reserve: number; leaseId: string | null };
 
 export function listProperties(db: Db, tenantId: string) {

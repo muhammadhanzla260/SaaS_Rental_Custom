@@ -108,6 +108,8 @@ async function decideTx(tx: Tx, tenantId: string, actor: Actor, id: string, d: {
     select subject_type, subject_id, requested_by, level, amount_minor::text from property.spend_approvals where id = ${id} and status = 'pending' for update`);
   if (!a || a.level !== d.level) throw new OrgError('This approval is not waiting for a decision.', 'conflict');
   if (d.level === 'staff' && a.requested_by === d.by) throw new OrgError('Someone other than the person who asked must approve.', 'forbidden');
+  // An owner's answer taken by phone or email is recorded by someone other than the person who asked (QA JG-10).
+  if (d.via === 'recorded' && a.requested_by === d.by) throw new OrgError("Someone other than the person who asked must record the owner's answer.", 'forbidden');
   await tx.execute(sql`update property.spend_approvals set status = ${d.decision}, decided_by = ${d.by}, decided_via = ${d.via}, decided_at = now(), note = ${d.note} where id = ${id}`);
   const woId = a.subject_type === 'work_order' ? a.subject_id
     : (await tx.execute<{ w: string | null }>(sql`select work_order_id as w from property.vendor_bills where id = ${a.subject_id}`))[0]?.w;

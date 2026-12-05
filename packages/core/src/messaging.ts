@@ -281,6 +281,7 @@ export const TEMPLATE_FIELDS = [
   { key: 'status_link', label: 'Link to check the application', sample: 'https://app.renthatch.com/apply/status/…' },
   { key: 'decision.text', label: 'The decision and what it means', sample: 'Your application has been approved. We will send the lease to sign shortly.' },
   { key: 'sign_link', label: 'Link to sign the lease', sample: 'https://app.renthatch.com/sign/…' },
+  { key: 'sign.days', label: 'Days the signing link works', sample: '14' },
   { key: 'alert.what', label: 'What needs attention (staff)', sample: 'An owner payout of $1,156.00 for 1 owner' },
   { key: 'alert.link', label: 'Where to act (staff)', sample: 'https://app.renthatch.com/mg-property/property/payouts' },
 ] as const;
@@ -298,7 +299,7 @@ export const CAR_TEMPLATE_FIELD_KEYS: readonly string[] = [
 /** The fields a property management message can use. */
 export const PROPERTY_TEMPLATE_FIELD_KEYS: readonly string[] = [
   'customer.first_name', 'customer.name', 'property.name', 'lease.number', 'rent.amount', 'rent.due_date', 'balance.due', 'payment.amount', 'payment.detail', 'payment.next', 'late_fee.text',
-  'payout.amount', 'statement.period', 'job.number', 'job.title', 'job.address', 'job.when', 'job.status', 'job_link', 'repair.amount', 'contribution.amount', 'application.number', 'listing.headline', 'status_link', 'decision.text', 'sign_link', 'renewal.rent', 'renewal.term', 'renewal.expires', 'portal_link', 'alert.what', 'alert.link', 'reason', 'org.name', 'org.phone', 'org.email',
+  'payout.amount', 'statement.period', 'job.number', 'job.title', 'job.address', 'job.when', 'job.status', 'job_link', 'repair.amount', 'contribution.amount', 'application.number', 'listing.headline', 'status_link', 'decision.text', 'sign_link', 'sign.days', 'renewal.rent', 'renewal.term', 'renewal.expires', 'portal_link', 'alert.what', 'alert.link', 'reason', 'org.name', 'org.phone', 'org.email',
 ];
 /** Sample values for car email previews (a Dubai booking in AED). */
 export const CAR_SAMPLE_FIELDS: FieldValues = {
@@ -478,7 +479,7 @@ export const DEFAULT_TEMPLATES: Record<MessageType, Partial<Record<Channel, Defa
   prop_application_decision: { email: { subject: 'Your application {application.number}', button: null, buttonText: '',
     body: 'Hi {customer.first_name},\n\n{decision.text}\n\nQuestions? Reply to this email or call {org.phone}.' } },
   prop_sign_request: { email: { subject: 'Your lease for {property.name} is ready to sign', button: null, buttonText: '',
-    body: 'Hi {customer.first_name},\n\nYour lease for {property.name} is ready. Read it and sign here: {sign_link}\n\nThe link works for 14 days. Questions? Reply to this email or call {org.phone}.' } },
+    body: 'Hi {customer.first_name},\n\nYour lease for {property.name} is ready. Read it and sign here: {sign_link}\n\nThe link works for {sign.days} days. Questions? Reply to this email or call {org.phone}.' } },
   prop_deadline: { email: { subject: 'Coming up: {alert.what}', button: null, buttonText: '',
     body: '{alert.what}\n\nSee it here: {alert.link}' } },
   car_cancelled: {

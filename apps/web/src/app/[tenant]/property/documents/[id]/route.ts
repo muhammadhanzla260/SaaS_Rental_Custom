@@ -10,7 +10,7 @@ export async function GET(req: Request, { params }: { params: Promise<{ tenant: 
   const { tenant: slug, id } = await params;
   if (!UUID.test(id)) return new Response('Not found', { status: 404 });
   const ctx = await pageContext(slug, 'property.view');
-  const file = await staffDocumentFile(db, ctx.tenant.id, id);
+  const file = await staffDocumentFile(db, ctx.tenant.id, id, { sensitive: ctx.can('property.manage') });
   if (!file) return new Response('Not found', { status: 404 });
   return privateFileResponse(file, new URL(req.url).searchParams.has('download'));
 }

@@ -31,6 +31,9 @@ const ARRIVES_IN: Record<string, string> = { ach: '1020', check: '1010', money_o
 
 
 export async function lockLease(tx: Tx, leaseId: string): Promise<Lease> {
+  // Lock order for every money path: the workspace's payouts lock, then the lease, then ledger balances.
+  // Money going out takes the payouts lock first too, so the two can never wait on each other (QA JG-03).
+  await tx.execute(sql`select pg_advisory_xact_lock(hashtextextended('payouts/' || current_setting('app.tenant_id'), 0))`);
   const rows = await tx.execute<Lease>(sql`select id, property_id, tenant_party_id from property.leases where id = ${leaseId} for update`);
   if (!rows[0]) throw new OrgError('Lease not found.', 'not_found');
   return rows[0];

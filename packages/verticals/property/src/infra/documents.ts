@@ -157,10 +157,13 @@ export async function portalDocumentFile(db: Db, tenantId: string, kind: PortalK
   return fileWithBytes(db, tenantId, doc.file_id);
 }
 
-/** A document's file for the office, or null when removed or unknown. */
-export async function staffDocumentFile(db: Db, tenantId: string, documentId: string) {
-  const [doc] = await run(db, tenantId, async (tx) => Array.from(await tx.execute<{ file_id: string }>(sql`select file_id from property.documents where id = ${documentId} and removed_at is null`)));
-  if (!doc) return null;
+/** Tax forms and ID copies: only for people who manage properties, not view-only roles (QA JG-20). */
+export const SENSITIVE_KINDS: readonly DocumentKind[] = ['w9', 'id'];
+
+/** A document's file for the office, or null when removed, unknown, or sensitive and `sensitive` is false. */
+export async function staffDocumentFile(db: Db, tenantId: string, documentId: string, opts: { sensitive: boolean } = { sensitive: false }) {
+  const [doc] = await run(db, tenantId, async (tx) => Array.from(await tx.execute<{ file_id: string; kind: DocumentKind }>(sql`select file_id, kind from property.documents where id = ${documentId} and removed_at is null`)));
+  if (!doc || (!opts.sensitive && SENSITIVE_KINDS.includes(doc.kind))) return null;
   return fileWithBytes(db, tenantId, doc.file_id);
 }
 

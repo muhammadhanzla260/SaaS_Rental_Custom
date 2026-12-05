@@ -9,7 +9,7 @@ import { format, money } from '@rental/kernel';
 import { enqueueMessage, type Tx } from '@rental/db';
 import { PROPERTY_MESSAGE_TYPES, type MessageType } from '@rental/core';
 import { lateFeeAmount } from '../domain/late-fee';
-import { P } from '../domain/settings';
+import { P, REQUIRED_NOTICES } from '../domain/settings';
 import { settingTx } from './config';
 import { run, today } from './run';
 import { insuranceDueTx } from './vendors';
@@ -29,6 +29,7 @@ async function slugOf(tx: Tx) {
 }
 
 async function enabled(tx: Tx, type: PropertyNotice, propertyId?: string | null) {
+  if ((REQUIRED_NOTICES as readonly string[]).includes(type)) return true;
   return !(await settingTx(tx, P.noticesOff, propertyId ?? undefined)).includes(type);
 }
 

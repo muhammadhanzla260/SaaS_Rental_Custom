@@ -112,7 +112,7 @@ export function setBookLock(db: Db, tenantId: string, actor: Actor & { role: str
     if (day && day >= (await today(tx))) throw new OrgError('Lock up to yesterday at the latest.', 'invalid');
     const [cur] = await rows<{ d: string }>(tx, sql`select locked_through::text as d from property.book_locks for update`);
     if (cur && (!day || day < cur.d) && actor.role !== 'owner') throw new OrgError('Only the business owner can move the lock date back.', 'forbidden');
-    if (!day) await tx.execute(sql`delete from property.book_locks`);
+    if (!day) await tx.execute(sql`select property.clear_book_lock(${by})`);
     else await tx.execute(sql`insert into property.book_locks (tenant_id, locked_through, updated_by) values (${tenantId}, ${day}, ${by})
       on conflict (tenant_id) do update set locked_through = excluded.locked_through, updated_by = excluded.updated_by, updated_at = now()`);
     await audit(tx, tenantId, actor, { type: 'books', id: tenantId }, day ? 'books.locked' : 'books.unlocked', { through: day, before: cur?.d ?? null });

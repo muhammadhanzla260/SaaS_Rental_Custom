@@ -57,7 +57,7 @@ export async function finishJob(owner: Db, j: Pick<DueJob, 'tenantId' | 'job'>, 
 export async function runDueJobs(
   owner: Db,
   handlers: Record<string, (tenantId: string) => Promise<void>>,
-  opts: { limit?: number; now?: Date; log?: (msg: string) => void } = {},
+  opts: { limit?: number; now?: Date; job?: string; log?: (msg: string) => void } = {},
 ): Promise<{ ran: number; failed: number }> {
   const due = await claimDueJobs(owner, opts);
   let failed = 0;

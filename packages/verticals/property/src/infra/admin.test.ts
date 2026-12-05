@@ -63,6 +63,10 @@ describe('fee menu', () => {
     const t = { mode: 'flat' as const, bp: 0, flatMinor: 10_001 };
     const parts = [feeSlice(200_000, 0, 33_333, t), feeSlice(200_000, 33_333, 66_667, t), feeSlice(200_000, 100_000, 100_000, t)];
     expect(parts.reduce((a, b) => a + b, 0)).toBe(10_001);
+    // Percent too: 8% of $1,000.01 in three payments is $80.00, and ten $0.60 payments on $6.00 give $0.48.
+    const pct = { mode: 'percent' as const, bp: 800, flatMinor: 0 };
+    expect(feeSlice(100_001, 0, 33_334, pct) + feeSlice(100_001, 33_334, 33_334, pct) + feeSlice(100_001, 66_668, 33_333, pct)).toBe(8_000);
+    expect(Array.from({ length: 10 }, (_, i) => feeSlice(600, i * 60, 60, pct)).reduce((a, b) => a + b, 0)).toBe(48);
   });
 
   it('a flat fee applies to rent due after the change', async () => {
@@ -86,6 +90,12 @@ describe('books lock', () => {
     expect((await bookLock(db, tenantId))!.locked_through).toBe(yesterday);
     await expect(recordManualReceipt(db, tenantId, actor, { leaseId, amountMinor: 1_000, method: 'transfer_in', idempotencyKey: `lock-${run}`, receivedOn: yesterday })).rejects.toThrow(/locked through/);
     await expect(setBookLock(db, tenantId, { ...actor, role: 'admin' }, null)).rejects.toThrow(/business owner/);
+    // The database refuses too, whatever the app says (QA JG-12).
+    const twoDaysAgo = new Date(Date.now() - 2 * 86_400_000).toISOString().slice(0, 10);
+    const raw = (s: ReturnType<typeof sql>) => withTenant(db, tenantId, (tx) => tx.execute(s));
+    await expect(raw(sql`update property.book_locks set locked_through = ${twoDaysAgo}::date, updated_by = 'someone-else'`)).rejects.toThrow();
+    await expect(raw(sql`delete from property.book_locks`)).rejects.toThrow();
+    await expect(raw(sql`update property.management_agreements set management_bp = 1 where property_id = ${propertyId} and lower(term) < current_date`)).rejects.toThrow();
     await setBookLock(db, tenantId, actor, null);
     expect(await bookLock(db, tenantId)).toBeNull();
   });

@@ -9,8 +9,9 @@ export async function GET(req: Request, { params }: { params: Promise<{ tenantId
   const { tenantId, fileId } = await params;
   if (!UUID.test(tenantId) || !UUID.test(fileId)) return new Response('Not found', { status: 404 });
   const file = await getFile(db, tenantId, fileId);
-  // Driver ID documents only through /api/kyc (permission-checked and logged).
-  if (!file || file.purpose === 'kyc') return new Response('Not found', { status: 404 });
+  // Driver ID documents only through /api/kyc (permission-checked and logged). Property documents (leases,
+  // W-9s, IDs, invoices) only through their own routes, which check property access and hide removed ones.
+  if (!file || file.purpose === 'kyc' || file.purpose === 'property_document') return new Response('Not found', { status: 404 });
 
   if (!file.isPublic) {
     const session = await auth.api.getSession({ headers: req.headers });

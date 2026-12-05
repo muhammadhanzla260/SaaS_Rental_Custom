@@ -41,6 +41,14 @@ try {
       and not exists (select 1 from pg_policy p where p.polrelid = c.oid and p.polname like 'portal%' and not p.polpermissive)`;
   for (const o of open) console.error(`x ${o.table}: no portal policy (SELECT app_enable_portal_deny('${o.table}'::regclass))`);
   if (open.length) process.exitCode = 1;
+  // A partition is reached through its parent, whose policies apply; direct access would skip them (QA JG-01).
+  const parts = await sql<{ table: string }[]>`
+    select format('%s.%s', n.nspname, c.relname) as table from pg_class c join pg_namespace n on n.oid = c.relnamespace
+    where n.nspname in ('public', 'cars', 'events', 'platform', 'property') and c.relispartition
+      and (has_table_privilege('rental_app', c.oid, 'SELECT') or has_table_privilege('rental_app', c.oid, 'INSERT')
+        or has_table_privilege('rental_app', c.oid, 'UPDATE') or has_table_privilege('rental_app', c.oid, 'DELETE'))`;
+  for (const p of parts) console.error(`x ${p.table}: partition open to rental_app (REVOKE ALL ON ${p.table} FROM rental_app)`);
+  if (parts.length) process.exitCode = 1;
   if (problems.length || staleExempt.length) {
     console.error(`\n${problems.length + staleExempt.length} table policy problem(s). Every table needs RLS and a policy (or a reviewed exemption).`);
     process.exitCode = 1;

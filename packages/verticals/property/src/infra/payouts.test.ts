@@ -11,8 +11,9 @@ import { setPropertySetting } from './config';
 import { createLease, createProperty, setupTrustAccounting } from './setup';
 import { clearReceipt, postCharge, recordManualReceipt, returnReceipt } from './rent';
 import {
-  addPayoutAccount, approvePayoutBatch, availableForPayout, markPayoutBatchSent, preparePayoutBatch, transferEarnedFees, verifyPayoutAccount, voidPayoutBatch,
+  addPayoutAccount, approvePayoutBatch, availableForPayout, markPayoutBatchSent, preparePayoutBatch, repayFeesToTrust, transferEarnedFees, verifyPayoutAccount, voidPayoutBatch,
 } from './payouts';
+import { listMoneyProblems } from './views';
 
 config({ path: resolve(import.meta.dirname, '../../../../../.env'), quiet: true });
 const app = createDb(process.env.DATABASE_URL!, { max: 6 });
@@ -120,12 +121,26 @@ describe('paying the broker and the owner', () => {
     await voidPayoutBatch(db, tenantId, broker, batch.batchId!);
   });
 
+  it('a bounce after the fee was moved leaves the company owing trust: flagged, blocks fee moves, closes on repayment', async () => {
+    const r = await pay(180_000, 'r4');
+    await clearReceipt(db, tenantId, bookkeeper, r);
+    expect(await transferEarnedFees(db, tenantId, bookkeeper)).toBe(14_400);
+    await returnReceipt(db, tenantId, bookkeeper, r, 'R01');
+    const problems = await listMoneyProblems(db, tenantId);
+    expect(problems).toEqual([expect.objectContaining({ kind: 'fee_owed_to_trust', amount: 14_400 })]);
+    await rejectsWith(transferEarnedFees(db, tenantId, bookkeeper), /Pay them back/);
+    expect(await repayFeesToTrust(db, tenantId, bookkeeper)).toBe(14_400);
+    expect(await listMoneyProblems(db, tenantId)).toEqual([]);
+    expect(await repayFeesToTrust(db, tenantId, bookkeeper)).toBe(0);
+    expect(await verifyWorkspaceBooks(db, tenantId)).toBe(0);
+  });
+
   it('refuses a setting that would weaken the bank-change wait', async () => {
     await rejectsWith(setPropertySetting(db, tenantId, bookkeeper, P.coolingOffHours.key, 1), /24|small|Invalid/i);
   });
 
   it('applies the payment-method and allocation-order settings to new payments', async () => {
     await setPropertySetting(db, tenantId, bookkeeper, P.paymentMethods.key, ['transfer_in']);
-    await rejectsWith(pay(100, 'r3'), /not accepted/);
+    await rejectsWith(pay(100, 'r3'), /not accepted|certified funds/);
   });
 });

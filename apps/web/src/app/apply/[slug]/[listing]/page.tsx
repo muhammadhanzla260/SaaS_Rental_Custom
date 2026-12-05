@@ -49,7 +49,7 @@ export default async function ApplyPage({ params }: { params: Promise<{ slug: st
           <CardHeader title="Please read and tick each one" />
           {found.disclosures.map((d) => (
             <label key={d.id} className="flex items-start gap-3 rounded-lg border border-subtle p-3 text-sm">
-              <input type="checkbox" name="ack" value={d.id} required className="mt-1" />
+              <input type="checkbox" name="ack" value={`${d.id}:${d.version}`} required className="mt-1" />
               <span><span className="font-semibold">{d.title}</span><span className="mt-1 block whitespace-pre-line text-fg-2">{d.body}</span></span>
             </label>
           ))}

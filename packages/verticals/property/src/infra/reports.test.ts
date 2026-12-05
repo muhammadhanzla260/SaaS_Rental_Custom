@@ -11,7 +11,7 @@ import { clearReceipt, postCharge, recordManualReceipt } from './rent';
 import { setPropertySetting } from './config';
 import { P } from '../domain/settings';
 import { renderPdf } from './pdf';
-import { forms1099, forms1099Csv, mark1099Filed, REPORTS, reportCsv, reportPdf, runReport, saveTaxProfile } from './reports';
+import { csvCell, forms1099, forms1099Csv, mark1099Filed, REPORTS, reportCsv, reportPdf, runReport, saveTaxProfile } from './reports';
 
 config({ path: resolve(import.meta.dirname, '../../../../../.env'), quiet: true });
 const app = createDb(process.env.DATABASE_URL!, { max: 4 });
@@ -117,5 +117,14 @@ describe('1099s', () => {
     await mark1099Filed(db, tenantId, actor, { year, form: '1099-MISC', partyId: ownerParty, ref: 'EF-1' });
     await expect(mark1099Filed(db, tenantId, actor, { year, form: '1099-MISC', partyId: ownerParty })).rejects.toThrow(/Already/);
     expect((await forms1099(db, tenantId, year)).rows.find((r) => r.partyId === ownerParty)!.filedRef).toBe('EF-1');
+  });
+});
+
+describe('csv cells', () => {
+  it('neutralises formulas before quoting, also after spaces', () => {
+    expect(csvCell('=HYPERLINK("http://evil.test","x")')).toBe(`"'=HYPERLINK(""http://evil.test"",""x"")"`);
+    expect(csvCell('  +1')).toBe("'  +1");
+    expect(csvCell('-12.50', true)).toBe('-12.50');
+    expect(csvCell('Smith, Jo')).toBe('"Smith, Jo"');
   });
 });
