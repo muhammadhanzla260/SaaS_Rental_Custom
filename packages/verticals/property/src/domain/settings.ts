@@ -244,4 +244,12 @@ export const P = {
     ...base, key: 'property.owners_1099_misc', label: 'Prepare 1099-MISC for owners (rents)', description: 'Property managers usually report rents collected for owners. Confirm with your tax adviser.',
     schema: z.boolean(), default: true, levels: ['workspace'],
   }),
+  lateFeeNoticeText: propertySettings.define({
+    ...base, key: 'property.late_fee_notice_text', label: 'Late-fee wording in the rent-late notice', description: 'Added to the rent-late email. {late_fee} and {grace_days} are filled in. Leave blank to leave it out. Have counsel check it matches your leases.',
+    schema: z.string().trim().max(600), default: 'Under your lease, a late fee of {late_fee} is charged when rent is still unpaid {grace_days} days after it is due.', levels: perProperty,
+  }),
+  staffMfaAll: propertySettings.define({
+    ...base, key: 'property.staff_mfa_all', label: 'Everyone on the team uses two-step sign-in', description: 'Trust money and tenant records: recommended on. Owners and admins always need it.',
+    schema: z.boolean(), default: true, levels: ['workspace'],
+  }),
 };

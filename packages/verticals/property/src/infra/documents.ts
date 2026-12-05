@@ -65,8 +65,8 @@ async function subjectPropertyTx(tx: Tx, type: DocumentSubject, id: string): Pro
 /** Upload a document and attach it. Returns the document id. */
 export async function uploadDocumentTx(tx: Tx, tenantId: string, actor: Actor, input: z.input<typeof uploadSchema>, file: UploadedFile) {
   const d = uploadSchema.parse(input);
-  // A team member, or a vendor through their job link (recorded as vendor:<id>).
-  if (!actor.userId || (actor.type !== 'user' && !actor.userId.startsWith('vendor:'))) throw new OrgError('A team member must do this.', 'forbidden');
+  // A team member, a vendor through their job link (vendor:<id>), or a tenant reporting a repair (tenant:<id>).
+  if (!actor.userId || (actor.type !== 'user' && !/^(vendor|tenant):/.test(actor.userId))) throw new OrgError('A team member must do this.', 'forbidden');
   const maxMb = await settingTx(tx, P.documentMaxMb);
   if (!file.bytes.length) throw new OrgError('The file is empty.', 'invalid');
   if (file.bytes.length > maxMb * 1024 * 1024) throw new OrgError(`The file is larger than ${maxMb} MB.`, 'invalid');

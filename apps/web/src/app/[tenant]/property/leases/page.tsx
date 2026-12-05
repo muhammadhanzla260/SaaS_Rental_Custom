@@ -1,12 +1,12 @@
 import { P } from '@rental/property';
-import { listLeases, renewalsDue, workspaceSettings } from '@rental/property/server';
+import { listLeases, RENEWAL_BUCKETS, renewalAssignees, renewalBucket, renewalsDue, teamForAssignment, workspaceSettings } from '@rental/property/server';
 import { Card, CardHeader, EmptyState, PageTitle, Pill } from '@/components/kit/core';
-import { decideRenewalAction, offerRenewalAction } from '@/server/actions/property';
+import { decideRenewalAction, offerRenewalAction, renewalAssigneeAction } from '@/server/actions/property';
 import { db } from '@/server/db';
 import { pageContext } from '@/server/guards';
 import { ActionForm } from '../action-form';
 import { Panel } from '../panel';
-import { Page, Table, Text, usd } from '../ui';
+import { Choose, Page, Table, Text, usd } from '../ui';
 
 export const metadata = { title: 'Leases and renewals' };
 
@@ -15,7 +15,9 @@ const plusYear = (day: string) => `${Number(day.slice(0, 4)) + 1}${day.slice(4)}
 export default async function LeasesPage({ params }: { params: Promise<{ tenant: string }> }) {
   const { tenant: slug } = await params;
   const ctx = await pageContext(slug, 'property.view');
-  const [due, leases, s] = await Promise.all([renewalsDue(db, ctx.tenant.id), listLeases(db, ctx.tenant.id), workspaceSettings(db, ctx.tenant.id)]);
+  const [due, leases, s, team, assigned] = await Promise.all([renewalsDue(db, ctx.tenant.id), listLeases(db, ctx.tenant.id), workspaceSettings(db, ctx.tenant.id), teamForAssignment(db, ctx.tenant.id), renewalAssignees(db, ctx.tenant.id)]);
+  const names = new Map(team.map((m) => [m.id, m.name]));
+  const buckets = RENEWAL_BUCKETS.map((b) => ({ ...b, items: due.filter((r) => renewalBucket(r.daysLeft) === b.key) })).filter((b) => b.items.length);
   const manage = ctx.can('property.manage');
   const notice = s[P.renewalNoticeDays.key] as number;
   const fee = s[P.renewalFeeMinor.key] as number;
@@ -27,8 +29,12 @@ export default async function LeasesPage({ params }: { params: Promise<{ tenant:
       <Card className="p-5" data-testid="renewals">
         <CardHeader title="Renewals to handle" sub={fee ? `Each accepted renewal charges the owner a ${usd(fee)} renewal fee (Property settings).` : 'No renewal fee is set (Property settings).'} />
         {due.length === 0 ? <p className="mt-4 text-sm text-fg-2">No leases are ending soon.</p> : (
-          <div className="mt-4 grid gap-4 md:grid-cols-2">
-            {due.map((r) => (
+          <div className="mt-4 flex flex-col gap-5">
+          {buckets.map((b) => (
+          <section key={b.key} data-testid={`renewal-bucket-${b.key}`}>
+          <h3 className="mb-2 text-sm font-bold uppercase tracking-wide text-fg-3">{b.label} · {b.items.length}</h3>
+          <div className="grid gap-4 md:grid-cols-2">
+            {b.items.map((r) => (
               <div key={r.leaseId} className="flex flex-col gap-3 rounded-xl border border-subtle p-4" data-testid="renewal">
                 <div className="flex items-start justify-between gap-3">
                   <div className="min-w-0">
@@ -45,6 +51,15 @@ export default async function LeasesPage({ params }: { params: Promise<{ tenant:
                     <p className={r.offer.lapsed ? 'text-danger' : 'text-fg-3'}>{r.offer.lapsed ? `Offer lapsed on ${r.offer.expiresOn}` : `Open until ${r.offer.expiresOn}`}</p>
                   </div>
                 ) : <p className="text-sm text-fg-2">Lease ends {r.endsOn}. No offer made yet.</p>}
+                <p className="text-xs text-fg-3" data-testid="renewal-assignee">{assigned.get(r.leaseId) ? `Handled by ${names.get(assigned.get(r.leaseId)!) ?? 'a former team member'}` : 'Nobody assigned'}</p>
+                {manage && (
+                  <ActionForm action={renewalAssigneeAction.bind(null, slug)} submit="Assign" variant="ghost" hidden={{ leaseId: r.leaseId }} className="flex flex-wrap items-end gap-2" testId="assign-renewal">
+                    <Choose label="Who handles it" name="userId" defaultValue={assigned.get(r.leaseId) ?? ''}>
+                      <option value="">Nobody</option>
+                      {team.map((m) => <option key={m.id} value={m.id}>{m.name}</option>)}
+                    </Choose>
+                  </ActionForm>
+                )}
                 {manage && (
                   <div className="flex flex-wrap gap-2 border-t border-subtle pt-3">
                     {!r.offer && (
@@ -64,6 +79,9 @@ export default async function LeasesPage({ params }: { params: Promise<{ tenant:
                 )}
               </div>
             ))}
+          </div>
+          </section>
+          ))}
           </div>
         )}
       </Card>

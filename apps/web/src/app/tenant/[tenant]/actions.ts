@@ -5,10 +5,10 @@ import { revalidatePath } from 'next/cache';
 import { redirect } from 'next/navigation';
 import { z } from 'zod';
 import { parseMajor } from '@rental/kernel';
-import { cancelAutopay, portalFor, tenantCancelPayment, tenantEnrollAutopay, tenantStartPayment, tenantSubmitTestCheckout } from '@rental/property/server';
+import { cancelAutopay, portalFor, tenantCancelPayment, tenantEnrollAutopay, tenantRequestRepair, tenantStartPayment, tenantSubmitTestCheckout, WO_CATEGORIES } from '@rental/property/server';
 import type { ActionResult } from '@/lib/result';
 import { db } from '@/server/db';
-import { run } from '@/server/actions/run';
+import { readUpload, run } from '@/server/actions/run';
 import { ActionError, getSession } from '@/server/context';
 
 const text = (f: FormData, k: string) => String(f.get(k) ?? '').trim();
@@ -83,5 +83,18 @@ export async function cancelMyAutopayAction(slug: string, _: unknown, f: FormDat
   return act(slug, async (who) => {
     await cancelAutopay(db, who.tenant_id, { partyId: who.party_id }, z.uuid().parse(text(f, 'id')));
     return 'Autopay cancelled.';
+  });
+}
+
+/** The tenant reports a repair, with up to three photos. */
+export async function requestRepairAction(slug: string, _: unknown, f: FormData): Promise<ActionResult> {
+  return act(slug, async (who) => {
+    const photos = [];
+    for (const p of f.getAll('photos')) { const file = await readUpload(p); if (file) photos.push(file); }
+    const wo = await tenantRequestRepair(db, who.tenant_id, who.party_id, {
+      title: text(f, 'title'), description: text(f, 'description') || null, category: z.enum(WO_CATEGORIES).catch('general').parse(text(f, 'category')),
+      urgent: f.get('urgent') === 'on', permissionToEnter: f.get('enter') === 'on', entryNote: text(f, 'entryNote') || null,
+    }, photos);
+    return `Sent as ${wo.number}. The office will be in touch.`;
   });
 }

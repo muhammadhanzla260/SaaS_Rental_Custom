@@ -1,9 +1,12 @@
 import type { ReactNode } from 'react';
 import { MESSAGE_TYPES, PROPERTY_MESSAGE_TYPES } from '@rental/core';
 import { P, PAYMENT_METHODS } from '@rental/property';
-import { workspaceSettings } from '@rental/property/server';
+import { bookLock, CUSTOM_ENTITIES, listCustomFields, workspaceSettings } from '@rental/property/server';
 import { Card, CardHeader, PageTitle } from '@/components/kit/core';
-import { saveSettingsAction } from '@/server/actions/property';
+import { bookLockAction, saveCustomFieldAction, saveSettingsAction } from '@/server/actions/property';
+import Link from 'next/link';
+import { Pill } from '@/components/kit/core';
+import { Panel } from '../panel';
 import { db } from '@/server/db';
 import { pageContext } from '@/server/guards';
 import { ActionForm } from '../action-form';
@@ -11,6 +14,8 @@ import { Choose, Page, Text } from '../ui';
 
 export const metadata = { title: 'Property settings' };
 
+const KIND = { text: 'Text', number: 'Number', date: 'Date', yes_no: 'Yes or no', choice: 'Pick from a list' } as const;
+const ENTITY = { property: 'Properties', lease: 'Leases', owner: 'Owners', tenant: 'Tenants', vendor: 'Vendors' } as const;
 const METHOD = { ach: 'Online (processor)', check: 'Check', money_order: 'Money order', cashiers_check: "Cashier's check", transfer_in: 'Bank transfer' } as const;
 
 function Check({ name, label, hint, on }: { name: string; label: string; hint?: string; on: boolean }) {
@@ -34,7 +39,7 @@ function Section({ title, sub, children }: { title: string; sub: string; childre
 export default async function PropertySettingsPage({ params }: { params: Promise<{ tenant: string }> }) {
   const { tenant: slug } = await params;
   const ctx = await pageContext(slug, 'settings.manage');
-  const s = await workspaceSettings(db, ctx.tenant.id);
+  const [s, lock, fields] = await Promise.all([workspaceSettings(db, ctx.tenant.id), bookLock(db, ctx.tenant.id), listCustomFields(db, ctx.tenant.id)]);
   const num = (key: string) => s[key] as number;
   const methods = s[P.paymentMethods.key] as string[];
 
@@ -82,6 +87,10 @@ export default async function PropertySettingsPage({ params }: { params: Promise
           <Text label="Grace days" name="graceDays" inputMode="numeric" hint="Full days after the due date, at least 2" defaultValue={num(P.lateFeeGraceDays.key)} />
           <Text label="Largest late fee, % of rent" name="lateFeeMax" inputMode="decimal" defaultValue={num(P.lateFeeMaxBp.key) / 100} />
           <Text label="Your share of late fees %" name="lateFeeShare" inputMode="decimal" hint="The rest goes to the owner" defaultValue={num(P.lateFeeCompanyBp.key) / 100} />
+          <label className="flex flex-col gap-1 text-sm font-semibold sm:col-span-2">Late-fee wording in the rent-late email
+            <textarea name="lateFeeNoticeText" rows={3} maxLength={600} defaultValue={s[P.lateFeeNoticeText.key] as string} className="rounded-lg border border-subtle bg-surface px-3 py-2 font-normal" />
+            <span className="text-xs font-normal text-fg-3">{'{late_fee}'} and {'{grace_days}'} are filled in. Leave blank to leave it out. Make sure it matches your leases.</span>
+          </label>
         </Section>
 
         <Section title="New properties" sub="Starting values when you add a property. Each property keeps its own after that.">
@@ -163,7 +172,52 @@ export default async function PropertySettingsPage({ params }: { params: Promise
         <Section title="Deposits" sub="After a tenant moves out.">
           <Text label="Days to refund a deposit" name="refundDays" inputMode="numeric" hint="30 at most; confirm with counsel" defaultValue={num(P.depositRefundDays.key)} />
         </Section>
+        <Section title="Security and records" sub="Your trust account and tenant records are protected by these rules.">
+          <Check name="staffMfaAll" label="Everyone on the team uses two-step sign-in" hint="Owners and admins always need it. Recommended on for trust money." on={s[P.staffMfaAll.key] as boolean} />
+          <p className="text-sm text-fg-2 sm:col-span-2">Records are kept for at least four years, as Texas brokers must. A workspace with trust records from the last four years cannot be deleted.</p>
+        </Section>
       </ActionForm>
+
+      <Card className="w-full p-5" data-testid="book-lock">
+        <CardHeader title="Lock the books" sub="Nothing can be recorded on or before the lock date, so filed statements and reconciled months cannot change. Corrections go in as new entries dated today." />
+        <div className="mt-3 flex flex-wrap items-center gap-3">
+          {lock ? <Pill tone="info">Locked through {lock.locked_through}</Pill> : <Pill tone="neutral">Not locked</Pill>}
+          <ActionForm action={bookLockAction.bind(null, slug)} submit="Lock" className="flex flex-wrap items-end gap-3" testId="book-lock-form">
+            <Text label="Lock through" name="lockedThrough" type="date" defaultValue={lock?.locked_through} />
+          </ActionForm>
+          {lock && ctx.role === 'owner' && <ActionForm action={bookLockAction.bind(null, slug)} submit="Unlock" variant="ghost" hidden={{ lockedThrough: '' }} confirm="Unlock the books? Past dates can be used again." />}
+        </div>
+      </Card>
+
+      <Card className="w-full p-5" data-testid="custom-fields">
+        <CardHeader title="Your own fields" sub="Extra details you want to keep, like a gate code or HOA contact. Fill them in on each property." />
+        <div className="mt-3 flex flex-col gap-2">
+          {fields.length === 0 && <p className="text-sm text-fg-3">No fields yet.</p>}
+          {fields.map((f) => (
+            <div key={f.id} className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-subtle p-3 text-sm" data-testid="custom-field-row">
+              <span><span className="font-semibold">{f.label}</span> <span className="text-xs text-fg-3">{f.entity} · {KIND[f.kind]}{f.choices.length ? `: ${f.choices.join(', ')}` : ''}{f.active ? '' : ' · off'}</span></span>
+              <Panel label="Edit" title={`Edit ${f.label}`} action={saveCustomFieldAction.bind(null, slug)} submit="Save" hidden={{ id: f.id, entity: f.entity, kind: f.kind }} variant="secondary" plus={false}>
+                <Text label="Name" name="label" defaultValue={f.label} />
+                {f.kind === 'choice' && <Text label="Choices (commas between)" name="choices" defaultValue={f.choices.join(', ')} />}
+                <label className="flex items-center gap-2 text-sm"><input type="checkbox" name="active" defaultChecked={f.active} /> In use</label>
+              </Panel>
+            </div>
+          ))}
+          <div>
+            <Panel label="Add a field" title="Add a field" action={saveCustomFieldAction.bind(null, slug)} submit="Add" variant="secondary" testId="add-custom-field">
+              <Choose label="For" name="entity" defaultValue="property">{CUSTOM_ENTITIES.map((e) => <option key={e} value={e}>{ENTITY[e]}</option>)}</Choose>
+              <Text label="Name" name="label" hint="E.g. Gate code" />
+              <Choose label="Kind" name="kind" defaultValue="text">{Object.entries(KIND).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</Choose>
+              <Text label="Choices (for a list, commas between)" name="choices" required={false} />
+            </Panel>
+          </div>
+        </div>
+      </Card>
+
+      <Card className="w-full p-5">
+        <CardHeader title="Bring in your properties" sub="Moving from another system? Paste a spreadsheet of properties, owners and tenants." />
+        <Link href={`/${slug}/property/import`} className="mt-3 inline-block text-sm font-semibold text-accent-text hover:underline" data-testid="import-link">Import properties</Link>
+      </Card>
     </Page>
   );
 }

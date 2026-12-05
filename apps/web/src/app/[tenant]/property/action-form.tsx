@@ -29,11 +29,17 @@ export function ActionForm({ action, submit, variant = 'primary', hidden, childr
       const data = new FormData(e.currentTarget);
       startTransition(async () => {
         // Big phone photos are shrunk here; anything still too big is refused before it is sent.
-        for (const [k, v] of [...data.entries()]) {
-          if (!(v instanceof File) || v.size === 0) continue;
-          const small = await shrinkImage(v);
-          if (small.size > UPLOAD_MAX_BYTES) { setError(UPLOAD_TOO_BIG); toast(UPLOAD_TOO_BIG, 'error'); return; }
-          data.set(k, small);
+        // Rebuilt key by key so a field with several files (multiple) keeps all of them.
+        for (const k of new Set([...data.keys()])) {
+          const all = data.getAll(k);
+          if (!all.some((v) => v instanceof File)) continue;
+          data.delete(k);
+          for (const v of all) {
+            if (!(v instanceof File) || v.size === 0) { data.append(k, v); continue; }
+            const small = await shrinkImage(v);
+            if (small.size > UPLOAD_MAX_BYTES) { setError(UPLOAD_TOO_BIG); toast(UPLOAD_TOO_BIG, 'error'); return; }
+            data.append(k, small);
+          }
         }
         // Shown from here, not from an effect: a successful action often removes this very form.
         const result = await action(null, data);

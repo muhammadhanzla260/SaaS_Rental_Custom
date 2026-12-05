@@ -19,7 +19,9 @@ import {
   saveTaxProfile, mark1099Filed,
   saveListing, setListingStatus, addListingPhoto, removeListingPhoto, saveDisclosure, setApplicationFee, runScreening, decideApplication, withdrawApplication,
   leaseFromApplication, sendForSignature, recordPaperSignature, tickMoveInItem, completeMoveIn,
+  setFeeTerms, saveCustomField, saveCustomValues, setBookLock, setRenewalAssignee, checkImport, runImport, CUSTOM_ENTITIES, CUSTOM_KINDS,
 } from '@rental/property/server';
+import { FEE_MODES } from '@rental/property';
 import type { ActionResult } from '@/lib/result';
 import { ActionError, requirePermission } from '../context';
 import { db } from '../db';
@@ -263,6 +265,8 @@ export async function saveSettingsAction(slug: string, _: unknown, f: FormData) 
       [P.screeningRequired.key, f.get('screeningRequired') === 'on'],
       [P.incomeMultipleBp.key, Math.round(Number(text(f, 'incomeMultiple') || '0') * 10_000)],
       [P.signLinkDays.key, whole('signLinkDays')],
+      [P.lateFeeNoticeText.key, text(f, 'lateFeeNoticeText')],
+      [P.staffMfaAll.key, f.get('staffMfaAll') === 'on'],
       [P.moveInItems.key, text(f, 'moveInItems').split(/\r?\n/).map((s) => s.trim()).filter(Boolean)],
     ];
     // Check every value before saving any, so a mistake changes nothing.
@@ -793,5 +797,69 @@ export async function completeMoveInAction(slug: string, _: unknown, f: FormData
   return act(slug, 'property.manage', async (ctx) => {
     await completeMoveIn(db, ctx.tenant.id, ctx.actor, uuid(f, 'leaseId'));
     return 'Move-in complete. Welcome home to your tenant.';
+  });
+}
+
+// --- admin (Phase F) ---------------------------------------------------------------------------------
+
+export async function feeTermsAction(slug: string, _: unknown, f: FormData) {
+  return act(slug, 'property.manage', async (ctx) => {
+    const mode = z.enum(FEE_MODES).parse(text(f, 'mode'));
+    await setFeeTerms(db, ctx.tenant.id, ctx.actor, uuid(f, 'propertyId'), {
+      mode, bp: mode === 'flat' ? 0 : basisPoints(f, 'percent'), flatMinor: mode === 'percent' ? 0 : cents(f, 'flat'),
+    });
+    return 'Fee changed. It applies to rent due from today.';
+  });
+}
+
+export async function saveCustomFieldAction(slug: string, _: unknown, f: FormData) {
+  return act(slug, 'settings.manage', async (ctx) => {
+    await saveCustomField(db, ctx.tenant.id, ctx.actor, {
+      id: text(f, 'id') || null, entity: z.enum(CUSTOM_ENTITIES).parse(text(f, 'entity')), label: text(f, 'label'),
+      kind: z.enum(CUSTOM_KINDS).parse(text(f, 'kind') || 'text'), choices: text(f, 'choices').split(',').map((c) => c.trim()).filter(Boolean),
+      active: text(f, 'id') ? f.get('active') === 'on' : true,
+    });
+    return 'Field saved.';
+  });
+}
+
+export async function saveCustomValuesAction(slug: string, _: unknown, f: FormData) {
+  return act(slug, 'property.manage', async (ctx) => {
+    const values: Record<string, string> = {};
+    for (const [k, v] of f.entries()) if (k.startsWith('cf_')) values[k.slice(3)] = String(v);
+    await saveCustomValues(db, ctx.tenant.id, ctx.actor, z.enum(CUSTOM_ENTITIES).parse(text(f, 'entity')), uuid(f, 'entityId'), values);
+    return 'Details saved.';
+  });
+}
+
+export async function bookLockAction(slug: string, _: unknown, f: FormData) {
+  return act(slug, 'settings.manage', async (ctx) => {
+    const day = text(f, 'lockedThrough') || null;
+    await setBookLock(db, ctx.tenant.id, ctx.actor, day);
+    return day ? `Books locked through ${day}.` : 'Books unlocked.';
+  });
+}
+
+export async function renewalAssigneeAction(slug: string, _: unknown, f: FormData) {
+  return act(slug, 'property.manage', async (ctx) => {
+    const who = text(f, 'userId') || null;
+    await setRenewalAssignee(db, ctx.tenant.id, ctx.actor, uuid(f, 'leaseId'), who);
+    return who ? 'Assigned.' : 'Unassigned.';
+  });
+}
+
+export async function checkImportAction(slug: string, _: unknown, f: FormData) {
+  return act(slug, 'property.manage', async () => {
+    const checks = checkImport(text(f, 'csv'));
+    const bad = checks.filter((c) => c.errors.length);
+    if (!bad.length) return `All ${checks.length} lines look right. Press Import to add them.`;
+    throw new ActionError(`${checks.length - bad.length} of ${checks.length} lines are ready. Fix these first or they will be skipped: ${bad.slice(0, 5).map((b) => `line ${b.line}: ${b.errors.join(', ')}`).join('; ')}${bad.length > 5 ? ' …' : ''}`);
+  });
+}
+
+export async function runImportAction(slug: string, _: unknown, f: FormData) {
+  return act(slug, 'property.manage', async (ctx) => {
+    const r = await runImport(db, ctx.tenant.id, ctx.actor, text(f, 'csv'));
+    return `Added ${r.created} of ${r.rows} properties.${r.skipped.length ? ` Skipped ${r.skipped.length}: see the list below.` : ''}`;
   });
 }

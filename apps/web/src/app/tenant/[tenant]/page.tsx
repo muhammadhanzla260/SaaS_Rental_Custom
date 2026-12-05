@@ -1,8 +1,8 @@
 import { notFound } from 'next/navigation';
-import { portalDocuments, portalFor, tenantOverview, tenantPayState } from '@rental/property/server';
+import { portalDocuments, portalFor, tenantOverview, tenantPayState, tenantRepairs, WO_CATEGORIES, WO_CATEGORY_LABELS } from '@rental/property/server';
 import { ActionForm } from '../../[tenant]/property/action-form';
 import { Panel } from '../../[tenant]/property/panel';
-import { cancelMyAutopayAction, enrollAutopayAction, startPaymentAction } from './actions';
+import { cancelMyAutopayAction, enrollAutopayAction, requestRepairAction, startPaymentAction } from './actions';
 import { PortalDocuments } from '../../[tenant]/property/portal-documents';
 import { Card, CardHeader, EmptyState, Kpi, Notice, PageTitle, Pill } from '@/components/kit/core';
 import { requireUser } from '@/server/context';
@@ -22,6 +22,7 @@ export default async function TenantPage({ params }: { params: Promise<{ tenant:
   const { leases, charges, payments, deposits } = await tenantOverview(db, me.tenant_id, me.party_id);
   const docs = await portalDocuments(db, me.tenant_id, 'tenant', me.party_id);
   const pay = await tenantPayState(db, me.tenant_id, me.party_id);
+  const repairs = leases.length ? await tenantRepairs(db, me.tenant_id, me.party_id) : [];
   const sum = (k: 'owed' | 'deposit') => leases.reduce((s, l) => s + Number(l[k]), 0);
 
   return (
@@ -91,6 +92,38 @@ export default async function TenantPage({ params }: { params: Promise<{ tenant:
           </Table>
         )}
       </Card>
+      {leases.length > 0 && (
+        <Card className="flex flex-col gap-3 p-4" data-testid="repairs">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <CardHeader title="Repairs" sub="Something broken? Tell us here. For fire, gas or flooding call 911 first, then the office." />
+            <Panel label="Report a repair" title="Report a repair" sub="Photos help us send the right person." action={requestRepairAction.bind(null, slug)} submit="Send" testId="repair-form">
+              <Text label="What needs fixing?" name="title" hint="E.g. Kitchen sink is leaking" />
+              <Choose label="Kind" name="category" defaultValue="general">{WO_CATEGORIES.map((c) => <option key={c} value={c}>{WO_CATEGORY_LABELS[c]}</option>)}</Choose>
+              <label className="flex flex-col gap-1 text-sm font-semibold">More detail
+                <textarea name="description" rows={3} maxLength={4000} className="rounded-lg border border-subtle bg-surface px-3 py-2 font-normal" />
+              </label>
+              <label className="flex flex-col gap-1 text-sm font-semibold">Photos (up to 3)
+                <input type="file" name="photos" accept="image/*" multiple className="text-sm font-normal" />
+              </label>
+              <label className="flex items-start gap-2 text-sm"><input type="checkbox" name="urgent" className="mt-1" /> <span>It is urgent (no water, no heat or AC in extreme weather, a leak that is spreading, a door that will not lock)</span></label>
+              <label className="flex items-start gap-2 text-sm"><input type="checkbox" name="enter" className="mt-1" /> <span>The repair person may come in if I am not home</span></label>
+              <Text label="Anything about getting in" name="entryNote" required={false} hint="Pets, gate code, best times" />
+            </Panel>
+          </div>
+          {repairs.length === 0 ? <p className="text-sm text-fg-3">No repairs reported.</p> : (
+            <ul className="flex flex-col gap-2 text-sm">
+              {repairs.map((r) => (
+                <li key={r.id} className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-subtle p-3" data-testid="repair-row">
+                  <span><span className="font-semibold">{r.title}</span><span className="block text-xs text-fg-3">{r.number} · reported {r.reported}</span></span>
+                  <Pill tone={r.status === 'completed' ? 'success' : r.status === 'cancelled' ? 'neutral' : r.status === 'scheduled' ? 'info' : 'warning'}>
+                    {r.status === 'completed' ? 'Fixed' : r.status === 'cancelled' ? 'Closed' : r.status === 'scheduled' ? `Booked for ${r.scheduled_on}` : r.status === 'assigned' ? 'Repair person found' : 'Received'}
+                  </Pill>
+                </li>
+              ))}
+            </ul>
+          )}
+        </Card>
+      )}
       <PortalDocuments base={`/tenant/${slug}`} docs={docs} />
     </main>
   );

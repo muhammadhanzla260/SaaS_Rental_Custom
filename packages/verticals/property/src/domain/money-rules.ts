@@ -24,3 +24,27 @@ export function proratedRent(rentMinor: number, startDay: number, daysInMonth: n
   const days = daysInMonth - startDay + 1;
   return Number((BigInt(rentMinor) * BigInt(days) * 2n + BigInt(daysInMonth)) / (2n * BigInt(daysInMonth)));
 }
+
+export const FEE_MODES = ['percent', 'flat', 'flat_plus_percent', 'greater_of'] as const;
+export type FeeMode = (typeof FEE_MODES)[number];
+export type FeeTerms = { mode: FeeMode; bp: number; flatMinor: number };
+
+/** The management fee on one whole rent charge: never more than the rent itself. */
+export function chargeFee(rentMinor: number, t: FeeTerms): number {
+  const pct = managementFee(rentMinor, t.bp);
+  const fee = t.mode === 'percent' ? pct : t.mode === 'flat' ? t.flatMinor : t.mode === 'flat_plus_percent' ? t.flatMinor + pct : Math.max(t.flatMinor, pct);
+  return Math.min(fee, rentMinor);
+}
+
+/**
+ * The fee to take from one payment towards a rent charge. Percent works on the payment itself; the
+ * other modes take the charge's fee in proportion to how much of the rent is now paid, so partial
+ * payments add up to exactly the full fee.
+ */
+export function feeSlice(totalMinor: number, paidBeforeMinor: number, payingMinor: number, t: FeeTerms): number {
+  if (t.mode === 'percent') return managementFee(payingMinor, t.bp);
+  const full = BigInt(chargeFee(totalMinor, t));
+  const total = BigInt(totalMinor);
+  const upTo = (x: number) => (total === 0n ? 0n : (full * BigInt(Math.min(x, totalMinor)) + total / 2n) / total);
+  return Number(upTo(paidBeforeMinor + payingMinor) - upTo(paidBeforeMinor));
+}

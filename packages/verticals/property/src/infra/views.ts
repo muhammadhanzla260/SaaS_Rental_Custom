@@ -21,7 +21,7 @@ export function trustSummary(db: Db, tenantId: string): Promise<TrustSummary> {
   });
 }
 
-export type PropertyRow = { id: string; code: string; name: string; line1: string; city: string; owners: { name: string; shareBp: number }[]; tenant: string | null; managementBp: number; reserve: number; leaseId: string | null };
+export type PropertyRow = { id: string; code: string; name: string; line1: string; city: string; owners: { name: string; shareBp: number }[]; tenant: string | null; managementBp: number; feeMode: 'percent' | 'flat' | 'flat_plus_percent' | 'greater_of'; feeFlat: number; reserve: number; leaseId: string | null };
 
 export function listProperties(db: Db, tenantId: string) {
   return run(db, tenantId, (tx) => rows<PropertyRow>(tx, sql`
@@ -30,8 +30,10 @@ export function listProperties(db: Db, tenantId: string) {
         join property.ownership_shares s on s.ownership_set_id = o.id and s.tenant_id = o.tenant_id
         join public.customers c on c.id = s.owner_party_id and c.tenant_id = s.tenant_id
         where o.property_id = p.id and o.effective @> current_date), '[]') as owners,
-      coalesce((select management_bp from property.management_agreements m where m.property_id = p.id and m.status = 'active' limit 1), 0) as "managementBp",
-      coalesce((select reserve_target_minor from property.management_agreements m where m.property_id = p.id and m.status = 'active' limit 1), 0)::int as reserve,
+      coalesce((select management_bp from property.management_agreements m where m.property_id = p.id and m.status = 'active' and m.term @> current_date limit 1), 0) as "managementBp",
+      coalesce((select fee_mode from property.management_agreements m where m.property_id = p.id and m.status = 'active' and m.term @> current_date limit 1), 'percent') as "feeMode",
+      coalesce((select fee_flat_minor from property.management_agreements m where m.property_id = p.id and m.status = 'active' and m.term @> current_date limit 1), 0)::int as "feeFlat",
+      coalesce((select reserve_target_minor from property.management_agreements m where m.property_id = p.id and m.status = 'active' and m.term @> current_date limit 1), 0)::int as reserve,
       (select id from property.leases l where l.property_id = p.id and l.status = 'active' limit 1) as "leaseId",
       (select c.display_name from property.leases l join public.customers c on c.id = l.tenant_party_id and c.tenant_id = l.tenant_id
         where l.property_id = p.id and l.status = 'active' limit 1) as tenant

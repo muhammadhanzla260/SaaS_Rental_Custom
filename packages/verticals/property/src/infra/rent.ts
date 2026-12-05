@@ -9,7 +9,7 @@ import { sql } from 'drizzle-orm';
 import { z } from 'zod';
 import { audit, OrgError, postLedgerEntriesTx, type Actor, type Db, type Tx, type TrustEntry } from '@rental/db';
 import { run, today } from './run';
-import { managementFee, splitByShares, type Share } from '../domain/money-rules';
+import { feeSlice, managementFee, splitByShares, type FeeMode, type Share } from '../domain/money-rules';
 import { P } from '../domain/settings';
 import { settingTx } from './config';
 import { insertChargeTx } from './setup';
@@ -61,8 +61,8 @@ export async function applyReceiptsTx(tx: Tx, tenantId: string, actor: Actor, le
   for (const r of receipts) {
     let free = Number(r.free);
     if (free <= 0) continue;
-    const charges = await tx.execute<{ id: string; code: 'rent' | 'deposit' | 'late_fee' | 'returned_fee'; due_on: string; open: string }>(sql`
-      select c.id, c.code, c.due_on::text, (c.amount_minor - coalesce((select sum(amount_minor) from property.allocations a where a.charge_id = c.id and a.reversed_at is null), 0))::text as open
+    const charges = await tx.execute<{ id: string; code: 'rent' | 'deposit' | 'late_fee' | 'returned_fee'; due_on: string; total: string; open: string }>(sql`
+      select c.id, c.code, c.due_on::text, c.amount_minor::text as total, (c.amount_minor - coalesce((select sum(amount_minor) from property.allocations a where a.charge_id = c.id and a.reversed_at is null), 0))::text as open
       from property.charges c where c.lease_id = ${lease.id} order by (c.code = ${order[0]!}) desc, (c.code in ('late_fee', 'returned_fee')), c.due_on, c.id`);
     for (const c of charges) {
       const amount = Math.min(free, Number(c.open));
@@ -102,11 +102,11 @@ export async function applyReceiptsTx(tx: Tx, tenantId: string, actor: Actor, le
           select s.owner_party_id, s.share_bp from property.ownership_shares s
           join property.ownership_sets o on o.id = s.ownership_set_id and o.tenant_id = s.tenant_id
           where o.property_id = ${lease.property_id} and o.effective @> ${c.due_on}::date order by s.owner_party_id`);
-        const [terms] = await tx.execute<{ management_bp: number }>(sql`
-          select management_bp from property.management_agreements where property_id = ${lease.property_id} and status = 'active' and term @> ${c.due_on}::date`);
+        const [terms] = await tx.execute<{ management_bp: number; fee_mode: FeeMode; fee_flat_minor: string }>(sql`
+          select management_bp, fee_mode, fee_flat_minor::text from property.management_agreements where property_id = ${lease.property_id} and status = 'active' and term @> ${c.due_on}::date`);
         if (!shares.length || !terms) throw new OrgError('This property has no owner or management terms for that date.', 'invalid');
         const owners: Share[] = Array.from(shares, (s) => ({ ownerPartyId: s.owner_party_id, shareBp: s.share_bp }));
-        const fee = managementFee(amount, terms.management_bp);
+        const fee = feeSlice(Number(c.total), Number(c.total) - Number(c.open), amount, { mode: terms.fee_mode, bp: terms.management_bp, flatMinor: Number(terms.fee_flat_minor) });
         const fees = new Map(fee ? splitByShares(fee, 'USD', owners).map((p) => [p.ownerPartyId, p.amount]) : []);
         for (const part of splitByShares(amount, 'USD', owners)) {
           if (!part.amount) continue;
@@ -171,6 +171,8 @@ export async function recordReceiptTx(tx: Tx, tenantId: string, actor: Actor, in
     throw new OrgError('That payment method is not accepted for this property.', 'invalid');
   }
   if (r.receivedOn) {
+    const [lock] = await tx.execute<{ d: string }>(sql`select locked_through::text as d from property.book_locks`);
+    if (lock && r.receivedOn <= lock.d) throw new OrgError(`The books are locked through ${lock.d}. Use a later date.`, 'invalid');
     const [ok] = await tx.execute<{ ok: boolean }>(sql`select ${r.receivedOn}::date between current_date - 90 and current_date as ok`);
     if (!ok!.ok) throw new OrgError('The received date must be within the last 90 days.', 'invalid');
   }

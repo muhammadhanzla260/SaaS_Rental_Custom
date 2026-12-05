@@ -14,9 +14,10 @@ export const STEP_UP_MAX_AGE_SECONDS = 10 * 60;
  * `mode` comes from the MFA_ENFORCE setting: "on" (production default), "off", or "warn" (development
  * default: a banner asks, nothing blocks).
  */
-export function mfaRequirement(roles: readonly Role[], mode: 'on' | 'off' | 'warn'): 'required' | 'suggested' | 'none' {
+export function mfaRequirement(roles: readonly Role[], mode: 'on' | 'off' | 'warn', allStaff = false): 'required' | 'suggested' | 'none' {
   if (mode === 'off') return 'none';
-  const needs = roles.some((r) => MFA_REQUIRED_ROLES.includes(r));
+  // A workspace can require it of everyone (property management: trust money and tenant records).
+  const needs = allStaff || roles.some((r) => MFA_REQUIRED_ROLES.includes(r));
   if (!needs) return 'none';
   return mode === 'on' ? 'required' : 'suggested';
 }

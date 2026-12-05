@@ -79,7 +79,7 @@ export function chargeMinimumFees(db: Db, tenantId: string, actor: Actor, period
         coalesce((select sum(j.debit_minor) from platform.journal_lines j where j.memo = 'Management fee'
           and j.entry_id in (select journal_entry_id from rent x where x.property_id = m.property_id)), 0)::text as fees
       from property.management_agreements m join rent r on r.property_id = m.property_id
-      where m.status = 'active' and m.minimum_minor > 0
+      where m.status = 'active' and m.minimum_minor > 0 and m.term @> ((${period} || '-01')::date + interval '1 month' - interval '1 day')::date
         and not exists (select 1 from property.fee_runs f where f.property_id = m.property_id and f.period = ${period})
       group by m.property_id, m.minimum_minor`);
 

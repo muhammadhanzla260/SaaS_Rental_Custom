@@ -361,6 +361,15 @@ check(await has('Autopay is on'), 'tenant turns on autopay');
 await go(`/${SLUG}/property/rent/online`);
 check(/Terry/.test(await jordan.page.$eval('[data-testid=autopay]', (e) => e.innerText)), 'staff see the autopay and what was agreed');
 await jordan.shot('9b-online');
+await tp.goto(`${BASE}/tenant/${SLUG}`, { waitUntil: 'networkidle2' });
+await tpress('Report a repair');
+await tfill('[data-testid=repair-form] [name=title]', 'Garage door stuck');
+await tp.click('[data-testid=repair-form] [name=enter]');
+await tpress('Send');
+check(await has('Sent as WO-'), 'tenant reports a repair from the portal');
+check(await has('Garage door stuck'), 'tenant sees the repair and its status');
+await go(`/${SLUG}/property/maintenance`);
+check(await waitText('Garage door stuck'), 'the office sees the tenant repair');
 
 // Reports: the rent roll on screen, then as CSV and PDF; the trust check balances; the 1099 page opens.
 await go(`/${SLUG}/property/reports`);
@@ -580,6 +589,52 @@ check((await ticks()) === 0, 'every move-in step ticked');
 await press('Complete move-in');
 check(await waitText('Still to do: Security deposit paid, First rent paid'), 'move-in waits for the deposit and first rent');
 await jordan.shot('16-move-in');
+
+// Admin: own fields, the fee menu, import, renewal assignee, a tenant repair request, and the books lock.
+await go(`/${SLUG}/property/settings`);
+await press('Add a field');
+await fill('[data-testid=add-custom-field]', 'label', 'Gate code');
+await press('Add');
+check(await waitText('Field saved') && await waitText('Gate code'), 'custom field added');
+await go(`/${SLUG}/property/properties`);
+const cardButton = async (name, label) => jordan.page.evaluate((n, l) => [...[...document.querySelectorAll('[data-testid=property-card]')].find((c) => c.innerText.includes(n)).querySelectorAll('button')].find((b) => b.textContent.trim() === l).click(), name, label);
+await cardButton('Elm House', 'Details');
+await jordan.page.waitForSelector('[data-testid=custom-values-form] input[name^=cf_]', { timeout: 20000 });
+await jordan.page.$eval('[data-testid=custom-values-form] input[name^=cf_]', (el) => { Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(el, '#4512'); el.dispatchEvent(new Event('input', { bubbles: true })); });
+await press('Save details');
+check(await waitText('Details saved') && await waitText('#4512'), 'custom value shows on the property');
+await cardButton('Elm House', 'Change fee');
+await fill('[data-testid=fee-form]', 'mode', 'greater_of');
+await fill('[data-testid=fee-form]', 'percent', '8');
+await fill('[data-testid=fee-form]', 'flat', '150');
+await press('Save fee');
+check(await waitText('Fee changed') && await waitText('8% or $150.00, whichever is more'), 'fee menu: greater of a % or a flat amount');
+await jordan.shot('17-fee-menu');
+await go(`/${SLUG}/property/import`);
+await jordan.page.type('[data-testid=import-form] textarea', [
+  'code,name,address,city,state,owner_name,owner_email,fee_percent,tenant_name,tenant_email,rent,lease_start,lease_end',
+  'IMP1,Pecan Place,3 Pecan,San Antonio,TX,Ivy Owner,ivy@example.test,9,Ian Tenant,ian@example.test,1650,2025-03-01,2026-02-28',
+  'IMP2,Cedar Flat,9 Cedar,San Antonio,TX,Ivy Owner,ivy@example.test,9,,,,,',
+  'IMP3,Broken,,San Antonio,TX,Ivy Owner,bad,9,,,,,',
+].join('\n'));
+await press('Check');
+check(await waitText('2 of 3 lines are ready') && await waitText('line 4'), 'import check finds the bad line and changes nothing');
+await press('Import');
+check(await waitText('Added 2 of 3 properties'), 'import adds the good lines');
+await go(`/${SLUG}/property/properties`);
+check(await waitText('Pecan Place') && await waitText('Cedar Flat'), 'imported properties are listed');
+await go(`/${SLUG}/property/leases`);
+if (await jordan.page.$('[data-testid=assign-renewal]')) {
+  const jordanId = await jordan.page.$eval('[data-testid=assign-renewal] select[name=userId]', (sel) => [...sel.options].find((o) => /jordan/i.test(o.text))?.value ?? sel.options[1].value);
+  await fill('[data-testid=assign-renewal]', 'userId', jordanId);
+  await press('Assign');
+  check(await waitText('Assigned.') && await waitText('Handled by'), 'renewal assigned to a team member');
+} else check(true, 'no renewals in the window to assign');
+await go(`/${SLUG}/property/settings`);
+await fill('[data-testid=book-lock-form]', 'lockedThrough', new Date(Date.now() - 2 * 86_400_000).toISOString().slice(0, 10));
+await press('Lock');
+check(await waitText('Books locked through'), 'books locked');
+check(await waitText('Records are kept for at least four years'), 'settings explain the four-year rule');
 
 await go('/freedom-fun-demo/property');
 check(await jordan.page.evaluate(() => /not found|404/i.test(document.body.innerText)), 'an events workspace has no property pages');

@@ -617,6 +617,20 @@
       "when": 1796485638366,
       "tag": "0088_leasing",
       "breakpoints": true
+    },
+    {
+      "idx": 89,
+      "version": "7",
+      "when": 1796485698366,
+      "tag": "0089_property_admin",
+      "breakpoints": true
+    },
+    {
+      "idx": 90,
+      "version": "7",
+      "when": 1796485758366,
+      "tag": "0090_property_admin_grants",
+      "breakpoints": true
     }
   ]
 }

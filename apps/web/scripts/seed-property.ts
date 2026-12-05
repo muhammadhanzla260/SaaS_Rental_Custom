@@ -20,6 +20,8 @@ if (!jordan || !alex) throw new Error('Run seed-demo first.');
 
 await owner.client`delete from users where email in ('olive@example.test', 'terry@example.test')`;
 await owner.client`delete from audit_log where tenant_id in (select id from tenants where slug = ${SLUG})`;
+// The demo is reset on purpose: the four-year records rule allows it only with this override.
+await owner.client`select set_config('app.retention_override', 'on', false)`;
 await owner.client`delete from tenants where slug = ${SLUG}`;
 await owner.client`delete from released_slugs where slug = ${SLUG}`;
 const t = await createWorkspace(app.db, { userId: jordan.id }, { name: 'M&G Property (demo)', slug: SLUG, country: 'US', plan: 'growth', status: 'active' });

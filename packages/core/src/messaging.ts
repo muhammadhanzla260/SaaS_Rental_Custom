@@ -218,6 +218,7 @@ export const TEMPLATE_FIELDS = [
   { key: 'event.days_to_go', label: 'Days to go ("3 days")', sample: '3 days' },
   { key: 'payment.status', label: 'Partial or paid in full', sample: 'Partial payment' },
   { key: 'payment.detail', label: 'How it was paid', sample: 'Card ending in 4242 · Oct 2, 2026' },
+  { key: 'late_fee.text', label: 'Late-fee wording from Settings', sample: 'Under your lease, a late fee of $50.00 is charged when rent is still unpaid 3 days after it is due.' },
   { key: 'payment.next', label: 'What changes after a bounce (fee, autopay, certified funds)', sample: 'A returned-payment fee of $30.00 was added. Autopay is paused until your manager turns it back on.' },
   { key: 'org.location_name', label: 'Business - location', sample: 'Freedom Fun USA - Austin' },
   { key: 'org.email', label: 'Business email', sample: 'care@freedomfunusa.com' },
@@ -296,7 +297,7 @@ export const CAR_TEMPLATE_FIELD_KEYS: readonly string[] = [
 ];
 /** The fields a property management message can use. */
 export const PROPERTY_TEMPLATE_FIELD_KEYS: readonly string[] = [
-  'customer.first_name', 'customer.name', 'property.name', 'lease.number', 'rent.amount', 'rent.due_date', 'balance.due', 'payment.amount', 'payment.detail', 'payment.next',
+  'customer.first_name', 'customer.name', 'property.name', 'lease.number', 'rent.amount', 'rent.due_date', 'balance.due', 'payment.amount', 'payment.detail', 'payment.next', 'late_fee.text',
   'payout.amount', 'statement.period', 'job.number', 'job.title', 'job.address', 'job.when', 'job.status', 'job_link', 'repair.amount', 'contribution.amount', 'application.number', 'listing.headline', 'status_link', 'decision.text', 'sign_link', 'renewal.rent', 'renewal.term', 'renewal.expires', 'portal_link', 'alert.what', 'alert.link', 'reason', 'org.name', 'org.phone', 'org.email',
 ];
 /** Sample values for car email previews (a Dubai booking in AED). */
@@ -445,7 +446,7 @@ export const DEFAULT_TEMPLATES: Record<MessageType, Partial<Record<Channel, Defa
   prop_rent_late: {
     sms: sms('{org.name}: rent for {property.name} due {rent.due_date} is unpaid. Balance {balance.due}. Please pay or call {org.phone}.'),
     email: { subject: 'Rent for {property.name} is past due', button: null, buttonText: '',
-      body: 'Hi {customer.first_name},\n\nWe have not received the rent of {rent.amount} that was due on {rent.due_date} for {property.name}. Your balance is now {balance.due}.\n\nPlease pay as soon as you can. If something has come up, reply to this email or call {org.phone} and we will talk it through.' } },
+      body: 'Hi {customer.first_name},\n\nWe have not received the rent of {rent.amount} that was due on {rent.due_date} for {property.name}. Your balance is now {balance.due}.\n\n{late_fee.text}\n\nPlease pay as soon as you can. If something has come up, reply to this email or call {org.phone} and we will talk it through.' } },
   prop_payment_received: { email: { subject: 'Payment of {payment.amount} received', button: null, buttonText: '',
     body: 'Hi {customer.first_name},\n\nThank you. We received {payment.amount} ({payment.detail}) for {property.name}.\n\nYour balance is now {balance.due}. Checks and bank payments count as paid once they clear.\n\nYour tenant portal: {portal_link}' } },
   prop_payment_returned: {
@@ -618,7 +619,8 @@ export function renderMessage(opts: {
       : /<\/body>/i.test(clean) ? clean.replace(/<\/body>/i, `${legalFooterHtml(opts.brand)}</body>`) : `${clean}${legalFooterHtml(opts.brand)}`;
     return { subject, html, text: htmlToText(html) };
   }
-  const body = fillFields(opts.template.body, v);
+  // A field left blank (optional wording) must not leave a gap of empty lines.
+  const body = fillFields(opts.template.body, v).replace(/\n{3,}/g, '\n\n');
   const target = opts.template.button === 'review_link' ? v.review_link : opts.template.button === 'pay_link' ? v.pay_link : null;
   const button = opts.template.buttonText && target ? { text: fillFields(opts.template.buttonText, v), url: target } : null;
   const html = builderEmail({ brand: opts.brand, body, summary: opts.summary, button, preheader: body.split('\n').find((l) => l.trim() && !/^hi\b/i.test(l)) });

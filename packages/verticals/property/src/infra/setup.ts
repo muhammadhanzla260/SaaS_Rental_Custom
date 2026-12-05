@@ -5,10 +5,11 @@
 import { randomUUID } from 'node:crypto';
 import { sql, type SQL } from 'drizzle-orm';
 import { z } from 'zod';
-import { placementFee } from '../domain/money-rules';
+import { FEE_MODES, placementFee } from '../domain/money-rules';
 import { P } from '../domain/settings';
 import { settingTx } from './config';
 import { insertOwnerFeeTx } from './owner-fees';
+import { run, today } from './run';
 import { addPartyRoleTx, audit, encryptSecret, OPERATING_CHART, OrgError, seedChartTx, TRUST_CHART, withTenant, type Actor, type Db, type Tx } from '@rental/db';
 
 const money = z.number().int().nonnegative().max(Number.MAX_SAFE_INTEGER);
@@ -50,6 +51,8 @@ const propertySchema = z.object({
   region: z.string().length(2),
   owners: z.array(z.object({ partyId: z.uuid(), shareBp: z.number().int().min(1).max(10_000) })).min(1),
   managementBp: z.number().int().min(0).max(10_000),
+  feeMode: z.enum(FEE_MODES).default('percent'),
+  feeFlatMinor: money.default(0),
   minimumMinor: money.default(0),
   reserveTargetMinor: money.default(0),
   startsOn: z.iso.date(),
@@ -70,8 +73,8 @@ export function createProperty(db: Db, tenantId: string, actor: Actor, input: z.
       await tx.execute(sql`insert into property.ownership_shares (tenant_id, ownership_set_id, owner_party_id, share_bp)
         values (${tenantId}, ${setId}, ${o.partyId}, ${o.shareBp})`);
     }
-    await tx.execute(sql`insert into property.management_agreements (tenant_id, property_id, term, management_bp, minimum_minor, reserve_target_minor)
-      values (${tenantId}, ${propertyId}, daterange(${p.startsOn}::date, null), ${p.managementBp}, ${p.minimumMinor}, ${p.reserveTargetMinor})`);
+    await tx.execute(sql`insert into property.management_agreements (tenant_id, property_id, term, management_bp, fee_mode, fee_flat_minor, minimum_minor, reserve_target_minor)
+      values (${tenantId}, ${propertyId}, daterange(${p.startsOn}::date, null), ${p.managementBp}, ${p.feeMode}, ${p.feeFlatMinor}, ${p.minimumMinor}, ${p.reserveTargetMinor})`);
     await audit(tx, tenantId, actor, { type: 'property', id: propertyId }, 'property.created', { code: p.code });
     return { propertyId, unitId };
   }, { verticals: 'all' });
@@ -123,4 +126,31 @@ export function unitOf(db: Db, tenantId: string, propertyId: string) {
     if (!rows[0]) throw new OrgError('Property not found.', 'not_found');
     return rows[0].id;
   }, { verticals: 'all' });
+}
+
+const feeTermsSchema = z.object({ mode: z.enum(FEE_MODES), bp: z.number().int().min(0).max(10_000), flatMinor: money });
+
+/**
+ * Change a property's management fee from today. The old terms stay on record for rent already due
+ * (the fee follows the terms on the day the rent was due).
+ */
+export function setFeeTerms(db: Db, tenantId: string, actor: Actor, propertyId: string, input: z.input<typeof feeTermsSchema>) {
+  return run(db, tenantId, async (tx) => {
+    const t = feeTermsSchema.parse(input);
+    if (t.mode !== 'percent' && t.flatMinor === 0) throw new OrgError('Enter the flat fee.', 'invalid');
+    if (actor.type !== 'user') throw new OrgError('A team member must do this.', 'forbidden');
+    const day = { d: await today(tx) };
+    const [cur] = await tx.execute<{ id: string; starts: string; minimum_minor: string; reserve_target_minor: string }>(sql`
+      select id, lower(term)::text as starts, minimum_minor::text, reserve_target_minor::text from property.management_agreements
+      where property_id = ${propertyId} and status = 'active' and term @> ${day.d}::date for update`);
+    if (!cur) throw new OrgError('This property has no management terms today.', 'not_found');
+    if (cur.starts >= day.d) {
+      await tx.execute(sql`update property.management_agreements set management_bp = ${t.bp}, fee_mode = ${t.mode}, fee_flat_minor = ${t.flatMinor} where id = ${cur.id}`);
+    } else {
+      await tx.execute(sql`update property.management_agreements set term = daterange(lower(term), ${day.d}::date) where id = ${cur.id}`);
+      await tx.execute(sql`insert into property.management_agreements (tenant_id, property_id, term, management_bp, fee_mode, fee_flat_minor, minimum_minor, reserve_target_minor)
+        values (${tenantId}, ${propertyId}, daterange(${day.d}::date, null), ${t.bp}, ${t.mode}, ${t.flatMinor}, ${cur.minimum_minor}, ${cur.reserve_target_minor})`);
+    }
+    await audit(tx, tenantId, actor, { type: 'property', id: propertyId }, 'property.fee_changed', { ...t, from: day.d });
+  });
 }

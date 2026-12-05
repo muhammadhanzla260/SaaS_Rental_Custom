@@ -2,6 +2,7 @@ import type { Metadata } from 'next';
 import { redirect } from 'next/navigation';
 import { can, createTranslator, FIELD_ROLES, mfaMode, mfaRequirement, ROLE_LABELS, SHELL_MESSAGES, textDirection, themeCss, type Corners } from '@rental/core';
 import { listUserTenants, twoFactorEnabledFor } from '@rental/db';
+import { staffMfaRequired } from '@rental/property/server';
 import { AppShell } from '@/components/shell/app-shell';
 import { LiveRefresh } from '@/components/shell/live-refresh';
 import { ORG_NAV, type NavGroup } from '@/components/shell/nav';
@@ -27,7 +28,8 @@ export default async function TenantLayout({ children, params }: { children: Rea
   // Coaches and crew work in the coach portal (support sessions still see the staff app).
   if (!ctx.impersonation && FIELD_ROLES.includes(role)) redirect(`/coach/${slug}`);
   // Two-step verification for owners and admins (required in production, suggested in development).
-  const mfa = ctx.impersonation ? 'none' : mfaRequirement([role], mfaMode(process.env));
+  const allStaff = tenant.verticals.includes('property') && (await staffMfaRequired(db, tenant.id).catch(() => true));
+  const mfa = ctx.impersonation ? 'none' : mfaRequirement([role], mfaMode(process.env), allStaff);
   const mfaOn = mfa === 'none' ? true : await twoFactorEnabledFor(db, { userId: ctx.user.id });
   if (mfa === 'required' && !mfaOn) redirect(`/account/security?required=1&next=${encodeURIComponent(`/${slug}`)}`);
   const orgs = await listUserTenants(db, ctx.user.id);

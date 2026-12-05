@@ -8,6 +8,7 @@ import { sql } from 'drizzle-orm';
 import { format, money } from '@rental/kernel';
 import { enqueueMessage, type Tx } from '@rental/db';
 import type { MessageType } from '@rental/core';
+import { lateFeeAmount } from '../domain/late-fee';
 import { P } from '../domain/settings';
 import { settingTx } from './config';
 import { run, today } from './run';
@@ -119,7 +120,9 @@ export function queueScheduledNotices(db: Db, tenantId: string) {
         queued += await notifyPartyTx(tx, tenantId, { type: 'prop_rent_due', partyId: c.tenant_party_id, key: `rent_due:${c.id}`, propertyId: c.property_id, portal: 'tenant', fields });
       }
       if (-c.days > (await settingTx(tx, P.lateFeeGraceDays, c.property_id))) {
-        queued += await notifyPartyTx(tx, tenantId, { type: 'prop_rent_late', partyId: c.tenant_party_id, key: `rent_late:${c.id}`, propertyId: c.property_id, portal: 'tenant', fields });
+        const fee = lateFeeAmount(Number(c.amount), await settingTx(tx, P.lateFeeMinor, c.property_id), await settingTx(tx, P.lateFeeMaxBp, c.property_id));
+        const wording = fee ? (await settingTx(tx, P.lateFeeNoticeText, c.property_id)).replaceAll('{late_fee}', usdText(fee)).replaceAll('{grace_days}', String(await settingTx(tx, P.lateFeeGraceDays, c.property_id))) : '';
+        queued += await notifyPartyTx(tx, tenantId, { type: 'prop_rent_late', partyId: c.tenant_party_id, key: `rent_late:${c.id}`, propertyId: c.property_id, portal: 'tenant', fields: { ...fields, 'late_fee.text': wording } });
       }
     }
     const alertDays = await settingTx(tx, P.deadlineAlertDays);

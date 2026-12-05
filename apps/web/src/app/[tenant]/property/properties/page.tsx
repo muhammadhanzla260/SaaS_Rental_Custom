@@ -1,12 +1,18 @@
 import Link from 'next/link';
 import { P } from '@rental/property';
-import { listProperties, workspaceSettings } from '@rental/property/server';
+import { customValuesMap, listCustomFields, listProperties, workspaceSettings } from '@rental/property/server';
 import { Card, EmptyState, PageTitle, Pill } from '@/components/kit/core';
-import { addLeaseAction, addPropertyAction } from '@/server/actions/property';
+import { addLeaseAction, addPropertyAction, feeTermsAction, saveCustomValuesAction } from '@/server/actions/property';
 import { db } from '@/server/db';
 import { pageContext } from '@/server/guards';
 import { Panel } from '../panel';
-import { Page, Text, today, usd } from '../ui';
+import { Choose, Page, Text, today, usd } from '../ui';
+
+const feeText = (p: { feeMode: string; managementBp: number; feeFlat: number }) => {
+  const pct = `${p.managementBp / 100}%`;
+  const flat = usd(p.feeFlat);
+  return p.feeMode === 'flat' ? `${flat} a month` : p.feeMode === 'flat_plus_percent' ? `${flat} + ${pct}` : p.feeMode === 'greater_of' ? `${pct} or ${flat}, whichever is more` : pct;
+};
 
 export const metadata = { title: 'Properties' };
 
@@ -14,7 +20,8 @@ export default async function PropertiesPage({ params, searchParams }: { params:
   const { tenant: slug } = await params;
   const openNew = (await searchParams).new === 'property';
   const ctx = await pageContext(slug, 'property.view');
-  const [properties, settings] = await Promise.all([listProperties(db, ctx.tenant.id), workspaceSettings(db, ctx.tenant.id)]);
+  const [properties, settings, fields, values] = await Promise.all([listProperties(db, ctx.tenant.id), workspaceSettings(db, ctx.tenant.id), listCustomFields(db, ctx.tenant.id, 'property'), customValuesMap(db, ctx.tenant.id, 'property')]);
+  const live = fields.filter((f) => f.active);
   const base = `/${slug}/property`;
   const manage = ctx.can('property.manage');
 
@@ -56,9 +63,40 @@ export default async function PropertiesPage({ params, searchParams }: { params:
               </div>
               <dl className="grid grid-cols-3 gap-3 text-sm">
                 <div><dt className="text-fg-3">Owner</dt><dd className="font-medium">{p.owners.map((o) => `${o.name}${p.owners.length > 1 ? ` ${o.shareBp / 100}%` : ''}`).join(', ')}</dd></div>
-                <div><dt className="text-fg-3">Your fee</dt><dd className="font-medium">{p.managementBp / 100}%</dd></div>
+                <div><dt className="text-fg-3">Your fee</dt><dd className="font-medium" data-testid="fee-text">{feeText(p)}</dd></div>
                 <div><dt className="text-fg-3">Repair reserve</dt><dd className="mono font-medium">{usd(p.reserve)}</dd></div>
               </dl>
+              {live.length > 0 && (
+                <dl className="grid grid-cols-2 gap-2 text-sm" data-testid="custom-values">
+                  {live.map((f) => <div key={f.id}><dt className="text-fg-3">{f.label}</dt><dd className="font-medium">{values.get(p.id)?.[f.id] ?? '–'}</dd></div>)}
+                </dl>
+              )}
+              {manage && (
+                <div className="flex flex-wrap gap-2">
+                  <Panel label="Change fee" title={`Your fee for ${p.name}`} sub="Applies to rent due from today. Rent already due keeps the old fee." action={feeTermsAction.bind(null, slug)} submit="Save fee" hidden={{ propertyId: p.id }} variant="secondary" plus={false} testId="fee-form">
+                    <Choose label="How the fee works" name="mode" defaultValue={p.feeMode}>
+                      <option value="percent">A % of rent collected</option>
+                      <option value="flat">A flat amount each month</option>
+                      <option value="flat_plus_percent">A flat amount plus a %</option>
+                      <option value="greater_of">A % or a flat amount, whichever is more</option>
+                    </Choose>
+                    <Text label="Percent %" name="percent" inputMode="decimal" required={false} defaultValue={String(p.managementBp / 100)} hint="Not used for a flat fee" />
+                    <Text label="Flat amount $" name="flat" inputMode="decimal" required={false} defaultValue={p.feeFlat ? String(p.feeFlat / 100) : ''} hint="Not used for a % fee" />
+                  </Panel>
+                  {live.length > 0 && (
+                    <Panel label="Details" title={`Details for ${p.name}`} action={saveCustomValuesAction.bind(null, slug)} submit="Save details" hidden={{ entity: 'property', entityId: p.id }} variant="secondary" plus={false} testId="custom-values-form">
+                      {live.map((f) => f.kind === 'yes_no' || f.kind === 'choice' ? (
+                        <Choose key={f.id} label={f.label} name={`cf_${f.id}`} defaultValue={values.get(p.id)?.[f.id] ?? ''}>
+                          <option value="">–</option>
+                          {(f.kind === 'yes_no' ? ['yes', 'no'] : f.choices).map((c) => <option key={c} value={c}>{c}</option>)}
+                        </Choose>
+                      ) : (
+                        <Text key={f.id} label={f.label} name={`cf_${f.id}`} required={false} type={f.kind === 'date' ? 'date' : 'text'} inputMode={f.kind === 'number' ? 'decimal' : undefined} defaultValue={values.get(p.id)?.[f.id] ?? ''} />
+                      ))}
+                    </Panel>
+                  )}
+                </div>
+              )}
               <div className="mt-auto flex flex-wrap items-center justify-between gap-2 border-t border-subtle pt-3">
                 {p.leaseId ? (
                   <>
