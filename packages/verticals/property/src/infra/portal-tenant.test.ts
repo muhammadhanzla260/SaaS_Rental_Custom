@@ -42,7 +42,7 @@ describe('tenant portal', () => {
     for (const i of [0, 1]) {
       const p = await createProperty(db, tenantId, staff, { code: `H${i}`, name: `Home ${i}`, line1: '1', city: 'Austin', region: 'TX', owners: [{ partyId: await person(`owner${i}`), shareBp: 10_000 }], managementBp: 800, startsOn: '2026-01-01' });
       tenants.push(await person(`tenant${i}`));
-      const leaseId = await createLease(db, tenantId, staff, { unitId: p.unitId, tenantPartyId: tenants[i]!, startsOn: '2026-01-01', rentMinor: 100_000 });
+      const leaseId = await createLease(db, tenantId, staff, { unitId: p.unitId, tenantPartyId: tenants[i]!, startsOn: '2026-01-01', rentMinor: 100_000, chargePlacementFee: false });
       await postCharge(db, tenantId, staff, { leaseId, code: 'deposit', amountMinor: 50_000, dueOn: '2026-11-01' });
       await postCharge(db, tenantId, staff, { leaseId, code: 'rent', amountMinor: 100_000, dueOn: '2026-11-01' });
       await recordManualReceipt(db, tenantId, staff, { leaseId, amountMinor: 120_000, method: 'check', idempotencyKey: `t${i}-${run}` });

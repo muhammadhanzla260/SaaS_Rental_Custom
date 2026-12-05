@@ -2,7 +2,7 @@
 import { sql } from 'drizzle-orm';
 import { type Db, type Tx } from '@rental/db';
 import { run } from './run';
-import { propertySettings } from '../domain/settings';
+import { P, propertySettings } from '../domain/settings';
 import { settingTx } from './config';
 
 const rows = async <T extends Record<string, unknown>>(tx: Tx, q: ReturnType<typeof sql>) => Array.from(await tx.execute<T>(q)) as T[];
@@ -38,12 +38,12 @@ export function listProperties(db: Db, tenantId: string) {
     from property.properties p order by p.code limit 500`));
 }
 
-export type LeaseRow = { tenantPartyId: string; id: string; number: string; property: string; tenant: string; rent: number; owed: number; credit: number };
+export type LeaseRow = { tenantPartyId: string; id: string; number: string; property: string; tenant: string; rent: number; owed: number; credit: number; startsOn: string; endsOn: string | null };
 
 export function listLeases(db: Db, tenantId: string) {
   return run(db, tenantId, async (tx) => {
     const r = await rows<Omit<LeaseRow, 'rent' | 'owed' | 'credit'> & { rent: string; billed: string; applied: string; received: string }>(tx, sql`
-      select l.id, l.tenant_party_id as "tenantPartyId", l.number, p.name as property, c.display_name as tenant, l.rent_minor::text as rent,
+      select l.id, l.tenant_party_id as "tenantPartyId", l.number, p.name as property, c.display_name as tenant, l.rent_minor::text as rent, lower(l.occupancy)::text as "startsOn", l.term_ends_on::text as "endsOn",
         coalesce((select sum(amount_minor) from property.charges x where x.lease_id = l.id), 0)::text as billed,
         coalesce((select sum(a.amount_minor) from property.allocations a join property.charges x on x.id = a.charge_id and x.tenant_id = a.tenant_id
                   where x.lease_id = l.id and a.reversed_at is null), 0)::text as applied,
@@ -51,7 +51,7 @@ export function listLeases(db: Db, tenantId: string) {
       from property.leases l join property.properties p on p.id = l.property_id and p.tenant_id = l.tenant_id
       join public.customers c on c.id = l.tenant_party_id and c.tenant_id = l.tenant_id
       where l.status = 'active' order by l.number limit 500`);
-    return r.map((x): LeaseRow => ({ tenantPartyId: x.tenantPartyId, id: x.id, number: x.number, property: x.property, tenant: x.tenant, rent: Number(x.rent), owed: Number(x.billed) - Number(x.applied), credit: Number(x.received) - Number(x.applied) }));
+    return r.map((x): LeaseRow => ({ tenantPartyId: x.tenantPartyId, id: x.id, number: x.number, property: x.property, tenant: x.tenant, rent: Number(x.rent), owed: Number(x.billed) - Number(x.applied), credit: Number(x.received) - Number(x.applied), startsOn: x.startsOn, endsOn: x.endsOn }));
   });
 }
 
@@ -119,11 +119,12 @@ export function setupProgress(db: Db, tenantId: string): Promise<Progress> {
   });
 }
 
-export type Attention = Record<'late' | 'clearing' | 'payouts' | 'months' | 'deposits' | 'overdue' | 'accounts', number>;
+export type Attention = Record<'late' | 'clearing' | 'payouts' | 'months' | 'deposits' | 'overdue' | 'accounts' | 'renewals' | 'ownerFees', number>;
 
 /** What is waiting on someone, for the Overview. */
 export function attention(db: Db, tenantId: string): Promise<Attention> {
   return run(db, tenantId, async (tx) => {
+    const notice = await settingTx(tx, P.renewalNoticeDays);
     const [a] = await rows<Attention>(tx, sql`select
       (select count(distinct c.lease_id) from property.charges c join property.leases l on l.id = c.lease_id and l.tenant_id = c.tenant_id and l.status = 'active'
         where c.due_on < current_date and c.amount_minor > coalesce((select sum(x.amount_minor) from property.allocations x where x.charge_id = c.id and x.reversed_at is null), 0))::int as late,
@@ -132,7 +133,10 @@ export function attention(db: Db, tenantId: string): Promise<Attention> {
       (select count(id) from platform.reconciliations where status = 'prepared')::int as months,
       (select count(id) from property.deposit_dispositions where sent_at is null)::int as deposits,
       (select count(id) from property.deposit_dispositions where sent_at is null and due_on < current_date)::int as overdue,
-      (select count(id) from platform.party_bank_accounts where status = 'pending_verification')::int as accounts`);
+      (select count(id) from platform.party_bank_accounts where status = 'pending_verification')::int as accounts,
+      (select count(l.id) from property.leases l where l.status = 'active' and l.term_ends_on <= current_date + ${notice}::int
+        and not exists (select 1 from property.lease_terms t where t.lease_id = l.id and t.status = 'offered'))::int as renewals,
+      (select count(id) from property.owner_fees where status = 'open')::int as "ownerFees"`);
     return a!;
   });
 }

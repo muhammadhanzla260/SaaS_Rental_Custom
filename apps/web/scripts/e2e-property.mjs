@@ -117,6 +117,8 @@ check(await waitText('NEXT STEP · 3 OF 8'), 'guide moves on to the tenant');
 await press('Add tenant');
 const l = '[data-testid=lease-form]';
 await fill(l, 'startsOn', '2026-01-01');
+const leaseEnds = new Date(Date.now() + 60 * 86_400_000).toISOString().slice(0, 10);
+await fill(l, 'termEndsOn', leaseEnds);
 for (const [k, v] of Object.entries({ tenantName: 'Terry Tenant', tenantEmail: 'terry@example.test', rent: '1800' })) await fill(l, k, v);
 await press('Save tenant');
 check(await waitText('Rented to'), 'tenant added');
@@ -136,6 +138,8 @@ check(await jordan.page.waitForFunction(() => { const cells = [...document.query
 await jordan.shot('2-rent');
 
 await go(`/${SLUG}/property/payouts`);
+const fees = await jordan.page.$eval('[data-testid=owner-fees]', (e) => e.innerText).catch(() => '');
+check(/Placement/.test(fees) && fees.includes('$900.00') && /Paid/.test(fees), 'placement fee (half a month) taken when the rent cleared');
 await press('Move cleared fees to operating');
 check(await waitText('Fees recorded as moved'), 'fee moved');
 await press('Add trusted phone');
@@ -172,7 +176,7 @@ await sql`update platform.party_bank_accounts set verified_at = now() - interval
 
 await go(`/${SLUG}/property/payouts`);
 await press('Prepare payout batch');
-check(await waitText('Waiting for approval') && await waitText('$1,156.00'), 'batch prepared: $1,800 - $144 fee - $500 reserve = $1,156');
+check(await waitText('Waiting for approval') && await waitText('$256.00'), 'batch prepared: $1,800 - $144 fee - $900 placement - $500 reserve = $256');
 check(await jordan.page.evaluate(() => ![...document.querySelectorAll('main button')].some((b) => b.textContent.trim() === 'Approve')), 'preparer has no Approve button');
 await alex.go(`/${SLUG}/property/payouts`);
 await alex.press('Approve');
@@ -230,7 +234,7 @@ await op.type('#password', 'Owner-Pass-2026!x');
 await op.evaluate(() => document.querySelector('[data-testid=owner-accept] button').click());
 const sees = (n) => op.waitForFunction((x) => document.body.innerText.includes(x), { timeout: 30000 }, n).then(() => true, () => false);
 check(await sees('Hello, Olive'), 'owner creates a login from the link');
-check(await sees('Elm House') && await sees('$500.00') && await sees('$1,156.00'), 'owner sees their balance and payment');
+check(await sees('Elm House') && await sees('$500.00') && await sees('$256.00'), 'owner sees their balance and payment');
 check(!(await op.evaluate(() => document.body.innerText.includes('Terry'))), 'owner does not see the tenant');
 if (SHOTS) await op.screenshot({ path: `${SHOTS}/6-owner.png`, fullPage: true });
 await op.goto(`${BASE}/${SLUG}/property`, { waitUntil: 'networkidle2' });
@@ -250,8 +254,22 @@ await tp.evaluate(() => document.querySelector('[data-testid=owner-accept] butto
 const has = (n) => tp.waitForFunction((x) => document.body.innerText.includes(x), { timeout: 30000 }, n).then(() => true, () => false);
 check(await has('Hello, Terry') && await has('$1,800.00'), 'tenant sees their rent and payment');
 check(await tp.evaluate(() => [...document.querySelectorAll('table')].every((t) => t.getBoundingClientRect().right <= window.innerWidth + 1)), 'tenant tables fit a phone screen');
-check(!(await tp.evaluate(() => /Olive|1,156|\$144/.test(document.body.innerText))), 'tenant sees nothing of the owner');
+check(!(await tp.evaluate(() => /Olive|\$256\.00|\$144|\$900/.test(document.body.innerText))), 'tenant sees nothing of the owner');
 if (SHOTS) await tp.screenshot({ path: `${SHOTS}/7-tenant.png`, fullPage: true });
+
+// Renewal: the lease ends within 90 days, so it is listed; an offer is made and accepted.
+await go(`/${SLUG}/property/leases`);
+check(await waitText('Terry Tenant') && await waitText('No offer made yet'), 'lease ending soon is listed for renewal');
+await press('Offer renewal');
+await fill('[data-testid=offer-form]', 'rent', '1900');
+await press('Save offer');
+check(await waitText('Offered: $1,900.00'), 'renewal offered');
+jordan.page.on('dialog', (d) => d.accept());
+await press('Tenant accepted');
+check(await waitText('No leases are ending soon'), 'accepted renewal leaves the list');
+check(await waitText('$1,900.00'), 'lease shows the new rent');
+await go(`/${SLUG}/property/payouts`);
+check(/Renewal/.test(await jordan.page.$eval('[data-testid=owner-fees]', (e) => e.innerText)), 'renewal fee recorded for the owner');
 
 await go(`/${SLUG}/property/month-end`);
 await press('Minimum fees');
@@ -264,7 +282,6 @@ check(await waitText('Settings saved'), 'late fee set');
 
 // Move-out: Jordan records and prepares, Alex approves, the tenant sees the itemisation.
 await go(`/${SLUG}/property/move-out`);
-jordan.page.on('dialog', (d) => d.accept());
 const yesterday = new Date(Date.now() - 86_400_000).toISOString().slice(0, 10);
 await press('Record a move-out');
 await jordan.page.waitForSelector('[data-testid=moveout-form]');

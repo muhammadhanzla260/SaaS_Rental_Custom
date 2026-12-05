@@ -95,6 +95,7 @@ export const ORG_NAV: NavGroup[] = [
     items: [
       { id: 'property-overview', label: 'Overview', icon: 'overview', href: '/property', permission: 'property.view', vertical: 'property', exact: true },
       { id: 'properties', label: 'Properties', icon: 'locations', href: '/property/properties', permission: 'property.view', vertical: 'property' },
+      { id: 'property-leases', label: 'Leases & renewals', icon: 'calendar', href: '/property/leases', permission: 'property.view', vertical: 'property' },
       { id: 'property-rent', label: 'Rent', icon: 'payments', href: '/property/rent', permission: 'property.view', vertical: 'property' },
       { id: 'property-payouts', label: 'Owner payouts', icon: 'invoices', href: '/property/payouts', permission: 'property.view', vertical: 'property' },
       { id: 'property-move-out', label: 'Move-out', icon: 'orgs', href: '/property/move-out', permission: 'property.view', vertical: 'property' },

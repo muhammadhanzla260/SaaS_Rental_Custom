@@ -31,7 +31,7 @@ async function home(shares: number[] = [10_000]) {
   const owners: { partyId: string; shareBp: number }[] = [];
   for (const shareBp of shares) owners.push({ partyId: await person('owner'), shareBp });
   const p = await createProperty(db, tenantId, actor, { code: `H${++n}`, name: 'Home', line1: '1 Elm', city: 'San Antonio', region: 'TX', owners, managementBp: 800, startsOn: '2026-01-01' });
-  const leaseId = await createLease(db, tenantId, actor, { unitId: p.unitId, tenantPartyId: await person('tenant'), startsOn: '2026-01-01', rentMinor: 180_000 });
+  const leaseId = await createLease(db, tenantId, actor, { unitId: p.unitId, tenantPartyId: await person('tenant'), startsOn: '2026-01-01', rentMinor: 180_000, chargePlacementFee: false });
   return { ...p, leaseId, owners };
 }
 

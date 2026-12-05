@@ -10,7 +10,7 @@ import { P, propertySettings } from '@rental/property';
 import {
   addPayoutAccount, approveDisposition, markRefundSent, prepareDisposition, recordMoveOut, chargeLateFees, chargeMinimumFees, approvePayoutBatch, approveReconciliation, importBankStatement, issueOwnerStatements, matchByHand, prepareReconciliation, clearReceipt, createLease, createProperty, listProperties, markPayoutBatchSent, postCharge,
   preparePayoutBatch, recordManualReceipt, returnReceipt, setPropertySetting, setupTrustAccounting, transferEarnedFees, unitOf, verifyPayoutAccount,
-  voidPayoutBatch,
+  voidPayoutBatch, offerRenewal, decideRenewal, addOwnerFee, waiveOwnerFee, collectOwnerFees,
 } from '@rental/property/server';
 import type { ActionResult } from '@/lib/result';
 import { ActionError, requirePermission } from '../context';
@@ -90,7 +90,8 @@ export async function addLeaseAction(slug: string, _: unknown, f: FormData) {
     if (property.leaseId) throw new ActionError('This property already has a tenant.');
     if (!rentMinor || !text(f, 'tenantName') || !text(f, 'tenantEmail')) throw new ActionError('Fill in every field.');
     const tenant = await newPerson(ctx, text(f, 'tenantName'), text(f, 'tenantEmail'));
-    await createLease(db, ctx.tenant.id, ctx.actor, { unitId: await unitOf(db, ctx.tenant.id, propertyId), tenantPartyId: tenant.id, startsOn: text(f, 'startsOn'), rentMinor });
+    await createLease(db, ctx.tenant.id, ctx.actor, { unitId: await unitOf(db, ctx.tenant.id, propertyId), tenantPartyId: tenant.id, startsOn: text(f, 'startsOn'), rentMinor,
+      termEndsOn: text(f, 'termEndsOn') || null, chargePlacementFee: f.get('existing') !== 'on' });
     return 'Lease added';
   });
 }
@@ -214,6 +215,16 @@ export async function saveSettingsAction(slug: string, _: unknown, f: FormData) 
       [P.lateFeeMaxBp.key, basisPoints(f, 'lateFeeMax')],
       [P.lateFeeCompanyBp.key, basisPoints(f, 'lateFeeShare')],
       [P.depositRefundDays.key, whole('refundDays')],
+      [P.rentDueDay.key, whole('rentDueDay')],
+      [P.autoBillRent.key, f.get('autoBill') === 'on'],
+      [P.billDaysAhead.key, whole('billDaysAhead')],
+      [P.placementFeeMode.key, z.enum(['percent', 'flat']).parse(text(f, 'placementMode'))],
+      [P.placementFeeBp.key, basisPoints(f, 'placementPct')],
+      [P.placementFeeMinor.key, cents(f, 'placementFlat')],
+      [P.renewalFeeMinor.key, cents(f, 'renewalFee')],
+      [P.renewalNoticeDays.key, whole('renewalNotice')],
+      [P.renewalOfferDays.key, whole('offerDays')],
+      [P.minimumFeeAuto.key, f.get('minimumAuto') === 'on'],
     ];
     // Check every value before saving any, so a mistake changes nothing.
     for (const [key, value] of values) {
@@ -322,5 +333,44 @@ export async function refundSentAction(slug: string, _: unknown, f: FormData) {
   return act(slug, 'property.money', async (ctx) => {
     await markRefundSent(db, ctx.tenant.id, ctx.actor, uuid(f, 'id'));
     return 'Marked sent';
+  });
+}
+
+export async function offerRenewalAction(slug: string, _: unknown, f: FormData) {
+  return act(slug, 'property.manage', async (ctx) => {
+    await offerRenewal(db, ctx.tenant.id, ctx.actor, {
+      leaseId: uuid(f, 'leaseId'), rentMinor: cents(f, 'rent'), startsOn: text(f, 'startsOn') || undefined,
+      endsOn: f.get('monthly') === 'on' ? null : text(f, 'endsOn') || null, note: text(f, 'note') || undefined,
+    });
+    return "Renewal offered. Record the tenant's answer here.";
+  });
+}
+
+export async function decideRenewalAction(slug: string, _: unknown, f: FormData) {
+  return act(slug, 'property.manage', async (ctx) => {
+    const decision = z.enum(['accepted', 'declined', 'withdrawn']).parse(text(f, 'decision'));
+    await decideRenewal(db, ctx.tenant.id, ctx.actor, uuid(f, 'id'), decision);
+    return { accepted: 'Renewal accepted; the new rent starts with the new term', declined: 'Recorded as declined', withdrawn: 'Offer withdrawn' }[decision];
+  });
+}
+
+export async function addOwnerFeeAction(slug: string, _: unknown, f: FormData) {
+  return act(slug, 'property.money', async (ctx) => {
+    await addOwnerFee(db, ctx.tenant.id, ctx.actor, { propertyId: uuid(f, 'propertyId'), description: text(f, 'description'), amountMinor: cents(f, 'amount') });
+    return "Fee added. It is taken from the owner's cleared money as soon as there is some.";
+  });
+}
+
+export async function waiveOwnerFeeAction(slug: string, _: unknown, f: FormData) {
+  return act(slug, 'property.approve', async (ctx) => {
+    await waiveOwnerFee(db, ctx.tenant.id, ctx.actor, uuid(f, 'id'), text(f, 'reason'));
+    return 'Fee waived';
+  });
+}
+
+export async function collectOwnerFeesAction(slug: string, _: unknown, _f: FormData) {
+  return act(slug, 'property.money', async (ctx) => {
+    const n = await collectOwnerFees(db, ctx.tenant.id, ctx.actor);
+    return n ? "Fees taken from owners' cleared money" : 'Nothing could be taken yet: owners have no cleared money';
   });
 }

@@ -12,6 +12,15 @@ export const metadata = { title: 'Property settings' };
 
 const METHOD = { ach: 'Online (processor)', check: 'Check', money_order: 'Money order', cashiers_check: "Cashier's check", transfer_in: 'Bank transfer' } as const;
 
+function Check({ name, label, hint, on }: { name: string; label: string; hint?: string; on: boolean }) {
+  return (
+    <label className="flex items-start gap-2 text-sm sm:col-span-2">
+      <input type="checkbox" name={name} defaultChecked={on} className="mt-1" />
+      <span>{label}{hint && <span className="block text-xs text-fg-3">{hint}</span>}</span>
+    </label>
+  );
+}
+
 function Section({ title, sub, children }: { title: string; sub: string; children: ReactNode }) {
   return (
     <Card className="w-full p-5">
@@ -47,6 +56,26 @@ export default async function PropertySettingsPage({ params }: { params: Promise
           <Text label="Days a check takes to clear" name="clearingDays" inputMode="numeric" defaultValue={num(P.clearingDays.key)} hint="When to look at money still on hold" />
         </Section>
 
+        <Section title="Billing rent" sub="Rent bills are made for you each month from each lease's current rent.">
+          <Check name="autoBill" label="Bill rent automatically" hint="Off means you bill each month by hand on the Rent page." on={s[P.autoBillRent.key] as boolean} />
+          <Text label="Rent is due on day" name="rentDueDay" inputMode="numeric" hint="1 to 28" defaultValue={num(P.rentDueDay.key)} />
+          <Text label="Bill this many days early" name="billDaysAhead" inputMode="numeric" hint="So tenants see the bill before it is due" defaultValue={num(P.billDaysAhead.key)} />
+        </Section>
+
+        <Section title="Leasing fees" sub="Charged to the owner and taken from their cleared money in trust.">
+          <Choose label="Placement fee is" name="placementMode" defaultValue={s[P.placementFeeMode.key] as string}>
+            <option value="percent">A share of the first month's rent</option><option value="flat">A flat amount</option>
+          </Choose>
+          <Text label="Placement fee, % of a month's rent" name="placementPct" inputMode="decimal" hint="50 means half a month" defaultValue={num(P.placementFeeBp.key) / 100} />
+          <Text label="Placement fee, flat $" name="placementFlat" inputMode="decimal" hint="Used when the fee is flat" defaultValue={num(P.placementFeeMinor.key) / 100} />
+          <Text label="Renewal fee $" name="renewalFee" inputMode="decimal" hint="0 means none" defaultValue={num(P.renewalFeeMinor.key) / 100} />
+        </Section>
+
+        <Section title="Renewals" sub="When leases show up for renewal, and how long an offer stays open.">
+          <Text label="List leases ending within (days)" name="renewalNotice" inputMode="numeric" hint="15 to 180" defaultValue={num(P.renewalNoticeDays.key)} />
+          <Text label="An offer stays open (days)" name="offerDays" inputMode="numeric" defaultValue={num(P.renewalOfferDays.key)} />
+        </Section>
+
         <Section title="Late fees" sub="Off while the amount is 0. The legal limits here are placeholders: confirm them with counsel.">
           <Text label="Late fee $" name="lateFee" inputMode="decimal" hint="0 means no late fee" defaultValue={num(P.lateFeeMinor.key) / 100} />
           <Text label="Grace days" name="graceDays" inputMode="numeric" hint="Full days after the due date, at least 2" defaultValue={num(P.lateFeeGraceDays.key)} />
@@ -58,6 +87,7 @@ export default async function PropertySettingsPage({ params }: { params: Promise
           <Text label="Management fee %" name="fee" inputMode="decimal" defaultValue={num(P.managementBp.key) / 100} />
           <Text label="Minimum monthly fee $" name="minimumFee" inputMode="decimal" defaultValue={num(P.minimumFeeMinor.key) / 100} />
           <Text label="Repair reserve $" name="reserve" inputMode="decimal" defaultValue={num(P.reserveMinor.key) / 100} />
+          <Check name="minimumAuto" label="Charge the minimum fee automatically on the 1st" hint="Off means a person runs it at month end." on={s[P.minimumFeeAuto.key] as boolean} />
         </Section>
 
         <Section title="Paying owners" sub="When and how owners receive their money.">

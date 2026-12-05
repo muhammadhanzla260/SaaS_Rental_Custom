@@ -58,7 +58,8 @@ export function chargeLateFees(db: Db, tenantId: string, actor: Actor) {
 export function chargeMinimumFees(db: Db, tenantId: string, actor: Actor, period: string) {
   z.string().regex(/^\d{4}-(0[1-9]|1[0-2])$/).parse(period);
   return run(db, tenantId, async (tx) => {
-    const by = member(actor);
+    // A person at month end, or the scheduler when the workspace turned on the automatic run.
+    const by = actor.type === 'system' ? 'system' : member(actor);
     if (period >= (await today(tx)).slice(0, 7)) throw new OrgError('The month has not ended.', 'invalid');
     await tx.execute(sql`select pg_advisory_xact_lock(hashtextextended(${'payouts/' + tenantId}, 0))`);
     const accounts = await tx.execute<{ book_id: string; id: string; code: string }>(sql`

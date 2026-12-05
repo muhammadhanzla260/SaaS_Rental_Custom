@@ -77,4 +77,44 @@ export const P = {
     ...base, key: 'property.bank_cooling_off_hours', label: 'Wait after a bank account is verified (hours)', description: 'Protects against a fraudulent change. At least 24.',
     schema: z.number().int().min(24).max(720), default: 72, levels: ['workspace'],
   }),
+  rentDueDay: propertySettings.define({
+    ...base, key: 'property.rent_due_day', label: 'Rent due day', description: 'Day of the month rent is due.',
+    schema: z.number().int().min(1).max(28), default: 1, levels: perProperty,
+  }),
+  autoBillRent: propertySettings.define({
+    ...base, key: 'property.auto_bill_rent', label: 'Bill rent automatically', description: 'Each month, bill every active lease its rent on the due day.',
+    schema: z.boolean(), default: true, levels: perProperty,
+  }),
+  billDaysAhead: propertySettings.define({
+    ...base, key: 'property.bill_days_ahead', label: 'Days before the due day to bill', description: 'So tenants see the bill early. 0 bills on the due day.',
+    schema: z.number().int().min(0).max(20), default: 5, levels: perProperty,
+  }),
+  placementFeeMode: propertySettings.define({
+    ...base, key: 'property.placement_fee_mode', label: 'Placement fee is', description: 'A share of the first month\'s rent, or a flat amount.',
+    schema: z.enum(['percent', 'flat']), default: 'percent', levels: perProperty,
+  }),
+  placementFeeBp: propertySettings.define({
+    ...base, key: 'property.placement_fee_bp', label: 'Placement fee, share of a month\'s rent', description: 'In hundredths of a percent: 5000 is 50%. 0 means none.',
+    schema: z.number().int().min(0).max(20_000), default: 5_000, levels: perProperty,
+  }),
+  placementFeeMinor: propertySettings.define({
+    ...base, key: 'property.placement_fee_minor', label: 'Placement fee, flat amount', description: 'Used when the placement fee is flat. 0 means none.',
+    schema: minor, default: 0, levels: perProperty,
+  }),
+  renewalFeeMinor: propertySettings.define({
+    ...base, key: 'property.renewal_fee_minor', label: 'Renewal fee', description: 'Charged to the owner when a tenant renews. 0 means none.',
+    schema: minor, default: 20_000, levels: perProperty,
+  }),
+  renewalNoticeDays: propertySettings.define({
+    ...base, key: 'property.renewal_notice_days', label: 'Start renewals this many days before a lease ends', description: 'Leases ending within this window are listed for renewal.',
+    schema: z.number().int().min(15).max(180), default: 90, levels: perProperty,
+  }),
+  renewalOfferDays: propertySettings.define({
+    ...base, key: 'property.renewal_offer_days', label: 'Days a renewal offer stays open', description: 'After this the offer lapses unless accepted.',
+    schema: z.number().int().min(1).max(90), default: 30, levels: perProperty,
+  }),
+  minimumFeeAuto: propertySettings.define({
+    ...base, key: 'property.minimum_fee_auto', label: 'Charge the minimum fee automatically', description: 'On the 1st, for the month just ended. Off means a person runs it at month end.',
+    schema: z.boolean(), default: false, levels: ['workspace'],
+  }),
 };

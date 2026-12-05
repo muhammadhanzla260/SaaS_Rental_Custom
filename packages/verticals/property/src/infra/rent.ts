@@ -13,6 +13,7 @@ import { managementFee, splitByShares, type Share } from '../domain/money-rules'
 import { P } from '../domain/settings';
 import { settingTx } from './config';
 import { insertChargeTx } from './setup';
+import { collectOwnerFeesTx } from './owner-fees';
 
 type Lease = { id: string; property_id: string; tenant_party_id: string };
 type Receipt = {
@@ -120,6 +121,8 @@ export async function applyReceiptsTx(tx: Tx, tenantId: string, actor: Actor, le
       await tx.execute(sql`update property.allocations set journal_entry_id = ${entryId} where id = ${allocationId}`);
     }
   }
+  // Owner fees waiting for money are taken as soon as it is there (cleared money only).
+  await collectOwnerFeesTx(tx, tenantId, actor, lease.property_id);
 }
 
 /** Bill rent or a deposit; money already waiting on the lease pays it at once. */
@@ -214,6 +217,8 @@ export async function clearReceiptTx(tx: Tx, tenantId: string, actor: Actor, rec
     where a.receipt_id = ${receipt.id} and h.released_at is null`);
   await tx.execute(sql`update property.receipts set status = 'cleared', cleared_at = now(), clear_entry_id = ${entryId} where id = ${receipt.id}`);
   await audit(tx, tenantId, actor, { type: 'receipt', id: receipt.id }, 'receipt.cleared');
+  const [l] = await tx.execute<{ property_id: string }>(sql`select property_id from property.leases where id = ${receipt.lease_id}`);
+  await collectOwnerFeesTx(tx, tenantId, actor, l!.property_id);
   return true;
 }
 

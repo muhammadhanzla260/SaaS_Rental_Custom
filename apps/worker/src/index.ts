@@ -27,6 +27,7 @@ import {
 import { dispatchDue } from '@rental/messaging';
 import { balanceCharger, expireLapsedHolds, reconcileStripe, syncQuickBooks } from '@rental/payments';
 import { carsEnabled, expireStaleHolds, registerCarMessages } from '@rental/cars/server';
+import { chargeMinimumFees, runPropertySchedule } from '@rental/property/server';
 
 config({ path: resolve(import.meta.dirname, '../../../.env'), quiet: true });
 
@@ -41,13 +42,18 @@ const app = createDb(process.env.DATABASE_URL!, { max: 5 });
 const hooks = { chargeBalance: balanceCharger(app.db) };
 
 /** Jobs that run per workspace (seconds between runs). */
-const WORKSPACE_JOBS: Record<string, number> = { reconcile_payments: 900, cars_expire_holds: 60, sync_accounting: 600, verify_ledger: 86_400 };
+const WORKSPACE_JOBS: Record<string, number> = { reconcile_payments: 900, cars_expire_holds: 60, sync_accounting: 600, verify_ledger: 86_400, property_daily: 3_600 };
 
 const workspaceJobHandlers: Record<string, (tenantId: string) => Promise<void>> = {
   /** Client money: balances must equal the journal lines. A difference fails the job, which logs an error. */
   verify_ledger: async (tenantId) => {
     const problems = await verifyWorkspaceBooks(app.db, tenantId);
     if (problems) throw new Error(`Ledger check found ${problems} problem(s); see platform.ledger_exceptions`);
+  },
+
+  /** Property management: rent bills that are due (safe to repeat hourly), and the automatic minimum fee if turned on. */
+  property_daily: async (tenantId) => {
+    await runPropertySchedule(app.db, tenantId, (period) => chargeMinimumFees(app.db, tenantId, { type: 'system' }, period));
   },
 
   /** Car holds that were never confirmed give their car back (only workspaces running car rental). */

@@ -37,7 +37,7 @@ beforeAll(async () => {
   for (const i of [0, 1]) {
     const partyId = await person(`owner${i}`);
     const p = await createProperty(db, tenantId, staff, { code: `H${i}`, name: `Home ${i}`, line1: '1', city: 'Austin', region: 'TX', owners: [{ partyId, shareBp: 10_000 }], managementBp: 800, startsOn: '2026-01-01' });
-    const leaseId = await createLease(db, tenantId, staff, { unitId: p.unitId, tenantPartyId: await person(`tenant${i}`), startsOn: '2026-01-01', rentMinor: 100_000 * (i + 1) });
+    const leaseId = await createLease(db, tenantId, staff, { unitId: p.unitId, tenantPartyId: await person(`tenant${i}`), startsOn: '2026-01-01', rentMinor: 100_000 * (i + 1), chargePlacementFee: false });
     await postCharge(db, tenantId, staff, { leaseId, code: 'rent', amountMinor: 100_000 * (i + 1), dueOn: '2026-11-01' });
     await recordManualReceipt(db, tenantId, staff, { leaseId, amountMinor: 100_000 * (i + 1), method: 'check', idempotencyKey: `p${i}-${run}` });
     homes.push({ partyId, propertyId: p.propertyId });

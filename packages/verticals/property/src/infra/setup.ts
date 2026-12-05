@@ -5,6 +5,10 @@
 import { randomUUID } from 'node:crypto';
 import { sql, type SQL } from 'drizzle-orm';
 import { z } from 'zod';
+import { placementFee } from '../domain/money-rules';
+import { P } from '../domain/settings';
+import { settingTx } from './config';
+import { insertOwnerFeeTx } from './owner-fees';
 import { addPartyRoleTx, audit, encryptSecret, OPERATING_CHART, OrgError, seedChartTx, TRUST_CHART, withTenant, type Actor, type Db, type Tx } from '@rental/db';
 
 const money = z.number().int().nonnegative().max(Number.MAX_SAFE_INTEGER);
@@ -73,7 +77,13 @@ export function createProperty(db: Db, tenantId: string, actor: Actor, input: z.
   }, { verticals: 'all' });
 }
 
-const leaseSchema = z.object({ unitId: z.uuid(), tenantPartyId: z.uuid(), startsOn: z.iso.date(), rentMinor: money.positive() });
+const leaseSchema = z.object({
+  unitId: z.uuid(), tenantPartyId: z.uuid(), startsOn: z.iso.date(), rentMinor: money.positive(),
+  /** End of the fixed term; none means month to month. */
+  termEndsOn: z.iso.date().nullish(),
+  /** False for a tenant already in place when the property comes under management. */
+  chargePlacementFee: z.boolean().default(true),
+}).refine((l) => !l.termEndsOn || l.termEndsOn > l.startsOn, { message: 'The lease must end after it starts.', path: ['termEndsOn'] });
 
 export function createLease(db: Db, tenantId: string, actor: Actor, input: z.input<typeof leaseSchema>) {
   const l = leaseSchema.parse(input);
@@ -82,10 +92,19 @@ export function createLease(db: Db, tenantId: string, actor: Actor, input: z.inp
     if (!unit[0]) throw new OrgError('Unit not found.', 'not_found');
     await addPartyRoleTx(tx, tenantId, actor, l.tenantPartyId, 'tenant');
     const num = await tx.execute<{ number: string }>(sql`select app_next_number('lease', 'L-', 5) as number`);
-    const rows = await tx.execute<{ id: string }>(sql`insert into property.leases (tenant_id, number, unit_id, property_id, tenant_party_id, occupancy, rent_minor)
-      values (${tenantId}, ${num[0]!.number}, ${l.unitId}, ${unit[0].property_id}, ${l.tenantPartyId}, daterange(${l.startsOn}::date, null), ${l.rentMinor}) returning id`);
-    await audit(tx, tenantId, actor, { type: 'lease', id: rows[0]!.id }, 'lease.created', { number: num[0]!.number });
-    return rows[0]!.id;
+    const rows = await tx.execute<{ id: string }>(sql`insert into property.leases (tenant_id, number, unit_id, property_id, tenant_party_id, occupancy, rent_minor, term_ends_on)
+      values (${tenantId}, ${num[0]!.number}, ${l.unitId}, ${unit[0].property_id}, ${l.tenantPartyId}, daterange(${l.startsOn}::date, null), ${l.rentMinor}, ${l.termEndsOn ?? null}) returning id`);
+    const leaseId = rows[0]!.id;
+    const by = actor.userId ?? actor.type;
+    await tx.execute(sql`insert into property.lease_terms (tenant_id, lease_id, kind, starts_on, ends_on, rent_minor, status, offered_by, decided_by, decided_at)
+      values (${tenantId}, ${leaseId}, 'initial', ${l.startsOn}, ${l.termEndsOn ?? null}, ${l.rentMinor}, 'accepted', ${by}, ${by}, now())`);
+    await audit(tx, tenantId, actor, { type: 'lease', id: leaseId }, 'lease.created', { number: num[0]!.number, termEndsOn: l.termEndsOn ?? null });
+    if (l.chargePlacementFee) {
+      const p = unit[0].property_id;
+      const fee = placementFee(l.rentMinor, await settingTx(tx, P.placementFeeMode, p), await settingTx(tx, P.placementFeeBp, p), await settingTx(tx, P.placementFeeMinor, p));
+      await insertOwnerFeeTx(tx, tenantId, actor, { propertyId: p, leaseId, kind: 'placement', description: `Placement fee, lease ${num[0]!.number}`, amountMinor: fee, sourceKey: `placement:${leaseId}` });
+    }
+    return leaseId;
   }, { verticals: 'all' });
 }
 

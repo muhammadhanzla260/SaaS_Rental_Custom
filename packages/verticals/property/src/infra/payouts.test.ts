@@ -52,7 +52,7 @@ beforeAll(async () => {
     owners: [{ partyId: ownerParty, shareBp: 10_000 }], managementBp: 800, reserveTargetMinor: 50_000, startsOn: '2026-01-01',
   });
   propertyId = p.propertyId;
-  leaseId = await createLease(db, tenantId, bookkeeper, { unitId: p.unitId, tenantPartyId: await person('terry'), startsOn: '2026-01-01', rentMinor: 180_000 });
+  leaseId = await createLease(db, tenantId, bookkeeper, { unitId: p.unitId, tenantPartyId: await person('terry'), startsOn: '2026-01-01', rentMinor: 180_000, chargePlacementFee: false });
   await postCharge(db, tenantId, bookkeeper, { leaseId, code: 'rent', amountMinor: 180_000, dueOn: today });
 });
 

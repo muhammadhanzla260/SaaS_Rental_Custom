@@ -77,6 +77,11 @@ export default async function PropertiesPage({ params, searchParams }: { params:
                         <Text label="Tenant's email" name="tenantEmail" type="email" hint="Used for their tenant login" />
                         <Text label="Monthly rent $" name="rent" inputMode="decimal" />
                         <Text label="Lease starts" name="startsOn" type="date" defaultValue={today(ctx.tenant.timezone)} />
+                        <Text label="Lease ends" name="termEndsOn" type="date" required={false} hint="Leave empty for month to month. Used for renewal reminders." />
+                        <label className="flex items-start gap-2 text-sm">
+                          <input type="checkbox" name="existing" className="mt-1" />
+                          <span>This tenant was already living here when you took over<span className="block text-xs text-fg-3">No placement fee is charged to the owner.</span></span>
+                        </label>
                       </Panel>
                     )}
                   </>

@@ -1,9 +1,9 @@
 import Link from 'next/link';
 import { P } from '@rental/property';
-import { listOwners, listPayoutBatches, portalStates, trustSummary, workspaceSettings } from '@rental/property/server';
+import { listOwnerFees, listOwners, listPayoutBatches, listProperties, portalStates, trustSummary, workspaceSettings } from '@rental/property/server';
 import { Card, CardHeader, EmptyState, Notice, PageTitle, Pill } from '@/components/kit/core';
 import {
-  addBankAction, approveBatchAction, markSentAction, prepareBatchAction, transferFeesAction, verifyBankAction, verifyPhoneAction, voidBatchAction,
+  addBankAction, addOwnerFeeAction, collectOwnerFeesAction, waiveOwnerFeeAction, approveBatchAction, markSentAction, prepareBatchAction, transferFeesAction, verifyBankAction, verifyPhoneAction, voidBatchAction,
 } from '@/server/actions/property';
 import { db } from '@/server/db';
 import { pageContext } from '@/server/guards';
@@ -18,8 +18,9 @@ export const metadata = { title: 'Owner payouts' };
 export default async function PayoutsPage({ params }: { params: Promise<{ tenant: string }> }) {
   const { tenant: slug } = await params;
   const ctx = await pageContext(slug, 'property.view');
-  const [trust, batches, owners, settings, portal] = await Promise.all([
+  const [trust, batches, owners, settings, portal, fees, properties] = await Promise.all([
     trustSummary(db, ctx.tenant.id), listPayoutBatches(db, ctx.tenant.id), listOwners(db, ctx.tenant.id), workspaceSettings(db, ctx.tenant.id), portalStates(db, ctx.tenant.id, 'owner'),
+    listOwnerFees(db, ctx.tenant.id), listProperties(db, ctx.tenant.id),
   ]);
   const money = ctx.can('property.money');
   const approver = ctx.can('property.approve');
@@ -110,6 +111,45 @@ export default async function PayoutsPage({ params }: { params: Promise<{ tenant
           })}
         </div>
       </div>
+
+      <Card className="p-0" id="owner-fees" data-testid="owner-fees">
+        <div className="flex flex-wrap items-start justify-between gap-3 p-5 pb-2">
+          <CardHeader title="Fees owners owe you" sub="Placement and renewal fees, and any you add. Each is taken from the owner's cleared money as soon as there is some, before the owner is paid." />
+          {money && (
+            <div className="flex flex-wrap gap-2">
+              <ActionForm action={collectOwnerFeesAction.bind(null, slug)} submit="Take what is available now" variant="secondary" />
+              {properties.length > 0 && (
+                <Panel label="Add a fee" title="Add a fee for an owner" sub="For example an inspection or a key replacement the owner agreed to." action={addOwnerFeeAction.bind(null, slug)} submit="Save fee" testId="owner-fee-form" variant="secondary">
+                  <Choose label="Property" name="propertyId">{properties.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}</Choose>
+                  <Text label="What it is for" name="description" />
+                  <Text label="Amount $" name="amount" inputMode="decimal" />
+                </Panel>
+              )}
+            </div>
+          )}
+        </div>
+        {fees.length === 0 ? <EmptyState title="No owner fees yet" sub="A placement fee is added when you add a new tenant." /> : (
+          <Table head={['Added', 'Property', 'Fee', 'Amount', 'Taken so far', 'Status', '']}>
+            {fees.map((x) => (
+              <tr key={x.id}>
+                <td className="mono">{x.createdAt}</td>
+                <td>{x.property}</td>
+                <td><span className="font-medium">{({ placement: 'Placement', renewal: 'Renewal', other: 'Other' })[x.kind]}</span><span className="block text-xs text-fg-3">{x.description}</span></td>
+                <td className="mono">{usd(x.amount)}</td>
+                <td className="mono">{usd(x.collected)}</td>
+                <td><Pill tone={x.status === 'collected' ? 'success' : x.status === 'waived' ? 'neutral' : 'warning'}>{x.status === 'collected' ? 'Paid' : x.status === 'waived' ? 'Waived' : 'Owed'}</Pill></td>
+                <td className="text-end">
+                  {x.status === 'open' && approver && (
+                    <Panel label="Waive" title="Waive the rest of this fee" sub={`${usd(Number(x.amount) - Number(x.collected))} is still owed. What was already taken stays taken.`} action={waiveOwnerFeeAction.bind(null, slug)} submit="Waive fee" hidden={{ id: x.id }} variant="secondary" plus={false}>
+                      <Text label="Reason" name="reason" />
+                    </Panel>
+                  )}
+                </td>
+              </tr>
+            ))}
+          </Table>
+        )}
+      </Card>
     </Page>
   );
 }

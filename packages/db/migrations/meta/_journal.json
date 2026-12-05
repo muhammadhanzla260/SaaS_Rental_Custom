@@ -575,6 +575,13 @@
       "when": 1795243778183,
       "tag": "0082_move_out",
       "breakpoints": true
+    },
+    {
+      "idx": 83,
+      "version": "7",
+      "when": 1795243838183,
+      "tag": "0083_lease_terms_owner_fees",
+      "breakpoints": true
     }
   ]
 }

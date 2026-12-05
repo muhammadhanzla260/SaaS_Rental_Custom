@@ -10,6 +10,7 @@ import { audit, encryptSecret, OrgError, postLedgerEntriesTx, type Actor, type D
 import { run, today } from './run';
 import { P } from '../domain/settings';
 import { settingTx } from './config';
+import { collectOwnerFeesTx } from './owner-fees';
 
 
 function member(actor: Actor): string {
@@ -132,6 +133,8 @@ export function preparePayoutBatch(db: Db, tenantId: string, actor: Actor) {
     await lockPayouts(tx, tenantId);
     const [open] = await tx.execute(sql`select 1 from property.payout_batches where status = 'prepared'`);
     if (open) throw new OrgError('A payout batch is already waiting for approval.', 'conflict');
+    // Fees the owner owes come out before the owner is paid.
+    await collectOwnerFeesTx(tx, tenantId, actor);
     const [batch] = await tx.execute<{ id: string }>(sql`insert into property.payout_batches (tenant_id, prepared_by) values (${tenantId}, ${by}) returning id`);
     const skipped: (Available & { reason: string })[] = [];
     let total = 0;

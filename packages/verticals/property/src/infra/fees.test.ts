@@ -38,7 +38,7 @@ async function home(rent: number, minimumMinor: number) {
     (await createCustomer(db, tenantId, staff, customerSchema.parse({ firstName: who, lastName: 'P', email: `${who}-${randomUUID().slice(0, 6)}@example.test`, address: { country: 'US' } }))).id;
   const ownerParty = await person('owner');
   const p = await createProperty(db, tenantId, staff, { code: 'H', name: 'Home', line1: '1', city: 'Austin', region: 'TX', owners: [{ partyId: ownerParty, shareBp: 10_000 }], managementBp: 800, minimumMinor, startsOn: '2020-01-01' });
-  const leaseId = await createLease(db, tenantId, staff, { unitId: p.unitId, tenantPartyId: await person('tenant'), startsOn: '2020-01-01', rentMinor: rent });
+  const leaseId = await createLease(db, tenantId, staff, { unitId: p.unitId, tenantPartyId: await person('tenant'), startsOn: '2020-01-01', rentMinor: rent, chargePlacementFee: false });
   const funds = async () => Number((await withTenant(db, tenantId, (tx) => tx.execute<{ n: string }>(sql`
     select coalesce(sum(b.balance_minor), 0)::text as n from platform.ledger_balances b join platform.ledger_accounts a on a.id = b.account_id where a.code = '2000'`)))[0]!.n);
   return { tenantId, leaseId, ownerParty, propertyId: p.propertyId, funds };

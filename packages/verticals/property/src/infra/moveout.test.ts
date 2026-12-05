@@ -44,7 +44,7 @@ beforeAll(async () => {
   const person = async (who: string) =>
     (await createCustomer(db, tenantId, a, customerSchema.parse({ firstName: who, lastName: 'P', email: `${who}-${run}@example.test`, address: { country: 'US' } }))).id;
   const p = await createProperty(db, tenantId, a, { code: 'H', name: 'Home', line1: '1', city: 'Austin', region: 'TX', owners: [{ partyId: await person('owner'), shareBp: 10_000 }], managementBp: 800, startsOn: '2020-01-01' });
-  leaseId = await createLease(db, tenantId, a, { unitId: p.unitId, tenantPartyId: await person('tenant'), startsOn: '2020-01-01', rentMinor: 100_000 });
+  leaseId = await createLease(db, tenantId, a, { unitId: p.unitId, tenantPartyId: await person('tenant'), startsOn: '2020-01-01', rentMinor: 100_000, chargePlacementFee: false });
 });
 
 afterAll(async () => {

@@ -249,6 +249,9 @@ importers:
       '@rental/payments':
         specifier: workspace:*
         version: link:../../packages/payments
+      '@rental/property':
+        specifier: workspace:*
+        version: link:../../packages/verticals/property
       dotenv:
         specifier: 18.0.6
         version: 18.0.6
