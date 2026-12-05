@@ -29,7 +29,7 @@ export default async function TenantPage({ params }: { params: Promise<{ tenant:
       <Card className="p-4">
         <CardHeader title="Your payments" />
         {payments.length === 0 ? <EmptyState title="No payments yet" /> : (
-          <Table head={['Date', 'How', 'Amount', 'Status']}>
+          <Table fit head={['Date', 'How', 'Amount', 'Status']}>
             {payments.map((p, i) => (
               <tr key={i}><td>{p.date}</td><td>{METHOD[p.method]}</td><td className="mono">{usd(p.amount)}</td>
                 <td><Pill tone={STATUS[p.status][0]}>{STATUS[p.status][1]}</Pill></td></tr>
@@ -40,7 +40,7 @@ export default async function TenantPage({ params }: { params: Promise<{ tenant:
       <Card className="p-4">
         <CardHeader title="What you were billed" />
         {charges.length === 0 ? <EmptyState title="Nothing billed yet" /> : (
-          <Table head={['Due', 'For', 'Amount', 'Paid']}>
+          <Table fit head={['Due', 'For', 'Amount', 'Paid']}>
             {charges.map((c, i) => (
               <tr key={i}><td>{c.due}</td><td>{c.code === 'deposit' ? 'Security deposit' : 'Rent'}</td><td className="mono">{usd(c.amount)}</td><td className="mono">{usd(c.paid)}</td></tr>
             ))}

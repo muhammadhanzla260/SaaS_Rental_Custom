@@ -24,7 +24,7 @@ export default async function OwnerPage({ params }: { params: Promise<{ tenant: 
       </div>
       <Card className="p-0">
         {properties.length === 0 ? <EmptyState title="No properties yet" /> : (
-          <Table head={['Property', 'Held for you', 'Still clearing']}>
+          <Table fit head={['Property', 'Held for you', 'Still clearing']}>
             {properties.map((p) => (
               <tr key={p.id}><td>{p.name}<span className="block text-fg-3">{p.line1}, {p.city}</span></td><td className="mono">{usd(p.balance)}</td><td className="mono">{usd(p.clearing)}</td></tr>
             ))}
@@ -34,7 +34,7 @@ export default async function OwnerPage({ params }: { params: Promise<{ tenant: 
       <Card className="p-4">
         <CardHeader title="Payments to you" />
         {payouts.length === 0 ? <EmptyState title="No payments yet" /> : (
-          <Table head={['Date', 'Property', 'Amount', 'Status']}>
+          <Table fit head={['Date', 'Property', 'Amount', 'Status']}>
             {payouts.map((p, i) => (
               <tr key={i}><td>{p.date}</td><td>{p.property}</td><td className="mono">{usd(p.amount)}</td>
                 <td><Pill tone={p.status === 'sent' ? 'success' : 'info'}>{p.status === 'sent' ? 'Sent' : 'Approved'}</Pill></td></tr>
@@ -50,7 +50,7 @@ export default async function OwnerPage({ params }: { params: Promise<{ tenant: 
             <p className="py-2 text-sm text-fg-2">
               Brought forward {usd(s.beginning)} · rent {usd(s.receipts)} · fees {usd(s.fees)} · paid to you {usd(s.payouts)} · other {usd(s.other)}
             </p>
-            <Table head={['Date', 'Property', 'What', 'Amount']}>
+            <Table fit head={['Date', 'Property', 'What', 'Amount']}>
               {s.lines.map((l, i) => <tr key={i}><td>{l.date}</td><td>{l.property}</td><td>{l.what}</td><td className="mono">{usd(l.amount)}</td></tr>)}
             </Table>
           </details>

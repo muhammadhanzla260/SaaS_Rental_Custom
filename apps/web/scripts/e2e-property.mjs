@@ -234,6 +234,7 @@ await tp.type('#password', 'Tenant-Pass-2026!x');
 await tp.evaluate(() => document.querySelector('[data-testid=owner-accept] button').click());
 const has = (n) => tp.waitForFunction((x) => document.body.innerText.includes(x), { timeout: 30000 }, n).then(() => true, () => false);
 check(await has('Hello, Terry') && await has('$1,800.00'), 'tenant sees their rent and payment');
+check(await tp.evaluate(() => [...document.querySelectorAll('table')].every((t) => t.getBoundingClientRect().right <= window.innerWidth + 1)), 'tenant tables fit a phone screen');
 check(!(await tp.evaluate(() => /Olive|1,156|\$144/.test(document.body.innerText))), 'tenant sees nothing of the owner');
 if (SHOTS) await tp.screenshot({ path: `${SHOTS}/7-tenant.png`, fullPage: true });
 

@@ -23,10 +23,11 @@ export function Choose({ label, name, id, defaultValue, children }: { label: str
   );
 }
 
-export function Table({ head, children }: { head: string[]; children: ReactNode }) {
+/** `fit` keeps a short table inside a phone screen; wide staff tables scroll instead. */
+export function Table({ head, children, fit }: { head: string[]; children: ReactNode; fit?: boolean }) {
   return (
     <div className="overflow-x-auto">
-      <table className="w-full min-w-[640px] text-sm">
+      <table className={`w-full text-sm ${fit ? 'max-sm:text-[13px] max-sm:[&_td]:px-1.5 max-sm:[&_th]:px-1.5' : 'min-w-[640px]'}`}>
         <thead>
           <tr className="border-b border-subtle text-[12px] uppercase tracking-wide text-fg-3">
             {head.map((h) => <th key={h} className="px-3 py-2 text-start font-semibold">{h}</th>)}
