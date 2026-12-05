@@ -1,6 +1,6 @@
 'use client';
 
-import { startTransition, useActionState, useEffect, useRef, type ReactNode } from 'react';
+import { useRef, useState, useTransition, type ReactNode } from 'react';
 import { Button } from '@/components/kit/core';
 import { useToast } from '@/components/kit/overlays';
 import type { ActionResult } from '@/lib/result';
@@ -16,24 +16,26 @@ export function ActionForm({ action, submit, variant = 'primary', hidden, childr
 }) {
   const toast = useToast();
   const ref = useRef<HTMLFormElement>(null);
-  const [result, dispatch, pending] = useActionState<ActionResult | null, FormData>(action, null);
-  useEffect(() => {
-    if (!result) return;
-    toast(result.ok ? (result.message ?? 'Saved') : result.error, result.ok ? 'ok' : 'error');
-    if (result.ok && reset) ref.current?.reset();
-  }, [result, toast, reset]);
+  const [error, setError] = useState<string | null>(null);
+  const [pending, startTransition] = useTransition();
   return (
     // A plain onSubmit keeps what was typed when the action refuses it.
     <form ref={ref} className={className} data-testid={testId} onSubmit={(e) => {
       e.preventDefault();
       if (confirm && !window.confirm(confirm)) return;
       const data = new FormData(e.currentTarget);
-      startTransition(() => dispatch(data));
+      startTransition(async () => {
+        // Shown from here, not from an effect: a successful action often removes this very form.
+        const result = await action(null, data);
+        setError(result.ok ? null : result.error);
+        toast(result.ok ? (result.message ?? 'Saved') : result.error, result.ok ? 'ok' : 'error');
+        if (result.ok && reset) ref.current?.reset();
+      });
     }}>
       {Object.entries(hidden ?? {}).map(([k, v]) => <input key={k} type="hidden" name={k} value={v} />)}
       {children}
       <Button type="submit" size="sm" variant={variant} pending={pending}>{submit}</Button>
-      {result && !result.ok && <p role="alert" className="basis-full text-xs font-medium text-danger">{result.error}</p>}
+      {error && <p role="alert" className="basis-full text-xs font-medium text-danger">{error}</p>}
     </form>
   );
 }

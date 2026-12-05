@@ -66,7 +66,7 @@ const { go, fill, press, waitText, text } = jordan;
 await go(`/${SLUG}`);
 check(jordan.page.url().endsWith(`/${SLUG}/property`), 'Home of a property workspace is Properties');
 const nav = await jordan.page.$$eval('nav a', (as) => as.map((a) => a.textContent?.trim()));
-check(['Properties', 'Rent', 'Owner payouts', 'Property settings'].every((x) => nav.includes(x)), 'property workspace shows its menu');
+check(['Properties', 'Rent', 'Owner payouts', 'Month end', 'Property settings'].every((x) => nav.includes(x)), 'property workspace shows its menu');
 
 for (const k of ['trust', 'operating']) {
   await fill('[data-testid=trust-form]', `${k}Institution`, 'Test Bank');
@@ -150,6 +150,27 @@ await go(`/${SLUG}/property/payouts`);
 check((await text()).includes('day 15'), 'new payout day shown');
 await go(`/${SLUG}/property/settings`);
 await jordan.shot('4-settings');
+
+// Month end for last month: nothing moved in it, so an empty statement at zero reconciles.
+const last = new Date(Date.UTC(new Date().getUTCFullYear(), new Date().getUTCMonth() - 1, 1)).toISOString().slice(0, 7);
+await go(`/${SLUG}/property/month-end`);
+const s = '[data-testid=statement-form]';
+for (const [k, v] of Object.entries({ period: last, opening: '0', closing: '5', csv: '' })) await fill(s, k, v);
+await press('Import');
+check(await waitText('does not equal the closing balance'), 'a statement that does not add up is refused');
+await fill(s, 'closing', '0');
+await press('Import');
+check(await waitText('Imported'), 'bank statement imported');
+await press('Prepare');
+check(await waitText('A second person approves'), 'reconciliation prepared; preparer cannot approve');
+await alex.go(`/${SLUG}/property/month-end`);
+alex.page.on('dialog', (d) => d.accept());
+await alex.press('Approve month');
+check(await alex.waitText('Month approved'), 'second person approved the month');
+await alex.shot('5-month-end');
+await go(`/${SLUG}/property/month-end`);
+await press('Issue owner statements');
+check(await waitText('Statements were already issued') || await waitText('statement(s) issued'), 'issuing statements for a quiet month is harmless');
 
 await go('/freedom-fun-demo/property');
 check(await jordan.page.evaluate(() => /not found|404/i.test(document.body.innerText)), 'an events workspace has no property pages');

@@ -94,6 +94,7 @@ export const ORG_NAV: NavGroup[] = [
       { id: 'properties', label: 'Properties', icon: 'locations', href: '/property', permission: 'property.view', vertical: 'property' },
       { id: 'property-rent', label: 'Rent', icon: 'payments', href: '/property/rent', permission: 'property.view', vertical: 'property' },
       { id: 'property-payouts', label: 'Owner payouts', icon: 'invoices', href: '/property/payouts', permission: 'property.view', vertical: 'property' },
+      { id: 'property-month-end', label: 'Month end', icon: 'reports', href: '/property/month-end', permission: 'property.view', vertical: 'property', match: ['/property/month-end/'] },
       { id: 'property-settings', label: 'Property settings', icon: 'plans', href: '/property/settings', permission: 'settings.manage', vertical: 'property' },
     ],
   },

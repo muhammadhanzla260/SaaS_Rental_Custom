@@ -8,7 +8,7 @@ import { createCustomer, setVerifiedPhone } from '@rental/db';
 import { parseMajor } from '@rental/kernel';
 import { P, propertySettings } from '@rental/property';
 import {
-  addPayoutAccount, approvePayoutBatch, clearReceipt, createLease, createProperty, listProperties, markPayoutBatchSent, postCharge,
+  addPayoutAccount, approvePayoutBatch, approveReconciliation, importBankStatement, issueOwnerStatements, matchByHand, prepareReconciliation, clearReceipt, createLease, createProperty, listProperties, markPayoutBatchSent, postCharge,
   preparePayoutBatch, recordManualReceipt, returnReceipt, setPropertySetting, setupTrustAccounting, transferEarnedFees, unitOf, verifyPayoutAccount,
   voidPayoutBatch,
 } from '@rental/property/server';
@@ -141,7 +141,12 @@ export async function prepareBatchAction(slug: string, _: unknown, _f: FormData)
 
 export async function approveBatchAction(slug: string, _: unknown, f: FormData) {
   return act(slug, 'property.approve', async (ctx) => {
-    await approvePayoutBatch(db, ctx.tenant.id, ctx.actor, uuid(f, 'id'));
+    try {
+      await approvePayoutBatch(db, ctx.tenant.id, ctx.actor, uuid(f, 'id'));
+    } catch (e) {
+      if (/NOT_RECONCILED/.test((e as { cause?: Error }).cause?.message ?? '')) throw new ActionError('Approve last month under Month end first.');
+      throw e;
+    }
     return 'Approved. Now pay at the bank, then mark it sent.';
   });
 }
@@ -210,5 +215,53 @@ export async function saveSettingsAction(slug: string, _: unknown, f: FormData) 
     }
     for (const [key, value] of values) await setPropertySetting(db, ctx.tenant.id, ctx.actor, key, value);
     return 'Settings saved';
+  });
+}
+
+/** A balance, which may be zero or negative. */
+function balance(f: FormData, k: string): number {
+  const v = text(f, k).replaceAll(',', '').replace(/^\$/, '');
+  if (!/^-?\d{1,10}(\.\d{1,2})?$/.test(v)) throw new ActionError('Enter the balance like 2300.00.');
+  return parseMajor(v, 'USD').amount;
+}
+
+export async function importStatementAction(slug: string, _: unknown, f: FormData) {
+  return act(slug, 'property.money', async (ctx) => {
+    const csv = String(f.get('csv') ?? '');
+    if (csv.length > 200_000) throw new ActionError('That statement is too large.');
+    const r = await importBankStatement(db, ctx.tenant.id, ctx.actor, { period: text(f, 'period'), opening: balance(f, 'opening'), closing: balance(f, 'closing'), csv });
+    return `Imported. ${r.matched} line(s) matched by themselves.`;
+  });
+}
+
+export async function matchAction(slug: string, _: unknown, f: FormData) {
+  return act(slug, 'property.money', async (ctx) => {
+    const cash = f.getAll('cash').map((v) => {
+      const [entryId, lineNo] = String(v).split(':');
+      return { entryId: z.uuid().parse(entryId), lineNo: z.coerce.number().int().parse(lineNo) };
+    });
+    await matchByHand(db, ctx.tenant.id, ctx.actor, uuid(f, 'bankLineId'), cash);
+    return 'Matched';
+  });
+}
+
+export async function prepareReconciliationAction(slug: string, _: unknown, f: FormData) {
+  return act(slug, 'property.money', async (ctx) => {
+    await prepareReconciliation(db, ctx.tenant.id, ctx.actor, uuid(f, 'statementId'));
+    return 'Prepared. A second person approves it.';
+  });
+}
+
+export async function approveReconciliationAction(slug: string, _: unknown, f: FormData) {
+  return act(slug, 'property.approve', async (ctx) => {
+    await approveReconciliation(db, ctx.tenant.id, ctx.actor, uuid(f, 'id'));
+    return 'Month approved and closed';
+  });
+}
+
+export async function issueStatementsAction(slug: string, _: unknown, f: FormData) {
+  return act(slug, 'property.money', async (ctx) => {
+    const n = await issueOwnerStatements(db, ctx.tenant.id, ctx.actor, text(f, 'period'));
+    return n ? `${n} statement(s) issued` : 'Statements were already issued';
   });
 }

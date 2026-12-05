@@ -533,6 +533,13 @@
       "when": 1795243418183,
       "tag": "0076_property_vertical",
       "breakpoints": true
+    },
+    {
+      "idx": 77,
+      "version": "7",
+      "when": 1795243478183,
+      "tag": "0077_reconciliation_statements",
+      "breakpoints": true
     }
   ]
 }

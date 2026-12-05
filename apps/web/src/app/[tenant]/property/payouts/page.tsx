@@ -24,7 +24,7 @@ export default async function PayoutsPage({ params }: { params: Promise<{ tenant
   return (
     <Page>
       <PageTitle title="Owner payouts" sub={`Owners are normally paid on day ${settings[P.payoutDay.key] as number} of the month. One person prepares, another approves.`} />
-      <Notice kind="warning">Bank reconciliation is not built yet, so check the trust bank balance by hand before approving. Do not use with real money.</Notice>
+      <Notice>Last month must be approved under Month end before a batch can be approved.</Notice>
       {money && trust.ready && (
         <div className="flex flex-wrap gap-3">
           <ActionForm action={transferFeesAction.bind(null, slug)} submit="Move cleared fees to operating" variant="secondary" testId="fees-form" />
