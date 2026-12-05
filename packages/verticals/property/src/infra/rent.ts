@@ -45,6 +45,8 @@ const post = async (tx: Tx, entry: TrustEntry) => (await postLedgerEntriesTx(tx,
 
 /** Apply any money waiting on this lease to what it owes, in the configured order, oldest first. */
 async function applyReceiptsTx(tx: Tx, tenantId: string, actor: Actor, lease: Lease) {
+  const [waiting] = await tx.execute(sql`select 1 from property.receipts where lease_id = ${lease.id} and status <> 'returned' limit 1`);
+  if (!waiting) return;
   const book = await trustBook(tx);
   const order = await settingTx(tx, P.allocationOrder, lease.property_id);
   // Holds are lifted by clearing, not by the clock; this is only when someone should look.

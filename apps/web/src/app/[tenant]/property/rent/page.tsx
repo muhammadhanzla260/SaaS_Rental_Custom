@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
-import { listLeases, listReceipts } from '@rental/property/server';
-import { Card, CardHeader, EmptyState, PageTitle, Pill } from '@/components/kit/core';
+import { listLeases, listReceipts, trustSummary } from '@rental/property/server';
+import Link from 'next/link';
+import { Card, CardHeader, EmptyState, Notice, PageTitle, Pill } from '@/components/kit/core';
 import { billAction, bouncePaymentAction, clearPaymentAction, recordPaymentAction } from '@/server/actions/property';
 import { db } from '@/server/db';
 import { pageContext } from '@/server/guards';
@@ -16,7 +17,7 @@ const LABEL = { pending: 'Clearing', cleared: 'Cleared', returned: 'Bounced' } a
 export default async function RentPage({ params }: { params: Promise<{ tenant: string }> }) {
   const { tenant: slug } = await params;
   const ctx = await pageContext(slug, 'property.view');
-  const [leases, receipts] = await Promise.all([listLeases(db, ctx.tenant.id), listReceipts(db, ctx.tenant.id)]);
+  const [leases, receipts, trust] = await Promise.all([listLeases(db, ctx.tenant.id), listReceipts(db, ctx.tenant.id), trustSummary(db, ctx.tenant.id)]);
   const money = ctx.can('property.money');
   const options = leases.map((l) => <option key={l.id} value={l.id}>{l.number} - {l.tenant}</option>);
 
@@ -47,6 +48,9 @@ export default async function RentPage({ params }: { params: Promise<{ tenant: s
               <Text label="Due" name="dueOn" type="date" defaultValue={today()} />
             </ActionForm>
           </Card>
+          {!trust.ready ? (
+            <Notice kind="warning">To record payments, first <Link href={`/${slug}/property`} className="font-semibold underline">set up your bank accounts</Link>.</Notice>
+          ) : (
           <Card className="p-4">
             <CardHeader title="Record a payment" sub="Checks stay on hold until you mark them cleared. A bank transfer you can see in the account counts at once." />
             <ActionForm key={receipts.length} action={recordPaymentAction.bind(null, slug)} submit="Record payment" hidden={{ key: randomUUID() }} className={`mt-3 ${formRow}`} testId="payment-form">
@@ -57,6 +61,7 @@ export default async function RentPage({ params }: { params: Promise<{ tenant: s
               </Choose>
             </ActionForm>
           </Card>
+          )}
         </>
       )}
 

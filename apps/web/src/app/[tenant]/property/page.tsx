@@ -1,6 +1,7 @@
+import Link from 'next/link';
 import { P } from '@rental/property';
 import { listProperties, trustSummary, workspaceSettings } from '@rental/property/server';
-import { Card, CardHeader, EmptyState, Kpi, Notice, PageTitle } from '@/components/kit/core';
+import { Card, CardHeader, EmptyState, Kpi, LinkButton, Notice, PageTitle } from '@/components/kit/core';
 import { addLeaseAction, addPropertyAction, setupTrustAction } from '@/server/actions/property';
 import { db } from '@/server/db';
 import { pageContext } from '@/server/guards';
@@ -9,8 +10,9 @@ import { formRow, Page, Table, Text, today, usd } from './ui';
 
 export const metadata = { title: 'Properties' };
 
-export default async function PropertiesPage({ params }: { params: Promise<{ tenant: string }> }) {
+export default async function PropertiesPage({ params, searchParams }: { params: Promise<{ tenant: string }>; searchParams: Promise<{ setup?: string }> }) {
   const { tenant: slug } = await params;
+  const later = (await searchParams).setup === 'later';
   const ctx = await pageContext(slug, 'property.view');
   const [trust, properties, settings] = await Promise.all([
     trustSummary(db, ctx.tenant.id), listProperties(db, ctx.tenant.id), workspaceSettings(db, ctx.tenant.id),
@@ -20,9 +22,18 @@ export default async function PropertiesPage({ params }: { params: Promise<{ ten
   return (
     <Page>
       <PageTitle title="Properties" sub="Homes you manage, who owns them and who rents them." />
-      {!trust.ready ? (
+      {!trust.ready && later ? (
+        <Notice>
+          Bank accounts are not set up yet. You can add properties, tenants and bills; recording payments and paying owners need the accounts.{' '}
+          <Link href={`/${slug}/property`} className="font-semibold underline">Set them up</Link>
+        </Notice>
+      ) : !trust.ready ? (
         <Card className="p-4">
-          <CardHeader title="Set up your bank accounts first" sub="A trust account for client money and an operating account for your own. Rent Hatch records them; it never holds money." />
+          <CardHeader
+            title="Set up your bank accounts"
+            sub="A trust account for client money and an operating account for your own. Rent Hatch records them; it never holds money."
+            actions={<LinkButton href={`/${slug}/property?setup=later`} variant="ghost" size="sm">Skip for now</LinkButton>}
+          />
           {ctx.can('property.approve') ? (
             <ActionForm action={setupTrustAction.bind(null, slug)} submit="Set up accounts" className="mt-3 flex flex-col items-start gap-3" testId="trust-form">
               {(['trust', 'operating'] as const).map((k) => (

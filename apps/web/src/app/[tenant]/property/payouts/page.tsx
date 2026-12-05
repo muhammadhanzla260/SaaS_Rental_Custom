@@ -1,3 +1,4 @@
+import Link from 'next/link';
 import { P } from '@rental/property';
 import { listOwners, listPayoutBatches, trustSummary, workspaceSettings } from '@rental/property/server';
 import { Card, CardHeader, EmptyState, Notice, PageTitle, Pill } from '@/components/kit/core';
@@ -24,7 +25,9 @@ export default async function PayoutsPage({ params }: { params: Promise<{ tenant
   return (
     <Page>
       <PageTitle title="Owner payouts" sub={`Owners are normally paid on day ${settings[P.payoutDay.key] as number} of the month. One person prepares, another approves.`} />
-      <Notice>Last month must be approved under Month end before a batch can be approved.</Notice>
+      {trust.ready
+        ? <Notice>Last month must be approved under Month end before a batch can be approved.</Notice>
+        : <Notice kind="warning">To pay owners, first <Link href={`/${slug}/property`} className="font-semibold underline">set up your bank accounts</Link>.</Notice>}
       {money && trust.ready && (
         <div className="flex flex-wrap gap-3">
           <ActionForm action={transferFeesAction.bind(null, slug)} submit="Move cleared fees to operating" variant="secondary" testId="fees-form" />

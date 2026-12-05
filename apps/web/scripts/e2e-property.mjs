@@ -68,6 +68,20 @@ check(jordan.page.url().endsWith(`/${SLUG}/property`), 'Home of a property works
 const nav = await jordan.page.$$eval('nav a', (as) => as.map((a) => a.textContent?.trim()));
 check(['Properties', 'Rent', 'Owner payouts', 'Month end', 'Property settings'].every((x) => nav.includes(x)), 'property workspace shows its menu');
 
+// Setup can be skipped, and every screen stays reachable, also on a narrow window.
+await jordan.page.evaluate(() => [...document.querySelectorAll('main a')].find((a) => a.textContent.trim() === 'Skip for now').click());
+check(await waitText('Bank accounts are not set up yet'), 'bank setup can be skipped');
+for (const path of ['/property/rent', '/property/payouts', '/property/month-end', '/property/settings']) {
+  await go(`/${SLUG}${path}`);
+  check((await text()).length > 40, `${path} opens before bank setup`);
+}
+await jordan.page.setViewport({ width: 800, height: 900 });
+await go(`/${SLUG}/property`);
+check(await jordan.page.evaluate(() => [...document.querySelectorAll('button')].some((b) => /menu|navigation/i.test(b.getAttribute('aria-label') ?? '') && b.offsetParent !== null)), 'narrow window has a menu button');
+await jordan.shot('0-narrow');
+await jordan.page.setViewport({ width: 1440, height: 1100 });
+await go(`/${SLUG}/property`);
+
 for (const k of ['trust', 'operating']) {
   await fill('[data-testid=trust-form]', `${k}Institution`, 'Test Bank');
   await fill('[data-testid=trust-form]', `${k}Title`, `M&G ${k}`);
