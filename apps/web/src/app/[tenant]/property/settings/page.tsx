@@ -126,6 +126,18 @@ export default async function PropertySettingsPage({ params }: { params: Promise
           <Text label="Certified funds only after this many bounces in 12 months" name="certifiedAfter" inputMode="numeric" hint="0 means never" defaultValue={num(P.certifiedAfterReturns.key)} />
         </Section>
 
+        <Section title="Leasing" sub="Applications, screening, signing and move-in. Edit the disclosures on the Leasing page.">
+          <Text label="Application fee for new listings $" name="applicationFee" inputMode="decimal" hint="Each listing can change it" defaultValue={Number(s[P.applicationFeeMinor.key]) / 100} />
+          <Check name="screeningRequired" label="A screening report is needed before approving" on={s[P.screeningRequired.key] as boolean} />
+          <Check name="feeBeforeScreening" label="Screen only after the fee is paid or waived" on={s[P.feeBeforeScreening.key] as boolean} />
+          <Text label="Income needed (times the rent)" name="incomeMultiple" inputMode="decimal" hint="0 means no rule" defaultValue={Number(s[P.incomeMultipleBp.key]) / 10_000} />
+          <Text label="Days a signing link works" name="signLinkDays" inputMode="numeric" defaultValue={num(P.signLinkDays.key)} />
+          <label className="flex flex-col gap-1 text-sm font-semibold sm:col-span-2">Move-in checklist (one step per line)
+            <textarea name="moveInItems" rows={6} defaultValue={(s[P.moveInItems.key] as string[]).join('\n')} className="rounded-lg border border-subtle bg-surface px-3 py-2 font-normal" />
+            <span className="text-xs font-normal text-fg-3">Lease signed, disclosures, deposit and first rent are checked by themselves.</span>
+          </label>
+        </Section>
+
         <Section title="Statements and taxes" sub="Owner statements are emailed when you issue them in Month end.">
           <Check name="statementPdf" label="Attach the statement PDF to the owner's email" hint="Off sends only a link to the owner portal." on={s[P.statementPdfEmail.key] as boolean} />
           <Text label="1099 threshold $" name="threshold1099" inputMode="decimal" hint="IRS: $2,000 for payments from 2026 ($600 before). Ask your tax adviser." defaultValue={Number(s[P.form1099ThresholdMinor.key]) / 100} />

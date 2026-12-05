@@ -19,3 +19,4 @@ export * from './infra/online';
 export * from './infra/reports';
 export * from './infra/pdf';
 export * from './infra/statements';
+export * from './infra/applications';

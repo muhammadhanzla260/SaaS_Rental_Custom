@@ -65,6 +65,9 @@ export const MESSAGE_TYPES = {
   prop_repair_approval: { label: 'Repair needs the owner\'s approval', group: 'instant', channels: ['email'], when: 'To the owner when a repair costs more than their approval limit.' },
   prop_repair_update: { label: 'Repair update (to the tenant)', group: 'instant', channels: ['email', 'sms'], when: 'To the tenant when a repair is scheduled and when it is done.' },
   prop_owner_contribution: { label: 'Owner asked to add money', group: 'instant', channels: ['email'], when: 'To the owner when a repair costs more than the money held for them.' },
+  prop_application_received: { label: 'Application received (to the applicant)', group: 'instant', channels: ['email'], when: 'To the applicant when their rental application arrives, with a link to check its status.' },
+  prop_application_decision: { label: 'Application decision (to the applicant)', group: 'instant', channels: ['email'], when: 'To the applicant when their application is approved or declined. A decline based on a screening report includes the adverse action notice.' },
+  prop_sign_request: { label: 'Lease to sign (to the tenant)', group: 'instant', channels: ['email'], when: 'To the tenant when a lease is sent for signature, with the signing link.' },
   prop_deadline: { label: 'Deadline coming up (staff)', group: 'internal', channels: ['email'], when: 'To approvers before a deadline: deposit refunds due, leases ending with no offer.' },
 } as const satisfies Record<string, { label: string; group: MessageGroup; channels: readonly Channel[]; when: string }>;
 export type MessageType = keyof typeof MESSAGE_TYPES;
@@ -73,7 +76,7 @@ export const MESSAGE_TYPE_KEYS = Object.keys(MESSAGE_TYPES) as MessageType[];
 export const CAR_MESSAGE_TYPES = ['car_confirmed', 'car_receipt', 'car_modified', 'car_cancelled', 'car_handed_over', 'car_returned', 'car_deposit_released', 'car_review', 'car_pickup_reminder', 'car_return_reminder'] as const satisfies readonly MessageType[];
 export const CAR_REMINDER_TYPES = ['car_pickup_reminder', 'car_return_reminder'] as const satisfies readonly MessageType[];
 /** Property management messages (switched in Property settings, listed in property workspaces only). */
-export const PROPERTY_MESSAGE_TYPES = ['prop_rent_due', 'prop_rent_late', 'prop_payment_received', 'prop_payment_returned', 'prop_payout_sent', 'prop_statement_ready', 'prop_renewal_offer', 'prop_job_assigned', 'prop_repair_approval', 'prop_repair_update', 'prop_owner_contribution', 'prop_approval_needed', 'prop_deadline'] as const satisfies readonly MessageType[];
+export const PROPERTY_MESSAGE_TYPES = ['prop_rent_due', 'prop_rent_late', 'prop_payment_received', 'prop_payment_returned', 'prop_payout_sent', 'prop_statement_ready', 'prop_renewal_offer', 'prop_job_assigned', 'prop_repair_approval', 'prop_repair_update', 'prop_owner_contribution', 'prop_approval_needed', 'prop_deadline', 'prop_application_received', 'prop_application_decision', 'prop_sign_request'] as const satisfies readonly MessageType[];
 const CAR_SET = new Set<string>([...CAR_MESSAGE_TYPES, ...PROPERTY_MESSAGE_TYPES]);
 export const SCHEDULED_TYPES = MESSAGE_TYPE_KEYS.filter((k) => MESSAGE_TYPES[k].group === 'scheduled' && !CAR_SET.has(k));
 export const INSTANT_TYPES = MESSAGE_TYPE_KEYS.filter((k) => MESSAGE_TYPES[k].group === 'instant' && !CAR_SET.has(k));
@@ -272,6 +275,11 @@ export const TEMPLATE_FIELDS = [
   { key: 'job_link', label: 'Link to the job (vendor)', sample: 'https://app.renthatch.com/job/…' },
   { key: 'repair.amount', label: 'Repair cost', sample: '$450.00' },
   { key: 'contribution.amount', label: 'Amount the owner is asked to add', sample: '$250.00' },
+  { key: 'application.number', label: 'Application number', sample: 'APP-00012' },
+  { key: 'listing.headline', label: 'Listing headline', sample: '3-bed house near the Pearl' },
+  { key: 'status_link', label: 'Link to check the application', sample: 'https://app.renthatch.com/apply/status/…' },
+  { key: 'decision.text', label: 'The decision and what it means', sample: 'Your application has been approved. We will send the lease to sign shortly.' },
+  { key: 'sign_link', label: 'Link to sign the lease', sample: 'https://app.renthatch.com/sign/…' },
   { key: 'alert.what', label: 'What needs attention (staff)', sample: 'An owner payout of $1,156.00 for 1 owner' },
   { key: 'alert.link', label: 'Where to act (staff)', sample: 'https://app.renthatch.com/mg-property/property/payouts' },
 ] as const;
@@ -289,7 +297,7 @@ export const CAR_TEMPLATE_FIELD_KEYS: readonly string[] = [
 /** The fields a property management message can use. */
 export const PROPERTY_TEMPLATE_FIELD_KEYS: readonly string[] = [
   'customer.first_name', 'customer.name', 'property.name', 'lease.number', 'rent.amount', 'rent.due_date', 'balance.due', 'payment.amount', 'payment.detail', 'payment.next',
-  'payout.amount', 'statement.period', 'job.number', 'job.title', 'job.address', 'job.when', 'job.status', 'job_link', 'repair.amount', 'contribution.amount', 'renewal.rent', 'renewal.term', 'renewal.expires', 'portal_link', 'alert.what', 'alert.link', 'reason', 'org.name', 'org.phone', 'org.email',
+  'payout.amount', 'statement.period', 'job.number', 'job.title', 'job.address', 'job.when', 'job.status', 'job_link', 'repair.amount', 'contribution.amount', 'application.number', 'listing.headline', 'status_link', 'decision.text', 'sign_link', 'renewal.rent', 'renewal.term', 'renewal.expires', 'portal_link', 'alert.what', 'alert.link', 'reason', 'org.name', 'org.phone', 'org.email',
 ];
 /** Sample values for car email previews (a Dubai booking in AED). */
 export const CAR_SAMPLE_FIELDS: FieldValues = {
@@ -464,6 +472,12 @@ export const DEFAULT_TEMPLATES: Record<MessageType, Partial<Record<Channel, Defa
     body: 'Hi {customer.first_name},\n\nWe need {contribution.amount} more for {property.name} to cover: {reason}.\n\nPlease send it to the trust account by check or bank transfer, or call {org.phone} to talk it through. Your owner portal: {portal_link}' } },
   prop_approval_needed: { email: { subject: 'Waiting for your approval: {alert.what}', button: null, buttonText: '',
     body: '{alert.what} is waiting for a second person to approve it.\n\nReview it here: {alert.link}' } },
+  prop_application_received: { email: { subject: 'We received your application {application.number}', button: null, buttonText: '',
+    body: 'Hi {customer.first_name},\n\nThank you for applying for {listing.headline}. Your application number is {application.number}.\n\nCheck where it stands at any time: {status_link}\n\nQuestions? Reply to this email or call {org.phone}.' } },
+  prop_application_decision: { email: { subject: 'Your application {application.number}', button: null, buttonText: '',
+    body: 'Hi {customer.first_name},\n\n{decision.text}\n\nQuestions? Reply to this email or call {org.phone}.' } },
+  prop_sign_request: { email: { subject: 'Your lease for {property.name} is ready to sign', button: null, buttonText: '',
+    body: 'Hi {customer.first_name},\n\nYour lease for {property.name} is ready. Read it and sign here: {sign_link}\n\nThe link works for 14 days. Questions? Reply to this email or call {org.phone}.' } },
   prop_deadline: { email: { subject: 'Coming up: {alert.what}', button: null, buttonText: '',
     body: '{alert.what}\n\nSee it here: {alert.link}' } },
   car_cancelled: {

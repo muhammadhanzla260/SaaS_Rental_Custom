@@ -479,6 +479,108 @@ await press('Prepare');
 check(await waitText('A second person approves') && await waitText('Broken window'), 'deposit prepared with a deduction');
 await jordan.shot('8-move-out');
 
+// Leasing: a second home is listed, a stranger applies on the public page, Jordan screens and approves,
+// makes the lease and sends it to sign; the tenant signs from the email link; move-in waits for the money.
+await go(`/${SLUG}/property/properties`);
+await press('Add property');
+for (const [k, v] of Object.entries({ code: 'OAK', name: 'Oak Cottage', line1: '7 Oak Ln', ownerName: 'Olive Owner', ownerEmail: 'olive@example.test' })) await fill(p, k, v);
+await fill(p, 'startsOn', '2026-01-01');
+await press('Save property');
+check(await waitText('Oak Cottage'), 'second property added');
+await go(`/${SLUG}/property/leasing`);
+check(await waitText('No listings yet') && await waitText('No applications yet'), 'leasing page starts empty');
+await press('New listing');
+const nl = '[data-testid=new-listing]';
+const vacant = await jordan.page.$eval(`${nl} select[name=unitId]`, (sel) => [...sel.options].find((o) => o.text.includes('Oak Cottage')).value);
+await fill(nl, 'unitId', vacant);
+for (const [k, v] of Object.entries({ headline: 'Cosy 2-bed cottage', rent: '1500', deposit: '1500', fee: '50', beds: '2', baths: '1', pets: 'Cats welcome' })) await fill(nl, k, v);
+await press('Save listing');
+check(await waitText('Listing saved') && await waitText('Cosy 2-bed cottage'), 'listing saved as a draft');
+await press('Put live');
+check(await waitText('Listing is live'), 'listing put live');
+await jordan.shot('13-leasing');
+const ap = await (await browser.createBrowserContext()).newPage();
+await ap.setViewport({ width: 420, height: 900 });
+await ap.setExtraHTTPHeaders({ 'x-forwarded-for': `203.0.113.${Math.floor(Math.random() * 250)}` });
+ap.on('pageerror', (e) => errors.push(e.message));
+const aHas = (n) => ap.waitForFunction((x) => document.body.innerText.includes(x), { timeout: 20000 }, n).then(() => true, () => false);
+const aClick = async (label) => {
+  await ap.waitForFunction((l) => [...document.querySelectorAll('main button')].some((b) => b.textContent.trim() === l && !b.disabled), { timeout: 20000 }, label);
+  await ap.evaluate((l) => [...document.querySelectorAll('main button')].find((b) => b.textContent.trim() === l && !b.disabled).click(), label);
+};
+await ap.goto(`${BASE}/rentals/${SLUG}`, { waitUntil: 'networkidle2', timeout: 60000 });
+check(await aHas('Cosy 2-bed cottage') && await aHas('$1,500.00'), 'public rentals page shows the live listing');
+await ap.click('[data-testid=public-listing]');
+await ap.waitForSelector('[data-testid=apply-link]', { timeout: 20000 });
+check(await aHas('Cats welcome') && await aHas('$50.00 per adult'), 'listing page shows the details and the fee');
+await ap.click('[data-testid=apply-link]');
+await ap.waitForSelector('[data-testid=apply-form]', { timeout: 20000 });
+const applicant = `pat-${Date.now()}@example.test`;
+for (const [k, v] of Object.entries({ firstName: 'Pat', lastName: 'Rivera', email: applicant, phone: '210-555-0199', currentAddress: '12 Pine St, San Antonio', income: '5200', employer: 'HEB' })) {
+  await ap.$eval(`[data-testid=apply-form] [name=${k}]`, (el, x) => { Object.getOwnPropertyDescriptor(Object.getPrototypeOf(el), 'value').set.call(el, x); el.dispatchEvent(new Event('input', { bubbles: true })); }, v);
+}
+await ap.$$eval('[data-testid=apply-form] input[type=checkbox]', (els) => els.forEach((e) => { if (!e.checked) e.click(); }));
+if (SHOTS) await ap.screenshot({ path: `${SHOTS}/14-apply.png`, fullPage: true });
+await aClick('Send application');
+const reached = await ap.waitForFunction(() => location.pathname.startsWith('/apply/status/'), { timeout: 30000 }).then(() => true, () => false);
+check(reached && await aHas('Your application is in') && await aHas('not paid yet'), 'applicant lands on their private status page');
+const statusUrl = ap.url();
+await go(`/${SLUG}/property/leasing`);
+await jordan.page.evaluate(() => [...document.querySelectorAll('[data-testid=application-row] a')].find((a) => a.textContent.includes('Pat Rivera')).click());
+await jordan.page.waitForSelector('[data-testid=application-decision]', { timeout: 20000 });
+check(await waitText('Screening waits until the fee is paid') && await waitText('Meets 3×'), 'screening waits for the fee; income checked against the rule');
+await press('Mark paid');
+check(await waitText('Fee marked paid'), 'fee marked paid');
+await press('Run screening');
+check(await waitText('Screening done: recommended'), 'test screening recommends the applicant');
+await press('Approve');
+check(await waitText('Approved. The applicant was told'), 'application approved');
+await ap.goto(statusUrl, { waitUntil: 'networkidle2' });
+check(await aHas('Approved'), 'applicant sees the approval on their status page');
+await press('Make the lease');
+await press('Make lease');
+check(await waitText('Lease created'), 'lease made from the application');
+const decided = await waitText('Open the lease');
+if (!decided) console.log('decision card:', await jordan.page.$eval('[data-testid=application-decision]', (e) => e.innerText).catch(() => 'none'));
+await go(`/${SLUG}/property/leasing`);
+await jordan.page.evaluate(() => [...document.querySelectorAll('[data-testid=leasing-lease-row] a')].find((a) => a.textContent.includes('Pat Rivera')).click());
+await jordan.page.waitForSelector('[data-testid=lease-signing]', { timeout: 20000 });
+await press('Upload the lease');
+await jordan.page.waitForSelector('[data-testid=upload-document] input[type=file]');
+await (await jordan.page.$('[data-testid=upload-document] input[type=file]')).uploadFile(pdfPath);
+await fill('[data-testid=upload-document]', 'title', 'Oak Cottage lease');
+await press('Upload file');
+check(await waitText('Uploaded') || await waitText('Send to sign'), 'lease document uploaded');
+await press('Send to sign');
+await press('Send');
+check(await waitText('Sent. The tenant has an email'), 'lease sent to sign');
+const [signMsg] = await sql`select m.meta->'fields'->>'sign_link' as link from messages m join tenants t on t.id = m.tenant_id where t.slug = ${SLUG} and m.type = 'prop_sign_request' order by m.created_at desc limit 1`;
+check(!!signMsg?.link, 'signing email carries the link');
+await ap.goto(BASE + new URL(signMsg.link).pathname, { waitUntil: 'networkidle2' });
+check(await aHas('Sign your lease') && await aHas('Test signing'), 'tenant opens the signing page, labelled as a test');
+const docStatus = await ap.evaluate(async () => (await fetch(location.pathname + '/document')).status);
+check(docStatus === 200, 'tenant can open the lease being signed');
+await ap.$eval('[data-testid=sign-form] [name=name]', (el) => { Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(el, 'Someone Else'); el.dispatchEvent(new Event('input', { bubbles: true })); });
+await ap.$$eval('[data-testid=sign-form] input[type=checkbox]', (els) => els.forEach((e) => { if (!e.checked) e.click(); }));
+await aClick('Sign the lease');
+check(await aHas('full name as it appears'), 'signing refuses a name that is not the tenant\'s');
+await ap.$eval('[data-testid=sign-form] [name=name]', (el) => { Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(el, 'Pat Rivera'); el.dispatchEvent(new Event('input', { bubbles: true })); });
+await aClick('Sign the lease');
+check(await aHas('Signed by Pat Rivera') || await aHas('Signed. A copy'), 'tenant signs the lease');
+if (SHOTS) await ap.screenshot({ path: `${SHOTS}/15-signed.png`, fullPage: true });
+await jordan.page.reload({ waitUntil: 'load' });
+check(await waitText('Signature certificate') || await waitText('Signed'), 'staff see the lease signed');
+const ticks = () => jordan.page.$$eval('[data-testid=movein-item] button', (bs) => bs.filter((b) => b.textContent.trim() === 'Tick').length);
+for (let n = await ticks(), i = 0; n > 0 && i < 12; i++) {
+  await jordan.page.evaluate(() => [...document.querySelectorAll('[data-testid=movein-item] button')].find((b) => b.textContent.trim() === 'Tick').click());
+  await jordan.page.waitForFunction((k) => [...document.querySelectorAll('[data-testid=movein-item] button')].filter((b) => b.textContent.trim() === 'Tick').length < k, { timeout: 20000 }, n).catch(() => {});
+  n = await ticks();
+}
+check((await ticks()) === 0, 'every move-in step ticked');
+await press('Complete move-in');
+check(await waitText('Still to do: Security deposit paid, First rent paid'), 'move-in waits for the deposit and first rent');
+await jordan.shot('16-move-in');
+
 await go('/freedom-fun-demo/property');
 check(await jordan.page.evaluate(() => /not found|404/i.test(document.body.innerText)), 'an events workspace has no property pages');
 

@@ -104,6 +104,7 @@ export const ORG_NAV: NavGroup[] = [
       { id: 'property-month-end', label: 'Month end', icon: 'reports', href: '/property/month-end', permission: 'property.view', vertical: 'property', match: ['/property/month-end/'] },
       { id: 'property-maintenance', label: 'Maintenance', icon: 'tools', href: '/property/maintenance', permission: 'property.view', vertical: 'property', match: ['/property/maintenance/'] },
       { id: 'property-bills', label: 'Bills', icon: 'orders', href: '/property/bills', permission: 'property.view', vertical: 'property' },
+      { id: 'property-leasing', label: 'Leasing', icon: 'leads', href: '/property/leasing', permission: 'property.view', vertical: 'property', match: ['/property/leasing/'] },
       { id: 'property-reports', label: 'Reports', icon: 'reports', href: '/property/reports', permission: 'property.view', vertical: 'property', match: ['/property/reports/'] },
       { id: 'property-documents', label: 'Documents', icon: 'folder', href: '/property/documents', permission: 'property.view', vertical: 'property' },
       { id: 'property-vendors', label: 'Vendors', icon: 'crew', href: '/property/vendors', permission: 'property.view', vertical: 'property' },

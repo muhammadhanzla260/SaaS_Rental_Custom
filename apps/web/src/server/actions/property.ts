@@ -17,6 +17,8 @@ import {
   requestOwnerContribution, recordOwnerContribution, clearOwnerContribution, cancelOwnerContribution,
   connectTestGateway, setGatewayEnabled, testBankEvent, resumeAutopay, cancelAutopay, setCertifiedFunds,
   saveTaxProfile, mark1099Filed,
+  saveListing, setListingStatus, addListingPhoto, removeListingPhoto, saveDisclosure, setApplicationFee, runScreening, decideApplication, withdrawApplication,
+  leaseFromApplication, sendForSignature, recordPaperSignature, tickMoveInItem, completeMoveIn,
 } from '@rental/property/server';
 import type { ActionResult } from '@/lib/result';
 import { ActionError, requirePermission } from '../context';
@@ -256,6 +258,12 @@ export async function saveSettingsAction(slug: string, _: unknown, f: FormData) 
       [P.statementPdfEmail.key, f.get('statementPdf') === 'on'],
       [P.form1099ThresholdMinor.key, cents(f, 'threshold1099')],
       [P.owners1099Misc.key, f.get('owners1099') === 'on'],
+      [P.applicationFeeMinor.key, cents(f, 'applicationFee')],
+      [P.feeBeforeScreening.key, f.get('feeBeforeScreening') === 'on'],
+      [P.screeningRequired.key, f.get('screeningRequired') === 'on'],
+      [P.incomeMultipleBp.key, Math.round(Number(text(f, 'incomeMultiple') || '0') * 10_000)],
+      [P.signLinkDays.key, whole('signLinkDays')],
+      [P.moveInItems.key, text(f, 'moveInItems').split(/\r?\n/).map((s) => s.trim()).filter(Boolean)],
     ];
     // Check every value before saving any, so a mistake changes nothing.
     for (const [key, value] of values) {
@@ -663,5 +671,127 @@ export async function mark1099FiledAction(slug: string, _: unknown, f: FormData)
   return act(slug, 'property.money', async (ctx) => {
     await mark1099Filed(db, ctx.tenant.id, ctx.actor, { year: Number(text(f, 'year')), form: text(f, 'form'), partyId: uuid(f, 'partyId'), ref: text(f, 'ref') || null });
     return 'Marked as filed.';
+  });
+}
+
+// --- leasing (Phase E) -------------------------------------------------------------------------------
+
+/** A number typed by a person, or null when empty. */
+const optNum = (f: FormData, k: string) => {
+  const v = text(f, k);
+  if (!v) return null;
+  if (!/^\d{1,6}(\.\d{1,2})?$/.test(v)) throw new ActionError('Enter a number.');
+  return Number(v);
+};
+
+export async function saveListingAction(slug: string, _: unknown, f: FormData) {
+  return act(slug, 'property.manage', async (ctx) => {
+    await saveListing(db, ctx.tenant.id, ctx.actor, {
+      id: text(f, 'id') || null, unitId: uuid(f, 'unitId'), headline: text(f, 'headline'), description: text(f, 'description') || null,
+      rentMinor: cents(f, 'rent'), depositMinor: text(f, 'deposit') ? cents(f, 'deposit') : 0, applicationFeeMinor: text(f, 'fee') ? cents(f, 'fee') : null,
+      availableOn: text(f, 'availableOn') || null, beds: optNum(f, 'beds'), baths: optNum(f, 'baths'), sqft: optNum(f, 'sqft'), pets: text(f, 'pets') || null,
+    });
+    return 'Listing saved.';
+  });
+}
+
+export async function listingStatusAction(slug: string, _: unknown, f: FormData) {
+  return act(slug, 'property.manage', async (ctx) => {
+    const status = z.enum(['draft', 'published', 'closed']).parse(text(f, 'status'));
+    await setListingStatus(db, ctx.tenant.id, ctx.actor, uuid(f, 'id'), status);
+    return status === 'published' ? 'Listing is live on your rentals page.' : status === 'closed' ? 'Listing closed.' : 'Listing taken down.';
+  });
+}
+
+export async function listingPhotoAction(slug: string, _: unknown, f: FormData) {
+  return act(slug, 'property.manage', async (ctx) => {
+    const file = await readUpload(f.get('file'));
+    if (!file) throw new ActionError('Choose a photo.');
+    await addListingPhoto(db, ctx.tenant.id, ctx.actor, uuid(f, 'id'), file);
+    return 'Photo added.';
+  });
+}
+
+export async function removeListingPhotoAction(slug: string, _: unknown, f: FormData) {
+  return act(slug, 'property.manage', async (ctx) => {
+    await removeListingPhoto(db, ctx.tenant.id, ctx.actor, uuid(f, 'id'), uuid(f, 'fileId'));
+    return 'Photo removed.';
+  });
+}
+
+export async function saveDisclosureAction(slug: string, _: unknown, f: FormData) {
+  return act(slug, 'settings.manage', async (ctx) => {
+    await saveDisclosure(db, ctx.tenant.id, ctx.actor, {
+      id: text(f, 'id') || null, stage: z.enum(['application', 'lease']).parse(text(f, 'stage')), title: text(f, 'title'), body: text(f, 'body'), active: f.get('active') === 'on',
+    });
+    return 'Disclosure saved. New applicants and signers see this version.';
+  });
+}
+
+export async function applicationFeeAction(slug: string, _: unknown, f: FormData) {
+  return act(slug, 'property.manage', async (ctx) => {
+    const status = z.enum(['paid', 'waived']).parse(text(f, 'status'));
+    await setApplicationFee(db, ctx.tenant.id, ctx.actor, uuid(f, 'id'), status);
+    return status === 'paid' ? 'Fee marked paid.' : 'Fee waived.';
+  });
+}
+
+export async function runScreeningAction(slug: string, _: unknown, f: FormData) {
+  return act(slug, 'property.manage', async (ctx) => {
+    const r = await runScreening(db, ctx.tenant.id, ctx.actor, uuid(f, 'id'));
+    return `Screening done: ${r.recommendation === 'accept' ? 'recommended' : r.recommendation === 'conditional' ? 'recommended with conditions' : 'not recommended'}.`;
+  });
+}
+
+export async function decideApplicationAction(slug: string, _: unknown, f: FormData) {
+  return act(slug, 'property.manage', async (ctx) => {
+    const decision = z.enum(['approved', 'denied']).parse(text(f, 'decision'));
+    const r = await decideApplication(db, ctx.tenant.id, ctx.actor, uuid(f, 'id'), { decision, reason: text(f, 'reason') || null });
+    return decision === 'approved' ? 'Approved. The applicant was told.' : r.adverseAction ? 'Declined. The applicant was sent the adverse action notice.' : 'Declined. The applicant was told.';
+  });
+}
+
+export async function withdrawApplicationAction(slug: string, _: unknown, f: FormData) {
+  return act(slug, 'property.manage', async (ctx) => {
+    await withdrawApplication(db, ctx.tenant.id, ctx.actor, uuid(f, 'id'));
+    return 'Application withdrawn.';
+  });
+}
+
+export async function leaseFromApplicationAction(slug: string, _: unknown, f: FormData) {
+  return act(slug, 'property.manage', async (ctx) => {
+    await leaseFromApplication(db, ctx.tenant.id, ctx.actor, uuid(f, 'id'), {
+      startsOn: text(f, 'startsOn'), termEndsOn: text(f, 'termEndsOn') || null, rentMinor: cents(f, 'rent'), depositMinor: text(f, 'deposit') ? cents(f, 'deposit') : 0,
+    });
+    return 'Lease created. Upload the lease document and send it to sign.';
+  });
+}
+
+export async function sendForSignatureAction(slug: string, _: unknown, f: FormData) {
+  return act(slug, 'property.manage', async (ctx) => {
+    await sendForSignature(db, ctx.tenant.id, ctx.actor, uuid(f, 'leaseId'), uuid(f, 'documentId'));
+    return 'Sent. The tenant has an email with the signing link.';
+  });
+}
+
+export async function paperSignatureAction(slug: string, _: unknown, f: FormData) {
+  return act(slug, 'property.manage', async (ctx) => {
+    await recordPaperSignature(db, ctx.tenant.id, ctx.actor, uuid(f, 'leaseId'), uuid(f, 'documentId'), text(f, 'note'));
+    return 'Recorded as signed on paper.';
+  });
+}
+
+export async function moveInItemAction(slug: string, _: unknown, f: FormData) {
+  return act(slug, 'property.manage', async (ctx) => {
+    const done = text(f, 'done') === 'true';
+    await tickMoveInItem(db, ctx.tenant.id, ctx.actor, uuid(f, 'leaseId'), text(f, 'key'), done, text(f, 'note') || null);
+    return done ? 'Ticked.' : 'Unticked.';
+  });
+}
+
+export async function completeMoveInAction(slug: string, _: unknown, f: FormData) {
+  return act(slug, 'property.manage', async (ctx) => {
+    await completeMoveIn(db, ctx.tenant.id, ctx.actor, uuid(f, 'leaseId'));
+    return 'Move-in complete. Welcome home to your tenant.';
   });
 }

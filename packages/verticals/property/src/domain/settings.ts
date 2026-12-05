@@ -214,6 +214,32 @@ export const P = {
     ...base, key: 'property.form_1099_threshold_minor', label: '1099 threshold', description: 'In cents. The IRS threshold is $2,000 for payments from 2026 ($600 before). Confirm with your tax adviser.',
     schema: minor.max(10_000_000), default: 200_000, levels: ['workspace'],
   }),
+  applicationFeeMinor: propertySettings.define({
+    ...base, key: 'property.application_fee_minor', label: 'Application fee for new listings', description: 'In cents; 0 means none. Each listing can change it.',
+    schema: minor.max(50_000), default: 5_000, levels: ['workspace'],
+  }),
+  feeBeforeScreening: propertySettings.define({
+    ...base, key: 'property.fee_before_screening', label: 'Screen only after the fee is paid or waived', description: 'Stops paying for screening reports nobody paid for.',
+    schema: z.boolean(), default: true, levels: ['workspace'],
+  }),
+  screeningRequired: propertySettings.define({
+    ...base, key: 'property.screening_required', label: 'A screening report is needed before approving', description: 'Credit, eviction and criminal history through the screening provider.',
+    schema: z.boolean(), default: true, levels: ['workspace'],
+  }),
+  incomeMultipleBp: propertySettings.define({
+    ...base, key: 'property.income_multiple_bp', label: 'Income needed, as times the rent', description: 'Shown on the application and the screening summary. 30000 is 3 times.',
+    schema: z.number().int().min(0).max(100_000), default: 30_000, levels: ['workspace'],
+  }),
+  signLinkDays: propertySettings.define({
+    ...base, key: 'property.sign_link_days', label: 'Days a lease signing link works', description: 'A new link can be sent at any time.',
+    schema: z.number().int().min(1).max(60), default: 14, levels: ['workspace'],
+  }),
+  moveInItems: propertySettings.define({
+    ...base, key: 'property.move_in_items', label: 'Move-in checklist', description: 'Steps ticked by hand at move-in. Lease signed, disclosures, deposit and first rent are checked by themselves.',
+    schema: z.array(z.string().trim().min(2).max(120)).max(30),
+    default: ['Smoke alarms tested and working', 'Rekeyed since the last tenant', 'Move-in condition report with photos', "Renter's insurance proof received", 'Utilities moved to the tenant', 'Keys and remotes handed over'],
+    levels: ['workspace'],
+  }),
   owners1099Misc: propertySettings.define({
     ...base, key: 'property.owners_1099_misc', label: 'Prepare 1099-MISC for owners (rents)', description: 'Property managers usually report rents collected for owners. Confirm with your tax adviser.',
     schema: z.boolean(), default: true, levels: ['workspace'],
