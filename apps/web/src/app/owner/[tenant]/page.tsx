@@ -84,6 +84,7 @@ export default async function OwnerPage({ params }: { params: Promise<{ tenant: 
         {statements.length === 0 ? <EmptyState title="No statements yet" sub="They appear after each month is closed." /> : statements.map((s) => (
           <details key={s.id} className="border-t border-subtle py-2">
             <summary className="cursor-pointer text-sm font-semibold">{s.period} · balance {usd(s.ending)}</summary>
+            <a href={`/owner/${slug}/statements/${s.id}`} target="_blank" rel="noopener" className="text-sm font-semibold text-accent-text hover:underline" data-testid="statement-pdf">Download PDF</a>
             <p className="py-2 text-sm text-fg-2">
               Brought forward {usd(s.beginning)} · rent {usd(s.receipts)} · fees {usd(s.fees)} · paid to you {usd(s.payouts)} · other {usd(s.other)}
             </p>

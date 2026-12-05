@@ -206,4 +206,16 @@ export const P = {
     ...base, key: 'property.certified_after_returns', label: 'Certified funds only after this many bounced payments', description: 'Counted over the last 12 months. 0 means never.',
     schema: z.number().int().min(0).max(10), default: 2, levels: perProperty,
   }),
+  statementPdfEmail: propertySettings.define({
+    ...base, key: 'property.statement_pdf_email', label: 'Attach the statement PDF to the owner email', description: 'Off sends only a link to the owner portal.',
+    schema: z.boolean(), default: true, levels: ['workspace'],
+  }),
+  form1099ThresholdMinor: propertySettings.define({
+    ...base, key: 'property.form_1099_threshold_minor', label: '1099 threshold', description: 'In cents. The IRS threshold is $2,000 for payments from 2026 ($600 before). Confirm with your tax adviser.',
+    schema: minor.max(10_000_000), default: 200_000, levels: ['workspace'],
+  }),
+  owners1099Misc: propertySettings.define({
+    ...base, key: 'property.owners_1099_misc', label: 'Prepare 1099-MISC for owners (rents)', description: 'Property managers usually report rents collected for owners. Confirm with your tax adviser.',
+    schema: z.boolean(), default: true, levels: ['workspace'],
+  }),
 };

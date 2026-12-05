@@ -1,7 +1,7 @@
 import { and, eq } from 'drizzle-orm';
 import { renderMessage, type Channel, type MessageType } from '@rental/core';
 import {
-  claimDueMessages, claimMessage, decryptSecret, dueForOrder, fieldResolverFor, finishMessage, getMailCredentials, messageContext, releaseStuckMessages, schema,
+  claimDueMessages, claimMessage, decryptSecret, getFile, readFileBytes, dueForOrder, fieldResolverFor, finishMessage, getMailCredentials, messageContext, releaseStuckMessages, schema,
   withTenant, type Db, type MessageContext, type SendOutcome,
 } from '@rental/db';
 import { brandOf, fieldValues, summaryFor, type Extra } from './fields';
@@ -28,6 +28,20 @@ async function paymentOf(db: Db, tenantId: string, id: unknown): Promise<Extra['
     const meta = (p as unknown as { cardLast4?: string | null }).cardLast4 ?? null;
     return { number: p.number, amountCents: p.amountCents, method: p.method, last4: meta };
   });
+}
+
+/** Files named in a message's meta (`attachments: [{ fileId }]`), read at send time. A missing file fails the send. */
+async function attachmentsOf(db: Db, tenantId: string, list: unknown) {
+  if (!Array.isArray(list) || !list.length) return undefined;
+  const out = [];
+  for (const a of list.slice(0, 5) as { fileId?: unknown }[]) {
+    if (typeof a?.fileId !== 'string') continue;
+    const f = await getFile(db, tenantId, a.fileId);
+    const bytes = f ? await readFileBytes(f) : null;
+    if (!f || !bytes) throw new Error('An attachment for this email is missing.');
+    out.push({ filename: f.filename, content: bytes, contentType: f.mime });
+  }
+  return out;
 }
 
 async function smsAccount(db: Db, tenantId: string) {
@@ -103,6 +117,7 @@ async function deliver(db: Db, tenantId: string, id: string, hooks: Hooks): Prom
       html: out.html ?? '',
       text: out.text,
       ref: m.idempotencyKey,
+      attachments: await attachmentsOf(db, tenantId, meta.attachments),
     });
     return { ok: true, subject: out.subject, html: out.html, text: out.text, providerRef: r.ref, to: m.toAddress, retries };
   } catch (e) {

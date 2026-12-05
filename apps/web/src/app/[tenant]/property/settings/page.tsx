@@ -126,6 +126,12 @@ export default async function PropertySettingsPage({ params }: { params: Promise
           <Text label="Certified funds only after this many bounces in 12 months" name="certifiedAfter" inputMode="numeric" hint="0 means never" defaultValue={num(P.certifiedAfterReturns.key)} />
         </Section>
 
+        <Section title="Statements and taxes" sub="Owner statements are emailed when you issue them in Month end.">
+          <Check name="statementPdf" label="Attach the statement PDF to the owner's email" hint="Off sends only a link to the owner portal." on={s[P.statementPdfEmail.key] as boolean} />
+          <Text label="1099 threshold $" name="threshold1099" inputMode="decimal" hint="IRS: $2,000 for payments from 2026 ($600 before). Ask your tax adviser." defaultValue={Number(s[P.form1099ThresholdMinor.key]) / 100} />
+          <Check name="owners1099" label="Prepare 1099-MISC for owners (rents collected)" on={s[P.owners1099Misc.key] as boolean} />
+        </Section>
+
         <Section title="Repairs and approvals" sub="Who must agree before an owner's money is spent on a repair.">
           <Text label="Owner approves repairs above $" name="ownerApproval" inputMode="decimal" hint="0 means every repair" defaultValue={Number(s[P.ownerApprovalMinor.key]) / 100} />
           <Text label="A second team member approves above $" name="staffApproval" inputMode="decimal" hint="Never the person who asked" defaultValue={Number(s[P.staffApprovalMinor.key]) / 100} />

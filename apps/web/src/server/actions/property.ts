@@ -16,6 +16,7 @@ import {
   WO_CATEGORIES, WO_PRIORITIES, addBill, acceptBill, voidBill, prepareVendorPayments, approveVendorPayments, voidVendorPayments, markVendorPaymentsSent,
   requestOwnerContribution, recordOwnerContribution, clearOwnerContribution, cancelOwnerContribution,
   connectTestGateway, setGatewayEnabled, testBankEvent, resumeAutopay, cancelAutopay, setCertifiedFunds,
+  saveTaxProfile, mark1099Filed,
 } from '@rental/property/server';
 import type { ActionResult } from '@/lib/result';
 import { ActionError, requirePermission } from '../context';
@@ -252,6 +253,9 @@ export async function saveSettingsAction(slug: string, _: unknown, f: FormData) 
       [P.returnedFeeMinor.key, cents(f, 'returnedFee')],
       [P.returnedFeeCompanyBp.key, basisPoints(f, 'returnedFeeShare')],
       [P.certifiedAfterReturns.key, whole('certifiedAfter')],
+      [P.statementPdfEmail.key, f.get('statementPdf') === 'on'],
+      [P.form1099ThresholdMinor.key, cents(f, 'threshold1099')],
+      [P.owners1099Misc.key, f.get('owners1099') === 'on'],
     ];
     // Check every value before saving any, so a mistake changes nothing.
     for (const [key, value] of values) {
@@ -641,5 +645,23 @@ export async function certifiedFundsAction(slug: string, _: unknown, f: FormData
     const on = text(f, 'on') === 'true';
     await setCertifiedFunds(db, ctx.tenant.id, ctx.actor, uuid(f, 'leaseId'), on);
     return on ? 'This tenant now pays by certified funds only.' : 'Personal checks and online payments are accepted again.';
+  });
+}
+
+// --- 1099s (Phase D) ---------------------------------------------------------------------------------
+
+export async function saveTaxProfileAction(slug: string, _: unknown, f: FormData) {
+  return act(slug, 'property.money', async (ctx) => {
+    await saveTaxProfile(db, ctx.tenant.id, ctx.actor, {
+      partyId: uuid(f, 'partyId'), legalName: text(f, 'legalName'), tinType: z.enum(['ssn', 'ein']).parse(text(f, 'tinType')), tin: text(f, 'tin'), w9ReceivedOn: text(f, 'w9ReceivedOn') || null,
+    });
+    return 'W-9 details saved.';
+  });
+}
+
+export async function mark1099FiledAction(slug: string, _: unknown, f: FormData) {
+  return act(slug, 'property.money', async (ctx) => {
+    await mark1099Filed(db, ctx.tenant.id, ctx.actor, { year: Number(text(f, 'year')), form: text(f, 'form'), partyId: uuid(f, 'partyId'), ref: text(f, 'ref') || null });
+    return 'Marked as filed.';
   });
 }

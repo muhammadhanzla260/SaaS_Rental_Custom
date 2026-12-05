@@ -19,7 +19,8 @@ export default async function StatementPage({ params }: { params: Promise<{ tena
   ];
   return (
     <Page>
-      <PageTitle title={`Owner statement ${s.period}`} sub={`${s.owner} · issued by ${ctx.tenant.name}. Use your browser's Print to save a copy.`} />
+      <PageTitle title={`Owner statement ${s.period}`} sub={`${s.owner} · issued by ${ctx.tenant.name}.`}
+        actions={<a href={`/${slug}/property/month-end/statement/${id}`} target="_blank" rel="noopener" className="rounded-lg border border-subtle px-3 py-2 text-sm font-semibold hover:bg-surface-2" data-testid="statement-pdf">Download PDF</a>} />
       <Card className="p-0">
         <Table head={['Summary', 'Amount']}>
           {summary.map(([label, n]) => <tr key={label}><td>{label}</td><td className="mono">{usd(Number(n))}</td></tr>)}

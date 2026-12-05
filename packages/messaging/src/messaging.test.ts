@@ -238,3 +238,21 @@ describe('booking and schedules', () => {
     expect(all.filter((m) => m.status === 'queued')).toHaveLength(0);
   });
 });
+
+describe('attachments', () => {
+  it('sends a stored file with the email and refuses when it is missing', async () => {
+    const { storeFile } = await import('@rental/db');
+    const fileId = await withTenant(db, tenantId, (tx) => storeFile(tx, tenantId, null, { filename: 'statement.pdf', mime: 'application/pdf', bytes: Buffer.from('%PDF-1.4 test') }, 'owner_statement', false));
+    const queue = (key: string, files: { fileId: string }[]) => withTenant(db, tenantId, (tx) => enqueueMessage(tx, tenantId, {
+      key, type: 'prop_statement_ready', channel: 'email', toAddress: `owner-${run}@example.test`, toName: 'Olive', meta: { fields: { 'statement.period': 'November 2026' }, attachments: files },
+    }));
+    const ok = await queue(`att-${run}`, [{ fileId }]);
+    expect(await dispatchMessage(db, tenantId, ok!.id)).toBe('sent');
+    const [m] = await withTenant(db, tenantId, (tx) => tx.execute<{ provider_ref: string }>(sql`select provider_ref from public.messages where id = ${ok!.id}`));
+    const file = m!.provider_ref.replace(/^outbox:/, '');
+    expect((await readFile(file, 'utf8')).split('\n')[0]).toContain('Attachments: statement.pdf');
+    expect((await readFile(`${file}.statement.pdf`, 'latin1')).startsWith('%PDF-1.4')).toBe(true);
+    const bad = await queue(`att-bad-${run}`, [{ fileId: randomUUID() }]);
+    expect(await dispatchMessage(db, tenantId, bad!.id)).not.toBe('sent');
+  });
+});

@@ -16,3 +16,6 @@ export * from './infra/vendors';
 export * from './infra/maintenance';
 export * from './infra/bills';
 export * from './infra/online';
+export * from './infra/reports';
+export * from './infra/pdf';
+export * from './infra/statements';

@@ -110,6 +110,11 @@ describe('month end', () => {
     expect(s).toMatchObject({ owner: 'Olive Owner', beginning: '0', other: '150000', ending: '150000' });
     expect(s!.lines).toHaveLength(2);
     await rejectsWith(owner.db.execute(sql`update property.owner_statements set ending_minor = ending_minor where id = ${s!.id}`), /IMMUTABLE/);
+    // The owner's email carries the statement PDF, kept as a stored file.
+    const [m] = await withTenant(db, tenantId, (tx) => tx.execute<{ meta: { attachments?: { fileId: string }[] } }>(sql`select meta from public.messages where type = 'prop_statement_ready' and channel = 'email'`));
+    const fileId = m!.meta.attachments![0]!.fileId;
+    const [f] = await withTenant(db, tenantId, (tx) => tx.execute<{ mime: string; head: string }>(sql`select mime, convert_from(substring(content from 1 for 8), 'LATIN1') as head from public.files where id = ${fileId}`));
+    expect(f).toEqual({ mime: 'application/pdf', head: '%PDF-1.4' });
   });
 
   it('lets owners be paid once last month is reconciled', async () => {

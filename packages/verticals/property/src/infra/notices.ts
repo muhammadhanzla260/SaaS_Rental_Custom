@@ -42,6 +42,8 @@ async function smsReady(tx: Tx) {
  */
 export async function notifyPartyTx(tx: Tx, tenantId: string, n: {
   type: PropertyNotice; partyId: string; key: string; propertyId?: string | null; portal: 'owner' | 'tenant' | null; fields: Record<string, string>;
+  /** Stored files to attach to the email (not the text). */
+  attachments?: { fileId: string }[];
 }) {
   if (!(await enabled(tx, n.type, n.propertyId))) return 0;
   const [c] = await tx.execute<{ name: string; first: string | null; email: string | null; phone: string | null; sms_ok: boolean }>(sql`
@@ -53,7 +55,7 @@ export async function notifyPartyTx(tx: Tx, tenantId: string, n: {
   };
   let queued = 0;
   const email = await enqueueMessage(tx, tenantId, {
-    key: `prop:${n.key}`, type: n.type as MessageType, channel: 'email', toAddress: c.email, toName: c.name, meta: { fields, partyId: n.partyId },
+    key: `prop:${n.key}`, type: n.type as MessageType, channel: 'email', toAddress: c.email, toName: c.name, meta: { fields, partyId: n.partyId, ...(n.attachments?.length ? { attachments: n.attachments } : {}) },
     skip: c.email ? null : 'No email address for this person',
   });
   if (email) queued++;

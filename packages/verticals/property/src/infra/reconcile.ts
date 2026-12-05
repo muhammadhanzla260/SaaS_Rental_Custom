@@ -5,7 +5,10 @@
 import { createHash } from 'node:crypto';
 import { sql } from 'drizzle-orm';
 import { z } from 'zod';
-import { audit, OrgError, type Actor, type Db, type Tx } from '@rental/db';
+import { audit, OrgError, storeFile, type Actor, type Db, type Tx } from '@rental/db';
+import { P } from '../domain/settings';
+import { settingTx } from './config';
+import { statementPdfTx } from './statements';
 import { run } from './run';
 import { notifyApproversTx, notifyPartyTx } from './notices';
 import { parseBankCsv } from '../domain/bank-csv';
@@ -138,8 +141,15 @@ export function issueOwnerStatements(db: Db, tenantId: string, actor: Actor, per
     const [r] = await rows<{ n: number }>(tx, sql`select property.issue_owner_statements(${periodSchema.parse(period)}, ${member(actor)}) as n`);
     const issued = await rows<{ id: string; owner_party_id: string }>(tx, sql`select id, owner_party_id from property.owner_statements where period = ${period}`);
     const label = new Date(`${period}-15T12:00:00Z`).toLocaleDateString('en-US', { month: 'long', year: 'numeric', timeZone: 'UTC' });
+    const attach = await settingTx(tx, P.statementPdfEmail);
     for (const s of issued) {
-      await notifyPartyTx(tx, tenantId, { type: 'prop_statement_ready', partyId: s.owner_party_id, key: `statement:${s.id}`, portal: 'owner', fields: { 'statement.period': label } });
+      // The PDF that was sent is kept, so the email can always be matched to the exact file.
+      let attachments: { fileId: string }[] | undefined;
+      if (attach) {
+        const pdf = await statementPdfTx(tx, s.id);
+        attachments = [{ fileId: await storeFile(tx, tenantId, actor.userId ?? null, { filename: pdf.filename, mime: 'application/pdf', bytes: pdf.bytes }, 'owner_statement', false) }];
+      }
+      await notifyPartyTx(tx, tenantId, { type: 'prop_statement_ready', partyId: s.owner_party_id, key: `statement:${s.id}`, portal: 'owner', fields: { 'statement.period': label }, attachments });
     }
     return r!.n;
   }));

@@ -12,7 +12,8 @@ import type { Transporter } from 'nodemailer';
 export type SmtpAccount = {
   host: string | null; port: number; security: string; username: string | null; password: string | null; fromName: string | null; fromEmail: string | null;
 };
-export type Mail = { from: string; to: string; replyTo?: string; cc?: string[]; bcc?: string[]; subject: string; html: string; text: string; ref: string };
+export type MailAttachment = { filename: string; content: Buffer; contentType: string };
+export type Mail = { from: string; to: string; replyTo?: string; cc?: string[]; bcc?: string[]; subject: string; html: string; text: string; ref: string; attachments?: MailAttachment[] };
 export type SmsAccount = { provider: string; sendingNumber: string | null; accountId: string | null; secret: string | null };
 
 export const liveDelivery = () => (process.env.MESSAGING_DELIVERY ?? (process.env.NODE_ENV === 'production' ? 'live' : 'outbox')) === 'live';
@@ -80,13 +81,18 @@ export function explainMailError(e: unknown): { step: 'connect' | 'auth' | 'send
 
 export async function sendMail(account: { mode: string; smtp: SmtpAccount } | null, mail: Mail): Promise<{ ref: string }> {
   if (!liveDelivery()) {
-    const head = `<!-- From: ${mail.from} | To: ${mail.to}${mail.cc?.length ? ` | Cc: ${mail.cc.join(', ')}` : ''} | Subject: ${mail.subject} -->\n`;
-    return { ref: `outbox:${await writeOutbox('email', mail.to, head + mail.html)}` };
+    const files = mail.attachments?.length ? ` | Attachments: ${mail.attachments.map((a) => a.filename).join(', ')}` : '';
+    const head = `<!-- From: ${mail.from} | To: ${mail.to}${mail.cc?.length ? ` | Cc: ${mail.cc.join(', ')}` : ''} | Subject: ${mail.subject}${files} -->\n`;
+    const file = await writeOutbox('email', mail.to, head + mail.html);
+    // Attachments sit next to the email in the outbox, so they can be opened and checked.
+    for (const a of mail.attachments ?? []) await writeFile(`${file}.${a.filename.replace(/[^a-z0-9._-]/gi, '_')}`, a.content);
+    return { ref: `outbox:${file}` };
   }
   const t = account?.mode === 'smtp' ? await smtpTransport(account.smtp) : await platformTransport();
   if (!t) throw Object.assign(new Error('No mail server is set up. Connect one in Settings > Email & SMS.'), { permanent: true });
   const info = await t.sendMail({
     from: mail.from, to: mail.to, replyTo: mail.replyTo || undefined, cc: mail.cc, bcc: mail.bcc, subject: mail.subject, html: mail.html, text: mail.text,
+    attachments: mail.attachments?.map((a) => ({ filename: a.filename, content: a.content, contentType: a.contentType })),
     headers: { 'X-Entity-Ref-ID': mail.ref },
   });
   return { ref: info.messageId ?? mail.ref };

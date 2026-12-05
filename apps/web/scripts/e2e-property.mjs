@@ -362,6 +362,27 @@ await go(`/${SLUG}/property/rent/online`);
 check(/Terry/.test(await jordan.page.$eval('[data-testid=autopay]', (e) => e.innerText)), 'staff see the autopay and what was agreed');
 await jordan.shot('9b-online');
 
+// Reports: the rent roll on screen, then as CSV and PDF; the trust check balances; the 1099 page opens.
+await go(`/${SLUG}/property/reports`);
+check(await waitText('Rent roll') && await waitText('1099s'), 'reports library lists the reports');
+await go(`/${SLUG}/property/reports/rent_roll`);
+check(/Terry/.test(await jordan.page.$eval('[data-testid=report-table]', (e) => e.innerText)), 'rent roll shows the tenant');
+const csvHref = await jordan.page.$eval('[data-testid=download-csv]', (a) => a.getAttribute('href'));
+const csv = await jordan.page.evaluate(async (h) => { const r = await fetch(h); return { status: r.status, type: r.headers.get('content-type'), body: await r.text() }; }, csvHref);
+check(csv.status === 200 && csv.type.startsWith('text/csv') && /Terry/.test(csv.body) && /Property,Unit,Tenant/.test(csv.body), 'rent roll downloads as CSV');
+const pdfHref = await jordan.page.$eval('[data-testid=download-pdf]', (a) => a.getAttribute('href'));
+const pdf = await jordan.page.evaluate(async (h) => { const r = await fetch(h); return { status: r.status, type: r.headers.get('content-type'), head: (await r.text()).slice(0, 8) }; }, pdfHref);
+check(pdf.status === 200 && pdf.type === 'application/pdf' && pdf.head === '%PDF-1.4', 'rent roll downloads as PDF');
+await go(`/${SLUG}/property/reports/trust_three_way`);
+check(await waitText('The books balance.'), 'trust three-way check balances');
+await go(`/${SLUG}/property/reports/income_by_property?from=2026-01-01&to=2026-12-31`);
+check(await waitText('Elm House'), 'income by property for a date range');
+await go(`/${SLUG}/property/reports/1099`);
+check(await waitText('1099s for') && await waitText('e-file service'), '1099 page opens and says the e-file service is still to choose');
+const tin = await op.evaluate(async (h) => { const r = await fetch(h); return `${r.status} ${r.headers.get('content-type')}`; }, `/${SLUG}/property/reports/1099/export?year=2026&tin=full`);
+check(!tin.includes('text/csv'), 'an owner cannot download the 1099 file');
+await jordan.shot('9c-reports');
+
 // Vendors: a plumber with no insurance on file shows as a problem on the Overview.
 await go(`/${SLUG}/property/vendors`);
 await press('Add vendor');
