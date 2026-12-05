@@ -201,6 +201,26 @@ await go(`/${SLUG}/property/month-end`);
 await press('Issue owner statements');
 check(await waitText('Statements were already issued') || await waitText('statement(s) issued'), 'issuing statements for a quiet month is harmless');
 
+// The owner gets their own read-only account from a link.
+await go(`/${SLUG}/property/payouts`);
+await press('Invite owner');
+await jordan.page.waitForSelector('[data-testid=invite-link]', { timeout: 20000 });
+const link = await jordan.page.$eval('[data-testid=invite-link]', (e) => e.value);
+const ownerContext = await browser.createBrowserContext();
+const op = await ownerContext.newPage();
+await op.setViewport({ width: 900, height: 1100 });
+op.on('pageerror', (e) => errors.push(e.message));
+await op.goto(BASE + new URL(link).pathname, { waitUntil: 'networkidle2', timeout: 60000 });
+await op.type('#password', 'Owner-Pass-2026!x');
+await op.evaluate(() => document.querySelector('[data-testid=owner-accept] button').click());
+const sees = (n) => op.waitForFunction((x) => document.body.innerText.includes(x), { timeout: 30000 }, n).then(() => true, () => false);
+check(await sees('Hello, Olive'), 'owner creates a login from the link');
+check(await sees('Elm House') && await sees('$500.00') && await sees('$1,156.00'), 'owner sees their balance and payment');
+check(!(await op.evaluate(() => document.body.innerText.includes('Terry'))), 'owner does not see the tenant');
+if (SHOTS) await op.screenshot({ path: `${SHOTS}/6-owner.png`, fullPage: true });
+await op.goto(`${BASE}/${SLUG}/property`, { waitUntil: 'networkidle2' });
+check(await op.evaluate(() => !document.body.innerText.includes('Elm House')), 'owner cannot open the staff screens');
+
 await go('/freedom-fun-demo/property');
 check(await jordan.page.evaluate(() => /not found|404/i.test(document.body.innerText)), 'an events workspace has no property pages');
 

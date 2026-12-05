@@ -5,3 +5,4 @@ export * from './infra/config';
 export * from './infra/payouts';
 export * from './infra/views';
 export * from './infra/reconcile';
+export * from './infra/portal';

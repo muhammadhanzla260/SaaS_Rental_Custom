@@ -1,6 +1,6 @@
 import Link from 'next/link';
 import { P } from '@rental/property';
-import { listOwners, listPayoutBatches, trustSummary, workspaceSettings } from '@rental/property/server';
+import { listOwners, portalStates, listPayoutBatches, trustSummary, workspaceSettings } from '@rental/property/server';
 import { Card, CardHeader, EmptyState, Notice, PageTitle, Pill } from '@/components/kit/core';
 import {
   addBankAction, approveBatchAction, markSentAction, prepareBatchAction, transferFeesAction, verifyBankAction, verifyPhoneAction, voidBatchAction,
@@ -8,6 +8,7 @@ import {
 import { db } from '@/server/db';
 import { pageContext } from '@/server/guards';
 import { ActionForm } from '../action-form';
+import { InviteOwner } from '../invite-owner';
 import { Choose, formRow, Page, Table, Text, usd } from '../ui';
 
 export const metadata = { title: 'Owner payouts' };
@@ -15,8 +16,8 @@ export const metadata = { title: 'Owner payouts' };
 export default async function PayoutsPage({ params }: { params: Promise<{ tenant: string }> }) {
   const { tenant: slug } = await params;
   const ctx = await pageContext(slug, 'property.view');
-  const [trust, batches, owners, settings] = await Promise.all([
-    trustSummary(db, ctx.tenant.id), listPayoutBatches(db, ctx.tenant.id), listOwners(db, ctx.tenant.id), workspaceSettings(db, ctx.tenant.id),
+  const [trust, batches, owners, settings, portal] = await Promise.all([
+    trustSummary(db, ctx.tenant.id), listPayoutBatches(db, ctx.tenant.id), listOwners(db, ctx.tenant.id), workspaceSettings(db, ctx.tenant.id), portalStates(db, ctx.tenant.id),
   ]);
   const money = ctx.can('property.money');
   const approver = ctx.can('property.approve');
@@ -57,7 +58,7 @@ export default async function PayoutsPage({ params }: { params: Promise<{ tenant
       </Card>
 
       <Card className="p-4">
-        <CardHeader title="Owner bank accounts" sub="To verify: record the phone number you already trust, then a second person calls it and confirms the account." />
+        <CardHeader title="Owners: bank accounts and logins" sub="To verify: record the phone number you already trust, then a second person calls it and confirms the account." />
         {owners.length === 0 && <EmptyState title="No owners yet" />}
         {owners.map((o) => (
           <div key={o.partyId} className="mt-3 flex flex-col gap-2 border-t border-subtle pt-3" data-testid="owner-row">
@@ -68,6 +69,7 @@ export default async function PayoutsPage({ params }: { params: Promise<{ tenant
                 {o.verifiedPhone ? ` · Phone ${o.verifiedPhone}` : ''}
               </span>
             </p>
+            {ctx.can('property.manage') && <InviteOwner slug={slug} partyId={o.partyId} state={portal.get(o.partyId) ?? null} />}
             {money && !o.verifiedPhone && (
               <ActionForm action={verifyPhoneAction.bind(null, slug)} submit="Save trusted phone" variant="secondary" hidden={{ partyId: o.partyId }} className={formRow}>
                 <Text label="Trusted phone" name="phone" id={`phone-${o.partyId}`} type="tel" />

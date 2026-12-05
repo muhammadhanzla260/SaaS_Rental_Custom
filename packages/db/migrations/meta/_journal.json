@@ -547,6 +547,13 @@
       "when": 1795243538183,
       "tag": "0078_portal_fence",
       "breakpoints": true
+    },
+    {
+      "idx": 79,
+      "version": "7",
+      "when": 1795243598183,
+      "tag": "0079_owner_portal",
+      "breakpoints": true
     }
   ]
 }
