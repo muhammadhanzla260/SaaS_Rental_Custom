@@ -22,17 +22,21 @@ function member(actor: Actor): string {
 export function chargeLateFees(db: Db, tenantId: string, actor: Actor) {
   return run(db, tenantId, async (tx) => {
     member(actor);
-    const late = await tx.execute<{ lease_id: string; property_id: string; due_on: string; rent: string; days: number }>(sql`
-      select c.lease_id, l.property_id, c.due_on::text, c.amount_minor::text as rent, (current_date - c.due_on) as days
+    const late = await tx.execute<{ lease_id: string; property_id: string; due_on: string; rent: string; days: number; charge_id: string }>(sql`
+      select c.id as charge_id, c.lease_id, l.property_id, c.due_on::text, c.amount_minor::text as rent, (current_date - c.due_on) as days
       from property.charges c join property.leases l on l.id = c.lease_id and l.tenant_id = c.tenant_id and l.status = 'active'
       where c.code = 'rent'
-        and c.amount_minor > coalesce((select sum(a.amount_minor) from property.allocations a where a.charge_id = c.id and a.reversed_at is null), 0)
         and not exists (select 1 from property.charges f where f.lease_id = c.lease_id and f.code = 'late_fee' and f.due_on = c.due_on)
       order by c.lease_id, c.due_on`);
     let charged = 0;
     for (const c of Array.from(late)) {
       const grace = await settingTx(tx, P.lateFeeGraceDays, c.property_id);
       if (c.days <= grace) continue;
+      const [paid] = await tx.execute<{ short: boolean }>(sql`
+        select ${Number(c.rent)} > coalesce((select sum(a.amount_minor) from property.allocations a
+          join property.receipts r on r.id = a.receipt_id and r.tenant_id = a.tenant_id
+          where a.charge_id = ${c.charge_id} and a.reversed_at is null and r.received_at::date <= ${c.due_on}::date + ${grace}::int), 0) as short`);
+      if (!paid!.short) continue;
       const amount = lateFeeAmount(Number(c.rent), await settingTx(tx, P.lateFeeMinor, c.property_id), await settingTx(tx, P.lateFeeMaxBp, c.property_id));
       if (!amount) continue;
       const lease = await lockLease(tx, c.lease_id);

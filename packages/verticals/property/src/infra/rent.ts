@@ -138,6 +138,8 @@ const receiptSchema = z.object({
   method: z.enum(['ach', 'check', 'money_order', 'cashiers_check', 'transfer_in']),
   idempotencyKey: z.string().min(1).max(200),
   processor: z.object({ gateway: z.string().min(1), ref: z.string().min(1) }).optional(),
+  /** The day the money arrived, when it is typed in later. */
+  receivedOn: z.iso.date().optional(),
 });
 
 export async function recordReceiptTx(tx: Tx, tenantId: string, actor: Actor, input: z.input<typeof receiptSchema>): Promise<string> {
@@ -153,10 +155,15 @@ export async function recordReceiptTx(tx: Tx, tenantId: string, actor: Actor, in
   if (!r.processor && !(await settingTx(tx, P.paymentMethods, lease.property_id)).includes(r.method)) {
     throw new OrgError('That payment method is not accepted for this property.', 'invalid');
   }
+  if (r.receivedOn) {
+    const [ok] = await tx.execute<{ ok: boolean }>(sql`select ${r.receivedOn}::date between current_date - 90 and current_date as ok`);
+    if (!ok!.ok) throw new OrgError('The received date must be within the last 90 days.', 'invalid');
+  }
   const book = await trustBook(tx);
   const id = randomUUID();
-  await tx.execute(sql`insert into property.receipts (tenant_id, id, lease_id, method, source, amount_minor, gateway, gateway_ref, idempotency_key, recorded_by)
-    values (${tenantId}, ${id}, ${lease.id}, ${r.method}, ${r.processor ? 'processor' : 'manual'}, ${r.amountMinor}, ${r.processor?.gateway ?? null}, ${r.processor?.ref ?? null}, ${r.idempotencyKey}, ${who(actor)})`);
+  await tx.execute(sql`insert into property.receipts (tenant_id, id, lease_id, method, source, amount_minor, gateway, gateway_ref, idempotency_key, recorded_by, received_at)
+    values (${tenantId}, ${id}, ${lease.id}, ${r.method}, ${r.processor ? 'processor' : 'manual'}, ${r.amountMinor}, ${r.processor?.gateway ?? null}, ${r.processor?.ref ?? null}, ${r.idempotencyKey}, ${who(actor)},
+      ${r.receivedOn ? sql`case when ${r.receivedOn}::date = current_date then now() else (${r.receivedOn}::date + time '12:00')::timestamptz end` : sql`now()`})`);
   const entryId = await post(tx, {
     bookId: book.bookId, effectiveOn: await today(tx), kind: 'receipt', idempotencyKey: `receipt:${id}`, postedBy: who(actor),
     lines: [
@@ -174,11 +181,11 @@ export async function recordReceiptTx(tx: Tx, tenantId: string, actor: Actor, in
 }
 
 /** A person records money received: check, money order or bank transfer. ACH comes from the processor. */
-export function recordManualReceipt(db: Db, tenantId: string, actor: Actor, input: { leaseId: string; amountMinor: number; idempotencyKey: string; method: 'check' | 'money_order' | 'cashiers_check' | 'transfer_in' }) {
+export function recordManualReceipt(db: Db, tenantId: string, actor: Actor, input: { leaseId: string; amountMinor: number; idempotencyKey: string; method: 'check' | 'money_order' | 'cashiers_check' | 'transfer_in'; receivedOn?: string }) {
   return run(db, tenantId, async (tx) => {
     if (actor.type !== 'user' || !actor.userId) throw new OrgError('A team member must record this payment.', 'forbidden');
     const method = z.enum(['check', 'money_order', 'cashiers_check', 'transfer_in']).parse(input.method);
-    return recordReceiptTx(tx, tenantId, actor, { leaseId: input.leaseId, amountMinor: input.amountMinor, idempotencyKey: input.idempotencyKey, method });
+    return recordReceiptTx(tx, tenantId, actor, { leaseId: input.leaseId, amountMinor: input.amountMinor, idempotencyKey: input.idempotencyKey, method, receivedOn: input.receivedOn });
   });
 }
 

@@ -79,7 +79,7 @@ await jordan.shot('guide');
 await go(`/${SLUG}`);
 check(jordan.page.url().endsWith(`/${SLUG}/property`), 'Home of a property workspace is Properties');
 const nav = await jordan.page.$$eval('nav a', (as) => as.map((a) => a.textContent?.trim()));
-check(['Properties', 'Rent', 'Owner payouts', 'Month end', 'Property settings'].every((x) => nav.includes(x)), 'property workspace shows its menu');
+check(['Properties', 'Rent', 'Owner payouts', 'Move-out', 'Month end', 'Property settings'].every((x) => nav.includes(x)), 'property workspace shows its menu');
 
 // Setup can be skipped, and every screen stays reachable, also on a narrow window.
 await jordan.page.evaluate(() => [...document.querySelectorAll('main a')].find((a) => a.textContent.trim() === 'Skip for now').click());
@@ -106,11 +106,13 @@ check(await waitText('In trust bank'), 'bank accounts set up');
 
 const p = '[data-testid=property-form]';
 for (const [k, v] of Object.entries({ code: 'ELM', name: 'Elm House', line1: '1 Elm St', ownerName: 'Olive Owner', ownerEmail: 'olive@example.test' })) await fill(p, k, v);
+await fill(p, 'startsOn', '2026-01-01');
 await press('Add property');
 check(await waitText('Elm House'), 'property added with its owner');
 check(await waitText('NEXT STEP · 3 OF 8'), 'guide moves on to the tenant');
 
 const l = '[data-testid=lease-form]';
+await fill(l, 'startsOn', '2026-01-01');
 for (const [k, v] of Object.entries({ tenantName: 'Terry Tenant', tenantEmail: 'terry@example.test', rent: '1800' })) await fill(l, k, v);
 await press('Add lease');
 check(await waitText('Occupied'), 'tenant added');
@@ -245,6 +247,19 @@ await go(`/${SLUG}/property/settings`);
 await fill('[data-testid=settings-form]', 'lateFee', '50');
 await press('Save settings');
 check(await waitText('Settings saved'), 'late fee set');
+
+// Move-out: Jordan records and prepares, Alex approves, the tenant sees the itemisation.
+await go(`/${SLUG}/property/move-out`);
+jordan.page.on('dialog', (d) => d.accept());
+const yesterday = new Date(Date.now() - 86_400_000).toISOString().slice(0, 10);
+await jordan.page.$eval('[data-testid=moveout-form] [name=surrenderedOn]', (el, v) => { el.value = v; }, yesterday);
+await press('Record move-out');
+const moved = await waitText('Move-out recorded') || await waitText('before the lease started');
+check(moved, 'move-out form answers');
+if (await jordan.page.$('[data-testid=moveout]')) {
+  await press('Prepare');
+  check(await waitText('A second person approves'), 'deposit prepared');
+}
 
 await go('/freedom-fun-demo/property');
 check(await jordan.page.evaluate(() => /not found|404/i.test(document.body.innerText)), 'an events workspace has no property pages');

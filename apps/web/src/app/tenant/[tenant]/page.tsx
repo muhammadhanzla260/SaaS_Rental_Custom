@@ -15,7 +15,7 @@ export default async function TenantPage({ params }: { params: Promise<{ tenant:
   const user = await requireUser(`/tenant/${slug}`);
   const me = /^[a-z0-9-]{1,60}$/.test(slug) ? await portalFor(db, user.id, slug, 'tenant') : null;
   if (!me) notFound();
-  const { leases, charges, payments } = await tenantOverview(db, me.tenant_id, me.party_id);
+  const { leases, charges, payments, deposits } = await tenantOverview(db, me.tenant_id, me.party_id);
   const sum = (k: 'owed' | 'deposit') => leases.reduce((s, l) => s + Number(l[k]), 0);
 
   return (
@@ -26,6 +26,13 @@ export default async function TenantPage({ params }: { params: Promise<{ tenant:
         <Kpi label="Deposit held" value={usd(sum('deposit'))} sub="Settled when you move out" />
       </div>
       <Notice>Online payment is not available yet. Pay {me.business} by check or bank transfer; it appears here once they record it.</Notice>
+      {deposits.map((d, i) => (
+        <Card key={i} className="p-4">
+          <CardHeader title="Your deposit after moving out" sub={`Moved out ${d.movedOut}`} />
+          {d.lines.map((l, j) => <p key={j} className="text-sm">{l.description}: <span className="mono">{usd(l.amountMinor)}</span></p>)}
+          <p className="mt-1 text-sm font-semibold">Held {usd(d.held)} · kept {usd(d.applied)} · refunded to you {usd(d.refund)}</p>
+        </Card>
+      ))}
       <Card className="p-4">
         <CardHeader title="Your payments" />
         {payments.length === 0 ? <EmptyState title="No payments yet" /> : (

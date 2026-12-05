@@ -8,7 +8,7 @@ import { createCustomer, setVerifiedPhone } from '@rental/db';
 import { parseMajor } from '@rental/kernel';
 import { P, propertySettings } from '@rental/property';
 import {
-  addPayoutAccount, chargeLateFees, chargeMinimumFees, approvePayoutBatch, approveReconciliation, importBankStatement, issueOwnerStatements, matchByHand, prepareReconciliation, clearReceipt, createLease, createProperty, listProperties, markPayoutBatchSent, postCharge,
+  addPayoutAccount, approveDisposition, markRefundSent, prepareDisposition, recordMoveOut, chargeLateFees, chargeMinimumFees, approvePayoutBatch, approveReconciliation, importBankStatement, issueOwnerStatements, matchByHand, prepareReconciliation, clearReceipt, createLease, createProperty, listProperties, markPayoutBatchSent, postCharge,
   preparePayoutBatch, recordManualReceipt, returnReceipt, setPropertySetting, setupTrustAccounting, transferEarnedFees, unitOf, verifyPayoutAccount,
   voidPayoutBatch,
 } from '@rental/property/server';
@@ -110,6 +110,7 @@ export async function recordPaymentAction(slug: string, _: unknown, f: FormData)
       method: z.enum(['check', 'money_order', 'cashiers_check', 'transfer_in']).parse(text(f, 'method')),
       // Made when the form was shown, so pressing twice records once.
       idempotencyKey: `manual:${text(f, 'key') || randomUUID()}`,
+      receivedOn: text(f, 'receivedOn') || undefined,
     });
     return 'Payment recorded';
   });
@@ -212,6 +213,7 @@ export async function saveSettingsAction(slug: string, _: unknown, f: FormData) 
       [P.lateFeeGraceDays.key, whole('graceDays')],
       [P.lateFeeMaxBp.key, basisPoints(f, 'lateFeeMax')],
       [P.lateFeeCompanyBp.key, basisPoints(f, 'lateFeeShare')],
+      [P.depositRefundDays.key, whole('refundDays')],
     ];
     // Check every value before saving any, so a mistake changes nothing.
     for (const [key, value] of values) {
@@ -282,5 +284,43 @@ export async function minimumFeesAction(slug: string, _: unknown, f: FormData) {
   return act(slug, 'property.money', async (ctx) => {
     const r = await chargeMinimumFees(db, ctx.tenant.id, ctx.actor, text(f, 'period'));
     return r.chargedMinor ? 'Minimum fees charged' : 'Nothing to top up for that month';
+  });
+}
+
+export async function moveOutAction(slug: string, _: unknown, f: FormData) {
+  return act(slug, 'property.manage', async (ctx) => {
+    await recordMoveOut(db, ctx.tenant.id, ctx.actor, { leaseId: uuid(f, 'leaseId'), surrenderedOn: text(f, 'surrenderedOn'), forwardingAddress: text(f, 'forwardingAddress') });
+    return 'Move-out recorded';
+  });
+}
+
+export async function prepareDepositAction(slug: string, _: unknown, f: FormData) {
+  return act(slug, 'property.money', async (ctx) => {
+    const deductions = String(f.get('deductions') ?? '').split(/\r?\n/).map((l) => l.trim()).filter(Boolean).map((line) => {
+      const m = /^\$?(\d{1,9}(?:\.\d{1,2})?)\s*,\s*(.+)$/.exec(line);
+      if (!m) throw new ActionError('Write each deduction as: 300.00, Broken window');
+      return { amountMinor: parseMajor(m[1]!, 'USD').amount, description: m[2]! };
+    });
+    await prepareDisposition(db, ctx.tenant.id, ctx.actor, uuid(f, 'id'), deductions);
+    return 'Prepared. A second person approves it.';
+  });
+}
+
+export async function approveDepositAction(slug: string, _: unknown, f: FormData) {
+  return act(slug, 'property.approve', async (ctx) => {
+    try {
+      await approveDisposition(db, ctx.tenant.id, ctx.actor, uuid(f, 'id'));
+    } catch (e) {
+      if (/INSUFFICIENT_CLIENT_FUNDS/.test((e as { cause?: Error }).cause?.message ?? '')) throw new ActionError('The deposit has not cleared yet, so it cannot be refunded.');
+      throw e;
+    }
+    return 'Approved. Send the refund and itemisation, then mark it sent.';
+  });
+}
+
+export async function refundSentAction(slug: string, _: unknown, f: FormData) {
+  return act(slug, 'property.money', async (ctx) => {
+    await markRefundSent(db, ctx.tenant.id, ctx.actor, uuid(f, 'id'));
+    return 'Marked sent';
   });
 }

@@ -69,6 +69,10 @@ export const P = {
     ...base, key: 'property.late_fee_company_bp', label: 'Your share of late fees', description: 'The rest goes to the owner.',
     schema: z.number().int().min(0).max(10_000), default: 0, levels: perProperty,
   }),
+  depositRefundDays: propertySettings.define({
+    ...base, key: 'property.deposit_refund_days', label: 'Days to refund a deposit after move-out', description: 'Legal deadline: confirm with counsel.',
+    schema: z.number().int().min(1).max(30), default: 30, levels: perProperty,
+  }),
   coolingOffHours: propertySettings.define({
     ...base, key: 'property.bank_cooling_off_hours', label: 'Wait after a bank account is verified (hours)', description: 'Protects against a fraudulent change. At least 24.',
     schema: z.number().int().min(24).max(720), default: 72, levels: ['workspace'],

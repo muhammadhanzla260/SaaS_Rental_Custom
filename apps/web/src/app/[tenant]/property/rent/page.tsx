@@ -75,6 +75,7 @@ export default async function RentPage({ params }: { params: Promise<{ tenant: s
             <ActionForm key={receipts.length} action={recordPaymentAction.bind(null, slug)} submit="Record payment" hidden={{ key: randomUUID() }} className={`mt-3 ${formRow}`} testId="payment-form">
               <Choose label="Lease" name="leaseId" id="payLease">{options}</Choose>
               <Text label="Amount $" name="amount" id="payAmount" inputMode="decimal" />
+              <Text label="Date received" name="receivedOn" type="date" defaultValue={today(ctx.tenant.timezone)} max={today(ctx.tenant.timezone)} />
               <Choose label="Method" name="method">
                 {(['check', 'money_order', 'cashiers_check', 'transfer_in'] as const).map((m) => <option key={m} value={m}>{METHOD[m]}</option>)}
               </Choose>
