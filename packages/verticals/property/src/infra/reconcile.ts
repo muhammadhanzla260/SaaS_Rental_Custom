@@ -5,10 +5,10 @@
 import { createHash } from 'node:crypto';
 import { sql } from 'drizzle-orm';
 import { z } from 'zod';
-import { audit, OrgError, withTenant, type Actor, type Db, type Tx } from '@rental/db';
+import { audit, OrgError, type Actor, type Db, type Tx } from '@rental/db';
+import { run } from './run';
 import { parseBankCsv } from '../domain/bank-csv';
 
-const run = <T>(db: Db, tenantId: string, fn: (tx: Tx) => Promise<T>) => withTenant(db, tenantId, fn, { verticals: 'all' });
 const rows = async <T extends Record<string, unknown>>(tx: Tx, q: ReturnType<typeof sql>) => Array.from(await tx.execute<T>(q)) as T[];
 const periodSchema = z.string().regex(/^\d{4}-(0[1-9]|1[0-2])$/, 'Pick a month.');
 

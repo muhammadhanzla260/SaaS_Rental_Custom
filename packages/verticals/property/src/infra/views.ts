@@ -1,11 +1,11 @@
 /** Read models for the staff screens. */
 import { sql } from 'drizzle-orm';
-import { withTenant, type Db, type Tx } from '@rental/db';
+import { type Db, type Tx } from '@rental/db';
+import { run } from './run';
 import { propertySettings } from '../domain/settings';
 import { settingTx } from './config';
 
 const rows = async <T extends Record<string, unknown>>(tx: Tx, q: ReturnType<typeof sql>) => Array.from(await tx.execute<T>(q)) as T[];
-const run = <T>(db: Db, tenantId: string, fn: (tx: Tx) => Promise<T>) => withTenant(db, tenantId, fn, { verticals: 'all' });
 
 export type TrustSummary = { ready: boolean; cash: number; ownerFunds: number; deposits: number; prepaid: number; feesDue: number; problems: number };
 

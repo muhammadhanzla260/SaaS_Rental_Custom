@@ -6,12 +6,11 @@
 import { createHmac, randomUUID } from 'node:crypto';
 import { sql } from 'drizzle-orm';
 import { z } from 'zod';
-import { audit, encryptSecret, OrgError, postLedgerEntriesTx, withTenant, type Actor, type Db, type Tx } from '@rental/db';
+import { audit, encryptSecret, OrgError, postLedgerEntriesTx, type Actor, type Db, type Tx } from '@rental/db';
+import { run, today } from './run';
 import { P } from '../domain/settings';
 import { settingTx } from './config';
 
-const run = <T>(db: Db, tenantId: string, fn: (tx: Tx) => Promise<T>) => withTenant(db, tenantId, fn, { verticals: 'all' });
-const today = () => new Date().toISOString().slice(0, 10);
 
 function member(actor: Actor): string {
   if (actor.type !== 'user' || !actor.userId) throw new OrgError('A team member must do this.', 'forbidden');
@@ -94,7 +93,7 @@ export function transferEarnedFees(db: Db, tenantId: string, actor: Actor) {
     const amount = Number(r!.due) - Number(r!.pending);
     if (amount <= 0) return 0;
     const key = `fee-transfer:${randomUUID()}`;
-    const common = { effectiveOn: today(), kind: 'fee_transfer', postedBy: by };
+    const common = { effectiveOn: await today(tx), kind: 'fee_transfer', postedBy: by };
     await postLedgerEntriesTx(tx, [
       { ...common, bookId: trust.bookId, idempotencyKey: key, lines: [{ accountId: trust.acc['2400']!, debit: amount }, { accountId: trust.acc['1000']!, credit: amount }] },
       { ...common, bookId: op.bookId, idempotencyKey: key, lines: [{ accountId: op.acc['1000']!, debit: amount }, { accountId: op.acc['4000']!, credit: amount }] },
@@ -187,7 +186,7 @@ export function approvePayoutBatch(db: Db, tenantId: string, actor: Actor, batch
         throw new OrgError('Balances changed since this batch was prepared. Void it and prepare again.', 'conflict');
       }
       const [entryId] = await postLedgerEntriesTx(tx, [{
-        bookId: trust.bookId, effectiveOn: today(), kind: 'payout', idempotencyKey: `payout:${i.id}`, postedBy: by,
+        bookId: trust.bookId, effectiveOn: await today(tx), kind: 'payout', idempotencyKey: `payout:${i.id}`, postedBy: by,
         lines: [
           { accountId: trust.acc['2000']!, debit: amount, partyId: i.owner_party_id, subjectType: 'property', subjectId: i.property_id },
           { accountId: trust.acc['1000']!, credit: amount },

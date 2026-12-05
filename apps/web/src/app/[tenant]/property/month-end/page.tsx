@@ -5,11 +5,11 @@ import { approveReconciliationAction, importStatementAction, issueStatementsActi
 import { db } from '@/server/db';
 import { pageContext } from '@/server/guards';
 import { ActionForm } from '../action-form';
-import { formRow, Page, Table, Text, usd } from '../ui';
+import { formRow, Page, Table, Text, today, usd } from '../ui';
 
 export const metadata = { title: 'Month end' };
 
-const lastMonth = () => new Date(Date.UTC(new Date().getUTCFullYear(), new Date().getUTCMonth() - 1, 1)).toISOString().slice(0, 7);
+const lastMonth = (day: string) => new Date(Date.UTC(Number(day.slice(0, 4)), Number(day.slice(5, 7)) - 2, 1)).toISOString().slice(0, 7);
 
 export default async function MonthEndPage({ params }: { params: Promise<{ tenant: string }> }) {
   const { tenant: slug } = await params;
@@ -27,7 +27,7 @@ export default async function MonthEndPage({ params }: { params: Promise<{ tenan
           <CardHeader title="1. Import the trust bank statement" sub="One line each: date,amount,description. Money in is positive, money out negative. No $ or thousands commas in amounts." />
           <ActionForm action={importStatementAction.bind(null, slug)} submit="Import" className="mt-3 flex flex-col items-start gap-3" testId="statement-form">
             <div className={formRow}>
-              <Text label="Month" name="period" type="month" defaultValue={lastMonth()} />
+              <Text label="Month" name="period" type="month" defaultValue={lastMonth(today(ctx.tenant.timezone))} />
               <Text label="Opening balance $" name="opening" inputMode="decimal" />
               <Text label="Closing balance $" name="closing" inputMode="decimal" />
             </div>

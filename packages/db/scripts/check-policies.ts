@@ -33,6 +33,14 @@ try {
   const staleExempt = Object.keys(EXEMPT).filter((t) => !rows.some((r) => r.table === t));
   for (const p of problems) console.error(`✗ ${p.table}: ${!p.rls ? 'row-level security is off' : 'no policy'}`);
   for (const t of staleExempt) console.error(`✗ exemption for missing table ${t}: remove it`);
+  // Every guarded table must also refuse portal sessions (owner and tenant logins).
+  const open = await sql<{ table: string }[]>`
+    select format('%s.%s', n.nspname, c.relname) as table from pg_class c join pg_namespace n on n.oid = c.relnamespace
+    where n.nspname in ('public', 'cars', 'events', 'platform', 'property') and c.relkind in ('r', 'p') and not c.relispartition
+      and exists (select 1 from pg_policy p where p.polrelid = c.oid)
+      and not exists (select 1 from pg_policy p where p.polrelid = c.oid and p.polname like 'portal%' and not p.polpermissive)`;
+  for (const o of open) console.error(`x ${o.table}: no portal policy (SELECT app_enable_portal_deny('${o.table}'::regclass))`);
+  if (open.length) process.exitCode = 1;
   if (problems.length || staleExempt.length) {
     console.error(`\n${problems.length + staleExempt.length} table policy problem(s). Every table needs RLS and a policy (or a reviewed exemption).`);
     process.exitCode = 1;

@@ -3,7 +3,8 @@ import { format, money } from '@rental/kernel';
 import { Field, Input, Select } from '@/components/kit/forms';
 
 export const usd = (n: number | string) => format(money(Number(n), 'USD'), 'en-US');
-export const today = () => new Date().toISOString().slice(0, 10);
+/** Today where the business is, for form defaults. */
+export const today = (timeZone: string) => new Intl.DateTimeFormat('en-CA', { timeZone }).format(new Date());
 export const formRow = 'flex flex-wrap items-start gap-3 [&>button]:mt-[26px]';
 
 export function Text({ label, name, hint, ...rest }: { label: string; name: string; hint?: string } & ComponentProps<typeof Input>) {

@@ -89,7 +89,7 @@ export default async function PropertiesPage({ params, searchParams }: { params:
             <Text label="Owner email" name="ownerEmail" type="email" />
             <Text label="Management fee %" name="fee" hint="Your share of rent collected" inputMode="decimal" defaultValue={String((settings[P.managementBp.key] as number) / 100)} />
             <Text label="Repair reserve $" name="reserve" hint="Kept back from payouts for repairs" inputMode="decimal" defaultValue={String((settings[P.reserveMinor.key] as number) / 100)} />
-            <Text label="Managed from" name="startsOn" type="date" defaultValue={today()} />
+            <Text label="Managed from" name="startsOn" type="date" defaultValue={today(ctx.tenant.timezone)} />
           </ActionForm>
         </Card>
       )}
@@ -106,7 +106,7 @@ export default async function PropertiesPage({ params, searchParams }: { params:
             <Text label="Tenant name" name="tenantName" />
             <Text label="Tenant email" name="tenantEmail" type="email" />
             <Text label="Monthly rent $" name="rent" inputMode="decimal" />
-            <Text label="Lease starts" name="startsOn" id="leaseStartsOn" type="date" defaultValue={today()} />
+            <Text label="Lease starts" name="startsOn" id="leaseStartsOn" type="date" defaultValue={today(ctx.tenant.timezone)} />
           </ActionForm>
         </Card>
       )}

@@ -6,7 +6,8 @@
 import { createHmac, timingSafeEqual } from 'node:crypto';
 import { sql } from 'drizzle-orm';
 import { z } from 'zod';
-import { OrgError, withTenant, type Actor, type Db } from '@rental/db';
+import { OrgError, type Actor, type Db } from '@rental/db';
+import { run } from './run';
 import { clearReceiptTx, lockLease, recordReceiptTx, returnReceiptTx } from './rent';
 
 export const processorEventSchema = z.object({
@@ -46,7 +47,7 @@ const system: Actor = { type: 'system' };
 /** Apply a verified event: payments are detected and posted without anyone typing them. */
 export function handleProcessorEvent(db: Db, tenantId: string, gateway: string, event: ProcessorEvent) {
   const e = processorEventSchema.parse(event);
-  return withTenant(db, tenantId, async (tx) => {
+  return run(db, tenantId, async (tx) => {
     // The lease lock makes two deliveries of the same event take turns.
     await lockLease(tx, e.leaseId);
     const receiptId = await recordReceiptTx(tx, tenantId, system, {
@@ -57,5 +58,5 @@ export function handleProcessorEvent(db: Db, tenantId: string, gateway: string, 
     if (e.type === 'payment.returned') await returnReceiptTx(tx, tenantId, system, receiptId, e.returnCode ?? 'UNKNOWN');
     const [r] = await tx.execute<{ status: string }>(sql`select status from property.receipts where id = ${receiptId}`);
     return { receiptId, status: r!.status };
-  }, { verticals: 'all' });
+  });
 }

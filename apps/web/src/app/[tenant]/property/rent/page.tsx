@@ -45,7 +45,7 @@ export default async function RentPage({ params }: { params: Promise<{ tenant: s
               <Choose label="Lease" name="leaseId" id="billLease">{options}</Choose>
               <Choose label="What" name="code"><option value="rent">Rent</option><option value="deposit">Security deposit</option></Choose>
               <Text label="Amount $" name="amount" id="billAmount" inputMode="decimal" />
-              <Text label="Due" name="dueOn" type="date" defaultValue={today()} />
+              <Text label="Due" name="dueOn" type="date" defaultValue={today(ctx.tenant.timezone)} />
             </ActionForm>
           </Card>
           {!trust.ready ? (

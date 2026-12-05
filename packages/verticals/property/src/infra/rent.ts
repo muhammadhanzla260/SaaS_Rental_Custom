@@ -7,7 +7,8 @@
 import { randomUUID } from 'node:crypto';
 import { sql } from 'drizzle-orm';
 import { z } from 'zod';
-import { audit, OrgError, postLedgerEntriesTx, withTenant, type Actor, type Db, type Tx, type TrustEntry } from '@rental/db';
+import { audit, OrgError, postLedgerEntriesTx, type Actor, type Db, type Tx, type TrustEntry } from '@rental/db';
+import { run, today } from './run';
 import { managementFee, splitByShares, type Share } from '../domain/money-rules';
 import { P } from '../domain/settings';
 import { settingTx } from './config';
@@ -19,12 +20,10 @@ type Receipt = {
   journal_entry_id: string | null; clear_entry_id: string | null;
 };
 
-const today = () => new Date().toISOString().slice(0, 10);
 const who = (a: Actor) => a.userId ?? a.type;
 /** Where the money is before it is in the trust bank account. */
 const ARRIVES_IN: Record<string, string> = { ach: '1020', check: '1010', money_order: '1010', cashiers_check: '1010', transfer_in: '1000' };
 
-const run = <T>(db: Db, tenantId: string, fn: (tx: Tx) => Promise<T>) => withTenant(db, tenantId, fn, { verticals: 'all' });
 
 export async function lockLease(tx: Tx, leaseId: string): Promise<Lease> {
   const rows = await tx.execute<Lease>(sql`select id, property_id, tenant_party_id from property.leases where id = ${leaseId} for update`);
@@ -101,7 +100,7 @@ async function applyReceiptsTx(tx: Tx, tenantId: string, actor: Actor, lease: Le
       await tx.execute(sql`insert into property.allocations (tenant_id, id, receipt_id, charge_id, amount_minor)
         values (${tenantId}, ${allocationId}, ${r.id}, ${c.id}, ${amount})`);
       const entryId = await post(tx, {
-        bookId: book.bookId, effectiveOn: today(), kind: 'allocation', idempotencyKey: `allocation:${allocationId}`, postedBy: who(actor), lines, holds,
+        bookId: book.bookId, effectiveOn: await today(tx), kind: 'allocation', idempotencyKey: `allocation:${allocationId}`, postedBy: who(actor), lines, holds,
       });
       await tx.execute(sql`update property.allocations set journal_entry_id = ${entryId} where id = ${allocationId}`);
     }
@@ -144,7 +143,7 @@ export async function recordReceiptTx(tx: Tx, tenantId: string, actor: Actor, in
   await tx.execute(sql`insert into property.receipts (tenant_id, id, lease_id, method, source, amount_minor, gateway, gateway_ref, idempotency_key, recorded_by)
     values (${tenantId}, ${id}, ${lease.id}, ${r.method}, ${r.processor ? 'processor' : 'manual'}, ${r.amountMinor}, ${r.processor?.gateway ?? null}, ${r.processor?.ref ?? null}, ${r.idempotencyKey}, ${who(actor)})`);
   const entryId = await post(tx, {
-    bookId: book.bookId, effectiveOn: today(), kind: 'receipt', idempotencyKey: `receipt:${id}`, postedBy: who(actor),
+    bookId: book.bookId, effectiveOn: await today(tx), kind: 'receipt', idempotencyKey: `receipt:${id}`, postedBy: who(actor),
     lines: [
       { accountId: book.acc[ARRIVES_IN[r.method]!]!, debit: r.amountMinor },
       { accountId: book.acc['2110']!, credit: r.amountMinor, subjectType: 'lease', subjectId: lease.id },
@@ -182,7 +181,7 @@ export async function clearReceiptTx(tx: Tx, tenantId: string, actor: Actor, rec
   if (receipt.status !== 'pending') return false;
   const book = await trustBook(tx);
   const entryId = await post(tx, {
-    bookId: book.bookId, effectiveOn: today(), kind: 'clearing', idempotencyKey: `clearing:${receipt.id}`, postedBy: who(actor),
+    bookId: book.bookId, effectiveOn: await today(tx), kind: 'clearing', idempotencyKey: `clearing:${receipt.id}`, postedBy: who(actor),
     lines: [
       { accountId: book.acc['1000']!, debit: Number(receipt.amount_minor) },
       { accountId: book.acc[ARRIVES_IN[receipt.method]!]!, credit: Number(receipt.amount_minor) },
