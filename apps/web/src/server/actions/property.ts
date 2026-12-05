@@ -12,6 +12,9 @@ import {
   preparePayoutBatch, recordManualReceipt, returnReceipt, setPropertySetting, setupTrustAccounting, transferEarnedFees, unitOf, verifyPayoutAccount,
   voidPayoutBatch, offerRenewal, decideRenewal, addOwnerFee, waiveOwnerFee, collectOwnerFees,
   uploadDocument, updateDocument, removeDocument, saveVendor, DOCUMENT_SUBJECTS, DOCUMENT_KINDS, W9_STATUSES,
+  createWorkOrder, setEstimate, assignVendor, scheduleWorkOrder, completeWorkOrder, cancelWorkOrder, addWorkOrderNote, decideStaffApproval, recordOwnerApproval,
+  WO_CATEGORIES, WO_PRIORITIES, addBill, acceptBill, voidBill, prepareVendorPayments, approveVendorPayments, voidVendorPayments, markVendorPaymentsSent,
+  requestOwnerContribution, recordOwnerContribution, clearOwnerContribution, cancelOwnerContribution,
 } from '@rental/property/server';
 import type { ActionResult } from '@/lib/result';
 import { ActionError, requirePermission } from '../context';
@@ -234,6 +237,12 @@ export async function saveSettingsAction(slug: string, _: unknown, f: FormData) 
       [P.vendorW9Required.key, f.get('vendorW9') === 'on'],
       [P.insuranceAlertDays.key, whole('insuranceAlertDays')],
       [P.documentMaxMb.key, whole('documentMaxMb')],
+      [P.ownerApprovalMinor.key, cents(f, 'ownerApproval')],
+      [P.staffApprovalMinor.key, cents(f, 'staffApproval')],
+      [P.emergencySkipsOwner.key, f.get('emergencySkips') === 'on'],
+      [P.maintenanceMarkupBp.key, basisPoints(f, 'markupPct')],
+      [P.jobLinkDays.key, whole('jobLinkDays')],
+      [P.vendorSeesTenant.key, f.get('vendorSeesTenant') === 'on'],
     ];
     // Check every value before saving any, so a mistake changes nothing.
     for (const [key, value] of values) {
@@ -435,4 +444,143 @@ export async function saveVendorAction(slug: string, _: unknown, f: FormData) {
     });
     return text(f, 'partyId') ? 'Vendor saved' : 'Vendor added';
   });
+}
+
+const optionalCents = (f: FormData, k: string) => (text(f, k) ? cents(f, k) : null);
+
+export async function createWorkOrderAction(slug: string, _: unknown, f: FormData) {
+  return act(slug, 'property.manage', async (ctx) => {
+    const wo = await createWorkOrder(db, ctx.tenant.id, ctx.actor, {
+      propertyId: uuid(f, 'propertyId'), title: text(f, 'title'), description: text(f, 'description'),
+      category: z.enum(WO_CATEGORIES).parse(text(f, 'category') || 'general'), priority: z.enum(WO_PRIORITIES).parse(text(f, 'priority') || 'normal'),
+      estimateMinor: optionalCents(f, 'estimate'), entryNote: text(f, 'entryNote'),
+    });
+    return `Work order ${wo.number} created`;
+  });
+}
+
+export async function setEstimateAction(slug: string, _: unknown, f: FormData) {
+  return act(slug, 'property.manage', async (ctx) => {
+    const levels = await setEstimate(db, ctx.tenant.id, ctx.actor, uuid(f, 'id'), cents(f, 'estimate'));
+    return levels.length ? `Estimate saved. Waiting for ${levels.map((l) => (l === 'owner' ? 'the owner' : 'a second team member')).join(' and ')}.` : 'Estimate saved. No approval needed.';
+  });
+}
+
+export async function assignVendorAction(slug: string, _: unknown, f: FormData) {
+  return act(slug, 'property.manage', async (ctx) => {
+    await assignVendor(db, ctx.tenant.id, ctx.actor, uuid(f, 'id'), { vendorPartyId: uuid(f, 'vendorPartyId'), scheduledOn: text(f, 'scheduledOn') || null });
+    return 'Sent to the vendor with a job link';
+  });
+}
+
+export async function scheduleWorkOrderAction(slug: string, _: unknown, f: FormData) {
+  return act(slug, 'property.manage', async (ctx) => {
+    await scheduleWorkOrder(db, ctx.tenant.id, ctx.actor, uuid(f, 'id'), text(f, 'scheduledOn'));
+    return 'Scheduled';
+  });
+}
+
+export async function completeWorkOrderAction(slug: string, _: unknown, f: FormData) {
+  return act(slug, 'property.manage', async (ctx) => {
+    await completeWorkOrder(db, ctx.tenant.id, ctx.actor, uuid(f, 'id'), text(f, 'note'));
+    return 'Marked done';
+  });
+}
+
+export async function cancelWorkOrderAction(slug: string, _: unknown, f: FormData) {
+  return act(slug, 'property.manage', async (ctx) => {
+    await cancelWorkOrder(db, ctx.tenant.id, ctx.actor, uuid(f, 'id'), text(f, 'reason'));
+    return 'Cancelled';
+  });
+}
+
+export async function workOrderNoteAction(slug: string, _: unknown, f: FormData) {
+  return act(slug, 'property.manage', async (ctx) => {
+    await addWorkOrderNote(db, ctx.tenant.id, ctx.actor, uuid(f, 'id'), text(f, 'body'), checked(f, 'tenant'));
+    return 'Note added';
+  });
+}
+
+export async function staffApprovalAction(slug: string, _: unknown, f: FormData) {
+  return act(slug, 'property.approve', async (ctx) => {
+    const decision = text(f, 'decision');
+    await decideStaffApproval(db, ctx.tenant.id, ctx.actor, uuid(f, 'id'), { decision, note: text(f, 'note') });
+    return decision === 'approved' ? 'Approved' : 'Declined';
+  });
+}
+
+export async function recordOwnerApprovalAction(slug: string, _: unknown, f: FormData) {
+  return act(slug, 'property.manage', async (ctx) => {
+    const decision = text(f, 'decision');
+    await recordOwnerApproval(db, ctx.tenant.id, ctx.actor, uuid(f, 'id'), { decision, note: text(f, 'note') });
+    return decision === 'approved' ? "Owner's approval recorded" : "Owner's refusal recorded";
+  });
+}
+
+export async function addBillAction(slug: string, _: unknown, f: FormData) {
+  return act(slug, 'property.money', async (ctx) => {
+    const [kind, id] = text(f, 'for').split(':');
+    await addBill(db, ctx.tenant.id, ctx.actor, {
+      vendorPartyId: uuid(f, 'vendorPartyId'), propertyId: kind === 'property' ? z.uuid().parse(id) : null, workOrderId: kind === 'job' ? z.uuid().parse(id) : (text(f, 'workOrderId') || null),
+      invoiceNumber: text(f, 'invoiceNumber'), billDate: text(f, 'billDate') || undefined, dueOn: text(f, 'dueOn') || null, amountMinor: cents(f, 'amount'), description: text(f, 'description'),
+    }, await readUpload(f.get('file')));
+    return 'Bill entered';
+  });
+}
+
+export async function acceptBillAction(slug: string, _: unknown, f: FormData) {
+  return act(slug, 'property.money', async (ctx) => { await acceptBill(db, ctx.tenant.id, ctx.actor, uuid(f, 'id')); return 'Bill accepted'; });
+}
+
+export async function voidBillAction(slug: string, _: unknown, f: FormData) {
+  return act(slug, 'property.money', async (ctx) => { await voidBill(db, ctx.tenant.id, ctx.actor, uuid(f, 'id'), text(f, 'reason')); return 'Bill voided'; });
+}
+
+export async function prepareVendorPaymentsAction(slug: string, _: unknown, f: FormData) {
+  return act(slug, 'property.money', async (ctx) => {
+    const r = await prepareVendorPayments(db, ctx.tenant.id, ctx.actor);
+    if (!r.count) return r.skipped.length ? `Nothing can be paid yet: ${r.skipped.map((s) => `${s.vendor} (${s.reason})`).join('; ')}` : 'No bills to pay';
+    return `Prepared ${r.count} payment${r.count === 1 ? '' : 's'}. A second person approves.${r.skipped.length ? ` ${r.skipped.length} bill(s) waiting: ${r.skipped.map((s) => s.reason).join('; ')}` : ''}`;
+  });
+}
+
+export async function approveVendorPaymentsAction(slug: string, _: unknown, f: FormData) {
+  return act(slug, 'property.approve', async (ctx) => { await approveVendorPayments(db, ctx.tenant.id, ctx.actor, uuid(f, 'id')); return 'Approved. Write the checks or send the transfers, then mark them sent.'; });
+}
+
+export async function voidVendorPaymentsAction(slug: string, _: unknown, f: FormData) {
+  return act(slug, 'property.money', async (ctx) => { await voidVendorPayments(db, ctx.tenant.id, ctx.actor, uuid(f, 'id')); return 'Batch voided'; });
+}
+
+export async function markVendorPaymentsSentAction(slug: string, _: unknown, f: FormData) {
+  return act(slug, 'property.money', async (ctx) => {
+    const refs: Record<string, string> = {};
+    for (const [k, v] of f.entries()) if (k.startsWith('ref:') && typeof v === 'string') refs[k.slice(4)] = v;
+    await markVendorPaymentsSent(db, ctx.tenant.id, ctx.actor, uuid(f, 'id'), refs);
+    return 'Marked sent';
+  });
+}
+
+export async function requestContributionAction(slug: string, _: unknown, f: FormData) {
+  return act(slug, 'property.money', async (ctx) => {
+    await requestOwnerContribution(db, ctx.tenant.id, ctx.actor, {
+      propertyId: uuid(f, 'propertyId'), ownerPartyId: text(f, 'ownerPartyId') || null, amountMinor: cents(f, 'amount'), reason: text(f, 'reason'), workOrderId: text(f, 'workOrderId') || null,
+    });
+    return 'The owner was asked to add money';
+  });
+}
+
+export async function recordContributionAction(slug: string, _: unknown, f: FormData) {
+  return act(slug, 'property.money', async (ctx) => {
+    await recordOwnerContribution(db, ctx.tenant.id, ctx.actor, uuid(f, 'id'), { amountMinor: cents(f, 'amount'), method: text(f, 'method') });
+    return 'Money from the owner recorded';
+  });
+}
+
+export async function clearContributionAction(slug: string, _: unknown, f: FormData) {
+  return act(slug, 'property.money', async (ctx) => { await clearOwnerContribution(db, ctx.tenant.id, ctx.actor, uuid(f, 'id')); return 'Marked cleared'; });
+}
+
+export async function cancelContributionAction(slug: string, _: unknown, f: FormData) {
+  return act(slug, 'property.money', async (ctx) => { await cancelOwnerContribution(db, ctx.tenant.id, ctx.actor, uuid(f, 'id')); return 'Request cancelled'; });
 }

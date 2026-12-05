@@ -16,9 +16,9 @@ import type { Db } from '@rental/db';
 
 type PropertyNotice = (typeof P.notices.default)[number];
 /** Notices that have a text version. */
-const HAS_TEXT = new Set<PropertyNotice>(['prop_rent_due', 'prop_rent_late', 'prop_payment_returned']);
+const HAS_TEXT = new Set<PropertyNotice>(['prop_rent_due', 'prop_rent_late', 'prop_payment_returned', 'prop_job_assigned', 'prop_repair_update']);
 
-const appUrl = () => (process.env.APP_URL || process.env.BETTER_AUTH_URL || 'http://localhost:3000').replace(/\/$/, '');
+export const appUrl = () => (process.env.APP_URL || process.env.BETTER_AUTH_URL || 'http://localhost:3000').replace(/\/$/, '');
 export const usdText = (minor: number | string) => format(money(Number(minor), 'USD'), 'en-US');
 export const dateText = (day: string) => new Date(`${day}T12:00:00Z`).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric', timeZone: 'UTC' });
 
@@ -41,7 +41,7 @@ async function smsReady(tx: Tx) {
  * twice. Missing addresses are logged as skipped, so staff can see why someone was not told.
  */
 export async function notifyPartyTx(tx: Tx, tenantId: string, n: {
-  type: PropertyNotice; partyId: string; key: string; propertyId?: string | null; portal: 'owner' | 'tenant'; fields: Record<string, string>;
+  type: PropertyNotice; partyId: string; key: string; propertyId?: string | null; portal: 'owner' | 'tenant' | null; fields: Record<string, string>;
 }) {
   if (!(await enabled(tx, n.type, n.propertyId))) return 0;
   const [c] = await tx.execute<{ name: string; first: string | null; email: string | null; phone: string | null; sms_ok: boolean }>(sql`
@@ -49,7 +49,7 @@ export async function notifyPartyTx(tx: Tx, tenantId: string, n: {
   if (!c) return 0;
   const fields = {
     'customer.name': c.name, 'customer.first_name': c.first || c.name.split(' ')[0] || c.name,
-    portal_link: `${appUrl()}/${n.portal}/${await slugOf(tx)}`, ...n.fields,
+    ...(n.portal ? { portal_link: `${appUrl()}/${n.portal}/${await slugOf(tx)}` } : {}), ...n.fields,
   };
   let queued = 0;
   const email = await enqueueMessage(tx, tenantId, {

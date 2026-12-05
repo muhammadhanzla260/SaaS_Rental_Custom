@@ -119,7 +119,7 @@ export function setupProgress(db: Db, tenantId: string): Promise<Progress> {
   });
 }
 
-export type Attention = Record<'late' | 'clearing' | 'payouts' | 'months' | 'deposits' | 'overdue' | 'accounts' | 'renewals' | 'ownerFees' | 'insurance', number>;
+export type Attention = Record<'late' | 'clearing' | 'payouts' | 'months' | 'deposits' | 'overdue' | 'accounts' | 'renewals' | 'ownerFees' | 'insurance' | 'approvals' | 'emergencies' | 'vendorBills' | 'contributions', number>;
 
 /** What is waiting on someone, for the Overview. */
 export function attention(db: Db, tenantId: string): Promise<Attention> {
@@ -137,7 +137,11 @@ export function attention(db: Db, tenantId: string): Promise<Attention> {
       (select count(l.id) from property.leases l where l.status = 'active' and l.term_ends_on <= current_date + ${notice}::int
         and not exists (select 1 from property.lease_terms t where t.lease_id = l.id and t.status = 'offered'))::int as renewals,
       (select count(id) from property.owner_fees where status = 'open')::int as "ownerFees",
-      (select count(*) from property.vendors where active and (insurance_expires_on is null or insurance_expires_on < current_date))::int as insurance`);
+      (select count(*) from property.vendors where active and (insurance_expires_on is null or insurance_expires_on < current_date))::int as insurance,
+      (select count(*) from property.spend_approvals where status = 'pending')::int as approvals,
+      (select count(*) from property.work_orders where priority = 'emergency' and status not in ('completed','cancelled'))::int as emergencies,
+      (select count(*) from property.vendor_bills where status = 'submitted')::int as "vendorBills",
+      (select count(*) from property.owner_contributions where status = 'requested' or (status = 'received' and not cleared))::int as contributions`);
     return a!;
   });
 }

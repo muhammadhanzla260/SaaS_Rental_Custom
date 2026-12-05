@@ -72,7 +72,7 @@ export default async function VendorsPage({ params }: { params: Promise<{ tenant
                     {manage && (
                       <div className="flex flex-wrap justify-end gap-2">
                         <UploadDocument slug={slug} subject={{ type: 'vendor', id: v.partyId, name: v.name }} label="Add paper" defaultKind="insurance" variant="secondary" />
-                        <Panel label="Edit" title={`Edit ${v.name}`} action={saveVendorAction.bind(null, slug)} submit="Save" hidden={{ partyId: v.partyId }} variant="secondary" plus={false}>
+                        <Panel label="Edit" title={`Edit ${v.name}`} action={saveVendorAction.bind(null, slug)} submit="Save" hidden={{ partyId: v.partyId }} variant="secondary" plus={false} testId="edit-vendor">
                           <VendorFields v={v} />
                         </Panel>
                       </div>

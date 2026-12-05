@@ -146,6 +146,30 @@ export const P = {
     ...base, key: 'property.insurance_alert_days', label: 'Days before vendor insurance expires to alert approvers', description: '0 means no alert.',
     schema: z.number().int().min(0).max(90), default: 30, levels: ['workspace'],
   }),
+  ownerApprovalMinor: propertySettings.define({
+    ...base, key: 'property.owner_approval_minor', label: 'Owner approves repairs above', description: 'A repair or bill costing more than this waits for the owner to approve it. 0 means every repair.',
+    schema: minor, default: 30_000, levels: perProperty,
+  }),
+  staffApprovalMinor: propertySettings.define({
+    ...base, key: 'property.staff_approval_minor', label: 'A second team member approves spending above', description: 'Someone other than the person who asked must approve. Applies to every property.',
+    schema: minor, default: 100_000, levels: ['workspace'],
+  }),
+  emergencySkipsOwner: propertySettings.define({
+    ...base, key: 'property.emergency_skips_owner', label: "Emergencies go ahead without the owner's approval", description: 'The owner is still told. Use for burst pipes, no heat, a broken lock.',
+    schema: z.boolean(), default: true, levels: perProperty,
+  }),
+  maintenanceMarkupBp: propertySettings.define({
+    ...base, key: 'property.maintenance_markup_bp', label: 'Maintenance fee on vendor bills', description: 'Added to what the owner pays, in hundredths of a percent: 1000 is 10%. 0 means none. Must be in the management agreement.',
+    schema: z.number().int().min(0).max(5_000), default: 0, levels: perProperty,
+  }),
+  jobLinkDays: propertySettings.define({
+    ...base, key: 'property.job_link_days', label: 'Days a vendor job link works', description: 'After this the vendor needs a new link.',
+    schema: z.number().int().min(1).max(180), default: 30, levels: ['workspace'],
+  }),
+  vendorSeesTenant: propertySettings.define({
+    ...base, key: 'property.vendor_sees_tenant', label: "Vendors see the tenant's name and phone", description: 'So they can arrange access directly.',
+    schema: z.boolean(), default: true, levels: perProperty,
+  }),
   minimumFeeAuto: propertySettings.define({
     ...base, key: 'property.minimum_fee_auto', label: 'Charge the minimum fee automatically', description: 'On the 1st, for the month just ended. Off means a person runs it at month end.',
     schema: z.boolean(), default: false, levels: ['workspace'],

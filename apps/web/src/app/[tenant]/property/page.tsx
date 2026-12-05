@@ -28,6 +28,10 @@ export default async function OverviewPage({ params, searchParams }: { params: P
     { n: a.accounts, text: s(a.accounts, 'owner bank account needs verifying', 'owner bank accounts need verifying'), href: `${base}/payouts`, cta: 'Verify' },
     { n: a.renewals, text: s(a.renewals, 'lease is ending soon with no renewal offer', 'leases are ending soon with no renewal offer'), href: `${base}/leases`, cta: 'Offer renewals' },
     { n: a.ownerFees, text: s(a.ownerFees, 'owner fee is still owed', 'owner fees are still owed'), href: `${base}/payouts#owner-fees`, cta: 'See fees' },
+    { n: a.emergencies, text: s(a.emergencies, 'emergency repair is open', 'emergency repairs are open'), href: `${base}/maintenance`, cta: 'See repairs' },
+    { n: a.approvals, text: s(a.approvals, 'repair is waiting for approval', 'repairs are waiting for approval'), href: `${base}/maintenance`, cta: 'See approvals' },
+    { n: a.vendorBills, text: s(a.vendorBills, 'invoice from a vendor needs checking', 'invoices from vendors need checking'), href: `${base}/bills`, cta: 'Check bills' },
+    { n: a.contributions, text: s(a.contributions, 'request for owner money is open', 'requests for owner money are open'), href: `${base}/bills`, cta: 'See requests' },
     { n: a.insurance, text: s(a.insurance, 'vendor has expired or missing insurance', 'vendors have expired or missing insurance'), href: `${base}/vendors`, cta: 'See vendors' },
     { n: a.deposits - a.overdue, text: s(a.deposits - a.overdue, 'deposit to settle after a move-out', 'deposits to settle after move-outs'), href: `${base}/move-out`, cta: 'Settle' },
   ].filter((t) => t.n > 0);

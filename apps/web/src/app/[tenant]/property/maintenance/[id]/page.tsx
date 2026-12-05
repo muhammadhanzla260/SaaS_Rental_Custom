@@ -1,0 +1,169 @@
+import Link from 'next/link';
+import { notFound } from 'next/navigation';
+import { listBills, listDocuments, listVendors, workOrderDetail, WO_CATEGORY_LABELS } from '@rental/property/server';
+import { Card, CardHeader, EmptyState, PageTitle, Pill } from '@/components/kit/core';
+import {
+  acceptBillAction, addBillAction, assignVendorAction, cancelWorkOrderAction, completeWorkOrderAction, requestContributionAction, scheduleWorkOrderAction,
+  setEstimateAction, voidBillAction, workOrderNoteAction,
+} from '@/server/actions/property';
+import { db } from '@/server/db';
+import { pageContext } from '@/server/guards';
+import { ActionForm } from '../../action-form';
+import { DocumentsTable, UploadDocument } from '../../documents-table';
+import { APPROVAL, BILL_STATUS, PRIORITY, STATUS } from '../../maintenance-labels';
+import { Panel } from '../../panel';
+import { Choose, Page, Table, Text, today, usd } from '../../ui';
+
+export const metadata = { title: 'Work order' };
+
+export default async function WorkOrderPage({ params }: { params: Promise<{ tenant: string; id: string }> }) {
+  const { tenant: slug, id } = await params;
+  const ctx = await pageContext(slug, 'property.view');
+  if (!/^[0-9a-f-]{36}$/i.test(id)) notFound();
+  const w = await workOrderDetail(db, ctx.tenant.id, id);
+  if (!w) notFound();
+  const [vendors, bills, docs] = await Promise.all([listVendors(db, ctx.tenant.id), listBills(db, ctx.tenant.id, { workOrderId: id }), listDocuments(db, ctx.tenant.id, { subjectType: 'work_order', subjectId: id })]);
+  const manage = ctx.can('property.manage');
+  const money = ctx.can('property.money');
+  const open = w.status !== 'completed' && w.status !== 'cancelled';
+  const ap = APPROVAL[w.approval];
+  const ready = vendors.filter((v) => v.active);
+  const when = (v: string) => new Date(v).toLocaleString(ctx.tenant.locale, { timeZone: ctx.tenant.timezone, dateStyle: 'medium', timeStyle: 'short' });
+
+  return (
+    <Page>
+      <Link href={`/${slug}/property/maintenance`} className="text-sm font-semibold text-accent-text hover:underline">← Maintenance</Link>
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <PageTitle title={`${w.number} ${w.title}`} sub={`${w.property}${w.tenant ? ` · tenant ${w.tenant}` : ''} · ${WO_CATEGORY_LABELS[w.category as keyof typeof WO_CATEGORY_LABELS]}`} />
+        <span className="flex flex-wrap gap-2" data-testid="wo-status">
+          {w.priority !== 'normal' && <Pill tone={PRIORITY[w.priority as keyof typeof PRIORITY][1]}>{PRIORITY[w.priority as keyof typeof PRIORITY][0]}</Pill>}
+          <Pill tone={STATUS[w.status as keyof typeof STATUS][1]}>{STATUS[w.status as keyof typeof STATUS][0]}</Pill>
+          {ap && <Pill tone={ap[1]}>{ap[0]}</Pill>}
+        </span>
+      </div>
+
+      <div className="grid gap-5 md:grid-cols-[1fr_340px]">
+        <div className="flex flex-col gap-5">
+          <Card className="p-5">
+            <dl className="grid gap-3 text-sm sm:grid-cols-3">
+              <div><dt className="text-fg-3">Expected cost</dt><dd className="mono font-semibold">{w.estimate ? usd(w.estimate) : 'Not set'}</dd></div>
+              <div><dt className="text-fg-3">Vendor</dt><dd className="font-semibold">{w.vendor ?? 'Not sent yet'}</dd></div>
+              <div><dt className="text-fg-3">Date</dt><dd className="font-semibold">{w.scheduledOn ?? '-'}</dd></div>
+            </dl>
+            {w.description && <p className="mt-4 whitespace-pre-line text-sm">{w.description}</p>}
+            {w.entryNote && <p className="mt-3 text-sm text-fg-2"><strong>Access:</strong> {w.entryNote}</p>}
+            {w.completionNote && <p className="mt-3 text-sm text-fg-2"><strong>Done:</strong> {w.completionNote}</p>}
+            {w.hasLink && <p className="mt-3 text-xs text-fg-3">The vendor has a job link until {w.linkExpires?.slice(0, 10)}. Sending again makes a new link.</p>}
+          </Card>
+
+          {w.approvals.length > 0 && (
+            <Card className="p-5">
+              <CardHeader title="Approvals" />
+              <ul className="mt-3 flex flex-col gap-2 text-sm">
+                {w.approvals.map((a) => (
+                  <li key={a.id} className="flex flex-wrap justify-between gap-2"><span>{a.level === 'owner' ? 'Owner' : 'Second team member'} · {usd(a.amount)}{a.note ? ` · ${a.note}` : ''}</span>
+                    <Pill tone={a.status === 'approved' ? 'success' : a.status === 'declined' ? 'danger' : a.status === 'pending' ? 'warning' : 'neutral'}>{a.status === 'pending' ? 'Waiting' : a.status[0]!.toUpperCase() + a.status.slice(1)}</Pill></li>
+                ))}
+              </ul>
+            </Card>
+          )}
+
+          <Card className="p-0" data-testid="wo-bills">
+            <div className="flex flex-wrap items-center justify-between gap-2 p-5 pb-2">
+              <CardHeader title="Bills" sub="Paid from the owner's money in trust on the Bills page." />
+              {money && ready.length > 0 && (
+                <Panel label="Enter bill" title="Enter the vendor's bill" action={addBillAction.bind(null, slug)} submit="Save bill" hidden={{ for: `job:${id}` }} variant="secondary" testId="bill-form">
+                  <Choose label="Vendor" name="vendorPartyId" defaultValue={w.vendorPartyId ?? undefined}>{ready.map((v) => <option key={v.partyId} value={v.partyId}>{v.name}</option>)}</Choose>
+                  <Text label="Amount $" name="amount" inputMode="decimal" />
+                  <Text label="Invoice number" name="invoiceNumber" required={false} hint="Stops the same invoice being entered twice" />
+                  <Text label="Bill date" name="billDate" type="date" defaultValue={today(ctx.tenant.timezone)} />
+                  <Text label="Due" name="dueOn" type="date" required={false} />
+                  <label className="flex flex-col gap-1 text-sm font-semibold">Invoice file (optional)<input type="file" name="file" accept="application/pdf,image/*" className="text-sm font-normal" /></label>
+                </Panel>
+              )}
+            </div>
+            {bills.length === 0 ? <EmptyState title="No bills yet" /> : (
+              <Table head={['Vendor', 'Invoice', 'Amount', 'Status', '']}>
+                {bills.map((b) => (
+                  <tr key={b.id}>
+                    <td>{b.vendor}</td><td>{b.invoice ?? '-'}</td>
+                    <td className="mono">{usd(b.amount)}{Number(b.markup) > 0 && <span className="block text-xs text-fg-3">+ {usd(b.markup)} fee</span>}</td>
+                    <td><Pill tone={BILL_STATUS[b.status as keyof typeof BILL_STATUS][1]}>{BILL_STATUS[b.status as keyof typeof BILL_STATUS][0]}</Pill>{b.approval === 'pending' && <span className="block text-xs text-warning">waiting for approval</span>}</td>
+                    <td className="flex justify-end gap-2">
+                      {money && b.status === 'submitted' && <ActionForm action={acceptBillAction.bind(null, slug)} submit="Accept" hidden={{ id: b.id }} />}
+                      {money && (b.status === 'submitted' || b.status === 'open') && (
+                        <Panel label="Void" title="Void this bill" action={voidBillAction.bind(null, slug)} submit="Void bill" hidden={{ id: b.id }} variant="secondary" plus={false}>
+                          <Text label="Why" name="reason" />
+                        </Panel>
+                      )}
+                    </td>
+                  </tr>
+                ))}
+              </Table>
+            )}
+          </Card>
+
+          <Card className="p-0">
+            <div className="flex flex-wrap items-center justify-between gap-2 p-5 pb-2">
+              <CardHeader title="Photos and papers" sub="Shared with the owner if you tick it. Vendors can add photos through their link." />
+              {manage && <UploadDocument slug={slug} subject={{ type: 'work_order', id, name: w.number }} label="Add photo" defaultKind="photo" variant="secondary" />}
+            </div>
+            <DocumentsTable slug={slug} docs={docs} manage={manage} showSubject={false} empty="No photos yet" />
+          </Card>
+
+          <Card className="p-5" data-testid="wo-history">
+            <CardHeader title="History" />
+            <ol className="mt-3 flex flex-col gap-3 text-sm">
+              {w.events.map((e) => (
+                <li key={e.id} className="border-l-2 border-subtle pl-3">
+                  <p>{e.body}</p>
+                  <p className="text-xs text-fg-3">{when(e.at)} · {e.by}{e.tenant ? ' · tenant can see' : ''}</p>
+                </li>
+              ))}
+            </ol>
+            {manage && (
+              <ActionForm action={workOrderNoteAction.bind(null, slug)} submit="Add note" variant="secondary" hidden={{ id }} reset className="mt-4 flex flex-wrap items-end gap-3">
+                <Text label="Note" name="body" />
+                <label className="flex items-center gap-2 pb-2 text-sm"><input type="checkbox" name="tenant" /> Tenant can see it</label>
+              </ActionForm>
+            )}
+          </Card>
+        </div>
+
+        {manage && open && (
+          <aside className="flex flex-col gap-3" data-testid="wo-actions">
+            <Card className="flex flex-col gap-3 p-4">
+              <p className="text-sm font-semibold">Next steps</p>
+              <Panel label={w.estimate ? 'Change cost' : 'Set cost'} title="Expected cost" sub="Approvals are asked for again if the new cost needs them." action={setEstimateAction.bind(null, slug)} submit="Save cost" hidden={{ id }} variant="secondary" plus={false} testId="estimate-form">
+                <Text label="Expected cost $" name="estimate" inputMode="decimal" defaultValue={w.estimate ? Number(w.estimate) / 100 : undefined} />
+              </Panel>
+              {ready.length === 0 ? <p className="text-sm text-fg-3">Add a vendor on the <Link href={`/${slug}/property/vendors`} className="text-accent-text hover:underline">Vendors</Link> page to send this job.</p> : (
+                <Panel label={w.vendor ? 'Send again' : 'Send to vendor'} title="Send the job to a vendor" sub="They get an email (and a text, if set up) with a private link to the job." action={assignVendorAction.bind(null, slug)} submit="Send job" hidden={{ id }} plus={false} testId="assign-form">
+                  <Choose label="Vendor" name="vendorPartyId" defaultValue={w.vendorPartyId ?? undefined}>{ready.map((v) => <option key={v.partyId} value={v.partyId}>{v.name} ({v.trade}){v.insurance === 'ok' || v.insurance === 'expiring' ? '' : ' - insurance missing'}</option>)}</Choose>
+                  <Text label="Date (if agreed)" name="scheduledOn" type="date" required={false} />
+                </Panel>
+              )}
+              {w.vendor && (
+                <Panel label="Set date" title="When is the vendor coming?" sub="The tenant is told." action={scheduleWorkOrderAction.bind(null, slug)} submit="Save date" hidden={{ id }} variant="secondary" plus={false}>
+                  <Text label="Date" name="scheduledOn" type="date" defaultValue={w.scheduledOn ?? undefined} />
+                </Panel>
+              )}
+              <Panel label="Mark done" title="Mark the job done" sub="The tenant is told." action={completeWorkOrderAction.bind(null, slug)} submit="Mark done" hidden={{ id }} variant="secondary" plus={false}>
+                <Text label="What was done" name="note" required={false} />
+              </Panel>
+              {money && (
+                <Panel label="Ask owner for money" title="Ask the owner to add money" sub="When the repair costs more than the owner has with you. Split by ownership share if there are several owners." action={requestContributionAction.bind(null, slug)} submit="Send request" hidden={{ propertyId: w.propertyId, workOrderId: id }} variant="secondary" plus={false}>
+                  <Text label="Amount $" name="amount" inputMode="decimal" />
+                  <Text label="What it is for" name="reason" defaultValue={`${w.number} ${w.title}`} />
+                </Panel>
+              )}
+              <Panel label="Cancel job" title="Cancel this job" action={cancelWorkOrderAction.bind(null, slug)} submit="Cancel job" hidden={{ id }} variant="secondary" plus={false}>
+                <Text label="Why" name="reason" />
+              </Panel>
+            </Card>
+          </aside>
+        )}
+      </div>
+    </Page>
+  );
+}

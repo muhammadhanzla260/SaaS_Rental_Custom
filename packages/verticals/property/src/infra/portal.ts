@@ -85,6 +85,15 @@ export function ownerOverview(db: Db, tenantId: string, partyId: string) {
       select b.approved_at::date::text as date, p.name as property, i.amount_minor::text as amount, b.status
       from property.payout_items i join property.payout_batches b on b.id = i.batch_id join property.properties p on p.id = i.property_id
       where b.status in ('approved', 'sent') order by b.approved_at desc limit 50`),
+    approvals: await rows<{ id: string; what: string; amount: string; property: string; at: string }>(tx, sql`
+      select a.id, a.what, a.amount_minor::text as amount, p.name as property, a.requested_at::text as at
+      from property.spend_approvals a join property.properties p on p.id = a.property_id where a.status = 'pending' order by a.requested_at`),
+    repairs: await rows<{ id: string; number: string; title: string; property: string; status: string; at: string; cost: string | null }>(tx, sql`
+      select w.id, w.number, w.title, p.name as property, w.status, w.created_at::date::text as at, w.estimate_minor::text as cost
+      from property.work_orders w join property.properties p on p.id = w.property_id order by w.created_at desc limit 30`),
+    requests: await rows<{ id: string; amount: string; reason: string; property: string; status: string; at: string }>(tx, sql`
+      select o.id, o.amount_minor::text as amount, o.reason, p.name as property, o.status, o.requested_at::date::text as at
+      from property.owner_contributions o join property.properties p on p.id = o.property_id where o.status <> 'cancelled' order by o.requested_at desc limit 20`),
     statements: await rows<{ id: string; period: string; beginning: string; receipts: string; fees: string; payouts: string; other: string; ending: string; lines: { date: string; property: string; amount: number; what: string }[] }>(tx, sql`
       select id, period, beginning_minor::text as beginning, receipts_minor::text as receipts, fees_minor::text as fees,
         payouts_minor::text as payouts, other_minor::text as other, ending_minor::text as ending, lines

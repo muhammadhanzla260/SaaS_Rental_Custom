@@ -1,0 +1,389 @@
+/**
+ * Repairs. A work order is a job at a property: reported, estimated, approved where the rules say,
+ * sent to a vendor with a private job link, scheduled, done. Spending an owner's money needs the owner's
+ * approval above their limit and a second team member's above the company limit (both settings); an
+ * emergency may skip the owner if the setting allows. Every step is written to the job's history.
+ */
+import { createHash, randomBytes } from 'node:crypto';
+import { sql } from 'drizzle-orm';
+import { z } from 'zod';
+import { audit, OrgError, type Actor, type Db, type Tx } from '@rental/db';
+import { P } from '../domain/settings';
+import { settingTx } from './config';
+import { appUrl, dateText, notifyApproversTx, notifyPartyTx, usdText } from './notices';
+import { run } from './run';
+import { vendorBlockTx } from './vendors';
+
+export const WO_CATEGORIES = ['plumbing', 'electrical', 'hvac', 'appliance', 'roof', 'pest', 'landscaping', 'cleaning', 'locks', 'general', 'other'] as const;
+export const WO_PRIORITIES = ['emergency', 'high', 'normal', 'low'] as const;
+export const WO_CATEGORY_LABELS: Record<(typeof WO_CATEGORIES)[number], string> = {
+  plumbing: 'Plumbing', electrical: 'Electrical', hvac: 'Heating and cooling', appliance: 'Appliance', roof: 'Roof', pest: 'Pests',
+  landscaping: 'Yard', cleaning: 'Cleaning', locks: 'Locks and keys', general: 'General repair', other: 'Other',
+};
+export type ApprovalState = 'none' | 'pending' | 'approved' | 'declined';
+
+const hash = (token: string) => createHash('sha256').update(token).digest('hex');
+const who = (a: Actor) => a.userId ?? a.type;
+function member(actor: Actor): string {
+  if (actor.type !== 'user' || !actor.userId) throw new OrgError('A team member must do this.', 'forbidden');
+  return actor.userId;
+}
+
+async function event(tx: Tx, tenantId: string, workOrderId: string, kind: string, body: string, by: string, visibleToTenant = false) {
+  await tx.execute(sql`insert into property.work_order_events (tenant_id, work_order_id, kind, body, by_who, visible_to_tenant)
+    values (${tenantId}, ${workOrderId}, ${kind}, ${body.slice(0, 4000)}, ${by}, ${visibleToTenant})`);
+  await tx.execute(sql`update property.work_orders set updated_at = now() where id = ${workOrderId}`);
+}
+
+type Wo = { id: string; number: string; property_id: string; lease_id: string | null; title: string; status: string; priority: string; vendor_party_id: string | null;
+  estimate_minor: string | null; property: string; address: string; tenant_party_id: string | null; reported_by_party: string | null };
+
+async function loadWo(tx: Tx, id: string, lock = false): Promise<Wo> {
+  const [w] = await tx.execute<Wo>(sql`select w.id, w.number, w.property_id, w.lease_id, w.title, w.status, w.priority, w.vendor_party_id, w.estimate_minor::text,
+      p.name as property, p.line1 || ', ' || p.city as address, l.tenant_party_id, w.reported_by_party
+    from property.work_orders w join property.properties p on p.id = w.property_id and p.tenant_id = w.tenant_id
+    left join property.leases l on l.id = w.lease_id and l.tenant_id = w.tenant_id where w.id = ${id} ${lock ? sql`for update of w` : sql``}`);
+  if (!w) throw new OrgError('Work order not found.', 'not_found');
+  return w;
+}
+
+// --- approvals ------------------------------------------------------------------------------------
+
+/** Which approvals spending this much at this property needs, by the settings. */
+export async function approvalsNeededTx(tx: Tx, propertyId: string, amountMinor: number, emergency: boolean): Promise<('owner' | 'staff')[]> {
+  const out: ('owner' | 'staff')[] = [];
+  if (amountMinor <= 0) return out;
+  const ownerLimit = await settingTx(tx, P.ownerApprovalMinor, propertyId);
+  if (amountMinor > ownerLimit && !(emergency && (await settingTx(tx, P.emergencySkipsOwner, propertyId)))) out.push('owner');
+  if (amountMinor > (await settingTx(tx, P.staffApprovalMinor))) out.push('staff');
+  return out;
+}
+
+async function ownersOf(tx: Tx, propertyId: string) {
+  return Array.from(await tx.execute<{ party_id: string }>(sql`select s.owner_party_id as party_id from property.ownership_sets o
+    join property.ownership_shares s on s.ownership_set_id = o.id and s.tenant_id = o.tenant_id
+    where o.property_id = ${propertyId} and o.effective @> current_date order by s.share_bp desc`), (r) => r.party_id);
+}
+
+/** Cancel open approvals for a subject (its amount changed, or it was cancelled). */
+async function cancelApprovalsTx(tx: Tx, subjectType: 'work_order' | 'bill', subjectId: string, by: string) {
+  await tx.execute(sql`update property.spend_approvals set status = 'cancelled', decided_by = ${by}, decided_via = 'system', decided_at = now()
+    where subject_type = ${subjectType} and subject_id = ${subjectId} and status = 'pending'`);
+}
+
+/** Ask for whatever approvals this spending needs, and tell the people who give them. */
+export async function requestApprovalsTx(tx: Tx, tenantId: string, actor: Actor, s: {
+  subjectType: 'work_order' | 'bill'; subjectId: string; propertyId: string; amountMinor: number; what: string; emergency: boolean; job?: { number: string; title: string; property: string; workOrderId: string };
+}) {
+  const by = who(actor);
+  await cancelApprovalsTx(tx, s.subjectType, s.subjectId, by);
+  const levels = await approvalsNeededTx(tx, s.propertyId, s.amountMinor, s.emergency);
+  for (const level of levels) {
+    const [a] = await tx.execute<{ id: string }>(sql`insert into property.spend_approvals (tenant_id, subject_type, subject_id, property_id, level, amount_minor, what, requested_by)
+      values (${tenantId}, ${s.subjectType}, ${s.subjectId}, ${s.propertyId}, ${level}, ${s.amountMinor}, ${s.what.slice(0, 300)}, ${by}) returning id`);
+    if (level === 'owner') {
+      for (const owner of await ownersOf(tx, s.propertyId)) {
+        await notifyPartyTx(tx, tenantId, { type: 'prop_repair_approval', partyId: owner, key: `approval:${a!.id}:${owner}`, propertyId: s.propertyId, portal: 'owner',
+          fields: { 'property.name': s.job?.property ?? '', 'job.title': s.job?.title ?? s.what, 'job.number': s.job?.number ?? '', 'repair.amount': usdText(s.amountMinor) } });
+      }
+    } else {
+      await notifyApproversTx(tx, tenantId, { type: 'prop_approval_needed', key: `spend:${a!.id}`, path: '/maintenance', skipUser: actor.userId, what: `Spending of ${usdText(s.amountMinor)}: ${s.what}` });
+    }
+  }
+  if (s.job && levels.length) await event(tx, tenantId, s.job.workOrderId, 'approval', `Approval asked of ${levels.map((l) => (l === 'owner' ? 'the owner' : 'a second team member')).join(' and ')} for ${usdText(s.amountMinor)}`, by);
+  return levels;
+}
+
+/** Where approval stands for a subject: nothing needed, waiting, approved, or declined. */
+export async function approvalStateTx(tx: Tx, subjectType: 'work_order' | 'bill', subjectId: string): Promise<ApprovalState> {
+  const [r] = await tx.execute<{ pending: number; declined: number; approved: number }>(sql`select
+    count(*) filter (where status = 'pending')::int as pending, count(*) filter (where status = 'declined')::int as declined,
+    count(*) filter (where status = 'approved')::int as approved
+    from property.spend_approvals where subject_type = ${subjectType} and subject_id = ${subjectId}`);
+  return r!.pending ? 'pending' : r!.declined ? 'declined' : r!.approved ? 'approved' : 'none';
+}
+
+async function decideTx(tx: Tx, tenantId: string, actor: Actor, id: string, d: { decision: 'approved' | 'declined'; via: 'portal' | 'recorded' | 'staff'; by: string; note: string | null; level: 'owner' | 'staff' }) {
+  const [a] = await tx.execute<{ subject_type: 'work_order' | 'bill'; subject_id: string; requested_by: string; level: string; amount_minor: string }>(sql`
+    select subject_type, subject_id, requested_by, level, amount_minor::text from property.spend_approvals where id = ${id} and status = 'pending' for update`);
+  if (!a || a.level !== d.level) throw new OrgError('This approval is not waiting for a decision.', 'conflict');
+  if (d.level === 'staff' && a.requested_by === d.by) throw new OrgError('Someone other than the person who asked must approve.', 'forbidden');
+  await tx.execute(sql`update property.spend_approvals set status = ${d.decision}, decided_by = ${d.by}, decided_via = ${d.via}, decided_at = now(), note = ${d.note} where id = ${id}`);
+  const woId = a.subject_type === 'work_order' ? a.subject_id
+    : (await tx.execute<{ w: string | null }>(sql`select work_order_id as w from property.vendor_bills where id = ${a.subject_id}`))[0]?.w;
+  const label = d.level === 'owner' ? (d.via === 'recorded' ? 'Owner (recorded by staff)' : 'Owner') : 'Second team member';
+  if (woId) await event(tx, tenantId, woId, 'approval', `${label} ${d.decision} ${usdText(a.amount_minor)}${d.note ? `: ${d.note}` : ''}`, d.by);
+  await audit(tx, tenantId, actor, { type: 'spend_approval', id }, `spend.${d.decision}`, { level: d.level, via: d.via });
+}
+
+const decision = z.enum(['approved', 'declined']);
+const note = z.string().trim().max(1000).nullish().transform((v) => v || null);
+
+/** A second team member approves or declines. */
+export function decideStaffApproval(db: Db, tenantId: string, actor: Actor, id: string, input: { decision: string; note?: string | null }) {
+  return run(db, tenantId, async (tx) => decideTx(tx, tenantId, actor, id, { decision: decision.parse(input.decision), note: note.parse(input.note), via: 'staff', by: member(actor), level: 'staff' }));
+}
+
+/** Staff record what the owner said on the phone or by email. A note is required. */
+export function recordOwnerApproval(db: Db, tenantId: string, actor: Actor, id: string, input: { decision: string; note: string }) {
+  return run(db, tenantId, async (tx) => {
+    const n = z.string().trim().min(3, 'Say how the owner told you.').max(1000).parse(input.note);
+    return decideTx(tx, tenantId, actor, id, { decision: decision.parse(input.decision), note: n, via: 'recorded', by: member(actor), level: 'owner' });
+  });
+}
+
+/** The owner decides in their portal. Only an owner of the property may. */
+export function ownerDecideApproval(db: Db, tenantId: string, partyId: string, id: string, input: { decision: string; note?: string | null }) {
+  return run(db, tenantId, async (tx) => {
+    const [a] = await tx.execute<{ property_id: string }>(sql`select property_id from property.spend_approvals where id = ${id} and level = 'owner'`);
+    if (!a || !(await ownersOf(tx, a.property_id)).includes(partyId)) throw new OrgError('Not found.', 'not_found');
+    return decideTx(tx, tenantId, { type: 'customer' }, id, { decision: decision.parse(input.decision), note: note.parse(input.note), via: 'portal', by: `owner:${partyId}`, level: 'owner' });
+  });
+}
+
+// --- work orders ----------------------------------------------------------------------------------
+
+const createSchema = z.object({
+  propertyId: z.uuid(),
+  leaseId: z.uuid().nullish(),
+  title: z.string().trim().min(3, 'Say what needs fixing.').max(200),
+  description: z.string().trim().max(4000).nullish().transform((v) => v || null),
+  category: z.enum(WO_CATEGORIES).default('general'),
+  priority: z.enum(WO_PRIORITIES).default('normal'),
+  source: z.enum(['staff', 'tenant', 'owner', 'inspection']).default('staff'),
+  reportedByParty: z.uuid().nullish(),
+  estimateMinor: z.number().int().min(0).nullish(),
+  entryNote: z.string().trim().max(1000).nullish().transform((v) => v || null),
+});
+
+export async function createWorkOrderTx(tx: Tx, tenantId: string, actor: Actor, input: z.input<typeof createSchema>) {
+  const w = createSchema.parse(input);
+  const [p] = await tx.execute<{ lease: string | null }>(sql`select (select id from property.leases l where l.property_id = p.id and l.status = 'active' order by l.created_at desc limit 1) as lease
+    from property.properties p where p.id = ${w.propertyId}`);
+  if (!p) throw new OrgError('Property not found.', 'not_found');
+  const [num] = await tx.execute<{ n: string }>(sql`select app_next_number('work_order', 'WO-', 5) as n`);
+  const [row] = await tx.execute<{ id: string }>(sql`insert into property.work_orders
+      (tenant_id, number, property_id, lease_id, title, description, category, priority, source, reported_by_party, estimate_minor, entry_note, created_by)
+    values (${tenantId}, ${num!.n}, ${w.propertyId}, ${w.leaseId ?? p.lease}, ${w.title}, ${w.description}, ${w.category}, ${w.priority}, ${w.source},
+      ${w.reportedByParty ?? null}, ${w.estimateMinor ?? null}, ${w.entryNote}, ${who(actor)}) returning id`);
+  const id = row!.id;
+  await event(tx, tenantId, id, 'created', `Reported${w.source !== 'staff' ? ` by the ${w.source}` : ''}: ${w.title}`, who(actor), true);
+  await audit(tx, tenantId, actor, { type: 'work_order', id }, 'work_order.created', { number: num!.n, priority: w.priority });
+  if (w.priority === 'emergency') await notifyApproversTx(tx, tenantId, { type: 'prop_approval_needed', key: `emergency:${id}`, path: `/maintenance/${id}`, what: `Emergency repair ${num!.n}: ${w.title}` });
+  if (w.estimateMinor) await estimateTx(tx, tenantId, actor, id, w.estimateMinor);
+  return { id, number: num!.n };
+}
+
+export function createWorkOrder(db: Db, tenantId: string, actor: Actor, input: z.input<typeof createSchema>) {
+  return run(db, tenantId, (tx) => createWorkOrderTx(tx, tenantId, actor, input));
+}
+
+async function estimateTx(tx: Tx, tenantId: string, actor: Actor, id: string, amountMinor: number) {
+  const w = await loadWo(tx, id, true);
+  if (w.status === 'completed' || w.status === 'cancelled') throw new OrgError('This job is closed.', 'conflict');
+  await tx.execute(sql`update property.work_orders set estimate_minor = ${amountMinor} where id = ${id}`);
+  await event(tx, tenantId, id, 'estimate', `Estimate set to ${usdText(amountMinor)}`, who(actor));
+  return requestApprovalsTx(tx, tenantId, actor, { subjectType: 'work_order', subjectId: id, propertyId: w.property_id, amountMinor, what: `${w.number} ${w.title}`,
+    emergency: w.priority === 'emergency', job: { number: w.number, title: w.title, property: w.property, workOrderId: id } });
+}
+
+/** Set or change the expected cost. Asks for approvals again if the rules need them. */
+export function setEstimate(db: Db, tenantId: string, actor: Actor, id: string, amountMinor: number) {
+  return run(db, tenantId, (tx) => estimateTx(tx, tenantId, actor, id, z.number().int().min(0).parse(amountMinor)));
+}
+
+/** Send the job to a vendor with a private link. Returns the link. */
+export function assignVendor(db: Db, tenantId: string, actor: Actor, id: string, input: { vendorPartyId: string; scheduledOn?: string | null }) {
+  return run(db, tenantId, async (tx) => {
+    const by = member(actor);
+    const w = await loadWo(tx, id, true);
+    if (w.status === 'completed' || w.status === 'cancelled') throw new OrgError('This job is closed.', 'conflict');
+    const state = await approvalStateTx(tx, 'work_order', id);
+    if (state === 'pending') throw new OrgError('This job is waiting for approval.', 'conflict');
+    if (state === 'declined') throw new OrgError('This job was declined. Change the estimate to ask again.', 'conflict');
+    const block = await vendorBlockTx(tx, z.uuid().parse(input.vendorPartyId), 'job');
+    if (block) throw new OrgError(block, 'invalid');
+    const token = randomBytes(24).toString('base64url');
+    const days = await settingTx(tx, P.jobLinkDays);
+    const scheduled = input.scheduledOn || null;
+    await tx.execute(sql`update property.work_orders set vendor_party_id = ${input.vendorPartyId}, status = ${scheduled ? 'scheduled' : 'assigned'}, scheduled_on = ${scheduled},
+      job_token_hash = ${hash(token)}, job_token_expires = now() + make_interval(days => ${days}::int) where id = ${id}`);
+    const [v] = await tx.execute<{ name: string }>(sql`select display_name as name from public.customers where id = ${input.vendorPartyId}`);
+    await event(tx, tenantId, id, 'assigned', `Sent to ${v!.name}${scheduled ? ` for ${dateText(scheduled)}` : ''}`, by, true);
+    const link = `${appUrl()}/job/${token}`;
+    await notifyPartyTx(tx, tenantId, { type: 'prop_job_assigned', partyId: input.vendorPartyId, key: `job:${id}:${hash(token).slice(0, 12)}`, propertyId: w.property_id, portal: null,
+      fields: { 'job.number': w.number, 'job.title': w.title, 'job.address': w.address, job_link: link, 'property.name': w.property } });
+    if (scheduled) await tellTenantTx(tx, tenantId, w, `is scheduled for ${dateText(scheduled)}`, `scheduled:${scheduled}`);
+    await audit(tx, tenantId, actor, { type: 'work_order', id }, 'work_order.assigned', { vendor: input.vendorPartyId });
+    return link;
+  });
+}
+
+async function tellTenantTx(tx: Tx, tenantId: string, w: Wo, status: string, key: string) {
+  const party = w.reported_by_party ?? w.tenant_party_id;
+  if (!party) return;
+  await notifyPartyTx(tx, tenantId, { type: 'prop_repair_update', partyId: party, key: `repair:${w.id}:${key}`, propertyId: w.property_id, portal: 'tenant',
+    fields: { 'job.title': w.title, 'job.status': status, 'property.name': w.property, 'job.number': w.number } });
+}
+
+async function scheduleTx(tx: Tx, tenantId: string, id: string, day: string, by: string) {
+  const w = await loadWo(tx, id, true);
+  if (!w.vendor_party_id || !['assigned', 'scheduled'].includes(w.status)) throw new OrgError('Send the job to a vendor first.', 'conflict');
+  const d = z.iso.date().parse(day);
+  await tx.execute(sql`update property.work_orders set status = 'scheduled', scheduled_on = ${d} where id = ${id}`);
+  await event(tx, tenantId, id, 'status', `Scheduled for ${dateText(d)}`, by, true);
+  await tellTenantTx(tx, tenantId, w, `is scheduled for ${dateText(d)}`, `scheduled:${d}`);
+}
+
+async function completeTx(tx: Tx, tenantId: string, id: string, text: string | null, by: string) {
+  const w = await loadWo(tx, id, true);
+  if (w.status === 'completed' || w.status === 'cancelled') throw new OrgError('This job is already closed.', 'conflict');
+  await tx.execute(sql`update property.work_orders set status = 'completed', completed_at = now(), completion_note = ${text} where id = ${id}`);
+  await event(tx, tenantId, id, 'status', `Marked done${text ? `: ${text}` : ''}`, by, true);
+  await tellTenantTx(tx, tenantId, w, 'is done', 'done');
+}
+
+export function scheduleWorkOrder(db: Db, tenantId: string, actor: Actor, id: string, day: string) {
+  return run(db, tenantId, (tx) => scheduleTx(tx, tenantId, id, day, member(actor)));
+}
+
+export function completeWorkOrder(db: Db, tenantId: string, actor: Actor, id: string, text?: string | null) {
+  return run(db, tenantId, (tx) => completeTx(tx, tenantId, id, note.parse(text), member(actor)));
+}
+
+export function cancelWorkOrder(db: Db, tenantId: string, actor: Actor, id: string, reason: string) {
+  return run(db, tenantId, async (tx) => {
+    const by = member(actor);
+    const why = z.string().trim().min(3, 'Say why.').max(300).parse(reason);
+    const w = await loadWo(tx, id, true);
+    if (w.status === 'completed' || w.status === 'cancelled') throw new OrgError('This job is already closed.', 'conflict');
+    const [bill] = await tx.execute(sql`select 1 from property.vendor_bills where work_order_id = ${id} and status in ('in_batch','paid')`);
+    if (bill) throw new OrgError('A bill for this job is being paid or paid. Mark the job done instead.', 'conflict');
+    await cancelApprovalsTx(tx, 'work_order', id, by);
+    await tx.execute(sql`update property.work_orders set status = 'cancelled', cancel_reason = ${why}, job_token_hash = null where id = ${id}`);
+    await event(tx, tenantId, id, 'status', `Cancelled: ${why}`, by, true);
+    await audit(tx, tenantId, actor, { type: 'work_order', id }, 'work_order.cancelled', { reason: why });
+  });
+}
+
+export function addWorkOrderNote(db: Db, tenantId: string, actor: Actor, id: string, body: string, visibleToTenant = false) {
+  return run(db, tenantId, async (tx) => {
+    await loadWo(tx, id);
+    await event(tx, tenantId, id, 'note', z.string().trim().min(1).max(4000).parse(body), member(actor), visibleToTenant);
+  });
+}
+
+// --- lists ----------------------------------------------------------------------------------------
+
+export type WorkOrderRow = {
+  id: string; number: string; title: string; category: string; priority: string; status: string; source: string; property: string; propertyId: string;
+  vendor: string | null; estimate: string | null; scheduledOn: string | null; createdAt: string; approval: ApprovalState; billed: string;
+};
+
+export function listWorkOrders(db: Db, tenantId: string, filter: { open?: boolean; propertyId?: string } = {}) {
+  return run(db, tenantId, async (tx) => Array.from(await tx.execute<WorkOrderRow>(sql`
+    select w.id, w.number, w.title, w.category, w.priority, w.status, w.source, p.name as property, p.id as "propertyId", c.display_name as vendor,
+      w.estimate_minor::text as estimate, w.scheduled_on::text as "scheduledOn", w.created_at::text as "createdAt",
+      case when exists (select 1 from property.spend_approvals a where a.subject_type = 'work_order' and a.subject_id = w.id and a.status = 'pending') then 'pending'
+        when exists (select 1 from property.spend_approvals a where a.subject_type = 'work_order' and a.subject_id = w.id and a.status = 'declined') then 'declined'
+        when exists (select 1 from property.spend_approvals a where a.subject_type = 'work_order' and a.subject_id = w.id and a.status = 'approved') then 'approved' else 'none' end as approval,
+      coalesce((select sum(b.amount_minor + b.markup_minor) from property.vendor_bills b where b.work_order_id = w.id and b.status <> 'void'), 0)::text as billed
+    from property.work_orders w join property.properties p on p.id = w.property_id and p.tenant_id = w.tenant_id
+    left join public.customers c on c.id = w.vendor_party_id and c.tenant_id = w.tenant_id
+    where true ${filter.open ? sql`and w.status not in ('completed','cancelled')` : sql``} ${filter.propertyId ? sql`and w.property_id = ${filter.propertyId}` : sql``}
+    order by case w.priority when 'emergency' then 0 when 'high' then 1 when 'normal' then 2 else 3 end, w.created_at desc limit 500`)));
+}
+
+export function workOrderDetail(db: Db, tenantId: string, id: string) {
+  return run(db, tenantId, async (tx) => {
+    const [w] = await tx.execute<WorkOrderRow & { description: string | null; entryNote: string | null; completionNote: string | null; leaseId: string | null; tenant: string | null; vendorPartyId: string | null; linkExpires: string | null; hasLink: boolean }>(sql`
+      select w.id, w.number, w.title, w.description, w.category, w.priority, w.status, w.source, p.name as property, p.id as "propertyId", c.display_name as vendor,
+        w.vendor_party_id as "vendorPartyId", w.estimate_minor::text as estimate, w.scheduled_on::text as "scheduledOn", w.created_at::text as "createdAt",
+        w.entry_note as "entryNote", w.completion_note as "completionNote", w.lease_id as "leaseId", t.display_name as tenant,
+        w.job_token_expires::text as "linkExpires", (w.job_token_hash is not null and w.job_token_expires > now()) as "hasLink"
+      from property.work_orders w join property.properties p on p.id = w.property_id and p.tenant_id = w.tenant_id
+      left join public.customers c on c.id = w.vendor_party_id and c.tenant_id = w.tenant_id
+      left join property.leases l on l.id = w.lease_id and l.tenant_id = w.tenant_id
+      left join public.customers t on t.id = l.tenant_party_id and t.tenant_id = l.tenant_id
+      where w.id = ${id}`);
+    if (!w) return null;
+    const approval = await approvalStateTx(tx, 'work_order', id);
+    const events = Array.from(await tx.execute<{ id: string; kind: string; body: string; by: string; at: string; tenant: boolean }>(sql`
+      select e.id, e.kind, e.body, coalesce(u.name, case when e.by_who like 'vendor:%' then 'Vendor' when e.by_who like 'owner:%' then 'Owner' when e.by_who like 'tenant:%' then 'Tenant' else e.by_who end) as by,
+        e.created_at::text as at, e.visible_to_tenant as tenant
+      from property.work_order_events e left join public.users u on u.id = e.by_who where e.work_order_id = ${id} order by e.created_at, e.id`));
+    const approvals = Array.from(await tx.execute<ApprovalRow>(sql`${APPROVAL_SELECT} where a.subject_type = 'work_order' and a.subject_id = ${id} order by a.requested_at`));
+    return { ...w, approval, events, approvals };
+  });
+}
+
+export type ApprovalRow = { id: string; level: 'owner' | 'staff'; amount: string; what: string; status: string; requestedBy: string; requestedByName: string; requestedAt: string;
+  decidedVia: string | null; decidedAt: string | null; note: string | null; property: string; subjectType: string; subjectId: string; workOrderId: string | null };
+
+const APPROVAL_SELECT = sql`
+  select a.id, a.level, a.amount_minor::text as amount, a.what, a.status, a.requested_by as "requestedBy", coalesce(u.name, a.requested_by) as "requestedByName",
+    a.requested_at::text as "requestedAt", a.decided_via as "decidedVia", a.decided_at::text as "decidedAt", a.note, p.name as property,
+    a.subject_type as "subjectType", a.subject_id as "subjectId",
+    case when a.subject_type = 'work_order' then a.subject_id else (select b.work_order_id from property.vendor_bills b where b.id = a.subject_id) end as "workOrderId"
+  from property.spend_approvals a join property.properties p on p.id = a.property_id and p.tenant_id = a.tenant_id
+  left join public.users u on u.id = a.requested_by`;
+
+/** Approvals waiting for a decision. */
+export function pendingApprovals(db: Db, tenantId: string) {
+  return run(db, tenantId, async (tx) => Array.from(await tx.execute<ApprovalRow>(sql`${APPROVAL_SELECT} where a.status = 'pending' order by a.requested_at`)));
+}
+
+// --- the vendor's job link ------------------------------------------------------------------------
+
+async function byToken(db: Db, token: string) {
+  if (!/^[A-Za-z0-9_-]{20,64}$/.test(token)) return null;
+  const [r] = await db.execute<{ tenant_id: string; work_order_id: string }>(sql`select * from property.job_for_token(${hash(token)})`);
+  return r ?? null;
+}
+
+/** What the vendor sees on the job link, or null when the link is wrong, expired or the job was cancelled. */
+export async function jobForVendor(db: Db, token: string) {
+  const ref = await byToken(db, token);
+  if (!ref) return null;
+  return run(db, ref.tenant_id, async (tx) => {
+    const [j] = await tx.execute<{ id: string; number: string; title: string; description: string | null; category: string; priority: string; status: string;
+      scheduled_on: string | null; entry_note: string | null; address: string; property: string; property_id: string; tenant: string | null; tenant_phone: string | null;
+      business: string; business_phone: string | null; vendor: string; vendor_party_id: string }>(sql`
+      select w.id, w.number, w.title, w.description, w.category, w.priority, w.status, w.scheduled_on::text, w.entry_note,
+        p.line1 || ', ' || p.city as address, p.name as property, p.id as property_id, t.display_name as tenant, t.phone as tenant_phone,
+        tn.name as business, tn.phone as business_phone, v.display_name as vendor, w.vendor_party_id
+      from property.work_orders w join property.properties p on p.id = w.property_id and p.tenant_id = w.tenant_id
+      join public.tenants tn on tn.id = w.tenant_id
+      join public.customers v on v.id = w.vendor_party_id and v.tenant_id = w.tenant_id
+      left join property.leases l on l.id = w.lease_id and l.tenant_id = w.tenant_id
+      left join public.customers t on t.id = l.tenant_party_id and t.tenant_id = l.tenant_id
+      where w.id = ${ref.work_order_id}`);
+    if (!j) return null;
+    const showTenant = await settingTx(tx, P.vendorSeesTenant, j.property_id);
+    const bills = Array.from(await tx.execute<{ invoice: string | null; amount: string; status: string }>(sql`
+      select invoice_number as invoice, amount_minor::text as amount, status from property.vendor_bills where work_order_id = ${j.id} and vendor_party_id = ${j.vendor_party_id} and status <> 'void' order by created_at`));
+    return { tenantId: ref.tenant_id, ...j, tenant: showTenant ? j.tenant : null, tenant_phone: showTenant ? j.tenant_phone : null, bills };
+  });
+}
+
+export async function vendorScheduleJob(db: Db, token: string, day: string) {
+  const ref = await byToken(db, token);
+  if (!ref) throw new OrgError('This link no longer works.', 'not_found');
+  return run(db, ref.tenant_id, async (tx) => {
+    const [w] = await tx.execute<{ vendor_party_id: string }>(sql`select vendor_party_id from property.work_orders where id = ${ref.work_order_id}`);
+    await scheduleTx(tx, ref.tenant_id, ref.work_order_id, day, `vendor:${w!.vendor_party_id}`);
+  });
+}
+
+export async function vendorCompleteJob(db: Db, token: string, text: string | null) {
+  const ref = await byToken(db, token);
+  if (!ref) throw new OrgError('This link no longer works.', 'not_found');
+  return run(db, ref.tenant_id, async (tx) => {
+    const [w] = await tx.execute<{ vendor_party_id: string }>(sql`select vendor_party_id from property.work_orders where id = ${ref.work_order_id}`);
+    await completeTx(tx, ref.tenant_id, ref.work_order_id, note.parse(text), `vendor:${w!.vendor_party_id}`);
+    await notifyApproversTx(tx, ref.tenant_id, { type: 'prop_approval_needed', key: `done:${ref.work_order_id}`, path: `/maintenance/${ref.work_order_id}`, what: 'A vendor marked a job done. Check it and enter the bill' });
+  });
+}
+
+export const jobTokenRef = byToken;
+export { event as workOrderEventTx, loadWo as loadWorkOrderTx };

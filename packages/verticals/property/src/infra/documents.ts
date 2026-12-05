@@ -12,7 +12,7 @@ import { settingTx } from './config';
 import { asPortal, type PortalKind } from './portal';
 import { run } from './run';
 
-export const DOCUMENT_SUBJECTS = ['property', 'lease', 'owner', 'tenant', 'vendor'] as const;
+export const DOCUMENT_SUBJECTS = ['property', 'lease', 'owner', 'tenant', 'vendor', 'work_order'] as const;
 export const DOCUMENT_KINDS = ['lease', 'agreement', 'inspection', 'photo', 'invoice', 'receipt', 'w9', 'insurance', 'license', 'notice', 'id', 'other'] as const;
 export type DocumentSubject = (typeof DOCUMENT_SUBJECTS)[number];
 export type DocumentKind = (typeof DOCUMENT_KINDS)[number];
@@ -56,6 +56,7 @@ async function subjectPropertyTx(tx: Tx, type: DocumentSubject, id: string): Pro
   if (type === 'property') row = await found(sql`select id as p from property.properties where id = ${id}`);
   else if (type === 'lease') row = await found(sql`select property_id as p from property.leases where id = ${id}`);
   else if (type === 'vendor') row = await found(sql`select null::uuid as p from property.vendors where party_id = ${id}`);
+  else if (type === 'work_order') row = await found(sql`select property_id as p from property.work_orders where id = ${id}`);
   else row = await found(sql`select null::uuid as p from platform.party_roles where party_id = ${id} and role = ${type}`);
   if (!row) throw new OrgError('Not found.', 'not_found');
   return row.p;
@@ -64,7 +65,8 @@ async function subjectPropertyTx(tx: Tx, type: DocumentSubject, id: string): Pro
 /** Upload a document and attach it. Returns the document id. */
 export async function uploadDocumentTx(tx: Tx, tenantId: string, actor: Actor, input: z.input<typeof uploadSchema>, file: UploadedFile) {
   const d = uploadSchema.parse(input);
-  if (actor.type !== 'user' || !actor.userId) throw new OrgError('A team member must do this.', 'forbidden');
+  // A team member, or a vendor through their job link (recorded as vendor:<id>).
+  if (!actor.userId || (actor.type !== 'user' && !actor.userId.startsWith('vendor:'))) throw new OrgError('A team member must do this.', 'forbidden');
   const maxMb = await settingTx(tx, P.documentMaxMb);
   if (!file.bytes.length) throw new OrgError('The file is empty.', 'invalid');
   if (file.bytes.length > maxMb * 1024 * 1024) throw new OrgError(`The file is larger than ${maxMb} MB.`, 'invalid');
@@ -74,9 +76,10 @@ export async function uploadDocumentTx(tx: Tx, tenantId: string, actor: Actor, i
   // Vendors never see owner or tenant documents; papers about a vendor are for the office.
   if (d.subjectType === 'vendor' && (d.shareOwner || d.shareTenant)) throw new OrgError('Vendor papers are for your team only.', 'invalid');
   if (d.subjectType === 'owner' && d.shareTenant) throw new OrgError('A tenant cannot see an owner\'s papers.', 'invalid');
+  if (d.subjectType === 'work_order' && d.shareTenant) throw new OrgError('Share repair papers with the owner only.', 'invalid');
   if (d.subjectType === 'tenant' && d.shareOwner) throw new OrgError('Share a tenant\'s papers through their lease instead.', 'invalid');
   const propertyId = await subjectPropertyTx(tx, d.subjectType, d.subjectId);
-  const fileId = await storeFile(tx, tenantId, actor.userId, file, 'property_document', false);
+  const fileId = await storeFile(tx, tenantId, actor.type === 'user' ? actor.userId : null, file, 'property_document', false);
   const title = d.title || file.filename.replace(/\.[^.]+$/, '').slice(0, 200) || DOCUMENT_KIND_LABELS[d.kind];
   const [row] = await tx.execute<{ id: string }>(sql`insert into property.documents
       (tenant_id, file_id, subject_type, subject_id, property_id, kind, title, share_owner, share_tenant, created_by)
@@ -121,7 +124,8 @@ export type DocumentRow = {
 
 const DOC_SELECT = sql`
   select d.id, d.file_id as "fileId", d.subject_type as "subjectType", d.subject_id as "subjectId", d.property_id as "propertyId", p.name as property,
-    coalesce(case d.subject_type when 'property' then p.name when 'lease' then (select 'Lease ' || l.number from property.leases l where l.id = d.subject_id) end,
+    coalesce(case d.subject_type when 'property' then p.name when 'lease' then (select 'Lease ' || l.number from property.leases l where l.id = d.subject_id)
+      when 'work_order' then (select w.number || ' ' || w.title from property.work_orders w where w.id = d.subject_id) end,
       (select c.display_name from public.customers c where c.id = d.subject_id), '-') as subject,
     d.kind, d.title, d.share_owner as "shareOwner", d.share_tenant as "shareTenant", f.filename, f.mime, f.size_bytes as size,
     d.created_at::text as at, coalesce(u.name, d.created_by) as by

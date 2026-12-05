@@ -115,6 +115,15 @@ export default async function PropertySettingsPage({ params }: { params: Promise
           <Text label="Alert approvers this many days before a deadline" name="deadlineAlertDays" inputMode="numeric" defaultValue={num(P.deadlineAlertDays.key)} />
         </Section>
 
+        <Section title="Repairs and approvals" sub="Who must agree before an owner's money is spent on a repair.">
+          <Text label="Owner approves repairs above $" name="ownerApproval" inputMode="decimal" hint="0 means every repair" defaultValue={Number(s[P.ownerApprovalMinor.key]) / 100} />
+          <Text label="A second team member approves above $" name="staffApproval" inputMode="decimal" hint="Never the person who asked" defaultValue={Number(s[P.staffApprovalMinor.key]) / 100} />
+          <Check name="emergencySkips" label="Emergencies go ahead without the owner's approval" hint="The owner still sees the repair in their portal." on={s[P.emergencySkipsOwner.key] as boolean} />
+          <Text label="Maintenance fee on vendor bills %" name="markupPct" inputMode="decimal" hint="0 means none; must be in the management agreement" defaultValue={Number(s[P.maintenanceMarkupBp.key]) / 100} />
+          <Text label="Days a vendor job link works" name="jobLinkDays" inputMode="numeric" defaultValue={num(P.jobLinkDays.key)} />
+          <Check name="vendorSeesTenant" label="Vendors see the tenant's name and phone" hint="So they can arrange access directly." on={s[P.vendorSeesTenant.key] as boolean} />
+        </Section>
+
         <Section title="Vendors and documents" sub="Rules for the people who do the work, and for uploads.">
           <Check name="vendorInsurance" label="Vendors need current insurance to be given a job" hint="A vendor with expired or missing insurance cannot get a work order." on={s[P.vendorInsuranceRequired.key] as boolean} />
           <Check name="vendorW9" label="A W-9 is needed before paying a vendor" hint="Needed for the 1099s at year end." on={s[P.vendorW9Required.key] as boolean} />
