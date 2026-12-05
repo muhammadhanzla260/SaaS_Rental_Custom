@@ -225,6 +225,10 @@ export async function saveSettingsAction(slug: string, _: unknown, f: FormData) 
       [P.renewalNoticeDays.key, whole('renewalNotice')],
       [P.renewalOfferDays.key, whole('offerDays')],
       [P.minimumFeeAuto.key, f.get('minimumAuto') === 'on'],
+      [P.notices.key, f.getAll('notices').map(String)],
+      [P.noticeTexts.key, f.get('noticeTexts') === 'on'],
+      [P.rentReminderDays.key, whole('rentReminderDays')],
+      [P.deadlineAlertDays.key, whole('deadlineAlertDays')],
     ];
     // Check every value before saving any, so a mistake changes nothing.
     for (const [key, value] of values) {

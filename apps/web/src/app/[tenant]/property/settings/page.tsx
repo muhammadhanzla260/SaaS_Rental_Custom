@@ -1,4 +1,5 @@
 import type { ReactNode } from 'react';
+import { MESSAGE_TYPES, PROPERTY_MESSAGE_TYPES } from '@rental/core';
 import { P, PAYMENT_METHODS } from '@rental/property';
 import { workspaceSettings } from '@rental/property/server';
 import { Card, CardHeader, PageTitle } from '@/components/kit/core';
@@ -97,6 +98,21 @@ export default async function PropertySettingsPage({ params }: { params: Promise
           </Choose>
           <Text label="Smallest payout $" name="minimumPayout" inputMode="decimal" defaultValue={num(P.minimumPayoutMinor.key) / 100} hint="Smaller amounts wait for next time" />
           <Text label="Wait after verifying a bank account (hours)" name="coolingOff" inputMode="numeric" defaultValue={num(P.coolingOffHours.key)} hint="At least 24, protects against fraud" />
+        </Section>
+
+        <Section title="Notices" sub="Emails (and texts, where set up) sent for you. Each person gets each notice once.">
+          <fieldset className="flex flex-col gap-2 sm:col-span-2">
+            <legend className="mb-1 text-[13px] font-semibold">Send these</legend>
+            {PROPERTY_MESSAGE_TYPES.map((t) => (
+              <label key={t} className="flex items-start gap-2 text-sm">
+                <input type="checkbox" name="notices" value={t} defaultChecked={(s[P.notices.key] as string[]).includes(t)} className="mt-1" />
+                <span>{MESSAGE_TYPES[t].label}<span className="block text-xs text-fg-3">{MESSAGE_TYPES[t].when}</span></span>
+              </label>
+            ))}
+          </fieldset>
+          <Check name="noticeTexts" label="Also send texts for rent reminders, late rent and returned payments" hint="Needs an SMS provider under Settings, Email & SMS, and the person's consent." on={s[P.noticeTexts.key] as boolean} />
+          <Text label="Remind tenants this many days before rent is due" name="rentReminderDays" inputMode="numeric" hint="0 means no reminder" defaultValue={num(P.rentReminderDays.key)} />
+          <Text label="Alert approvers this many days before a deadline" name="deadlineAlertDays" inputMode="numeric" defaultValue={num(P.deadlineAlertDays.key)} />
         </Section>
 
         <Section title="Deposits" sub="After a tenant moves out.">

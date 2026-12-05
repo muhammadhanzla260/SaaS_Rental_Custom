@@ -10,6 +10,7 @@ import { proratedRent } from '../domain/money-rules';
 import { P } from '../domain/settings';
 import { settingTx } from './config';
 import { insertOwnerFeeTx } from './owner-fees';
+import { dateText, notifyPartyTx, queueScheduledNotices, usdText } from './notices';
 import { applyReceiptsTx, lockLease } from './rent';
 import { run, today } from './run';
 import { insertChargeTx } from './setup';
@@ -106,6 +107,10 @@ export function offerRenewal(db: Db, tenantId: string, actor: Actor, input: z.in
     const [row] = await tx.execute<{ id: string }>(sql`insert into property.lease_terms (tenant_id, lease_id, kind, starts_on, ends_on, rent_minor, status, offer_expires_on, note, offered_by)
       values (${tenantId}, ${lease.id}, 'renewal', ${startsOn}, ${o.endsOn ?? null}, ${o.rentMinor}, 'offered', ${day}::date + ${days}::int, ${o.note ?? null}, ${by}) returning id`);
     await audit(tx, tenantId, actor, { type: 'lease', id: lease.id }, 'renewal.offered', { termId: row!.id, startsOn, endsOn: o.endsOn ?? null, rentMinor: o.rentMinor });
+    const [x] = await tx.execute<{ name: string; expires: string }>(sql`select p.name, t.offer_expires_on::text as expires from property.lease_terms t
+      join property.leases l on l.id = t.lease_id and l.tenant_id = t.tenant_id join property.properties p on p.id = l.property_id and p.tenant_id = l.tenant_id where t.id = ${row!.id}`);
+    await notifyPartyTx(tx, tenantId, { type: 'prop_renewal_offer', partyId: lease.tenant_party_id, key: `renewal:${row!.id}`, propertyId: lease.property_id, portal: 'tenant',
+      fields: { 'property.name': x!.name, 'renewal.rent': usdText(o.rentMinor), 'renewal.term': o.endsOn ? `${dateText(startsOn)} to ${dateText(o.endsOn)}` : `from ${dateText(startsOn)}, month to month`, 'renewal.expires': dateText(x!.expires) } });
     return row!.id;
   });
 }
@@ -183,7 +188,7 @@ export function leaseTerms(db: Db, tenantId: string, leaseId: string) {
 
 
 /**
- * The scheduler's daily property work for one workspace: bill rent that is due and, where the workspace
+ * The scheduler's daily property work for one workspace: bill rent that is due, queue reminders and alerts, and, where the workspace
  * turned it on, charge last month's minimum fees. Does nothing until the trust accounts exist.
  */
 export async function runPropertySchedule(db: Db, tenantId: string, chargeMinimum: (period: string) => Promise<unknown>) {
@@ -194,6 +199,8 @@ export async function runPropertySchedule(db: Db, tenantId: string, chargeMinimu
   });
   if (!ready.on) return { billed: 0 };
   const billed = await billRentDue(db, tenantId, { type: 'system' });
+  // After billing, so a rent bill made today can be reminded about today.
+  await queueScheduledNotices(db, tenantId);
   if (ready.auto) {
     const [y, m] = [Number(ready.day.slice(0, 4)), Number(ready.day.slice(5, 7))];
     await chargeMinimum(m === 1 ? `${y - 1}-12` : `${y}-${pad(m - 1)}`);

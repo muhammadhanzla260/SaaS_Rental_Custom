@@ -10,3 +10,4 @@ export * from './infra/fees';
 export * from './infra/moveout';
 export * from './infra/owner-fees';
 export * from './infra/leasing';
+export * from './infra/notices';

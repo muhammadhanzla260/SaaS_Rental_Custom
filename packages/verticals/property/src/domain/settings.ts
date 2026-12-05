@@ -5,6 +5,7 @@
  */
 import { SettingsRegistry } from '@rental/kernel';
 import { z } from 'zod';
+import { PROPERTY_MESSAGE_TYPES } from '@rental/core';
 
 const EDITORS = ['owner', 'admin'] as const;
 const minor = z.number().int().min(0);
@@ -112,6 +113,22 @@ export const P = {
   renewalOfferDays: propertySettings.define({
     ...base, key: 'property.renewal_offer_days', label: 'Days a renewal offer stays open', description: 'After this the offer lapses unless accepted.',
     schema: z.number().int().min(1).max(90), default: 30, levels: perProperty,
+  }),
+  notices: propertySettings.define({
+    ...base, key: 'property.notices', label: 'Notices that are sent', description: 'Emails and texts to tenants, owners and approvers. Texts need an SMS provider and the person\'s consent.',
+    schema: z.array(z.enum(PROPERTY_MESSAGE_TYPES)), default: [...PROPERTY_MESSAGE_TYPES], levels: perProperty,
+  }),
+  noticeTexts: propertySettings.define({
+    ...base, key: 'property.notice_texts', label: 'Also send texts', description: 'For notices that have a text version, when an SMS provider is connected.',
+    schema: z.boolean(), default: true, levels: perProperty,
+  }),
+  rentReminderDays: propertySettings.define({
+    ...base, key: 'property.rent_reminder_days', label: 'Days before rent is due to remind the tenant', description: '0 means no reminder.',
+    schema: z.number().int().min(0).max(15), default: 3, levels: perProperty,
+  }),
+  deadlineAlertDays: propertySettings.define({
+    ...base, key: 'property.deadline_alert_days', label: 'Days before a deadline to alert approvers', description: 'Deposit refunds and similar legal deadlines.',
+    schema: z.number().int().min(1).max(30), default: 7, levels: ['workspace'],
   }),
   minimumFeeAuto: propertySettings.define({
     ...base, key: 'property.minimum_fee_auto', label: 'Charge the minimum fee automatically', description: 'On the 1st, for the month just ended. Off means a person runs it at month end.',

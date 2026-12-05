@@ -1,5 +1,5 @@
 import { notFound } from 'next/navigation';
-import { CAR_MESSAGE_TYPES, checkAccent, MESSAGE_TYPES, type Channel, type MessageType } from '@rental/core';
+import { CAR_MESSAGE_TYPES, PROPERTY_MESSAGE_TYPES, checkAccent, MESSAGE_TYPES, type Channel, type MessageType } from '@rental/core';
 import { customTemplates, getTemplate } from '@rental/db';
 import { fileUrl } from '@/lib/urls';
 import { appUrl } from '@/server/mailer';
@@ -16,9 +16,13 @@ export default async function TemplatesPage({
   const sp = await searchParams;
   const ctx = await pageContext(slug, 'settings.manage');
   // A car rental workspace edits car emails only.
-  const cars = !ctx.tenant.verticals.includes('events');
-  const allowed = (t: string) => t in MESSAGE_TYPES && (!cars || (CAR_MESSAGE_TYPES as readonly string[]).includes(t));
-  const type = (sp.type && allowed(sp.type) ? sp.type : cars ? 'car_confirmed' : 'quote') as MessageType;
+  const v = ctx.tenant.verticals;
+  const cars = !v.includes('events');
+  // A property-only workspace edits its property notices; property notices are editable wherever property is on.
+  const propertyOnly = v.includes('property') && !v.includes('events') && !v.includes('cars');
+  const isProperty = (t: string) => (PROPERTY_MESSAGE_TYPES as readonly string[]).includes(t);
+  const allowed = (t: string) => t in MESSAGE_TYPES && (isProperty(t) ? v.includes('property') : !propertyOnly && (!cars || (CAR_MESSAGE_TYPES as readonly string[]).includes(t)));
+  const type = (sp.type && allowed(sp.type) ? sp.type : propertyOnly ? 'prop_rent_due' : cars ? 'car_confirmed' : 'quote') as MessageType;
   const channels = MESSAGE_TYPES[type].channels as readonly Channel[];
   const channel = (channels.includes(sp.channel as Channel) ? sp.channel : channels[0]) as Channel;
   if (!channel) notFound();
@@ -40,7 +44,8 @@ export default async function TemplatesPage({
       }}
       fromLine={`${ctx.tenant.name}`}
       readOnly={ctx.readOnly}
-      cars={cars || (CAR_MESSAGE_TYPES as readonly string[]).includes(type)}
+      cars={!isProperty(type) && (cars || (CAR_MESSAGE_TYPES as readonly string[]).includes(type))}
+      property={isProperty(type)}
     />
   );
 }

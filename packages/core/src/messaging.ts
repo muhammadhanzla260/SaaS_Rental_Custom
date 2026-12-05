@@ -52,13 +52,25 @@ export const MESSAGE_TYPES = {
   car_review: { label: 'Thank you + review request', group: 'scheduled', channels: ['email'], when: 'The day after the return, at 10:00 branch time: thanks and a review link.' },
   car_deposit_released: { label: 'Deposit released', group: 'instant', channels: ['email', 'sms'], when: 'When the deposit goes back: how much, how, and when to expect it.' },
   car_cancelled: { label: 'Car booking cancelled', group: 'instant', channels: ['email', 'sms'], when: 'When a car booking is cancelled, with the credit note number.' },
+  // Property management: to tenants, owners and staff. Switched on and off in Property settings.
+  prop_rent_due: { label: 'Rent reminder', group: 'instant', channels: ['email', 'sms'], when: 'Before rent is due, if it is not paid yet: the amount and the due date.' },
+  prop_rent_late: { label: 'Rent is late', group: 'instant', channels: ['email', 'sms'], when: 'When the grace days have passed and rent is still unpaid.' },
+  prop_payment_received: { label: 'Payment received', group: 'instant', channels: ['email'], when: 'To the tenant, each time a payment is recorded: amount, method and what is still owed.' },
+  prop_payment_returned: { label: 'Payment returned', group: 'instant', channels: ['email', 'sms'], when: 'To the tenant when a payment bounces, with what is now owed.' },
+  prop_payout_sent: { label: 'Owner payment sent', group: 'instant', channels: ['email'], when: 'To the owner when their payment is marked sent.' },
+  prop_statement_ready: { label: 'Owner statement ready', group: 'instant', channels: ['email'], when: 'To the owner when the monthly statement is issued.' },
+  prop_renewal_offer: { label: 'Renewal offer', group: 'instant', channels: ['email'], when: 'To the tenant when a renewal is offered: new rent, term and the date the offer ends.' },
+  prop_approval_needed: { label: 'Needs your approval (staff)', group: 'internal', channels: ['email'], when: 'To approvers when something waits for a second person: a payout, a month end, a deposit refund, a bank account.' },
+  prop_deadline: { label: 'Deadline coming up (staff)', group: 'internal', channels: ['email'], when: 'To approvers before a deadline: deposit refunds due, leases ending with no offer.' },
 } as const satisfies Record<string, { label: string; group: MessageGroup; channels: readonly Channel[]; when: string }>;
 export type MessageType = keyof typeof MESSAGE_TYPES;
 export const MESSAGE_TYPE_KEYS = Object.keys(MESSAGE_TYPES) as MessageType[];
 /** Car rental customer messages (listed in car workspaces only). */
 export const CAR_MESSAGE_TYPES = ['car_confirmed', 'car_receipt', 'car_modified', 'car_cancelled', 'car_handed_over', 'car_returned', 'car_deposit_released', 'car_review', 'car_pickup_reminder', 'car_return_reminder'] as const satisfies readonly MessageType[];
 export const CAR_REMINDER_TYPES = ['car_pickup_reminder', 'car_return_reminder'] as const satisfies readonly MessageType[];
-const CAR_SET = new Set<string>(CAR_MESSAGE_TYPES);
+/** Property management messages (switched in Property settings, listed in property workspaces only). */
+export const PROPERTY_MESSAGE_TYPES = ['prop_rent_due', 'prop_rent_late', 'prop_payment_received', 'prop_payment_returned', 'prop_payout_sent', 'prop_statement_ready', 'prop_renewal_offer', 'prop_approval_needed', 'prop_deadline'] as const satisfies readonly MessageType[];
+const CAR_SET = new Set<string>([...CAR_MESSAGE_TYPES, ...PROPERTY_MESSAGE_TYPES]);
 export const SCHEDULED_TYPES = MESSAGE_TYPE_KEYS.filter((k) => MESSAGE_TYPES[k].group === 'scheduled' && !CAR_SET.has(k));
 export const INSTANT_TYPES = MESSAGE_TYPE_KEYS.filter((k) => MESSAGE_TYPES[k].group === 'instant' && !CAR_SET.has(k));
 
@@ -129,7 +141,7 @@ export function resolveMessaging(m: MessagingSettings) {
     SCHEDULED_TYPES.map((k) => [k, m.schedules[k] ?? DEFAULT_SCHEDULES[k as ScheduledType]]),
   ) as Record<string, ScheduleRule>;
   const internal = Object.fromEntries(
-    MESSAGE_TYPE_KEYS.filter((k) => MESSAGE_TYPES[k].group === 'internal').map((k) => [k, m.internal[k] ?? true]),
+    MESSAGE_TYPE_KEYS.filter((k) => MESSAGE_TYPES[k].group === 'internal' && !CAR_SET.has(k)).map((k) => [k, m.internal[k] ?? true]),
   ) as Record<string, boolean>;
   const ccOn = Object.fromEntries(CC_TYPES.map((k) => [k, m.ccTypes?.[k] ?? !CC_OFF_BY_DEFAULT.has(k)])) as Record<string, boolean>;
   return { ...m, instant, schedules, internal, ccOn };
@@ -236,6 +248,19 @@ export const TEMPLATE_FIELDS = [
   { key: 'booking.deposit_back', label: 'Deposit coming back (amount and how)', sample: 'AED 1,000.00 hold on your card ending 4242 is cancelled' },
   { key: 'booking.deposit_when', label: 'When the customer sees the deposit back', sample: 'Your bank removes the hold within 3 to 7 working days.' },
   { key: 'coach.eta_sentence', label: '" Estimated arrival: … minutes." (empty without an ETA)', sample: ' Estimated arrival: 18 minutes.' },
+  { key: 'property.name', label: 'Property', sample: 'Elm House, 12 Elm St' },
+  { key: 'lease.number', label: 'Lease number', sample: 'L-00012' },
+  { key: 'rent.amount', label: 'Rent amount', sample: '$1,800.00' },
+  { key: 'rent.due_date', label: 'Rent due date', sample: 'Jan 1, 2027' },
+  { key: 'balance.due', label: 'What the tenant owes now', sample: '$1,800.00' },
+  { key: 'payout.amount', label: 'Amount paid to the owner', sample: '$1,156.00' },
+  { key: 'statement.period', label: 'Statement month', sample: 'December 2026' },
+  { key: 'renewal.rent', label: 'Renewal rent', sample: '$1,900.00' },
+  { key: 'renewal.term', label: 'Renewal term', sample: 'Feb 1, 2027 to Jan 31, 2028' },
+  { key: 'renewal.expires', label: 'Renewal offer open until', sample: 'Jan 4, 2027' },
+  { key: 'portal_link', label: 'Link to their portal', sample: 'https://app.renthatch.com/tenant/mg-property' },
+  { key: 'alert.what', label: 'What needs attention (staff)', sample: 'An owner payout of $1,156.00 for 1 owner' },
+  { key: 'alert.link', label: 'Where to act (staff)', sample: 'https://app.renthatch.com/mg-property/property/payouts' },
 ] as const;
 export type TemplateFieldKey = (typeof TEMPLATE_FIELDS)[number]['key'];
 /** The fields a car rental email can use (the editor's insert palette in car workspaces). */
@@ -247,6 +272,11 @@ export const CAR_TEMPLATE_FIELD_KEYS: readonly string[] = [
   'booking.deposit_back', 'booking.deposit_when',
   'order.total', 'order.paid', 'order.balance', 'payment.amount', 'payment.number', 'payment.detail', 'invoice.number',
   'reason', 'cancel.outcome', 'pay_link', 'org.name', 'org.phone', 'org.email', 'location.name',
+];
+/** The fields a property management message can use. */
+export const PROPERTY_TEMPLATE_FIELD_KEYS: readonly string[] = [
+  'customer.first_name', 'customer.name', 'property.name', 'lease.number', 'rent.amount', 'rent.due_date', 'balance.due', 'payment.amount', 'payment.detail',
+  'payout.amount', 'statement.period', 'renewal.rent', 'renewal.term', 'renewal.expires', 'portal_link', 'alert.what', 'alert.link', 'reason', 'org.name', 'org.phone', 'org.email',
 ];
 /** Sample values for car email previews (a Dubai booking in AED). */
 export const CAR_SAMPLE_FIELDS: FieldValues = {
@@ -387,6 +417,30 @@ export const DEFAULT_TEMPLATES: Record<MessageType, Partial<Record<Channel, Defa
     sms: sms('{org.name}: your deposit for booking {booking.number} is released: {booking.deposit_back}. {booking.deposit_when}'),
     email: { subject: 'Your deposit for booking {booking.number} is released', button: null, buttonText: '',
       body: 'Hi {customer.first_name},\n\nGood news: your security deposit for booking {booking.number} is released. {booking.deposit_back}.\n\n{booking.deposit_when}\n\nThank you for renting with us.' } },
+  prop_rent_due: {
+    sms: sms('{org.name}: rent of {rent.amount} for {property.name} is due {rent.due_date}. Balance: {balance.due}.'),
+    email: { subject: 'Rent of {rent.amount} is due {rent.due_date}', button: null, buttonText: '',
+      body: 'Hi {customer.first_name},\n\nA friendly reminder that rent of {rent.amount} for {property.name} is due on {rent.due_date}. Your balance today is {balance.due}.\n\nSee your payments and balance at any time: {portal_link}\n\nAlready paid? Thank you, you can ignore this email.' } },
+  prop_rent_late: {
+    sms: sms('{org.name}: rent for {property.name} due {rent.due_date} is unpaid. Balance {balance.due}. Please pay or call {org.phone}.'),
+    email: { subject: 'Rent for {property.name} is past due', button: null, buttonText: '',
+      body: 'Hi {customer.first_name},\n\nWe have not received the rent of {rent.amount} that was due on {rent.due_date} for {property.name}. Your balance is now {balance.due}.\n\nPlease pay as soon as you can. If something has come up, reply to this email or call {org.phone} and we will talk it through.' } },
+  prop_payment_received: { email: { subject: 'Payment of {payment.amount} received', button: null, buttonText: '',
+    body: 'Hi {customer.first_name},\n\nThank you. We received {payment.amount} ({payment.detail}) for {property.name}.\n\nYour balance is now {balance.due}. Checks and bank payments count as paid once they clear.\n\nYour tenant portal: {portal_link}' } },
+  prop_payment_returned: {
+    sms: sms('{org.name}: your payment of {payment.amount} for {property.name} was returned by the bank. Balance {balance.due}. Please call {org.phone}.'),
+    email: { subject: 'Your payment of {payment.amount} was returned', button: null, buttonText: '',
+      body: 'Hi {customer.first_name},\n\nYour bank returned the payment of {payment.amount} for {property.name} ({reason}). Your balance is now {balance.due}.\n\nPlease pay again, or reply to this email or call {org.phone} if you think this is a mistake.' } },
+  prop_payout_sent: { email: { subject: 'We sent you {payout.amount}', button: null, buttonText: '',
+    body: 'Hi {customer.first_name},\n\nWe have sent your owner payment of {payout.amount} for {property.name}. Bank transfers usually arrive in 1 to 3 business days.\n\nSee every payment and statement in your owner portal: {portal_link}' } },
+  prop_statement_ready: { email: { subject: 'Your owner statement for {statement.period}', button: null, buttonText: '',
+    body: 'Hi {customer.first_name},\n\nYour statement for {statement.period} is ready: rent received, our fees, payments to you and the balance we hold.\n\nOpen it in your owner portal: {portal_link}' } },
+  prop_renewal_offer: { email: { subject: 'Renewal offer for {property.name}', button: null, buttonText: '',
+    body: 'Hi {customer.first_name},\n\nWe would love you to stay at {property.name}. We are offering a renewal at {renewal.rent} a month, {renewal.term}.\n\nThis offer is open until {renewal.expires}. Reply to this email to accept or ask any questions.' } },
+  prop_approval_needed: { email: { subject: 'Waiting for your approval: {alert.what}', button: null, buttonText: '',
+    body: '{alert.what} is waiting for a second person to approve it.\n\nReview it here: {alert.link}' } },
+  prop_deadline: { email: { subject: 'Coming up: {alert.what}', button: null, buttonText: '',
+    body: '{alert.what}\n\nSee it here: {alert.link}' } },
   car_cancelled: {
     sms: sms('{org.name}: booking {booking.number} is cancelled ({reason}). Questions? Call {org.phone}.'),
     email: { subject: 'Booking {booking.number} is cancelled', button: null, buttonText: '',

@@ -11,6 +11,7 @@ import { run, today } from './run';
 import { P } from '../domain/settings';
 import { settingTx } from './config';
 import { collectOwnerFeesTx } from './owner-fees';
+import { notifyApproversTx, notifyPartyTx, usdText } from './notices';
 
 
 function member(actor: Actor): string {
@@ -52,6 +53,7 @@ export function addPayoutAccount(db: Db, tenantId: string, actor: Actor, input: 
       returning id`);
     const [shared] = await tx.execute<{ n: number }>(sql`select count(distinct party_id)::int as n from platform.party_bank_accounts where account_number_hash = ${hash}`);
     await audit(tx, tenantId, actor, { type: 'bank_account', id: row!.id }, 'payout_account.added', { last4: a.accountNumber.slice(-4), onSeveralPeople: shared!.n > 1 });
+    await notifyApproversTx(tx, tenantId, { type: 'prop_approval_needed', key: `bank:${row!.id}`, path: '/payouts', skipUser: by, what: `A new owner bank account (ending ${a.accountNumber.slice(-4)}) to verify` });
     return { id: row!.id, usedByAnotherPerson: shared!.n > 1 };
   });
 }
@@ -165,6 +167,7 @@ export function preparePayoutBatch(db: Db, tenantId: string, actor: Actor) {
     const status = count ? 'prepared' : 'void';
     await tx.execute(sql`update property.payout_batches set status = ${status}, total_minor = ${total}, item_count = ${count} where id = ${batch!.id}`);
     await audit(tx, tenantId, actor, { type: 'payout_batch', id: batch!.id }, 'payout.prepared', { totalMinor: total, count, skipped: skipped.length });
+    if (count) await notifyApproversTx(tx, tenantId, { type: 'prop_approval_needed', key: `payout:${batch!.id}`, path: '/payouts', skipUser: by, what: `An owner payout of ${usdText(total)} to ${count} owner${count === 1 ? '' : 's'}` });
     return { batchId: count ? batch!.id : null, totalMinor: total, count, skipped };
   });
 }
@@ -219,5 +222,12 @@ export function markPayoutBatchSent(db: Db, tenantId: string, actor: Actor, batc
       where id = ${batchId} and status = 'approved' returning id`);
     if (!rows.length) throw new OrgError('Only an approved batch can be marked sent.', 'conflict');
     await audit(tx, tenantId, actor, { type: 'payout_batch', id: batchId }, 'payout.sent');
+    const items = await tx.execute<{ id: string; owner_party_id: string; property_id: string; amount_minor: string; property: string }>(sql`
+      select i.id, i.owner_party_id, i.property_id, i.amount_minor::text, p.name as property from property.payout_items i
+      join property.properties p on p.id = i.property_id and p.tenant_id = i.tenant_id where i.batch_id = ${batchId}`);
+    for (const i of items) {
+      await notifyPartyTx(tx, tenantId, { type: 'prop_payout_sent', partyId: i.owner_party_id, key: `payout:${i.id}`, propertyId: i.property_id, portal: 'owner',
+        fields: { 'payout.amount': usdText(i.amount_minor), 'property.name': i.property } });
+    }
   });
 }

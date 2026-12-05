@@ -14,6 +14,10 @@ import { P } from '../domain/settings';
 import { settingTx } from './config';
 import { insertChargeTx } from './setup';
 import { collectOwnerFeesTx } from './owner-fees';
+import { balanceTextTx, dateText, notifyPartyTx, usdText } from './notices';
+
+const METHOD_TEXT: Record<string, string> = { ach: 'online bank payment', check: 'check', money_order: 'money order', cashiers_check: "cashier's check", transfer_in: 'bank transfer' };
+
 
 type Lease = { id: string; property_id: string; tenant_party_id: string };
 type Receipt = {
@@ -125,6 +129,13 @@ export async function applyReceiptsTx(tx: Tx, tenantId: string, actor: Actor, le
   await collectOwnerFeesTx(tx, tenantId, actor, lease.property_id);
 }
 
+/** Tell the tenant about their lease, with the property and current balance filled in. */
+async function tellTenantTx(tx: Tx, tenantId: string, lease: Lease, type: 'prop_payment_received' | 'prop_payment_returned', key: string, fields: Record<string, string>) {
+  const [p] = await tx.execute<{ name: string; number: string }>(sql`select p.name, l.number from property.leases l join property.properties p on p.id = l.property_id and p.tenant_id = l.tenant_id where l.id = ${lease.id}`);
+  await notifyPartyTx(tx, tenantId, { type, partyId: lease.tenant_party_id, key, propertyId: lease.property_id, portal: 'tenant',
+    fields: { 'property.name': p!.name, 'lease.number': p!.number, 'balance.due': await balanceTextTx(tx, lease.id), ...fields } });
+}
+
 /** Bill rent or a deposit; money already waiting on the lease pays it at once. */
 export function postCharge(db: Db, tenantId: string, actor: Actor, c: { leaseId: string; code: 'rent' | 'deposit'; amountMinor: number; dueOn: string }) {
   return run(db, tenantId, async (tx) => {
@@ -180,6 +191,7 @@ export async function recordReceiptTx(tx: Tx, tenantId: string, actor: Actor, in
     cleared_at = case when ${status} = 'cleared' then now() end where id = ${id}`);
   await audit(tx, tenantId, actor, { type: 'receipt', id }, 'receipt.recorded', { method: r.method, amountMinor: r.amountMinor, leaseId: lease.id });
   await applyReceiptsTx(tx, tenantId, actor, lease);
+  await tellTenantTx(tx, tenantId, lease, 'prop_payment_received', `receipt:${id}`, { 'payment.amount': usdText(r.amountMinor), 'payment.detail': `${METHOD_TEXT[r.method]}, ${dateText(r.receivedOn ?? (await today(tx)))}` });
   return id;
 }
 
@@ -239,6 +251,8 @@ export async function returnReceiptTx(tx: Tx, tenantId: string, actor: Actor, re
   await tx.execute(sql`update property.allocations set reversed_at = now() where receipt_id = ${receipt.id} and reversed_at is null`);
   await tx.execute(sql`update property.receipts set status = 'returned', returned_at = now(), return_code = ${returnCode} where id = ${receipt.id}`);
   await audit(tx, tenantId, actor, { type: 'receipt', id: receipt.id }, 'receipt.returned', { returnCode });
+  const lease = await lockLease(tx, receipt.lease_id);
+  await tellTenantTx(tx, tenantId, lease, 'prop_payment_returned', `returned:${receipt.id}`, { 'payment.amount': usdText(receipt.amount_minor), reason: `code ${returnCode}` });
   return true;
 }
 

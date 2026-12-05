@@ -10,6 +10,7 @@ import { P } from '../domain/settings';
 import { settingTx } from './config';
 import { lockLease } from './rent';
 import { run, today } from './run';
+import { notifyApproversTx, usdText } from './notices';
 
 const rows = async <T extends Record<string, unknown>>(tx: Tx, q: ReturnType<typeof sql>) => Array.from(await tx.execute<T>(q)) as T[];
 
@@ -62,6 +63,7 @@ export function prepareDisposition(db: Db, tenantId: string, actor: Actor, id: s
     await tx.execute(sql`update property.deposit_dispositions set status = 'prepared', held_minor = ${held}, applied_minor = ${applied},
       refund_minor = ${held - applied}, balance_due_minor = ${total - applied}, lines = ${JSON.stringify(lines)}::text::jsonb, prepared_by = ${by} where id = ${id}`);
     await audit(tx, tenantId, actor, { type: 'deposit', id }, 'deposit.prepared', { heldMinor: held, appliedMinor: applied });
+    await notifyApproversTx(tx, tenantId, { type: 'prop_approval_needed', key: `deposit:${id}`, path: '/move-out', skipUser: by, what: `A deposit refund of ${usdText(held - applied)}` });
     return { held, applied, refund: held - applied, balanceDue: total - applied };
   });
 }

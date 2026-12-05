@@ -5,7 +5,7 @@ import { useRouter } from 'next/navigation';
 import { AlertTriangle, Check, Code2, Download, FileUp, ListChecks, Trash2, X } from 'lucide-react';
 import { useMemo, useRef, useState } from 'react';
 import {
-  CAR_MESSAGE_TYPES, CAR_SAMPLE_FIELDS, CAR_TEMPLATE_FIELD_KEYS, checkTemplateSource, EMAIL_BLOCKS, MESSAGE_TYPES, renderMessage, sampleFields, smsSegments, TEMPLATE_FIELDS,
+  CAR_MESSAGE_TYPES, CAR_SAMPLE_FIELDS, CAR_TEMPLATE_FIELD_KEYS, PROPERTY_MESSAGE_TYPES, PROPERTY_TEMPLATE_FIELD_KEYS, checkTemplateSource, EMAIL_BLOCKS, MESSAGE_TYPES, renderMessage, sampleFields, smsSegments, TEMPLATE_FIELDS,
   type Channel, type EmailBrand, type MessageType, type TemplateInput,
 } from '@rental/core';
 import { Button, Card, Checkbox, cx, Field, Input, Modal, Notice, Segmented, Textarea, useToast } from '@/components/kit';
@@ -23,15 +23,17 @@ const GROUPS: { label: string; types: MessageType[] }[] = [
 ];
 const CAR_GROUPS: { label: string; types: MessageType[] }[] = [{ label: 'Car booking emails', types: [...CAR_MESSAGE_TYPES] }];
 const CAR_FIELDS = TEMPLATE_FIELDS.filter((f) => CAR_TEMPLATE_FIELD_KEYS.includes(f.key));
+const PROPERTY_GROUPS: { label: string; types: MessageType[] }[] = [{ label: 'Property notices', types: [...PROPERTY_MESSAGE_TYPES] }];
+const PROPERTY_FIELDS = TEMPLATE_FIELDS.filter((f) => PROPERTY_TEMPLATE_FIELD_KEYS.includes(f.key));
 const CAR_SUMMARY = [{ label: 'Booking', value: 'R-MAR-00042' }, { label: 'Car', value: 'Economy · Nissan Sunny or similar' }, { label: 'Pick-up', value: 'Sat 14 Feb, 10:00 · Dubai Marina' }, { label: 'Total', value: 'AED 297.00' }];
 const SAMPLE_SUMMARY = [{ label: 'Order', value: 'Q-AUS-01043' }, { label: 'Event', value: 'Saturday, Nov 7 · 1:00 – 6:00 PM' }, { label: 'Deposit to book', value: '$185.43' }];
 
 export function TemplateEditor({
-  slug, type, channel, template, edited, brand, fromLine, readOnly, cars = false,
-}: { slug: string; type: MessageType; channel: Channel; template: Tpl; edited: string[]; brand: EmailBrand; fromLine: string; readOnly: boolean; cars?: boolean }) {
+  slug, type, channel, template, edited, brand, fromLine, readOnly, cars = false, property = false,
+}: { slug: string; type: MessageType; channel: Channel; template: Tpl; edited: string[]; brand: EmailBrand; fromLine: string; readOnly: boolean; cars?: boolean; property?: boolean }) {
   // Car workspaces: only car emails, car fields and car samples.
-  const groups = cars ? CAR_GROUPS : GROUPS;
-  const fields = cars ? CAR_FIELDS : TEMPLATE_FIELDS;
+  const groups = property ? PROPERTY_GROUPS : cars ? CAR_GROUPS : GROUPS;
+  const fields = property ? PROPERTY_FIELDS : cars ? CAR_FIELDS : TEMPLATE_FIELDS;
   const router = useRouter();
   const toast = useToast();
   const initial: TemplateInput = {
@@ -54,7 +56,7 @@ export function TemplateEditor({
   // The preview's sample order, with every block drawn in this workspace's colours.
   const samples = useMemo(() => ({ ...sampleFields({ color: brand.brandColor, onColor: brand.onBrand }, brand.orgName, brand.logoUrl ?? null, type), ...(cars ? CAR_SAMPLE_FIELDS : {}) }), [brand, type, cars]);
   const rendered = useMemo(
-    () => renderMessage({ channel, template: { ...v, button: template.button }, values: samples, brand, summary: cars ? CAR_SUMMARY : type === 'quote' ? SAMPLE_SUMMARY : [], links: { pay_link: '#', review_link: '#' } }),
+    () => renderMessage({ channel, template: { ...v, button: template.button }, values: samples, brand, summary: property ? [] : cars ? CAR_SUMMARY : type === 'quote' ? SAMPLE_SUMMARY : [], links: { pay_link: '#', review_link: '#' } }),
     [v, channel, brand, template.button, type, samples],
   );
   const checks = v.mode === 'raw' ? checkTemplateSource(v.rawSource, v.rawKind) : [];
@@ -160,7 +162,7 @@ export function TemplateEditor({
               )}
               {v.mode === 'builder' || channel === 'sms' ? (
                 <>
-                  <Field label={channel === 'sms' ? 'Text' : 'Message'} htmlFor="tp-body" hint={channel === 'sms' ? `${seg?.length} characters · ${seg?.segments} segment${seg?.segments === 1 ? '' : 's'} (${seg?.encoding})` : cars ? 'Fields in braces are filled in for each booking. The booking summary is added below your message.' : 'Fields in braces are filled in for each order. The order summary is added below your message.'}>
+                  <Field label={channel === 'sms' ? 'Text' : 'Message'} htmlFor="tp-body" hint={channel === 'sms' ? `${seg?.length} characters · ${seg?.segments} segment${seg?.segments === 1 ? '' : 's'} (${seg?.encoding})` : property ? 'Fields in braces are filled in for each notice: the person, the property and the amounts.' : cars ? 'Fields in braces are filled in for each booking. The booking summary is added below your message.' : 'Fields in braces are filled in for each order. The order summary is added below your message.'}>
                     <Textarea id="tp-body" ref={bodyRef} rows={channel === 'sms' ? 4 : 9} value={v.body} onFocus={() => setFocus('body')} onChange={(e) => form.set('body', e.target.value)} />
                   </Field>
                   <div>

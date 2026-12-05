@@ -7,6 +7,7 @@ import { sql } from 'drizzle-orm';
 import { z } from 'zod';
 import { audit, OrgError, type Actor, type Db, type Tx } from '@rental/db';
 import { run } from './run';
+import { notifyApproversTx, notifyPartyTx } from './notices';
 import { parseBankCsv } from '../domain/bank-csv';
 
 const rows = async <T extends Record<string, unknown>>(tx: Tx, q: ReturnType<typeof sql>) => Array.from(await tx.execute<T>(q)) as T[];
@@ -119,6 +120,8 @@ export function prepareReconciliation(db: Db, tenantId: string, actor: Actor, st
     await autoMatchTx(tx, tenantId, by);
     const [r] = await rows<{ id: string }>(tx, sql`select platform.prepare_reconciliation(${statementId}, ${by}) as id`);
     await audit(tx, tenantId, actor, { type: 'reconciliation', id: r!.id }, 'reconciliation.prepared');
+    const [p] = await rows<{ period: string }>(tx, sql`select period from platform.reconciliations where id = ${r!.id}`);
+    await notifyApproversTx(tx, tenantId, { type: 'prop_approval_needed', key: `month:${r!.id}`, path: '/month-end', skipUser: by, what: `The ${p!.period} month end` });
     return r!.id;
   }));
 }
@@ -133,6 +136,11 @@ export function approveReconciliation(db: Db, tenantId: string, actor: Actor, id
 export function issueOwnerStatements(db: Db, tenantId: string, actor: Actor, period: string) {
   return plain(run(db, tenantId, async (tx) => {
     const [r] = await rows<{ n: number }>(tx, sql`select property.issue_owner_statements(${periodSchema.parse(period)}, ${member(actor)}) as n`);
+    const issued = await rows<{ id: string; owner_party_id: string }>(tx, sql`select id, owner_party_id from property.owner_statements where period = ${period}`);
+    const label = new Date(`${period}-15T12:00:00Z`).toLocaleDateString('en-US', { month: 'long', year: 'numeric', timeZone: 'UTC' });
+    for (const s of issued) {
+      await notifyPartyTx(tx, tenantId, { type: 'prop_statement_ready', partyId: s.owner_party_id, key: `statement:${s.id}`, portal: 'owner', fields: { 'statement.period': label } });
+    }
     return r!.n;
   }));
 }
