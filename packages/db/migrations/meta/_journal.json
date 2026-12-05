@@ -512,6 +512,13 @@
       "when": 1795243238183,
       "tag": "0073_trust_ledger_posting",
       "breakpoints": true
+    },
+    {
+      "idx": 74,
+      "version": "7",
+      "when": 1795243298183,
+      "tag": "0074_property_rent",
+      "breakpoints": true
     }
   ]
 }

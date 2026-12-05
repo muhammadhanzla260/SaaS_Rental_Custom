@@ -78,7 +78,7 @@ for (const f of walk(join(root, 'packages/kernel/src'))) {
 }
 
 // 1b. Vertical domain code is pure too (pricing, eligibility, settlement run in the browser).
-for (const v of ['events', 'cars']) {
+for (const v of ['events', 'cars', 'property']) {
   for (const f of walk(join(root, `packages/verticals/${v}/src/domain`))) {
     if (isTest(rel(f))) continue;
     eachLine(f, (line, n) => {
@@ -89,7 +89,7 @@ for (const v of ['events', 'cars']) {
 }
 
 // 2. Verticals never import each other
-for (const [a, b] of [['events', 'cars'], ['cars', 'events']]) {
+for (const [a, b] of [['events', 'cars'], ['cars', 'events'], ['property', 'events'], ['property', 'cars'], ['events', 'property'], ['cars', 'property']]) {
   for (const f of walk(join(root, `packages/verticals/${a}`))) {
     eachLine(f, (line, n) => {
       if (new RegExp(`from\\s+['"](@rental/${b}|[./]+.*verticals/${b})`).test(line)) report(f, n, 'vertical-isolation', `${a} imports the ${b} vertical`);

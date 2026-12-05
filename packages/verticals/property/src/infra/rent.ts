@@ -1,0 +1,221 @@
+/**
+ * Rent coming in (a slice of PM3-02, 03, 05): a receipt is posted to the trust ledger, applied to what
+ * the lease owes, the owners are credited by share and the broker's fee is set aside. Until the money
+ * clears it is held; if it bounces everything is reversed. Staff and the payment processor use the same
+ * functions. Every function locks the lease first, so one lease is handled one change at a time.
+ */
+import { randomUUID } from 'node:crypto';
+import { sql } from 'drizzle-orm';
+import { z } from 'zod';
+import { audit, OrgError, postLedgerEntriesTx, withTenant, type Actor, type Db, type Tx, type TrustEntry } from '@rental/db';
+import { managementFee, splitByShares, type Share } from '../domain/money-rules';
+import { insertChargeTx } from './setup';
+
+type Lease = { id: string; property_id: string; tenant_party_id: string };
+type Receipt = {
+  id: string; lease_id: string; method: string; amount_minor: string; status: 'pending' | 'cleared' | 'returned';
+  journal_entry_id: string | null; clear_entry_id: string | null;
+};
+
+const today = () => new Date().toISOString().slice(0, 10);
+const who = (a: Actor) => a.userId ?? a.type;
+/** Where the money is before it is in the trust bank account. */
+const ARRIVES_IN: Record<string, string> = { ach: '1020', check: '1010', money_order: '1010', cashiers_check: '1010', transfer_in: '1000' };
+/** Holds are lifted by clearing, not by the clock; this is only when someone should look. */
+const CLEARING_DAYS = 5;
+
+const run = <T>(db: Db, tenantId: string, fn: (tx: Tx) => Promise<T>) => withTenant(db, tenantId, fn, { verticals: 'all' });
+
+export async function lockLease(tx: Tx, leaseId: string): Promise<Lease> {
+  const rows = await tx.execute<Lease>(sql`select id, property_id, tenant_party_id from property.leases where id = ${leaseId} for update`);
+  if (!rows[0]) throw new OrgError('Lease not found.', 'not_found');
+  return rows[0];
+}
+
+async function trustBook(tx: Tx) {
+  const rows = await tx.execute<{ book_id: string; id: string; code: string }>(sql`
+    select a.book_id, a.id, a.code from platform.ledger_accounts a join platform.books b on b.id = a.book_id and b.tenant_id = a.tenant_id
+    where b.kind = 'trust' and b.status = 'active'`);
+  if (!rows[0]) throw new OrgError('Set up the trust account first.', 'invalid');
+  const acc = Object.fromEntries(Array.from(rows, (r) => [r.code, r.id])) as Record<string, string>;
+  return { bookId: rows[0].book_id, acc };
+}
+
+const post = async (tx: Tx, entry: TrustEntry) => (await postLedgerEntriesTx(tx, [entry]))[0]!;
+
+/** Apply any money waiting on this lease to what it owes: deposit first, then the oldest rent. */
+async function applyReceiptsTx(tx: Tx, tenantId: string, actor: Actor, lease: Lease) {
+  const book = await trustBook(tx);
+  const receipts = await tx.execute<{ id: string; status: string; free: string }>(sql`
+    select r.id, r.status, (r.amount_minor - coalesce((select sum(amount_minor) from property.allocations a where a.receipt_id = r.id and a.reversed_at is null), 0))::text as free
+    from property.receipts r where r.lease_id = ${lease.id} and r.status <> 'returned' order by r.received_at, r.id`);
+  for (const r of receipts) {
+    let free = Number(r.free);
+    if (free <= 0) continue;
+    const charges = await tx.execute<{ id: string; code: 'rent' | 'deposit'; due_on: string; open: string }>(sql`
+      select c.id, c.code, c.due_on::text, (c.amount_minor - coalesce((select sum(amount_minor) from property.allocations a where a.charge_id = c.id and a.reversed_at is null), 0))::text as open
+      from property.charges c where c.lease_id = ${lease.id} order by (c.code = 'deposit') desc, c.due_on, c.id`);
+    for (const c of charges) {
+      const amount = Math.min(free, Number(c.open));
+      if (amount <= 0) continue;
+      free -= amount;
+      const allocationId = randomUUID();
+      const lines: TrustEntry['lines'] = [{ accountId: book.acc['2110']!, debit: amount, subjectType: 'lease', subjectId: lease.id }];
+      const holds: NonNullable<TrustEntry['holds']> = [];
+      const hold = (accountId: string, amountMinor: number, dims: { partyId: string; subjectType: string; subjectId: string }) => {
+        if (r.status === 'pending' && amountMinor > 0) {
+          holds.push({ accountId, amountMinor, reason: 'uncleared_receipt', releaseAt: new Date(Date.now() + CLEARING_DAYS * 86_400_000).toISOString(), ...dims });
+        }
+      };
+      if (c.code === 'deposit') {
+        const dims = { partyId: lease.tenant_party_id, subjectType: 'lease', subjectId: lease.id };
+        lines.push({ accountId: book.acc['2100']!, credit: amount, ...dims });
+        hold(book.acc['2100']!, amount, dims);
+      } else {
+        // Owners and fee as they stood on the day the rent was due.
+        const shares = await tx.execute<{ owner_party_id: string; share_bp: number }>(sql`
+          select s.owner_party_id, s.share_bp from property.ownership_shares s
+          join property.ownership_sets o on o.id = s.ownership_set_id and o.tenant_id = s.tenant_id
+          where o.property_id = ${lease.property_id} and o.effective @> ${c.due_on}::date order by s.owner_party_id`);
+        const [terms] = await tx.execute<{ management_bp: number }>(sql`
+          select management_bp from property.management_agreements where property_id = ${lease.property_id} and status = 'active' and term @> ${c.due_on}::date`);
+        if (!shares.length || !terms) throw new OrgError('This property has no owner or management terms for that date.', 'invalid');
+        const owners: Share[] = Array.from(shares, (s) => ({ ownerPartyId: s.owner_party_id, shareBp: s.share_bp }));
+        const fee = managementFee(amount, terms.management_bp);
+        const fees = new Map(fee ? splitByShares(fee, 'USD', owners).map((p) => [p.ownerPartyId, p.amount]) : []);
+        for (const part of splitByShares(amount, 'USD', owners)) {
+          if (!part.amount) continue;
+          const dims = { partyId: part.ownerPartyId, subjectType: 'property', subjectId: lease.property_id };
+          const cut = fees.get(part.ownerPartyId) ?? 0;
+          lines.push({ accountId: book.acc['2000']!, credit: part.amount, ...dims });
+          if (cut) lines.push({ accountId: book.acc['2000']!, debit: cut, memo: 'Management fee', ...dims });
+          hold(book.acc['2000']!, part.amount - cut, dims);
+        }
+        if (fee) lines.push({ accountId: book.acc['2400']!, credit: fee });
+      }
+      await tx.execute(sql`insert into property.allocations (tenant_id, id, receipt_id, charge_id, amount_minor)
+        values (${tenantId}, ${allocationId}, ${r.id}, ${c.id}, ${amount})`);
+      const entryId = await post(tx, {
+        bookId: book.bookId, effectiveOn: today(), kind: 'allocation', idempotencyKey: `allocation:${allocationId}`, postedBy: who(actor), lines, holds,
+      });
+      await tx.execute(sql`update property.allocations set journal_entry_id = ${entryId} where id = ${allocationId}`);
+    }
+  }
+}
+
+/** Bill rent or a deposit; money already waiting on the lease pays it at once. */
+export function postCharge(db: Db, tenantId: string, actor: Actor, c: { leaseId: string; code: 'rent' | 'deposit'; amountMinor: number; dueOn: string }) {
+  return run(db, tenantId, async (tx) => {
+    const lease = await lockLease(tx, c.leaseId);
+    const id = await insertChargeTx(tx, tenantId, lease.id, c.code, c.amountMinor, c.dueOn);
+    if (id) await applyReceiptsTx(tx, tenantId, actor, lease);
+    return id;
+  });
+}
+
+const receiptSchema = z.object({
+  leaseId: z.uuid(),
+  amountMinor: z.number().int().positive().max(Number.MAX_SAFE_INTEGER),
+  method: z.enum(['ach', 'check', 'money_order', 'cashiers_check', 'transfer_in']),
+  idempotencyKey: z.string().min(1).max(200),
+  processor: z.object({ gateway: z.string().min(1), ref: z.string().min(1) }).optional(),
+});
+
+export async function recordReceiptTx(tx: Tx, tenantId: string, actor: Actor, input: z.input<typeof receiptSchema>): Promise<string> {
+  const r = receiptSchema.parse(input);
+  const lease = await lockLease(tx, r.leaseId);
+  const [again] = await tx.execute<{ id: string; lease_id: string; amount_minor: string }>(
+    sql`select id, lease_id, amount_minor::text from property.receipts where idempotency_key = ${r.idempotencyKey}`);
+  if (again) {
+    if (again.lease_id !== r.leaseId || Number(again.amount_minor) !== r.amountMinor) throw new OrgError('That payment reference was already used.', 'conflict');
+    return again.id;
+  }
+  const book = await trustBook(tx);
+  const id = randomUUID();
+  await tx.execute(sql`insert into property.receipts (tenant_id, id, lease_id, method, source, amount_minor, gateway, gateway_ref, idempotency_key, recorded_by)
+    values (${tenantId}, ${id}, ${lease.id}, ${r.method}, ${r.processor ? 'processor' : 'manual'}, ${r.amountMinor}, ${r.processor?.gateway ?? null}, ${r.processor?.ref ?? null}, ${r.idempotencyKey}, ${who(actor)})`);
+  const entryId = await post(tx, {
+    bookId: book.bookId, effectiveOn: today(), kind: 'receipt', idempotencyKey: `receipt:${id}`, postedBy: who(actor),
+    lines: [
+      { accountId: book.acc[ARRIVES_IN[r.method]!]!, debit: r.amountMinor },
+      { accountId: book.acc['2110']!, credit: r.amountMinor, subjectType: 'lease', subjectId: lease.id },
+    ],
+  });
+  // A bank transfer a person has seen in the account is already cleared.
+  const status = r.method === 'transfer_in' ? 'cleared' : 'pending';
+  await tx.execute(sql`update property.receipts set journal_entry_id = ${entryId}, status = ${status},
+    cleared_at = case when ${status} = 'cleared' then now() end where id = ${id}`);
+  await audit(tx, tenantId, actor, { type: 'receipt', id }, 'receipt.recorded', { method: r.method, amountMinor: r.amountMinor, leaseId: lease.id });
+  await applyReceiptsTx(tx, tenantId, actor, lease);
+  return id;
+}
+
+/** A person records money received: check, money order or bank transfer. ACH comes from the processor. */
+export function recordManualReceipt(db: Db, tenantId: string, actor: Actor, input: { leaseId: string; amountMinor: number; idempotencyKey: string; method: 'check' | 'money_order' | 'cashiers_check' | 'transfer_in' }) {
+  return run(db, tenantId, async (tx) => {
+    if (actor.type !== 'user' || !actor.userId) throw new OrgError('A team member must record this payment.', 'forbidden');
+    const method = z.enum(['check', 'money_order', 'cashiers_check', 'transfer_in']).parse(input.method);
+    return recordReceiptTx(tx, tenantId, actor, { leaseId: input.leaseId, amountMinor: input.amountMinor, idempotencyKey: input.idempotencyKey, method });
+  });
+}
+
+async function lockReceipt(tx: Tx, receiptId: string) {
+  const [found] = await tx.execute<{ lease_id: string }>(sql`select lease_id from property.receipts where id = ${receiptId}`);
+  if (!found) throw new OrgError('Payment not found.', 'not_found');
+  await lockLease(tx, found.lease_id);
+  const [r] = await tx.execute<Receipt>(sql`select * from property.receipts where id = ${receiptId}`);
+  return r!;
+}
+
+/** The money is in the trust bank account: move it there in the books and lift the holds. */
+export async function clearReceiptTx(tx: Tx, tenantId: string, actor: Actor, receiptId: string) {
+  const receipt = await lockReceipt(tx, receiptId);
+  if (receipt.status !== 'pending') return false;
+  const book = await trustBook(tx);
+  const entryId = await post(tx, {
+    bookId: book.bookId, effectiveOn: today(), kind: 'clearing', idempotencyKey: `clearing:${receipt.id}`, postedBy: who(actor),
+    lines: [
+      { accountId: book.acc['1000']!, debit: Number(receipt.amount_minor) },
+      { accountId: book.acc[ARRIVES_IN[receipt.method]!]!, credit: Number(receipt.amount_minor) },
+    ],
+  });
+  await tx.execute(sql`select platform.release_hold(h.id, 'cleared') from platform.fund_holds h
+    join property.allocations a on a.journal_entry_id = h.source_entry_id and a.tenant_id = h.tenant_id
+    where a.receipt_id = ${receipt.id} and h.released_at is null`);
+  await tx.execute(sql`update property.receipts set status = 'cleared', cleared_at = now(), clear_entry_id = ${entryId} where id = ${receipt.id}`);
+  await audit(tx, tenantId, actor, { type: 'receipt', id: receipt.id }, 'receipt.cleared');
+  return true;
+}
+
+export const clearReceipt = (db: Db, tenantId: string, actor: Actor, receiptId: string) =>
+  run(db, tenantId, (tx) => clearReceiptTx(tx, tenantId, actor, receiptId));
+
+/** The payment bounced: undo the allocations, the clearing and the receipt, newest effect first. */
+export async function returnReceiptTx(tx: Tx, tenantId: string, actor: Actor, receiptId: string, returnCode: string) {
+  const receipt = await lockReceipt(tx, receiptId);
+  if (receipt.status === 'returned') return false;
+  const allocations = await tx.execute<{ journal_entry_id: string }>(
+    sql`select journal_entry_id from property.allocations where receipt_id = ${receipt.id} and reversed_at is null`);
+  const entries = [...Array.from(allocations, (a) => a.journal_entry_id), receipt.clear_entry_id, receipt.journal_entry_id].filter((e): e is string => !!e);
+  for (const entryId of entries) {
+    // Nobody chose this, so it may leave an owner short; the ledger records that as an exception.
+    await tx.execute(sql`select platform.reverse_entry(${entryId}, ${'Returned ' + returnCode}, ${'return:' + entryId}, ${who(actor)}, false)`);
+  }
+  await tx.execute(sql`update property.allocations set reversed_at = now() where receipt_id = ${receipt.id} and reversed_at is null`);
+  await tx.execute(sql`update property.receipts set status = 'returned', returned_at = now(), return_code = ${returnCode} where id = ${receipt.id}`);
+  await audit(tx, tenantId, actor, { type: 'receipt', id: receipt.id }, 'receipt.returned', { returnCode });
+  return true;
+}
+
+export const returnReceipt = (db: Db, tenantId: string, actor: Actor, receiptId: string, returnCode: string) =>
+  run(db, tenantId, (tx) => returnReceiptTx(tx, tenantId, actor, receiptId, z.string().min(1).max(20).parse(returnCode)));
+
+/** What the lease still owes (charges less money applied). */
+export function leaseBalance(db: Db, tenantId: string, leaseId: string) {
+  return run(db, tenantId, async (tx) => {
+    const [r] = await tx.execute<{ n: string }>(sql`select (coalesce((select sum(amount_minor) from property.charges where lease_id = ${leaseId}), 0)
+      - coalesce((select sum(a.amount_minor) from property.allocations a join property.charges c on c.id = a.charge_id and c.tenant_id = a.tenant_id
+                  where c.lease_id = ${leaseId} and a.reversed_at is null), 0))::text as n`);
+    return Number(r!.n);
+  });
+}
