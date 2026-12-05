@@ -7,7 +7,8 @@
  *   E2E_BASE_URL=http://localhost:3020 node apps/web/scripts/e2e-property.mjs
  */
 import { createRequire } from 'node:module';
-import { mkdirSync, readFileSync } from 'node:fs';
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import puppeteer from 'puppeteer-core';
 
 const BASE = process.env.E2E_BASE_URL ?? 'http://localhost:3000';
@@ -270,6 +271,42 @@ check(await waitText('No leases are ending soon'), 'accepted renewal leaves the 
 check(await waitText('$1,900.00'), 'lease shows the new rent');
 await go(`/${SLUG}/property/payouts`);
 check(/Renewal/.test(await jordan.page.$eval('[data-testid=owner-fees]', (e) => e.innerText)), 'renewal fee recorded for the owner');
+
+// Documents: Jordan uploads the lease and shares it with the tenant, who can open it in their portal.
+const pdfPath = `${tmpdir()}/e2e-lease-${Date.now()}.pdf`;
+writeFileSync(pdfPath, '%PDF-1.4\n1 0 obj<</Type/Catalog>>endobj\ntrailer<</Root 1 0 R>>\n%%EOF\n');
+await go(`/${SLUG}/property/documents`);
+check(await waitText('No documents yet'), 'documents page starts empty');
+await press('Upload');
+await jordan.page.waitForSelector('[data-testid=upload-document] input[type=file]');
+await (await jordan.page.$('[data-testid=upload-document] input[type=file]')).uploadFile(pdfPath);
+const leaseOption = await jordan.page.$eval('[data-testid=upload-document] select[name=subject]', (s) => [...s.options].find((o) => o.value.startsWith('lease:')).value);
+await fill('[data-testid=upload-document]', 'subject', leaseOption);
+await fill('[data-testid=upload-document]', 'kind', 'lease');
+await fill('[data-testid=upload-document]', 'title', 'Signed lease');
+await jordan.page.click('[data-testid=upload-document] [name=shareTenant]');
+await press('Upload file');
+check(await waitText('Signed lease') && /Tenant/.test(await jordan.page.$eval('[data-testid=documents]', (e) => e.innerText)), 'lease uploaded and shared with the tenant');
+await jordan.shot('9-documents');
+await tp.reload({ waitUntil: 'networkidle2' });
+check(await has('Signed lease'), 'tenant sees the shared lease');
+const docHref = await tp.$eval('[data-testid=portal-documents] a', (a) => a.getAttribute('href'));
+const got = await tp.evaluate(async (h) => { const r = await fetch(h); return { status: r.status, type: r.headers.get('content-type'), head: (await r.text()).slice(0, 5) }; }, docHref);
+check(got.status === 200 && got.type === 'application/pdf' && got.head === '%PDF-', 'tenant can open the lease file');
+const other = await op.evaluate(async (h) => (await fetch(h)).status, docHref.replace('/tenant/', '/owner/'));
+check(other === 404, 'the owner cannot open a document shared only with the tenant');
+
+// Vendors: a plumber with no insurance on file shows as a problem on the Overview.
+await go(`/${SLUG}/property/vendors`);
+await press('Add vendor');
+await fill('[data-testid=add-vendor]', 'company', 'Rapid Plumbing');
+await fill('[data-testid=add-vendor]', 'email', 'rapid@example.test');
+await fill('[data-testid=add-vendor]', 'trade', 'Plumbing');
+await press('Save vendor');
+check(await waitText('Rapid Plumbing') && await waitText('Not on file') && await waitText('No W-9'), 'vendor added with insurance and W-9 missing');
+await jordan.shot('10-vendors');
+await go(`/${SLUG}/property`);
+check(await waitText('1 vendor has expired or missing insurance'), 'overview flags the uninsured vendor');
 
 await go(`/${SLUG}/property/month-end`);
 await press('Minimum fees');

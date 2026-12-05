@@ -11,11 +11,12 @@ import {
   addPayoutAccount, approveDisposition, markRefundSent, prepareDisposition, recordMoveOut, chargeLateFees, chargeMinimumFees, approvePayoutBatch, approveReconciliation, importBankStatement, issueOwnerStatements, matchByHand, prepareReconciliation, clearReceipt, createLease, createProperty, listProperties, markPayoutBatchSent, postCharge,
   preparePayoutBatch, recordManualReceipt, returnReceipt, setPropertySetting, setupTrustAccounting, transferEarnedFees, unitOf, verifyPayoutAccount,
   voidPayoutBatch, offerRenewal, decideRenewal, addOwnerFee, waiveOwnerFee, collectOwnerFees,
+  uploadDocument, updateDocument, removeDocument, saveVendor, DOCUMENT_SUBJECTS, DOCUMENT_KINDS, W9_STATUSES,
 } from '@rental/property/server';
 import type { ActionResult } from '@/lib/result';
 import { ActionError, requirePermission } from '../context';
 import { db } from '../db';
-import { run } from './run';
+import { readUpload, run } from './run';
 
 type Ctx = Awaited<ReturnType<typeof requirePermission>>;
 const text = (f: FormData, k: string) => String(f.get(k) ?? '').trim();
@@ -229,6 +230,10 @@ export async function saveSettingsAction(slug: string, _: unknown, f: FormData) 
       [P.noticeTexts.key, f.get('noticeTexts') === 'on'],
       [P.rentReminderDays.key, whole('rentReminderDays')],
       [P.deadlineAlertDays.key, whole('deadlineAlertDays')],
+      [P.vendorInsuranceRequired.key, f.get('vendorInsurance') === 'on'],
+      [P.vendorW9Required.key, f.get('vendorW9') === 'on'],
+      [P.insuranceAlertDays.key, whole('insuranceAlertDays')],
+      [P.documentMaxMb.key, whole('documentMaxMb')],
     ];
     // Check every value before saving any, so a mistake changes nothing.
     for (const [key, value] of values) {
@@ -376,5 +381,58 @@ export async function collectOwnerFeesAction(slug: string, _: unknown, _f: FormD
   return act(slug, 'property.money', async (ctx) => {
     const n = await collectOwnerFees(db, ctx.tenant.id, ctx.actor);
     return n ? "Fees taken from owners' cleared money" : 'Nothing could be taken yet: owners have no cleared money';
+  });
+}
+
+const checked = (f: FormData, k: string) => f.get(k) === 'on';
+
+export async function uploadDocumentAction(slug: string, _: unknown, f: FormData) {
+  return act(slug, 'property.manage', async (ctx) => {
+    const file = await readUpload(f.get('file'));
+    if (!file) throw new ActionError('Choose a file.');
+    // The subject arrives as "type:id" from one list, or as two hidden fields.
+    const [type, id] = text(f, 'subject') ? text(f, 'subject').split(':') : [text(f, 'subjectType'), text(f, 'subjectId')];
+    await uploadDocument(db, ctx.tenant.id, ctx.actor, {
+      subjectType: z.enum(DOCUMENT_SUBJECTS).parse(type), subjectId: z.uuid().parse(id), kind: z.enum(DOCUMENT_KINDS).parse(text(f, 'kind') || 'other'),
+      title: text(f, 'title') || undefined, shareOwner: checked(f, 'shareOwner'), shareTenant: checked(f, 'shareTenant'),
+    }, file);
+    return 'Uploaded';
+  });
+}
+
+export async function updateDocumentAction(slug: string, _: unknown, f: FormData) {
+  return act(slug, 'property.manage', async (ctx) => {
+    await updateDocument(db, ctx.tenant.id, ctx.actor, uuid(f, 'id'), {
+      title: text(f, 'title'), kind: z.enum(DOCUMENT_KINDS).parse(text(f, 'kind')), shareOwner: checked(f, 'shareOwner'), shareTenant: checked(f, 'shareTenant'),
+    });
+    return 'Saved';
+  });
+}
+
+export async function removeDocumentAction(slug: string, _: unknown, f: FormData) {
+  return act(slug, 'property.manage', async (ctx) => {
+    await removeDocument(db, ctx.tenant.id, ctx.actor, uuid(f, 'id'));
+    return 'Removed';
+  });
+}
+
+export async function saveVendorAction(slug: string, _: unknown, f: FormData) {
+  return act(slug, 'property.manage', async (ctx) => {
+    let partyId = text(f, 'partyId');
+    if (!partyId) {
+      const company = text(f, 'company');
+      const [firstName, ...rest] = text(f, 'name').split(/\s+/);
+      const person = await createCustomer(db, ctx.tenant.id, ctx.actor, customerSchema.parse({
+        kind: company ? 'organization' : 'individual', companyName: company || undefined, firstName: firstName || undefined, lastName: rest.join(' ') || undefined,
+        email: text(f, 'email') || undefined, phone: text(f, 'phone') || undefined, address: { country: 'US' }, tags: ['Vendor'],
+      }));
+      partyId = person.id;
+    }
+    await saveVendor(db, ctx.tenant.id, ctx.actor, {
+      partyId, trade: text(f, 'trade'), licenseNumber: text(f, 'licenseNumber'), insuranceExpiresOn: text(f, 'insuranceExpiresOn'),
+      w9Status: z.enum(W9_STATUSES).parse(text(f, 'w9Status') || 'missing'), taxIdLast4: text(f, 'taxIdLast4'),
+      gets1099: checked(f, 'gets1099'), notes: text(f, 'notes'), active: text(f, 'partyId') ? checked(f, 'active') : true,
+    });
+    return text(f, 'partyId') ? 'Vendor saved' : 'Vendor added';
   });
 }

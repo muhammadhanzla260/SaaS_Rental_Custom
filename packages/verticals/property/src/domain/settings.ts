@@ -130,6 +130,22 @@ export const P = {
     ...base, key: 'property.deadline_alert_days', label: 'Days before a deadline to alert approvers', description: 'Deposit refunds and similar legal deadlines.',
     schema: z.number().int().min(1).max(30), default: 7, levels: ['workspace'],
   }),
+  documentMaxMb: propertySettings.define({
+    ...base, key: 'property.document_max_mb', label: 'Largest document or photo (MB)', description: 'Uploads bigger than this are refused. Large photos are shrunk before upload; the host allows 4 MB at most.',
+    schema: z.number().int().min(1).max(4), default: 4, levels: ['workspace'],
+  }),
+  vendorInsuranceRequired: propertySettings.define({
+    ...base, key: 'property.vendor_insurance_required', label: 'Vendors need current insurance for new jobs', description: 'A vendor whose insurance has expired, or is not on file, cannot be given a work order.',
+    schema: z.boolean(), default: true, levels: ['workspace'],
+  }),
+  vendorW9Required: propertySettings.define({
+    ...base, key: 'property.vendor_w9_required', label: 'A W-9 is needed before paying a vendor', description: 'Needed for the 1099s at year end.',
+    schema: z.boolean(), default: true, levels: ['workspace'],
+  }),
+  insuranceAlertDays: propertySettings.define({
+    ...base, key: 'property.insurance_alert_days', label: 'Days before vendor insurance expires to alert approvers', description: '0 means no alert.',
+    schema: z.number().int().min(0).max(90), default: 30, levels: ['workspace'],
+  }),
   minimumFeeAuto: propertySettings.define({
     ...base, key: 'property.minimum_fee_auto', label: 'Charge the minimum fee automatically', description: 'On the 1st, for the month just ended. Off means a person runs it at month end.',
     schema: z.boolean(), default: false, levels: ['workspace'],

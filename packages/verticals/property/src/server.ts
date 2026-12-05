@@ -11,3 +11,5 @@ export * from './infra/moveout';
 export * from './infra/owner-fees';
 export * from './infra/leasing';
 export * from './infra/notices';
+export * from './infra/documents';
+export * from './infra/vendors';

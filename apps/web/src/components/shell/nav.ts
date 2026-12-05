@@ -27,6 +27,8 @@ export const ICONS = {
   users: 'M16 19v-1a4 4 0 0 0-4-4H7a4 4 0 0 0-4 4v1M9.5 10a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7',
   approvals: 'M9 11l3 3 8-8M20 12v7a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11',
   car: 'M5 17h14M5 17a2 2 0 1 0 4 0M15 17a2 2 0 1 0 4 0M3 17v-5l2-5h14l2 5v5M3 12h18',
+  folder: 'M3 6a1 1 0 0 1 1-1h5l2 2h9a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1z',
+  tools: 'M14.7 6.3a4 4 0 0 0-5.4 5.4L3 18l3 3 6.3-6.3a4 4 0 0 0 5.4-5.4l-2.5 2.5-2.4-.6-.6-2.4z',
   plans: 'M20.6 13.4 13.4 20.6a2 2 0 0 1-2.8 0L3 13V3h10l7.6 7.6a2 2 0 0 1 0 2.8zM7.5 7.5h.01',
 } as const;
 export type IconKey = keyof typeof ICONS;
@@ -100,7 +102,8 @@ export const ORG_NAV: NavGroup[] = [
       { id: 'property-payouts', label: 'Owner payouts', icon: 'invoices', href: '/property/payouts', permission: 'property.view', vertical: 'property' },
       { id: 'property-move-out', label: 'Move-out', icon: 'orgs', href: '/property/move-out', permission: 'property.view', vertical: 'property' },
       { id: 'property-month-end', label: 'Month end', icon: 'reports', href: '/property/month-end', permission: 'property.view', vertical: 'property', match: ['/property/month-end/'] },
-      { id: 'property-notices', label: 'Notices', icon: 'messaging', href: '/property/notices', permission: 'property.view', vertical: 'property' },
+      { id: 'property-documents', label: 'Documents', icon: 'folder', href: '/property/documents', permission: 'property.view', vertical: 'property' },
+      { id: 'property-vendors', label: 'Vendors', icon: 'tools', href: '/property/vendors', permission: 'property.view', vertical: 'property' },
       { id: 'property-notices', label: 'Notices', icon: 'messaging', href: '/property/notices', permission: 'property.view', vertical: 'property' },
       { id: 'property-settings', label: 'Property settings', icon: 'plans', href: '/property/settings', permission: 'settings.manage', vertical: 'property' },
     ],

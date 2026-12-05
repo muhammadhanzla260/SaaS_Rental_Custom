@@ -115,6 +115,13 @@ export default async function PropertySettingsPage({ params }: { params: Promise
           <Text label="Alert approvers this many days before a deadline" name="deadlineAlertDays" inputMode="numeric" defaultValue={num(P.deadlineAlertDays.key)} />
         </Section>
 
+        <Section title="Vendors and documents" sub="Rules for the people who do the work, and for uploads.">
+          <Check name="vendorInsurance" label="Vendors need current insurance to be given a job" hint="A vendor with expired or missing insurance cannot get a work order." on={s[P.vendorInsuranceRequired.key] as boolean} />
+          <Check name="vendorW9" label="A W-9 is needed before paying a vendor" hint="Needed for the 1099s at year end." on={s[P.vendorW9Required.key] as boolean} />
+          <Text label="Alert approvers this many days before vendor insurance expires" name="insuranceAlertDays" inputMode="numeric" hint="0 means no alert" defaultValue={num(P.insuranceAlertDays.key)} />
+          <Text label="Largest upload (MB)" name="documentMaxMb" inputMode="numeric" hint="4 at most; big photos are shrunk first" defaultValue={num(P.documentMaxMb.key)} />
+        </Section>
+
         <Section title="Deposits" sub="After a tenant moves out.">
           <Text label="Days to refund a deposit" name="refundDays" inputMode="numeric" hint="30 at most; confirm with counsel" defaultValue={num(P.depositRefundDays.key)} />
         </Section>

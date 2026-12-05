@@ -28,6 +28,7 @@ export default async function OverviewPage({ params, searchParams }: { params: P
     { n: a.accounts, text: s(a.accounts, 'owner bank account needs verifying', 'owner bank accounts need verifying'), href: `${base}/payouts`, cta: 'Verify' },
     { n: a.renewals, text: s(a.renewals, 'lease is ending soon with no renewal offer', 'leases are ending soon with no renewal offer'), href: `${base}/leases`, cta: 'Offer renewals' },
     { n: a.ownerFees, text: s(a.ownerFees, 'owner fee is still owed', 'owner fees are still owed'), href: `${base}/payouts#owner-fees`, cta: 'See fees' },
+    { n: a.insurance, text: s(a.insurance, 'vendor has expired or missing insurance', 'vendors have expired or missing insurance'), href: `${base}/vendors`, cta: 'See vendors' },
     { n: a.deposits - a.overdue, text: s(a.deposits - a.overdue, 'deposit to settle after a move-out', 'deposits to settle after move-outs'), href: `${base}/move-out`, cta: 'Settle' },
   ].filter((t) => t.n > 0);
 

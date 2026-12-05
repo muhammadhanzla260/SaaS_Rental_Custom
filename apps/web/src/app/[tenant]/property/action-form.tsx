@@ -4,6 +4,7 @@ import { useRef, useState, useTransition, type ReactNode } from 'react';
 import { Button } from '@/components/kit/core';
 import { useToast } from '@/components/kit/overlays';
 import type { ActionResult } from '@/lib/result';
+import { shrinkImage, UPLOAD_MAX_BYTES, UPLOAD_TOO_BIG } from '@/lib/shrink-image';
 
 type Action = (prev: unknown, form: FormData) => Promise<ActionResult>;
 
@@ -27,6 +28,13 @@ export function ActionForm({ action, submit, variant = 'primary', hidden, childr
       if (confirm && !window.confirm(confirm)) return;
       const data = new FormData(e.currentTarget);
       startTransition(async () => {
+        // Big phone photos are shrunk here; anything still too big is refused before it is sent.
+        for (const [k, v] of [...data.entries()]) {
+          if (!(v instanceof File) || v.size === 0) continue;
+          const small = await shrinkImage(v);
+          if (small.size > UPLOAD_MAX_BYTES) { setError(UPLOAD_TOO_BIG); toast(UPLOAD_TOO_BIG, 'error'); return; }
+          data.set(k, small);
+        }
         // Shown from here, not from an effect: a successful action often removes this very form.
         const result = await action(null, data);
         setError(result.ok ? null : result.error);

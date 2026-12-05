@@ -11,6 +11,7 @@ import type { MessageType } from '@rental/core';
 import { P } from '../domain/settings';
 import { settingTx } from './config';
 import { run, today } from './run';
+import { insuranceDueTx } from './vendors';
 import type { Db } from '@rental/db';
 
 type PropertyNotice = (typeof P.notices.default)[number];
@@ -144,6 +145,12 @@ export function queueScheduledNotices(db: Db, tenantId: string) {
       queued += await notifyApproversTx(tx, tenantId, {
         type: 'prop_deadline', key: `renewal:${l.id}:${l.ends}`, path: '/leases',
         what: `The lease for ${l.tenant} ends ${dateText(l.ends)} and has no renewal offer`,
+      });
+    }
+    for (const v of await insuranceDueTx(tx)) {
+      queued += await notifyApproversTx(tx, tenantId, {
+        type: 'prop_deadline', key: `insurance:${v.party_id}:${v.expires}:${v.expired ? 'late' : 'soon'}`, path: '/vendors',
+        what: v.expired ? `The insurance for ${v.name} expired on ${dateText(v.expires)}` : `The insurance for ${v.name} expires on ${dateText(v.expires)}`,
       });
     }
     return queued;

@@ -66,6 +66,7 @@ export default async function PropertiesPage({ params, searchParams }: { params:
                     <span className="flex gap-3 text-sm font-semibold">
                       <Link href={`${base}/rent`} className="text-accent-text hover:underline">Rent</Link>
                       <Link href={`${base}/move-out`} className="text-accent-text hover:underline">Move out</Link>
+                      <Link href={`${base}/documents?property=${p.id}`} className="text-accent-text hover:underline">Documents</Link>
                     </span>
                   </>
                 ) : (

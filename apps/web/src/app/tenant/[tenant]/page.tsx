@@ -1,5 +1,6 @@
 import { notFound } from 'next/navigation';
-import { portalFor, tenantOverview } from '@rental/property/server';
+import { portalDocuments, portalFor, tenantOverview } from '@rental/property/server';
+import { PortalDocuments } from '../../[tenant]/property/portal-documents';
 import { Card, CardHeader, EmptyState, Kpi, Notice, PageTitle, Pill } from '@/components/kit/core';
 import { requireUser } from '@/server/context';
 import { db } from '@/server/db';
@@ -16,6 +17,7 @@ export default async function TenantPage({ params }: { params: Promise<{ tenant:
   const me = /^[a-z0-9-]{1,60}$/.test(slug) ? await portalFor(db, user.id, slug, 'tenant') : null;
   if (!me) notFound();
   const { leases, charges, payments, deposits } = await tenantOverview(db, me.tenant_id, me.party_id);
+  const docs = await portalDocuments(db, me.tenant_id, 'tenant', me.party_id);
   const sum = (k: 'owed' | 'deposit') => leases.reduce((s, l) => s + Number(l[k]), 0);
 
   return (
@@ -54,6 +56,7 @@ export default async function TenantPage({ params }: { params: Promise<{ tenant:
           </Table>
         )}
       </Card>
+      <PortalDocuments base={`/tenant/${slug}`} docs={docs} />
     </main>
   );
 }

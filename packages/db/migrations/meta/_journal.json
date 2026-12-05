@@ -582,6 +582,13 @@
       "when": 1795243838183,
       "tag": "0083_lease_terms_owner_fees",
       "breakpoints": true
+    },
+    {
+      "idx": 84,
+      "version": "7",
+      "when": 1796472429854,
+      "tag": "0084_documents_vendors",
+      "breakpoints": true
     }
   ]
 }
