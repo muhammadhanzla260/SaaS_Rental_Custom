@@ -43,6 +43,13 @@ export default async function PropertySettingsPage({ params }: { params: Promise
             </Choose>
             <Text label="Bank change wait (hours)" name="coolingOff" inputMode="numeric" defaultValue={num(P.coolingOffHours.key)} />
           </div>
+          <div className={formRow}>
+            <Text label="New property minimum fee $" name="minimumFee" inputMode="decimal" defaultValue={num(P.minimumFeeMinor.key) / 100} />
+            <Text label="Late fee $" name="lateFee" inputMode="decimal" hint="0 means no late fee" defaultValue={num(P.lateFeeMinor.key) / 100} />
+            <Text label="Grace days" name="graceDays" inputMode="numeric" hint="At least 2" defaultValue={num(P.lateFeeGraceDays.key)} />
+            <Text label="Late fee limit % of rent" name="lateFeeMax" inputMode="decimal" hint="Confirm with counsel" defaultValue={num(P.lateFeeMaxBp.key) / 100} />
+            <Text label="Your share of late fees %" name="lateFeeShare" inputMode="decimal" defaultValue={num(P.lateFeeCompanyBp.key) / 100} />
+          </div>
         </ActionForm>
       </Card>
     </Page>

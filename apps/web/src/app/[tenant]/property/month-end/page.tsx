@@ -1,7 +1,7 @@
 import Link from 'next/link';
 import { listOwnerStatements, reconciliationOverview } from '@rental/property/server';
 import { Card, CardHeader, EmptyState, Notice, PageTitle, Pill } from '@/components/kit/core';
-import { approveReconciliationAction, importStatementAction, issueStatementsAction, matchAction, prepareReconciliationAction } from '@/server/actions/property';
+import { approveReconciliationAction, importStatementAction, issueStatementsAction, matchAction, minimumFeesAction, prepareReconciliationAction } from '@/server/actions/property';
 import { db } from '@/server/db';
 import { pageContext } from '@/server/guards';
 import { ActionForm } from '../action-form';
@@ -21,6 +21,15 @@ export default async function MonthEndPage({ params }: { params: Promise<{ tenan
   return (
     <Page>
       <PageTitle title="Month end" sub="Match the trust account to the bank, have a second person approve it, then send owners their statements. Owners cannot be paid until last month is approved." />
+
+      {money && (
+        <Card className="p-4">
+          <CardHeader title="Minimum management fee" sub="For a finished month: tops up your fee where the percentage came to less than the agreed minimum. Safe to run again." />
+          <ActionForm action={minimumFeesAction.bind(null, slug)} submit="Charge minimum fees" variant="secondary" className={`mt-3 ${formRow}`} testId="minimum-form">
+            <Text label="Month" name="period" id="feePeriod" type="month" defaultValue={lastMonth(today(ctx.tenant.timezone))} />
+          </ActionForm>
+        </Card>
+      )}
 
       {money && (
         <Card className="p-4">

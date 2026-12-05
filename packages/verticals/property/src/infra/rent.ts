@@ -43,7 +43,7 @@ async function trustBook(tx: Tx) {
 const post = async (tx: Tx, entry: TrustEntry) => (await postLedgerEntriesTx(tx, [entry]))[0]!;
 
 /** Apply any money waiting on this lease to what it owes, in the configured order, oldest first. */
-async function applyReceiptsTx(tx: Tx, tenantId: string, actor: Actor, lease: Lease) {
+export async function applyReceiptsTx(tx: Tx, tenantId: string, actor: Actor, lease: Lease) {
   const [waiting] = await tx.execute(sql`select 1 from property.receipts where lease_id = ${lease.id} and status <> 'returned' limit 1`);
   if (!waiting) return;
   const book = await trustBook(tx);
@@ -56,9 +56,9 @@ async function applyReceiptsTx(tx: Tx, tenantId: string, actor: Actor, lease: Le
   for (const r of receipts) {
     let free = Number(r.free);
     if (free <= 0) continue;
-    const charges = await tx.execute<{ id: string; code: 'rent' | 'deposit'; due_on: string; open: string }>(sql`
+    const charges = await tx.execute<{ id: string; code: 'rent' | 'deposit' | 'late_fee'; due_on: string; open: string }>(sql`
       select c.id, c.code, c.due_on::text, (c.amount_minor - coalesce((select sum(amount_minor) from property.allocations a where a.charge_id = c.id and a.reversed_at is null), 0))::text as open
-      from property.charges c where c.lease_id = ${lease.id} order by (c.code = ${order[0]!}) desc, c.due_on, c.id`);
+      from property.charges c where c.lease_id = ${lease.id} order by (c.code = ${order[0]!}) desc, (c.code = 'late_fee'), c.due_on, c.id`);
     for (const c of charges) {
       const amount = Math.min(free, Number(c.open));
       if (amount <= 0) continue;
@@ -71,7 +71,22 @@ async function applyReceiptsTx(tx: Tx, tenantId: string, actor: Actor, lease: Le
           holds.push({ accountId, amountMinor, reason: 'uncleared_receipt', releaseAt: new Date(Date.now() + clearingDays * 86_400_000).toISOString(), ...dims });
         }
       };
-      if (c.code === 'deposit') {
+      if (c.code === 'late_fee') {
+        const owners = await tx.execute<{ owner_party_id: string; share_bp: number }>(sql`
+          select s.owner_party_id, s.share_bp from property.ownership_shares s
+          join property.ownership_sets o on o.id = s.ownership_set_id and o.tenant_id = s.tenant_id
+          where o.property_id = ${lease.property_id} and o.effective @> ${c.due_on}::date order by s.owner_party_id`);
+        if (!owners.length) throw new OrgError('This property has no owner for that date.', 'invalid');
+        const mine = managementFee(amount, await settingTx(tx, P.lateFeeCompanyBp, lease.property_id));
+        const rest = amount - mine;
+        for (const part of rest ? splitByShares(rest, 'USD', Array.from(owners, (s) => ({ ownerPartyId: s.owner_party_id, shareBp: s.share_bp }))) : []) {
+          if (!part.amount) continue;
+          const dims = { partyId: part.ownerPartyId, subjectType: 'property', subjectId: lease.property_id };
+          lines.push({ accountId: book.acc['2000']!, credit: part.amount, memo: 'Late fee', ...dims });
+          hold(book.acc['2000']!, part.amount, dims);
+        }
+        if (mine) lines.push({ accountId: book.acc['2400']!, credit: mine });
+      } else if (c.code === 'deposit') {
         const dims = { partyId: lease.tenant_party_id, subjectType: 'lease', subjectId: lease.id };
         lines.push({ accountId: book.acc['2100']!, credit: amount, ...dims });
         hold(book.acc['2100']!, amount, dims);

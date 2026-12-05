@@ -42,7 +42,7 @@ export default async function TenantPage({ params }: { params: Promise<{ tenant:
         {charges.length === 0 ? <EmptyState title="Nothing billed yet" /> : (
           <Table fit head={['Due', 'For', 'Amount', 'Paid']}>
             {charges.map((c, i) => (
-              <tr key={i}><td>{c.due}</td><td>{c.code === 'deposit' ? 'Security deposit' : 'Rent'}</td><td className="mono">{usd(c.amount)}</td><td className="mono">{usd(c.paid)}</td></tr>
+              <tr key={i}><td>{c.due}</td><td>{c.code === 'deposit' ? 'Security deposit' : c.code === 'late_fee' ? 'Late fee' : 'Rent'}</td><td className="mono">{usd(c.amount)}</td><td className="mono">{usd(c.paid)}</td></tr>
             ))}
           </Table>
         )}

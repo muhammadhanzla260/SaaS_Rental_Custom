@@ -561,6 +561,13 @@
       "when": 1795243658183,
       "tag": "0080_tenant_portal",
       "breakpoints": true
+    },
+    {
+      "idx": 81,
+      "version": "7",
+      "when": 1795243718183,
+      "tag": "0081_property_fees",
+      "breakpoints": true
     }
   ]
 }

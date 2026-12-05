@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { listLeases, listReceipts, portalStates, trustSummary } from '@rental/property/server';
 import Link from 'next/link';
 import { Card, CardHeader, EmptyState, Notice, PageTitle, Pill } from '@/components/kit/core';
-import { billAction, bouncePaymentAction, clearPaymentAction, recordPaymentAction } from '@/server/actions/property';
+import { billAction, bouncePaymentAction, lateFeesAction, clearPaymentAction, recordPaymentAction } from '@/server/actions/property';
 import { db } from '@/server/db';
 import { pageContext } from '@/server/guards';
 import { ActionForm } from '../action-form';
@@ -50,6 +50,10 @@ export default async function RentPage({ params }: { params: Promise<{ tenant: s
             </div>
           ))}
         </Card>
+      )}
+
+      {money && leases.some((l) => l.owed > 0) && (
+        <ActionForm action={lateFeesAction.bind(null, slug)} submit="Charge late fees now" variant="secondary" confirm="Charge a late fee on rent that is past the grace days and still unpaid?" />
       )}
 
       {money && leases.length > 0 && (

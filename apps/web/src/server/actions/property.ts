@@ -8,7 +8,7 @@ import { createCustomer, setVerifiedPhone } from '@rental/db';
 import { parseMajor } from '@rental/kernel';
 import { P, propertySettings } from '@rental/property';
 import {
-  addPayoutAccount, approvePayoutBatch, approveReconciliation, importBankStatement, issueOwnerStatements, matchByHand, prepareReconciliation, clearReceipt, createLease, createProperty, listProperties, markPayoutBatchSent, postCharge,
+  addPayoutAccount, chargeLateFees, chargeMinimumFees, approvePayoutBatch, approveReconciliation, importBankStatement, issueOwnerStatements, matchByHand, prepareReconciliation, clearReceipt, createLease, createProperty, listProperties, markPayoutBatchSent, postCharge,
   preparePayoutBatch, recordManualReceipt, returnReceipt, setPropertySetting, setupTrustAccounting, transferEarnedFees, unitOf, verifyPayoutAccount,
   voidPayoutBatch,
 } from '@rental/property/server';
@@ -70,7 +70,7 @@ export async function addPropertyAction(slug: string, _: unknown, f: FormData) {
     const code = text(f, 'code').toUpperCase();
     const input = {
       code, name: text(f, 'name'), line1: text(f, 'line1'), city: text(f, 'city'), region: text(f, 'region') || 'TX',
-      managementBp: basisPoints(f, 'fee'), reserveTargetMinor: cents(f, 'reserve'), startsOn: text(f, 'startsOn'),
+      managementBp: basisPoints(f, 'fee'), reserveTargetMinor: cents(f, 'reserve'), minimumMinor: cents(f, 'minimum'), startsOn: text(f, 'startsOn'),
     };
     if (!code || !input.name || !input.line1 || !input.city || !text(f, 'ownerName') || !text(f, 'ownerEmail')) throw new ActionError('Fill in every field.');
     // Checked before the owner is created, so a repeated code leaves nobody behind.
@@ -207,6 +207,11 @@ export async function saveSettingsAction(slug: string, _: unknown, f: FormData) 
       [P.minimumPayoutMinor.key, cents(f, 'minimumPayout')],
       [P.payoutMethod.key, text(f, 'payoutMethod')],
       [P.coolingOffHours.key, whole('coolingOff')],
+      [P.minimumFeeMinor.key, cents(f, 'minimumFee')],
+      [P.lateFeeMinor.key, cents(f, 'lateFee')],
+      [P.lateFeeGraceDays.key, whole('graceDays')],
+      [P.lateFeeMaxBp.key, basisPoints(f, 'lateFeeMax')],
+      [P.lateFeeCompanyBp.key, basisPoints(f, 'lateFeeShare')],
     ];
     // Check every value before saving any, so a mistake changes nothing.
     for (const [key, value] of values) {
@@ -263,5 +268,19 @@ export async function issueStatementsAction(slug: string, _: unknown, f: FormDat
   return act(slug, 'property.money', async (ctx) => {
     const n = await issueOwnerStatements(db, ctx.tenant.id, ctx.actor, text(f, 'period'));
     return n ? `${n} statement(s) issued` : 'Statements were already issued';
+  });
+}
+
+export async function lateFeesAction(slug: string, _: unknown, _f: FormData) {
+  return act(slug, 'property.money', async (ctx) => {
+    const n = await chargeLateFees(db, ctx.tenant.id, ctx.actor);
+    return n ? `${n} late fee(s) charged` : 'No late fees due (check the amount in Property settings)';
+  });
+}
+
+export async function minimumFeesAction(slug: string, _: unknown, f: FormData) {
+  return act(slug, 'property.money', async (ctx) => {
+    const r = await chargeMinimumFees(db, ctx.tenant.id, ctx.actor, text(f, 'period'));
+    return r.chargedMinor ? 'Minimum fees charged' : 'Nothing to top up for that month';
   });
 }

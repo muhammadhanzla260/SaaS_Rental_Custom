@@ -6,3 +6,4 @@ export * from './infra/payouts';
 export * from './infra/views';
 export * from './infra/reconcile';
 export * from './infra/portal';
+export * from './infra/fees';

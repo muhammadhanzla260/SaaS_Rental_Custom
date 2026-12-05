@@ -238,6 +238,14 @@ check(await tp.evaluate(() => [...document.querySelectorAll('table')].every((t) 
 check(!(await tp.evaluate(() => /Olive|1,156|\$144/.test(document.body.innerText))), 'tenant sees nothing of the owner');
 if (SHOTS) await tp.screenshot({ path: `${SHOTS}/7-tenant.png`, fullPage: true });
 
+await go(`/${SLUG}/property/month-end`);
+await press('Charge minimum fees');
+check(await waitText('Nothing to top up'), 'minimum fee run is harmless for a quiet month');
+await go(`/${SLUG}/property/settings`);
+await fill('[data-testid=settings-form]', 'lateFee', '50');
+await press('Save settings');
+check(await waitText('Settings saved'), 'late fee set');
+
 await go('/freedom-fun-demo/property');
 check(await jordan.page.evaluate(() => /not found|404/i.test(document.body.innerText)), 'an events workspace has no property pages');
 
