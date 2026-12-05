@@ -27,7 +27,7 @@ try {
     select case when n.nspname = 'public' then c.relname else n.nspname || '.' || c.relname end as table, c.relrowsecurity as rls,
            (select count(*)::int from pg_policy p where p.polrelid = c.oid) as policies
     from pg_class c join pg_namespace n on n.oid = c.relnamespace
-    where n.nspname in ('public', 'cars', 'events') and c.relkind in ('r', 'p') and not c.relispartition
+    where n.nspname in ('public', 'cars', 'events', 'platform', 'property') and c.relkind in ('r', 'p') and not c.relispartition
     order by 1`;
   const problems = rows.filter((r) => !EXEMPT[r.table] && (!r.rls || r.policies === 0));
   const staleExempt = Object.keys(EXEMPT).filter((t) => !rows.some((r) => r.table === t));
