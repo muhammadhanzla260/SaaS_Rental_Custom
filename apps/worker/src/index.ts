@@ -27,7 +27,7 @@ import {
 import { dispatchDue } from '@rental/messaging';
 import { balanceCharger, expireLapsedHolds, reconcileStripe, syncQuickBooks } from '@rental/payments';
 import { carsEnabled, expireStaleHolds, registerCarMessages } from '@rental/cars/server';
-import { chargeMinimumFees, runPropertySchedule } from '@rental/property/server';
+import { chargeMinimumFees, runAutopay, runPropertySchedule } from '@rental/property/server';
 
 config({ path: resolve(import.meta.dirname, '../../../.env'), quiet: true });
 
@@ -54,6 +54,9 @@ const workspaceJobHandlers: Record<string, (tenantId: string) => Promise<void>> 
   /** Property management: rent bills that are due (safe to repeat hourly), and the automatic minimum fee if turned on. */
   property_daily: async (tenantId) => {
     await runPropertySchedule(app.db, tenantId, (period) => chargeMinimumFees(app.db, tenantId, { type: 'system' }, period));
+    // Autopay after rent is billed, so this month's rent is included.
+    const taken = await runAutopay(app.db, tenantId);
+    if (taken) console.log(`[property] ${tenantId}: ${taken} autopay payment(s) sent`);
   },
 
   /** Car holds that were never confirmed give their car back (only workspaces running car rental). */

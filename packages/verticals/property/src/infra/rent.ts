@@ -61,9 +61,9 @@ export async function applyReceiptsTx(tx: Tx, tenantId: string, actor: Actor, le
   for (const r of receipts) {
     let free = Number(r.free);
     if (free <= 0) continue;
-    const charges = await tx.execute<{ id: string; code: 'rent' | 'deposit' | 'late_fee'; due_on: string; open: string }>(sql`
+    const charges = await tx.execute<{ id: string; code: 'rent' | 'deposit' | 'late_fee' | 'returned_fee'; due_on: string; open: string }>(sql`
       select c.id, c.code, c.due_on::text, (c.amount_minor - coalesce((select sum(amount_minor) from property.allocations a where a.charge_id = c.id and a.reversed_at is null), 0))::text as open
-      from property.charges c where c.lease_id = ${lease.id} order by (c.code = ${order[0]!}) desc, (c.code = 'late_fee'), c.due_on, c.id`);
+      from property.charges c where c.lease_id = ${lease.id} order by (c.code = ${order[0]!}) desc, (c.code in ('late_fee', 'returned_fee')), c.due_on, c.id`);
     for (const c of charges) {
       const amount = Math.min(free, Number(c.open));
       if (amount <= 0) continue;
@@ -76,18 +76,19 @@ export async function applyReceiptsTx(tx: Tx, tenantId: string, actor: Actor, le
           holds.push({ accountId, amountMinor, reason: 'uncleared_receipt', releaseAt: new Date(Date.now() + clearingDays * 86_400_000).toISOString(), ...dims });
         }
       };
-      if (c.code === 'late_fee') {
+      if (c.code === 'late_fee' || c.code === 'returned_fee') {
+        const fee = c.code === 'late_fee' ? { bp: P.lateFeeCompanyBp, memo: 'Late fee' } : { bp: P.returnedFeeCompanyBp, memo: 'Returned payment fee' };
         const owners = await tx.execute<{ owner_party_id: string; share_bp: number }>(sql`
           select s.owner_party_id, s.share_bp from property.ownership_shares s
           join property.ownership_sets o on o.id = s.ownership_set_id and o.tenant_id = s.tenant_id
           where o.property_id = ${lease.property_id} and o.effective @> ${c.due_on}::date order by s.owner_party_id`);
         if (!owners.length) throw new OrgError('This property has no owner for that date.', 'invalid');
-        const mine = managementFee(amount, await settingTx(tx, P.lateFeeCompanyBp, lease.property_id));
+        const mine = managementFee(amount, await settingTx(tx, fee.bp, lease.property_id));
         const rest = amount - mine;
         for (const part of rest ? splitByShares(rest, 'USD', Array.from(owners, (s) => ({ ownerPartyId: s.owner_party_id, shareBp: s.share_bp }))) : []) {
           if (!part.amount) continue;
           const dims = { partyId: part.ownerPartyId, subjectType: 'property', subjectId: lease.property_id };
-          lines.push({ accountId: book.acc['2000']!, credit: part.amount, memo: 'Late fee', ...dims });
+          lines.push({ accountId: book.acc['2000']!, credit: part.amount, memo: fee.memo, ...dims });
           hold(book.acc['2000']!, part.amount, dims);
         }
         if (mine) lines.push({ accountId: book.acc['2400']!, credit: mine });
@@ -200,6 +201,8 @@ export function recordManualReceipt(db: Db, tenantId: string, actor: Actor, inpu
   return run(db, tenantId, async (tx) => {
     if (actor.type !== 'user' || !actor.userId) throw new OrgError('A team member must record this payment.', 'forbidden');
     const method = z.enum(['check', 'money_order', 'cashiers_check', 'transfer_in']).parse(input.method);
+    const [l] = await tx.execute<{ certified_funds_only: boolean }>(sql`select certified_funds_only from property.leases where id = ${input.leaseId}`);
+    if (l?.certified_funds_only && method === 'check') throw new OrgError('This tenant pays by certified funds only (money order, cashier\'s check or bank transfer) after bounced payments.', 'invalid');
     return recordReceiptTx(tx, tenantId, actor, { leaseId: input.leaseId, amountMinor: input.amountMinor, idempotencyKey: input.idempotencyKey, method, receivedOn: input.receivedOn });
   });
 }
@@ -252,8 +255,50 @@ export async function returnReceiptTx(tx: Tx, tenantId: string, actor: Actor, re
   await tx.execute(sql`update property.receipts set status = 'returned', returned_at = now(), return_code = ${returnCode} where id = ${receipt.id}`);
   await audit(tx, tenantId, actor, { type: 'receipt', id: receipt.id }, 'receipt.returned', { returnCode });
   const lease = await lockLease(tx, receipt.lease_id);
-  await tellTenantTx(tx, tenantId, lease, 'prop_payment_returned', `returned:${receipt.id}`, { 'payment.amount': usdText(receipt.amount_minor), reason: `code ${returnCode}` });
+  const after = await bouncedPaymentTx(tx, tenantId, actor, lease, receipt.id);
+  await tellTenantTx(tx, tenantId, lease, 'prop_payment_returned', `returned:${receipt.id}`, { 'payment.amount': usdText(receipt.amount_minor), reason: `code ${returnCode}`, 'payment.next': after });
   return true;
+}
+
+/**
+ * After a bounce: charge the returned-payment fee, pause autopay, and after repeated bounces accept only
+ * certified funds. Each rule is a setting; returns the sentence added to the tenant's notice.
+ */
+async function bouncedPaymentTx(tx: Tx, tenantId: string, actor: Actor, lease: Lease, receiptId: string): Promise<string> {
+  const notes: string[] = [];
+  const fee = await settingTx(tx, P.returnedFeeMinor, lease.property_id);
+  if (fee > 0) {
+    const [row] = await tx.execute<{ id: string }>(sql`insert into property.charges (tenant_id, lease_id, code, amount_minor, due_on)
+      values (${tenantId}, ${lease.id}, 'returned_fee', ${fee}, current_date) on conflict (tenant_id, lease_id, code, due_on) do nothing returning id`);
+    if (row) {
+      await audit(tx, tenantId, actor, { type: 'lease', id: lease.id }, 'returned_fee.charged', { amountMinor: fee, receiptId });
+      notes.push(`A returned-payment fee of ${usdText(fee)} was added.`);
+    }
+  }
+  const paused = await tx.execute(sql`update property.autopay_enrollments set status = 'paused', paused_reason = 'A payment bounced', updated_at = now()
+    where lease_id = ${lease.id} and status = 'active' returning id`);
+  if (paused.length) notes.push('Autopay is paused until your manager turns it back on.');
+  const limit = await settingTx(tx, P.certifiedAfterReturns, lease.property_id);
+  if (limit > 0) {
+    const [n] = await tx.execute<{ n: number; on: boolean }>(sql`select (select count(*) from property.receipts where lease_id = ${lease.id} and status = 'returned' and returned_at > now() - interval '12 months')::int as n,
+      (select certified_funds_only from property.leases where id = ${lease.id}) as on`);
+    if (n!.n >= limit && !n!.on) {
+      await tx.execute(sql`update property.leases set certified_funds_only = true, certified_funds_note = ${`${n!.n} bounced payments in 12 months`} where id = ${lease.id}`);
+      await audit(tx, tenantId, actor, { type: 'lease', id: lease.id }, 'lease.certified_funds_only', { returns: n!.n });
+      notes.push("From now on please pay by money order, cashier's check or bank transfer.");
+    }
+  }
+  return notes.join(' ');
+}
+
+/** A person lifts the certified-funds rule for a lease. */
+export function setCertifiedFunds(db: Db, tenantId: string, actor: Actor, leaseId: string, on: boolean) {
+  return run(db, tenantId, async (tx) => {
+    if (actor.type !== 'user' || !actor.userId) throw new OrgError('A team member must do this.', 'forbidden');
+    await lockLease(tx, leaseId);
+    await tx.execute(sql`update property.leases set certified_funds_only = ${on}, certified_funds_note = ${on ? 'Set by staff' : null} where id = ${leaseId}`);
+    await audit(tx, tenantId, actor, { type: 'lease', id: leaseId }, on ? 'lease.certified_funds_only' : 'lease.certified_funds_lifted');
+  });
 }
 
 export const returnReceipt = (db: Db, tenantId: string, actor: Actor, receiptId: string, returnCode: string) =>

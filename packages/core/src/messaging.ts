@@ -215,6 +215,7 @@ export const TEMPLATE_FIELDS = [
   { key: 'event.days_to_go', label: 'Days to go ("3 days")', sample: '3 days' },
   { key: 'payment.status', label: 'Partial or paid in full', sample: 'Partial payment' },
   { key: 'payment.detail', label: 'How it was paid', sample: 'Card ending in 4242 · Oct 2, 2026' },
+  { key: 'payment.next', label: 'What changes after a bounce (fee, autopay, certified funds)', sample: 'A returned-payment fee of $30.00 was added. Autopay is paused until your manager turns it back on.' },
   { key: 'org.location_name', label: 'Business - location', sample: 'Freedom Fun USA - Austin' },
   { key: 'org.email', label: 'Business email', sample: 'care@freedomfunusa.com' },
   { key: 'org.address', label: 'Business address', sample: '15122 Honeycomb Drive, Leander, TX 78641' },
@@ -287,7 +288,7 @@ export const CAR_TEMPLATE_FIELD_KEYS: readonly string[] = [
 ];
 /** The fields a property management message can use. */
 export const PROPERTY_TEMPLATE_FIELD_KEYS: readonly string[] = [
-  'customer.first_name', 'customer.name', 'property.name', 'lease.number', 'rent.amount', 'rent.due_date', 'balance.due', 'payment.amount', 'payment.detail',
+  'customer.first_name', 'customer.name', 'property.name', 'lease.number', 'rent.amount', 'rent.due_date', 'balance.due', 'payment.amount', 'payment.detail', 'payment.next',
   'payout.amount', 'statement.period', 'job.number', 'job.title', 'job.address', 'job.when', 'job.status', 'job_link', 'repair.amount', 'contribution.amount', 'renewal.rent', 'renewal.term', 'renewal.expires', 'portal_link', 'alert.what', 'alert.link', 'reason', 'org.name', 'org.phone', 'org.email',
 ];
 /** Sample values for car email previews (a Dubai booking in AED). */
@@ -442,7 +443,7 @@ export const DEFAULT_TEMPLATES: Record<MessageType, Partial<Record<Channel, Defa
   prop_payment_returned: {
     sms: sms('{org.name}: your payment of {payment.amount} for {property.name} was returned by the bank. Balance {balance.due}. Please call {org.phone}.'),
     email: { subject: 'Your payment of {payment.amount} was returned', button: null, buttonText: '',
-      body: 'Hi {customer.first_name},\n\nYour bank returned the payment of {payment.amount} for {property.name} ({reason}). Your balance is now {balance.due}.\n\nPlease pay again, or reply to this email or call {org.phone} if you think this is a mistake.' } },
+      body: 'Hi {customer.first_name},\n\nYour bank returned the payment of {payment.amount} for {property.name} ({reason}). Your balance is now {balance.due}.\n\n{payment.next}\n\nPlease pay again, or reply to this email or call {org.phone} if you think this is a mistake.' } },
   prop_payout_sent: { email: { subject: 'We sent you {payout.amount}', button: null, buttonText: '',
     body: 'Hi {customer.first_name},\n\nWe have sent your owner payment of {payout.amount} for {property.name}. Bank transfers usually arrive in 1 to 3 business days.\n\nSee every payment and statement in your owner portal: {portal_link}' } },
   prop_statement_ready: { email: { subject: 'Your owner statement for {statement.period}', button: null, buttonText: '',

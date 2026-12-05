@@ -596,6 +596,13 @@
       "when": 1796478107988,
       "tag": "0085_maintenance",
       "breakpoints": true
+    },
+    {
+      "idx": 86,
+      "version": "7",
+      "when": 1796481375404,
+      "tag": "0086_online_payments",
+      "breakpoints": true
     }
   ]
 }

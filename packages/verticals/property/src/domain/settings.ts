@@ -174,4 +174,36 @@ export const P = {
     ...base, key: 'property.minimum_fee_auto', label: 'Charge the minimum fee automatically', description: 'On the 1st, for the month just ended. Off means a person runs it at month end.',
     schema: z.boolean(), default: false, levels: ['workspace'],
   }),
+  onlinePayments: propertySettings.define({
+    ...base, key: 'property.online_payments', label: 'Tenants can pay online', description: 'Needs a payment processor connected.',
+    schema: z.boolean(), default: true, levels: perProperty,
+  }),
+  autopayAllowed: propertySettings.define({
+    ...base, key: 'property.autopay_allowed', label: 'Tenants can set up autopay', description: 'Rent is taken on a day the tenant picks, up to a limit they set.',
+    schema: z.boolean(), default: true, levels: perProperty,
+  }),
+  onlineFeePayer: propertySettings.define({
+    ...base, key: 'property.online_fee_payer', label: 'Who pays the online payment fee', description: 'A fee paid by the tenant is added on top. Confirm with counsel before charging tenants.',
+    schema: z.enum(['company', 'tenant']), default: 'company', levels: perProperty,
+  }),
+  onlineFeeFlatMinor: propertySettings.define({
+    ...base, key: 'property.online_fee_flat_minor', label: 'Online fee: flat part', description: 'In cents, per payment.',
+    schema: minor.max(10_000), default: 0, levels: perProperty,
+  }),
+  onlineFeeBp: propertySettings.define({
+    ...base, key: 'property.online_fee_bp', label: 'Online fee: percentage part', description: 'In hundredths of a percent.',
+    schema: z.number().int().min(0).max(1_000), default: 0, levels: perProperty,
+  }),
+  returnedFeeMinor: propertySettings.define({
+    ...base, key: 'property.returned_fee_minor', label: 'Fee for a bounced payment', description: 'In cents; 0 means none. Texas allows up to $30: confirm with counsel.',
+    schema: minor.max(10_000), default: 3_000, levels: perProperty,
+  }),
+  returnedFeeCompanyBp: propertySettings.define({
+    ...base, key: 'property.returned_fee_company_bp', label: 'Your share of bounced-payment fees', description: 'The rest goes to the owner.',
+    schema: z.number().int().min(0).max(10_000), default: 10_000, levels: perProperty,
+  }),
+  certifiedAfterReturns: propertySettings.define({
+    ...base, key: 'property.certified_after_returns', label: 'Certified funds only after this many bounced payments', description: 'Counted over the last 12 months. 0 means never.',
+    schema: z.number().int().min(0).max(10), default: 2, levels: perProperty,
+  }),
 };

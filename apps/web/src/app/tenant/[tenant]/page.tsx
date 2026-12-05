@@ -1,10 +1,13 @@
 import { notFound } from 'next/navigation';
-import { portalDocuments, portalFor, tenantOverview } from '@rental/property/server';
+import { portalDocuments, portalFor, tenantOverview, tenantPayState } from '@rental/property/server';
+import { ActionForm } from '../../[tenant]/property/action-form';
+import { Panel } from '../../[tenant]/property/panel';
+import { cancelMyAutopayAction, enrollAutopayAction, startPaymentAction } from './actions';
 import { PortalDocuments } from '../../[tenant]/property/portal-documents';
 import { Card, CardHeader, EmptyState, Kpi, Notice, PageTitle, Pill } from '@/components/kit/core';
 import { requireUser } from '@/server/context';
 import { db } from '@/server/db';
-import { Table, usd } from '../../[tenant]/property/ui';
+import { Choose, Table, Text, usd } from '../../[tenant]/property/ui';
 
 export const metadata = { title: 'My rent' };
 
@@ -18,6 +21,7 @@ export default async function TenantPage({ params }: { params: Promise<{ tenant:
   if (!me) notFound();
   const { leases, charges, payments, deposits } = await tenantOverview(db, me.tenant_id, me.party_id);
   const docs = await portalDocuments(db, me.tenant_id, 'tenant', me.party_id);
+  const pay = await tenantPayState(db, me.tenant_id, me.party_id);
   const sum = (k: 'owed' | 'deposit') => leases.reduce((s, l) => s + Number(l[k]), 0);
 
   return (
@@ -27,7 +31,38 @@ export default async function TenantPage({ params }: { params: Promise<{ tenant:
         <Kpi label="You owe" value={usd(sum('owed'))} sub={sum('owed') > 0 ? 'Billed and not yet paid' : 'Nothing due'} />
         <Kpi label="Deposit held" value={usd(sum('deposit'))} sub="Settled when you move out" />
       </div>
-      <Notice>Online payment is not available yet. Pay {me.business} by check or bank transfer; it appears here once they record it.</Notice>
+      {pay.leases.map((l) => {
+        const auto = pay.autopay.find((a) => a.lease_id === l.leaseId);
+        const fee = l.feePayer === 'tenant' && (l.feeFlat > 0 || l.feeBp > 0) ? ` A fee of ${l.feeFlat ? usd(l.feeFlat) : ''}${l.feeFlat && l.feeBp ? ' plus ' : ''}${l.feeBp ? `${l.feeBp / 100}%` : ''} is added for paying online.` : '';
+        return (
+          <Card key={l.leaseId} className="flex flex-col gap-3 p-4" data-testid="pay-card">
+            <CardHeader title={pay.leases.length > 1 ? `Pay for ${l.property}` : 'Pay rent'} sub={l.blocked ? undefined : `Paid straight from your bank account.${fee}`} />
+            {l.blocked ? <Notice>{l.blocked} Pay {me.business} by {l.certified ? "money order, cashier's check or bank transfer" : 'check or bank transfer'}; it appears here once they record it.</Notice> : (
+              <div className="flex flex-wrap gap-2">
+                <Panel label="Pay now" title="Pay online" sub={`You owe ${usd(Math.max(l.owed, 0))}.${fee}`} action={startPaymentAction.bind(null, slug)} submit="Continue to payment" hidden={{ leaseId: l.leaseId }} testId="pay-now" plus={false}>
+                  <Text label="Amount $" name="amount" inputMode="decimal" defaultValue={(Math.max(l.owed, 0) || l.rent) / 100} />
+                </Panel>
+              </div>
+            )}
+            {pay.test && !l.blocked && <p className="text-xs font-semibold text-warning">TEST MODE: no real money moves.</p>}
+            {auto ? (
+              <div className="rounded-xl border border-subtle p-3 text-sm" data-testid="autopay-on">
+                <p className="font-semibold">Autopay {auto.status === 'active' ? 'is on' : 'is paused'}</p>
+                <p className="text-fg-3">Day {auto.day_of_month} of each month, up to {usd(auto.max_minor)}, from {auto.method_label}. Agreed {auto.consented_at}.</p>
+                {auto.paused_reason && <p className="text-warning">{auto.paused_reason}. Your manager can turn it back on.</p>}
+                <ActionForm action={cancelMyAutopayAction.bind(null, slug)} submit="Cancel autopay" variant="ghost" hidden={{ id: auto.id }} confirm="Cancel autopay? Future rent will not be taken automatically." />
+              </div>
+            ) : !l.autopayBlocked && (
+              <Panel label="Set up autopay" title="Set up autopay" sub="We take what you owe on the day you pick, never more than your limit. Cancel any time here." action={enrollAutopayAction.bind(null, slug)} submit="Turn on autopay" hidden={{ leaseId: l.leaseId }} testId="autopay-form" variant="secondary" plus={false}>
+                <Choose label="Day of the month" name="day" defaultValue="1">{Array.from({ length: 28 }, (_, i) => <option key={i + 1} value={i + 1}>{i + 1}</option>)}</Choose>
+                <Text label="Most to take in a month $" name="max" inputMode="decimal" defaultValue={Math.ceil((l.rent * 1.1) / 100)} hint="At least one month of rent" />
+                <Text label="Last 4 digits of your bank account" name="last4" inputMode="numeric" maxLength={4} />
+                <label className="flex items-start gap-2 text-sm"><input type="checkbox" name="agree" className="mt-1" /> <span>I authorise {me.business} to debit this bank account on the day above each month for the rent and charges then due, up to my limit, until I cancel autopay here. A cancellation at least 3 business days before the debit day stops that month&apos;s payment.</span></label>
+              </Panel>
+            )}
+          </Card>
+        );
+      })}
       {deposits.map((d, i) => (
         <Card key={i} className="p-4">
           <CardHeader title="Your deposit after moving out" sub={`Moved out ${d.movedOut}`} />
@@ -51,7 +86,7 @@ export default async function TenantPage({ params }: { params: Promise<{ tenant:
         {charges.length === 0 ? <EmptyState title="Nothing billed yet" /> : (
           <Table fit head={['Due', 'For', 'Amount', 'Paid']}>
             {charges.map((c, i) => (
-              <tr key={i}><td>{c.due}</td><td>{c.code === 'deposit' ? 'Security deposit' : c.code === 'late_fee' ? 'Late fee' : 'Rent'}</td><td className="mono">{usd(c.amount)}</td><td className="mono">{usd(c.paid)}</td></tr>
+              <tr key={i}><td>{c.due}</td><td>{c.code === 'deposit' ? 'Security deposit' : c.code === 'late_fee' ? 'Late fee' : c.code === 'returned_fee' ? 'Bounced payment fee' : 'Rent'}</td><td className="mono">{usd(c.amount)}</td><td className="mono">{usd(c.paid)}</td></tr>
             ))}
           </Table>
         )}

@@ -315,6 +315,53 @@ check(got.status === 200 && got.type === 'application/pdf' && got.head === '%PDF
 const other = await op.evaluate(async (h) => (await fetch(h)).status, docHref.replace('/tenant/', '/owner/'));
 check(other === 404, 'the owner cannot open a document shared only with the tenant');
 
+// Online payments: Jordan connects the test processor, the tenant pays and sets up autopay, Jordan plays the bank.
+const tpress = async (label) => {
+  await tp.waitForFunction((l) => [...document.querySelectorAll('button')].some((b) => b.textContent.trim() === l && !b.disabled), { timeout: 20000 }, label);
+  await tp.evaluate((l) => [...document.querySelectorAll('button')].find((b) => b.textContent.trim() === l && !b.disabled).click(), label);
+};
+const tfill = async (sel, value) => {
+  await tp.waitForSelector(sel);
+  await tp.$eval(sel, (el, v) => {
+    Object.getOwnPropertyDescriptor(Object.getPrototypeOf(el), 'value').set.call(el, v);
+    el.dispatchEvent(new Event('input', { bubbles: true }));
+  }, value);
+};
+check(await has('Online payment is not available yet'), 'tenant is told online payment is not open before a processor is connected');
+await go(`/${SLUG}/property/rent`);
+check(!!(await jordan.page.$('[data-testid=online-link]')), 'Rent links to online payments');
+await go(`/${SLUG}/property/rent/online`);
+const noProc = await waitText('No processor is connected yet');
+check(noProc, 'online payments page explains there is no processor');
+if (!noProc) console.log((await text()).slice(0, 800));
+await press('Connect the test processor');
+check(await waitText('TEST processor: no real money moves'), 'test processor connected and clearly labelled');
+await tp.reload({ waitUntil: 'networkidle2' });
+await tpress('Pay now');
+await tfill('[data-testid=pay-now] [name=amount]', '100');
+await tpress('Continue to payment');
+await tp.waitForFunction(() => location.pathname.includes('/pay/'), { timeout: 20000 });
+check(await has('TEST MODE') && await has('Pay $100.00'), 'tenant reaches a checkout that says it is a test');
+await tfill('[data-testid=checkout-form] [name=last4]', '6789');
+await tp.click('[data-testid=checkout-form] [name=agree]');
+await tpress('Pay $100.00');
+check(await has('Payment sent'), 'tenant payment sent');
+await go(`/${SLUG}/property/rent/online`);
+check(await waitText('On its way'), 'staff see the online payment on its way');
+await press('Bank settled it (test)');
+check(await waitText('Settled'), 'test bank settles the payment');
+await tp.goto(`${BASE}/tenant/${SLUG}`, { waitUntil: 'networkidle2' });
+await tpress('Set up autopay');
+await tfill('[data-testid=autopay-form] [name=last4]', '4321');
+await tpress('Turn on autopay');
+check(await has('Tick the box'), 'autopay needs the tenant to agree to the wording');
+await tp.click('[data-testid=autopay-form] [name=agree]');
+await tpress('Turn on autopay');
+check(await has('Autopay is on'), 'tenant turns on autopay');
+await go(`/${SLUG}/property/rent/online`);
+check(/Terry/.test(await jordan.page.$eval('[data-testid=autopay]', (e) => e.innerText)), 'staff see the autopay and what was agreed');
+await jordan.shot('9b-online');
+
 // Vendors: a plumber with no insurance on file shows as a problem on the Overview.
 await go(`/${SLUG}/property/vendors`);
 await press('Add vendor');
@@ -372,7 +419,8 @@ await vp.type('[data-testid=vendor-invoice] [name=invoiceNumber]', 'RP-1001');
 await vClick('Send invoice');
 check(await vHas('Invoice sent'), 'vendor sends the invoice');
 if (SHOTS) await vp.screenshot({ path: `${SHOTS}/11-vendor-job.png`, fullPage: true });
-await jordan.page.goto(woUrl, { waitUntil: 'networkidle2' });
+await jordan.page.goto(woUrl, { waitUntil: 'load', timeout: 60000 });
+await jordan.page.waitForNetworkIdle({ idleTime: 400, timeout: 8000, concurrency: 2 }).catch(() => {});
 check(await waitText('Vendor sent invoice RP-1001'), 'job history shows the invoice');
 await go(`/${SLUG}/property/bills`);
 await press('Accept');

@@ -51,6 +51,7 @@ export default async function RentPage({ params, searchParams }: { params: Promi
   return (
     <Page>
       <PageTitle title="Rent" sub="Who owes what, and the payments you have received." actions={actions} />
+      <p className="-mt-2 text-sm"><Link href={`/${slug}/property/rent/online`} className="font-semibold text-accent-text hover:underline" data-testid="online-link">Online payments and autopay →</Link></p>
       {money && leases.length > 0 && !trust.ready && (
         <Notice kind="warning">To record payments, first <Link href={`/${slug}/property`} className="font-semibold underline">set up your bank accounts</Link>.</Notice>
       )}

@@ -15,3 +15,4 @@ export * from './infra/documents';
 export * from './infra/vendors';
 export * from './infra/maintenance';
 export * from './infra/bills';
+export * from './infra/online';

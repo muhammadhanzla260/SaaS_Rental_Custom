@@ -62,7 +62,7 @@ describe('notices', () => {
     await returnReceipt(db, w.tenantId, jordan, receipt, 'R01');
     m = await w.messages();
     expect(m.map((x) => x.type)).toEqual(['prop_payment_received', 'prop_payment_returned']);
-    expect(m[1]!.meta.fields).toMatchObject({ 'balance.due': '$1,800.00', reason: 'code R01' });
+    expect(m[1]!.meta.fields).toMatchObject({ 'balance.due': '$1,830.00', reason: 'code R01' });
   });
 
   it('asks the other approver, not the preparer, and sends nothing for a notice that is switched off', async () => {

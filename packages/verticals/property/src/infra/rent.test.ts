@@ -116,7 +116,7 @@ describe('processor payments', () => {
     expect((await event(h.leaseId, 'payment.settled', ref)).status).toBe('returned');
     expect(await sub('2000', h.propertyId)).toEqual({ balance: 0, held: 0 });
     expect((await sub('2110', h.leaseId)).balance).toBe(0);
-    expect(await leaseBalance(db, tenantId, h.leaseId)).toBe(180_000);
+    expect(await leaseBalance(db, tenantId, h.leaseId)).toBe(183_000);
   });
 
   it('records a shortage when the owner was already paid', async () => {

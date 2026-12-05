@@ -15,6 +15,7 @@ import {
   createWorkOrder, setEstimate, assignVendor, scheduleWorkOrder, completeWorkOrder, cancelWorkOrder, addWorkOrderNote, decideStaffApproval, recordOwnerApproval,
   WO_CATEGORIES, WO_PRIORITIES, addBill, acceptBill, voidBill, prepareVendorPayments, approveVendorPayments, voidVendorPayments, markVendorPaymentsSent,
   requestOwnerContribution, recordOwnerContribution, clearOwnerContribution, cancelOwnerContribution,
+  connectTestGateway, setGatewayEnabled, testBankEvent, resumeAutopay, cancelAutopay, setCertifiedFunds,
 } from '@rental/property/server';
 import type { ActionResult } from '@/lib/result';
 import { ActionError, requirePermission } from '../context';
@@ -243,6 +244,14 @@ export async function saveSettingsAction(slug: string, _: unknown, f: FormData) 
       [P.maintenanceMarkupBp.key, basisPoints(f, 'markupPct')],
       [P.jobLinkDays.key, whole('jobLinkDays')],
       [P.vendorSeesTenant.key, f.get('vendorSeesTenant') === 'on'],
+      [P.onlinePayments.key, f.get('onlinePayments') === 'on'],
+      [P.autopayAllowed.key, f.get('autopayAllowed') === 'on'],
+      [P.onlineFeePayer.key, z.enum(['company', 'tenant']).parse(text(f, 'onlineFeePayer'))],
+      [P.onlineFeeFlatMinor.key, cents(f, 'onlineFeeFlat')],
+      [P.onlineFeeBp.key, basisPoints(f, 'onlineFeePct')],
+      [P.returnedFeeMinor.key, cents(f, 'returnedFee')],
+      [P.returnedFeeCompanyBp.key, basisPoints(f, 'returnedFeeShare')],
+      [P.certifiedAfterReturns.key, whole('certifiedAfter')],
     ];
     // Check every value before saving any, so a mistake changes nothing.
     for (const [key, value] of values) {
@@ -583,4 +592,54 @@ export async function clearContributionAction(slug: string, _: unknown, f: FormD
 
 export async function cancelContributionAction(slug: string, _: unknown, f: FormData) {
   return act(slug, 'property.money', async (ctx) => { await cancelOwnerContribution(db, ctx.tenant.id, ctx.actor, uuid(f, 'id')); return 'Request cancelled'; });
+}
+
+// --- online payments (Phase C) ---------------------------------------------------------------------
+
+/** Connect the test processor (or give it a fresh secret). Real processors are connected here later. */
+export async function connectTestGatewayAction(slug: string, _: unknown, f: FormData) {
+  void f;
+  return act(slug, 'settings.manage', async (ctx) => {
+    await connectTestGateway(db, ctx.tenant.id, ctx.actor);
+    return 'Test processor connected. It moves no money: use it to try online payments and autopay.';
+  });
+}
+
+export async function gatewayEnabledAction(slug: string, _: unknown, f: FormData) {
+  return act(slug, 'settings.manage', async (ctx) => {
+    const on = text(f, 'on') === 'true';
+    await setGatewayEnabled(db, ctx.tenant.id, ctx.actor, on);
+    return on ? 'Online payments are on.' : 'Online payments are off. Payments already on their way still arrive.';
+  });
+}
+
+/** Test processor only: pretend the bank settled or bounced a payment. */
+export async function testBankEventAction(slug: string, _: unknown, f: FormData) {
+  return act(slug, 'property.money', async (ctx) => {
+    const outcome = z.enum(['settled', 'returned']).parse(text(f, 'outcome'));
+    await testBankEvent(db, ctx.tenant.id, ctx.actor, uuid(f, 'id'), outcome);
+    return outcome === 'settled' ? 'Marked as settled by the bank (test).' : 'Marked as bounced (test). The bounced-payment rules ran.';
+  });
+}
+
+export async function resumeAutopayAction(slug: string, _: unknown, f: FormData) {
+  return act(slug, 'property.money', async (ctx) => {
+    await resumeAutopay(db, ctx.tenant.id, ctx.actor, uuid(f, 'id'));
+    return 'Autopay is back on.';
+  });
+}
+
+export async function cancelAutopayAction(slug: string, _: unknown, f: FormData) {
+  return act(slug, 'property.money', async (ctx) => {
+    await cancelAutopay(db, ctx.tenant.id, { actor: ctx.actor }, uuid(f, 'id'));
+    return 'Autopay cancelled. The tenant was not charged.';
+  });
+}
+
+export async function certifiedFundsAction(slug: string, _: unknown, f: FormData) {
+  return act(slug, 'property.money', async (ctx) => {
+    const on = text(f, 'on') === 'true';
+    await setCertifiedFunds(db, ctx.tenant.id, ctx.actor, uuid(f, 'leaseId'), on);
+    return on ? 'This tenant now pays by certified funds only.' : 'Personal checks and online payments are accepted again.';
+  });
 }

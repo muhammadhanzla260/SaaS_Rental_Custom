@@ -115,6 +115,17 @@ export default async function PropertySettingsPage({ params }: { params: Promise
           <Text label="Alert approvers this many days before a deadline" name="deadlineAlertDays" inputMode="numeric" defaultValue={num(P.deadlineAlertDays.key)} />
         </Section>
 
+        <Section title="Online payments and bounced payments" sub="Connect a processor on Rent → Online payments. Fees charged to tenants and bounced-payment fees must follow Texas law: confirm with counsel.">
+          <Check name="onlinePayments" label="Tenants can pay online" on={s[P.onlinePayments.key] as boolean} />
+          <Check name="autopayAllowed" label="Tenants can set up autopay" on={s[P.autopayAllowed.key] as boolean} />
+          <Choose label="Who pays the online payment fee" name="onlineFeePayer" defaultValue={String(s[P.onlineFeePayer.key])}><option value="company">You (billed to operating)</option><option value="tenant">The tenant (added on top)</option></Choose>
+          <Text label="Tenant fee: flat $" name="onlineFeeFlat" inputMode="decimal" hint="Only when the tenant pays" defaultValue={Number(s[P.onlineFeeFlatMinor.key]) / 100} />
+          <Text label="Tenant fee: percentage %" name="onlineFeePct" inputMode="decimal" hint="Up to 10%" defaultValue={Number(s[P.onlineFeeBp.key]) / 100} />
+          <Text label="Fee for a bounced payment $" name="returnedFee" inputMode="decimal" hint="0 means none" defaultValue={Number(s[P.returnedFeeMinor.key]) / 100} />
+          <Text label="Your share of bounced-payment fees %" name="returnedFeeShare" inputMode="decimal" hint="The rest goes to the owner" defaultValue={Number(s[P.returnedFeeCompanyBp.key]) / 100} />
+          <Text label="Certified funds only after this many bounces in 12 months" name="certifiedAfter" inputMode="numeric" hint="0 means never" defaultValue={num(P.certifiedAfterReturns.key)} />
+        </Section>
+
         <Section title="Repairs and approvals" sub="Who must agree before an owner's money is spent on a repair.">
           <Text label="Owner approves repairs above $" name="ownerApproval" inputMode="decimal" hint="0 means every repair" defaultValue={Number(s[P.ownerApprovalMinor.key]) / 100} />
           <Text label="A second team member approves above $" name="staffApproval" inputMode="decimal" hint="Never the person who asked" defaultValue={Number(s[P.staffApprovalMinor.key]) / 100} />
