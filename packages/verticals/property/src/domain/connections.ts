@@ -28,20 +28,20 @@ export type ConnectionProvider = {
 
 export const CONNECTION_PROVIDERS: readonly ConnectionProvider[] = [
   {
-    id: 'stripe', kind: 'payments', name: 'Stripe (bank transfer and card)', live: false,
-    summary: 'Tenants pay rent from their portal by bank transfer (ACH) or card. Payments are recorded and cleared by themselves.',
+    id: 'stripe', kind: 'payments', name: 'Stripe (bank transfer)', live: true,
+    summary: 'Tenants pay rent from their portal by bank transfer (ACH). Payments are recorded and cleared by themselves.',
     signUpUrl: 'https://dashboard.stripe.com/register',
     steps: [
       'Create a Stripe account in the business name and finish its identity check.',
       'Set the payout bank account to your TRUST account, not operating.',
-      'In Developers → API keys, copy the secret key (starts with sk_test_ while testing).',
-      'In Developers → Webhooks, add the address shown on this page and copy the signing secret (whsec_...).',
+      'In Developers → API keys, copy the publishable key and the secret key (they start with pk_test_ and sk_test_ while testing).',
+      'Paste both here and save. Rent Hatch sets up the connection to Stripe for you: there is nothing else to copy.',
     ],
     fields: [
+      { key: 'publishableKey', label: 'Publishable key', secret: false, hint: 'pk_test_... or pk_live_...' },
       { key: 'secretKey', label: 'Secret key', secret: true, hint: 'sk_test_... or sk_live_...' },
-      { key: 'webhookSecret', label: 'Webhook signing secret', secret: true, hint: 'whsec_...' },
     ],
-    cost: 'About 0.8% per bank payment (capped at $5) or 2.9% + 30¢ per card. You choose in Settings whether you or the tenant pays it.',
+    cost: 'About 0.8% per bank payment (capped at $5). You choose in Settings whether you or the tenant pays it.',
   },
   {
     id: 'transunion', kind: 'screening', name: 'TransUnion ShareAble for Rentals', live: false,

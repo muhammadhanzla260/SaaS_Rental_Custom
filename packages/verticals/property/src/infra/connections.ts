@@ -4,9 +4,10 @@
  */
 import { sql } from 'drizzle-orm';
 import { z } from 'zod';
-import { audit, encryptSecret, OrgError, type Actor, type Db } from '@rental/db';
+import { audit, decryptSecret, encryptSecret, OrgError, type Actor, type Db } from '@rental/db';
 import { CONNECTION_KINDS, providerById, type ConnectionKind } from '../domain/connections';
 import { run } from './run';
+import { checkKeyShape, deleteRentWebhook } from './stripe-rent';
 
 const sealContext = (tenantId: string, kind: ConnectionKind) => `property-connection:${tenantId}:${kind}`;
 
@@ -25,7 +26,19 @@ const saveSchema = z.object({
 });
 
 /** Save (or replace) the keys for one kind. Every field the provider asks for is required. */
-export function saveConnection(db: Db, tenantId: string, actor: Actor, input: z.input<typeof saveSchema>) {
+/**
+ * Take Rent Hatch's webhook out of the business's Stripe account (the keys it was made with are about to
+ * be replaced or removed). Best effort: a Stripe that cannot be reached never blocks the change.
+ */
+async function forgetStripeWebhook(db: Db, tenantId: string) {
+  const old = await run(db, tenantId, async (tx) => (await tx.execute<{ credentials_enc: string }>(sql`select credentials_enc from property.connections where kind = 'payments' and provider = 'stripe'`))[0]);
+  if (!old) return;
+  const v = JSON.parse(decryptSecret(old.credentials_enc, undefined, sealContext(tenantId, 'payments'))) as Record<string, string>;
+  if (v.secretKey && v.webhookEndpointId) await deleteRentWebhook({ secretKey: v.secretKey }, v.webhookEndpointId);
+}
+
+export async function saveConnection(db: Db, tenantId: string, actor: Actor, input: z.input<typeof saveSchema>) {
+  if (input.kind === 'payments') await forgetStripeWebhook(db, tenantId);
   return run(db, tenantId, async (tx) => {
     if (actor.type !== 'user' || !actor.userId) throw new OrgError('A team member must do this.', 'forbidden');
     const c = saveSchema.parse(input);
@@ -34,6 +47,8 @@ export function saveConnection(db: Db, tenantId: string, actor: Actor, input: z.
     const missing = p.fields.filter((f) => !c.fields[f.key]);
     if (missing.length) throw new OrgError(`Enter ${missing.map((f) => f.label.toLowerCase()).join(' and ')}.`, 'invalid');
     const values = Object.fromEntries(p.fields.map((f) => [f.key, c.fields[f.key]!]));
+    // A test key saved as live (or the reverse) would move real money by mistake: refuse it here, before it is sealed.
+    if (p.id === 'stripe') checkKeyShape({ secretKey: values.secretKey!, publishableKey: values.publishableKey!, webhookSecret: '', mode: c.mode });
     const firstSecret = p.fields.find((f) => f.secret);
     const hint = firstSecret ? `…${values[firstSecret.key]!.slice(-4)}` : null;
     await tx.execute(sql`insert into property.connections (tenant_id, kind, provider, mode, credentials_enc, hint, status, last_error, updated_by)
@@ -45,12 +60,15 @@ export function saveConnection(db: Db, tenantId: string, actor: Actor, input: z.
   });
 }
 
-export function removeConnection(db: Db, tenantId: string, actor: Actor, kind: ConnectionKind) {
+export async function removeConnection(db: Db, tenantId: string, actor: Actor, kind: ConnectionKind) {
+  if (kind === 'payments') await forgetStripeWebhook(db, tenantId);
   return run(db, tenantId, async (tx) => {
     if (actor.type !== 'user' || !actor.userId) throw new OrgError('A team member must do this.', 'forbidden');
     const k = z.enum(CONNECTION_KINDS).parse(kind);
     const r = await tx.execute(sql`delete from property.connections where kind = ${k} returning provider`);
     if (!r.length) return false;
+    // Stripe keys are gone, so online payments through Stripe stop with them.
+    if (r[0]!.provider === 'stripe') await tx.execute(sql`update property.payment_gateways set enabled = false, updated_at = now() where provider = 'stripe'`);
     await audit(tx, tenantId, actor, { type: 'workspace', id: tenantId }, 'connection.removed', { kind: k });
     return true;
   });

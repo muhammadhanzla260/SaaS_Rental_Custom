@@ -3,6 +3,7 @@ import { portalDocuments, portalFor, tenantOverview, tenantPayState, emergencyPh
 import { ActionForm } from '../../[tenant]/property/action-form';
 import { Panel } from '../../[tenant]/property/panel';
 import { cancelMyAutopayAction, confirmRepairAction, enrollAutopayAction, requestRepairAction, startPaymentAction } from './actions';
+import { StripeAutopay } from './stripe-pay';
 import { PortalDocuments } from '../../[tenant]/property/portal-documents';
 import { Card, CardHeader, EmptyState, Kpi, Notice, PageTitle, Pill } from '@/components/kit/core';
 import { requireUser } from '@/server/context';
@@ -12,7 +13,7 @@ import { FilePick } from '../../[tenant]/property/file-pick';
 
 export const metadata = { title: 'My rent' };
 
-const METHOD: Record<string, string> = { ach: 'Online', check: 'Check', money_order: 'Money order', cashiers_check: "Cashier's check", transfer_in: 'Bank transfer' };
+const METHOD: Record<string, string> = { ach: 'Online', card: 'Card', check: 'Check', money_order: 'Money order', cashiers_check: "Cashier's check", transfer_in: 'Bank transfer' };
 const STATUS = { pending: ['warning', 'Clearing'], cleared: ['success', 'Received'], returned: ['danger', 'Bounced'] } as const;
 
 export default async function TenantPage({ params }: { params: Promise<{ tenant: string }> }) {
@@ -48,7 +49,7 @@ export default async function TenantPage({ params }: { params: Promise<{ tenant:
                 </Panel>
               </div>
             )}
-            {pay.test && !l.blocked && <p className="text-xs font-semibold text-warning">TEST MODE: no real money moves.</p>}
+            {(pay.test || pay.sandbox) && !l.blocked && <p className="text-xs font-semibold text-warning">TEST MODE: no real money moves.</p>}
             {auto ? (
               <div className="rounded-xl border border-subtle p-3 text-sm" data-testid="autopay-on">
                 <p className="font-semibold">Autopay {auto.status === 'active' ? 'is on' : 'is paused'}</p>
@@ -56,6 +57,8 @@ export default async function TenantPage({ params }: { params: Promise<{ tenant:
                 {auto.paused_reason && <p className="text-warning">{auto.paused_reason}. Your manager can turn it back on.</p>}
                 <ActionForm action={cancelMyAutopayAction.bind(null, slug)} submit="Cancel autopay" variant="ghost" hidden={{ id: auto.id }} confirm="Cancel autopay? Future rent will not be taken automatically." />
               </div>
+            ) : !l.autopayBlocked && pay.provider === 'stripe' ? (
+              <StripeAutopay slug={slug} leaseId={l.leaseId} rentCents={l.rent} business={me.business} />
             ) : !l.autopayBlocked && (
               <Panel label="Set up autopay" title="Set up autopay" sub="We take what you owe on the day you pick, never more than your limit. Cancel any time here." action={enrollAutopayAction.bind(null, slug)} submit="Turn on autopay" hidden={{ leaseId: l.leaseId }} testId="autopay-form" variant="secondary" plus={false}>
                 <Choose label="Day of the month" name="day" defaultValue="1">{Array.from({ length: 28 }, (_, i) => <option key={i + 1} value={i + 1}>{i + 1}</option>)}</Choose>

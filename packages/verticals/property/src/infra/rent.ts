@@ -17,7 +17,7 @@ import { insertChargeTx } from './setup';
 import { collectOwnerFeesTx } from './owner-fees';
 import { balanceTextTx, dateText, notifyPartyTx, usdText } from './notices';
 
-const METHOD_TEXT: Record<string, string> = { ach: 'online bank payment', check: 'check', money_order: 'money order', cashiers_check: "cashier's check", transfer_in: 'bank transfer' };
+const METHOD_TEXT: Record<string, string> = { ach: 'online bank payment', card: 'card payment', check: 'check', money_order: 'money order', cashiers_check: "cashier's check", transfer_in: 'bank transfer' };
 
 
 type Lease = { id: string; property_id: string; tenant_party_id: string };
@@ -28,7 +28,7 @@ type Receipt = {
 
 const who = (a: Actor) => a.userId ?? a.type;
 /** Where the money is before it is in the trust bank account. */
-const ARRIVES_IN: Record<string, string> = { ach: '1020', check: '1010', money_order: '1010', cashiers_check: '1010', transfer_in: '1000' };
+const ARRIVES_IN: Record<string, string> = { ach: '1020', card: '1020', check: '1010', money_order: '1010', cashiers_check: '1010', transfer_in: '1000' };
 
 
 export async function lockLease(tx: Tx, leaseId: string): Promise<Lease> {
@@ -153,7 +153,7 @@ export function postCharge(db: Db, tenantId: string, actor: Actor, c: { leaseId:
 const receiptSchema = z.object({
   leaseId: z.uuid(),
   amountMinor: z.number().int().positive().max(Number.MAX_SAFE_INTEGER),
-  method: z.enum(['ach', 'check', 'money_order', 'cashiers_check', 'transfer_in']),
+  method: z.enum(['ach', 'card', 'check', 'money_order', 'cashiers_check', 'transfer_in']),
   idempotencyKey: z.string().min(1).max(200),
   processor: z.object({ gateway: z.string().min(1), ref: z.string().min(1) }).optional(),
   /** The day the money arrived, when it is typed in later. */

@@ -103,7 +103,7 @@ async function build(tx: Tx, key: ReportKey, p: ReportParams): Promise<Report> {
     case 'receipts': {
       const r = await rows<ReportRow>(tx, sql`
         select to_char(x.received_at, 'YYYY-MM-DD') as date, c.display_name as tenant, p.name as property,
-          case x.method when 'ach' then 'Online' when 'check' then 'Check' when 'money_order' then 'Money order' when 'cashiers_check' then 'Cashier''s check' else 'Bank transfer' end as method,
+          case x.method when 'ach' then 'Online' when 'card' then 'Card' when 'check' then 'Check' when 'money_order' then 'Money order' when 'cashiers_check' then 'Cashier''s check' else 'Bank transfer' end as method,
           case x.status when 'pending' then 'Clearing' when 'cleared' then 'Cleared' else 'Bounced' end as status, x.amount_minor as amount
         from property.receipts x join property.leases l on l.id = x.lease_id and l.tenant_id = x.tenant_id
         join property.properties p on p.id = l.property_id and p.tenant_id = l.tenant_id

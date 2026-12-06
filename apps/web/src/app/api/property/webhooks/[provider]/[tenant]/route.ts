@@ -6,7 +6,7 @@ import { reportError } from '@/server/log';
 
 export const dynamic = 'force-dynamic';
 
-const PROVIDERS = new Set(['test']);
+const PROVIDERS = new Set(['test', 'stripe']);
 const MAX_BODY = 64 * 1024;
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 
@@ -20,7 +20,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ pro
   if (Number(request.headers.get('content-length') ?? '0') > MAX_BODY) return new Response('Too large', { status: 413 });
   const raw = await request.text();
   if (raw.length > MAX_BODY) return new Response('Too large', { status: 413 });
-  const signature = request.headers.get('x-signature') ?? '';
+  const signature = request.headers.get(provider === 'stripe' ? 'stripe-signature' : 'x-signature') ?? '';
   try {
     const r = await receiveProcessorWebhook(db, tenant, provider, raw, signature);
     return Response.json({ received: true, status: r.status });

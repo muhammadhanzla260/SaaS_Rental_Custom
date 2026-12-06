@@ -12,7 +12,7 @@ import { Choose, ListSearch, Page, Pager, Table, Text, today, usd } from '../ui'
 
 export const metadata = { title: 'Rent' };
 
-const METHOD: Record<string, string> = { ach: 'Online', check: 'Check', money_order: 'Money order', cashiers_check: "Cashier's check", transfer_in: 'Bank transfer' };
+const METHOD: Record<string, string> = { ach: 'Online', card: 'Card', check: 'Check', money_order: 'Money order', cashiers_check: "Cashier's check", transfer_in: 'Bank transfer' };
 const TONE = { pending: 'warning', cleared: 'success', returned: 'danger' } as const;
 const LABEL = { pending: 'Clearing', cleared: 'Cleared', returned: 'Bounced' } as const;
 

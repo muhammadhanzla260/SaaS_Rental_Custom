@@ -13,7 +13,7 @@ export const metadata = { title: 'Deposit check' };
 const STATE: Record<DepositState, ['success' | 'warning' | 'danger' | 'neutral' | 'info', string]> = {
   waiting: ['warning', 'To deposit'], overdue: ['danger', 'Overdue'], on_time: ['success', 'On time'], late: ['danger', 'Deposited late'], exception: ['info', 'Written exception'],
 };
-const METHOD: Record<string, string> = { ach: 'Online', check: 'Check', money_order: 'Money order', cashiers_check: "Cashier's check", transfer_in: 'Bank transfer' };
+const METHOD: Record<string, string> = { ach: 'Online', card: 'Card', check: 'Check', money_order: 'Money order', cashiers_check: "Cashier's check", transfer_in: 'Bank transfer' };
 
 export default async function DepositsPage({ params }: { params: Promise<{ tenant: string }> }) {
   const { tenant: slug } = await params;

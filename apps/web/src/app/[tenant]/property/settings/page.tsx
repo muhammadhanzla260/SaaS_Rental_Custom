@@ -16,7 +16,7 @@ export const metadata = { title: 'Property settings' };
 
 const KIND = { text: 'Text', number: 'Number', date: 'Date', yes_no: 'Yes or no', choice: 'Pick from a list' } as const;
 const ENTITY = { property: 'Properties', lease: 'Leases', owner: 'Owners', tenant: 'Tenants', vendor: 'Vendors' } as const;
-const METHOD = { ach: 'Online (processor)', check: 'Check', money_order: 'Money order', cashiers_check: "Cashier's check", transfer_in: 'Bank transfer' } as const;
+const METHOD = { ach: 'Online bank transfer (processor)', card: 'Card (processor)', check: 'Check', money_order: 'Money order', cashiers_check: "Cashier's check", transfer_in: 'Bank transfer' } as const;
 
 function Check({ name, label, hint, on }: { name: string; label: string; hint?: string; on: boolean }) {
   return (

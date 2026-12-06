@@ -4,7 +4,7 @@ import { revalidatePath } from 'next/cache';
 import { redirect } from 'next/navigation';
 import { z } from 'zod';
 import { parseMajor } from '@rental/kernel';
-import { cancelAutopay, portalFor, tenantConfirmRepair, tenantCancelPayment, tenantEnrollAutopay, tenantRequestRepair, tenantStartPayment, tenantSubmitTestCheckout, WO_CATEGORIES } from '@rental/property/server';
+import { cancelAutopay, portalFor, stripeAutopaySetup, stripeCheckout, syncStripePayment, tenantConfirmRepair, tenantCancelPayment, tenantEnrollAutopay, tenantRequestRepair, tenantStartPayment, tenantSubmitTestCheckout, WO_CATEGORIES } from '@rental/property/server';
 import type { ActionResult } from '@/lib/result';
 import { db } from '@/server/db';
 import { readUpload, run } from '@/server/actions/run';
@@ -23,6 +23,21 @@ async function me(slug: string) {
   const who = session && /^[a-z0-9-]{1,60}$/.test(slug) ? await portalFor(db, session.user.id, slug, 'tenant') : null;
   if (!who) throw new ActionError('Please sign in again.');
   return who;
+}
+
+/** Like act, but hands data back to the page (a Stripe client secret) instead of a message. */
+async function actData<T>(slug: string, fn: (who: Awaited<ReturnType<typeof me>>) => Promise<T>): Promise<ActionResult<T>> {
+  return run(async () => {
+    const who = await me(slug);
+    try {
+      const data = await fn(who);
+      revalidatePath(`/tenant/${slug}`, 'layout');
+      return { ok: true, data };
+    } catch (e) {
+      if (e instanceof z.ZodError) return { ok: false, error: e.issues[0]?.message ?? 'Check the values and try again.' };
+      throw e;
+    }
+  });
 }
 
 async function act(slug: string, fn: (who: Awaited<ReturnType<typeof me>>) => Promise<string>): Promise<ActionResult> {
@@ -57,6 +72,21 @@ export async function submitCheckoutAction(slug: string, id: string, _: unknown,
   });
 }
 
+/** Stripe: the bank-transfer form for a payment the tenant started. */
+export async function stripeCheckoutAction(slug: string, id: string) {
+  return actData(slug, (who) => stripeCheckout(db, who.tenant_id, who.party_id, id));
+}
+
+/** Stripe: ask Stripe what happened to the payment (the answer is the same one a webhook would bring). */
+export async function syncPaymentAction(slug: string, id: string) {
+  return actData(slug, async (who) => { await syncStripePayment(db, who.tenant_id, who.party_id, id); return true; });
+}
+
+/** Stripe: start saving a bank account for autopay. */
+export async function stripeAutopaySetupAction(slug: string, leaseId: string) {
+  return actData(slug, (who) => stripeAutopaySetup(db, who.tenant_id, who.party_id, leaseId));
+}
+
 export async function cancelPaymentAction(slug: string, id: string, _: unknown, f: FormData): Promise<ActionResult> {
   void f;
   const r = await act(slug, async (who) => {
@@ -70,7 +100,7 @@ export async function cancelPaymentAction(slug: string, id: string, _: unknown, 
 export async function enrollAutopayAction(slug: string, _: unknown, f: FormData): Promise<ActionResult> {
   return act(slug, async (who) => {
     await tenantEnrollAutopay(db, who.tenant_id, who.party_id, {
-      leaseId: text(f, 'leaseId'), day: Number(text(f, 'day')), maxMinor: cents(f, 'max'), accountLast4: text(f, 'last4'),
+      leaseId: text(f, 'leaseId'), day: Number(text(f, 'day')), maxMinor: cents(f, 'max'), accountLast4: text(f, 'last4') || undefined, setupIntentId: text(f, 'setupIntentId') || undefined,
       agree: (f.get('agree') === 'on') as true, ip: await clientIp(),
     });
     return 'Autopay is set up. You can cancel it here at any time.';

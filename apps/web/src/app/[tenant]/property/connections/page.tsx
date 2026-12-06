@@ -1,8 +1,8 @@
 import Link from 'next/link';
 import { CONNECTION_KINDS, DO_IT_YOURSELF, providerById, providersFor, type ConnectionKind } from '@rental/property';
-import { feedTargets, gatewayState, listBankFeeds, listConnections, plaidReady } from '@rental/property/server';
+import { feedTargets, gatewayState, listBankFeeds, listConnections, plaidReady, stripeEnvKeys } from '@rental/property/server';
 import { Card, CardHeader, Notice, PageTitle, Pill } from '@/components/kit/core';
-import { connectTestGatewayAction, gatewayEnabledAction, removeConnectionAction, saveConnectionAction } from '@/server/actions/property';
+import { connectStripeGatewayAction, connectTestGatewayAction, gatewayEnabledAction, removeConnectionAction, saveConnectionAction } from '@/server/actions/property';
 import { db } from '@/server/db';
 import { pageContext } from '@/server/guards';
 import { assignFeedAccountAction, disconnectBankFeedAction, syncBankFeedAction } from '@/server/actions/bank-feed';
@@ -156,8 +156,27 @@ export default async function ConnectionsPage({ params }: { params: Promise<{ te
                   <Pill tone={c.mode === 'live' ? 'info' : 'warning'}>{c.mode === 'live' ? 'Live keys' : 'Test keys'}</Pill>
                   <Pill tone="neutral">Keys saved {c.updatedAt}{c.hint ? ` · ${c.hint}` : ''}</Pill>
                 </div>
+                {c.provider === 'stripe' && gateway?.provider === 'stripe' && <Pill tone="success">Connected to Stripe{gateway.sandbox ? ' (testing)' : ''}</Pill>}
+                {c.provider === 'stripe' && gateway?.provider !== 'stripe' && (
+                  <div className="flex flex-col gap-1">
+                    <p className="text-sm text-fg-3">Keys are saved. Next, Rent Hatch checks them with Stripe and switches online bank payments on.</p>
+                    <div><ActionForm action={connectStripeGatewayAction.bind(null, slug)} submit="Check the keys with Stripe and turn it on" testId="connect-stripe-gateway" /></div>
+                  </div>
+                )}
                 {!current.live && <Notice>Your keys are saved and locked away. Rent Hatch switches this connection on once it has been tested with {current.name}; until then keep using the way above.</Notice>}
                 <div><ActionForm action={removeConnectionAction.bind(null, slug)} submit="Remove these keys" variant="ghost" hidden={{ kind }} confirm={`Remove the ${current.name} keys?`} /></div>
+              </div>
+            )}
+
+            {kind === 'payments' && !c && stripeEnvKeys() && (
+              <div className="mt-4 flex flex-col gap-2 rounded-md border border-line p-4" data-testid="stripe-env">
+                <div className="flex flex-wrap items-center gap-2">
+                  <p className="text-sm font-medium">Stripe (bank transfer)</p>
+                  <Pill tone="warning">Test keys from this server</Pill>
+                  {gateway?.provider === 'stripe' && <Pill tone="success">Connected to Stripe (testing)</Pill>}
+                </div>
+                <p className="text-sm text-fg-3">This server has Stripe test keys in its settings, so you need not paste any. They are for testing on this computer only; a real business saves its own keys below.</p>
+                {gateway?.provider !== 'stripe' && <div><ActionForm action={connectStripeGatewayAction.bind(null, slug)} submit="Check the keys with Stripe and turn it on" testId="connect-stripe-env" /></div>}
               </div>
             )}
 
@@ -172,7 +191,7 @@ export default async function ConnectionsPage({ params }: { params: Promise<{ te
                       <ol className="ml-5 list-decimal">{p.steps.map((s) => <li key={s}>{s}</li>)}</ol>
                     </div>
                     <p><a href={p.signUpUrl} target="_blank" rel="noopener noreferrer" className="text-accent-text hover:underline">Sign up or sign in at {new URL(p.signUpUrl).hostname} ↗</a></p>
-                    {kind === 'payments' && gateway?.webhookUrl && <p className="text-fg-3">Webhook address: <span className="mono break-all">{gateway.webhookUrl}</span></p>}
+                    {p.id === 'stripe' && <p className="text-fg-3">Nothing else to copy: when you turn it on, Rent Hatch sets up the connection in your Stripe account by itself, and removes it if you remove the keys.</p>}
                     <p className="text-fg-3">Paste the keys yourself. Never send them by email or chat. Once saved they cannot be read back, only replaced.</p>
                   </div>
                   {p.fields.map((x) => (

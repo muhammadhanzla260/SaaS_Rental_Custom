@@ -15,10 +15,13 @@ import { managementFee } from '../domain/money-rules';
 import { P } from '../domain/settings';
 import { settingTx } from './config';
 import { appUrl, usdText } from './notices';
-import { handleProcessorEvent, testProcessor, type ProcessorEvent } from './processor';
+import { handleProcessorEvent, testProcessor, type ProcessorEvent, type RentProcessor } from './processor';
 import { run, today } from './run';
+import {
+  checkKeyShape, createRentIntent, createRentWebhook, createSetupIntent, ensureCustomerAt, intentEvent, readIntent, readSavedBank, rentMetadata, stripeProcessor, verifyStripeKeys, type StripeKeys,
+} from './stripe-rent';
 
-const PROVIDERS = ['test'] as const;
+const PROVIDERS = ['test', 'stripe'] as const;
 type Provider = (typeof PROVIDERS)[number];
 const context = (tenantId: string) => `property-gateway:${tenantId}`;
 const member = (actor: Actor) => {
@@ -28,13 +31,37 @@ const member = (actor: Actor) => {
 
 // --- the processor slot ---------------------------------------------------------------------------
 
-export type GatewayState = { provider: Provider; enabled: boolean; webhookUrl: string; test: boolean } | null;
+/** `test` is our own pretend processor; `sandbox` is Stripe in testing mode. Neither moves real money. */
+export type GatewayState = { provider: Provider; enabled: boolean; webhookUrl: string; test: boolean; sandbox: boolean } | null;
 
 export function gatewayState(db: Db, tenantId: string): Promise<GatewayState> {
   return run(db, tenantId, async (tx) => {
     const [g] = await tx.execute<{ provider: Provider; enabled: boolean }>(sql`select provider, enabled from property.payment_gateways`);
-    return g ? { provider: g.provider, enabled: g.enabled, webhookUrl: `${appUrl()}/api/property/webhooks/${g.provider}/${tenantId}`, test: g.provider === 'test' } : null;
+    if (!g) return null;
+    const keys = g.provider === 'stripe' ? await stripeKeysTx(tx, tenantId) : null;
+    return { provider: g.provider, enabled: g.enabled, webhookUrl: `${appUrl()}/api/property/webhooks/${g.provider}/${tenantId}`, test: g.provider === 'test', sandbox: keys?.mode === 'sandbox' };
   });
+}
+
+/** Where Stripe sends this workspace's events: shown before the keys are saved, so the business can set it up in Stripe first. */
+export const stripeWebhookUrl = (tenantId: string) => `${appUrl()}/api/property/webhooks/stripe/${tenantId}`;
+
+/** The business's Stripe keys, unsealed. They never leave the server. */
+/**
+ * Local testing only: Stripe TEST keys from the server's environment, shared by every workspace on it.
+ * Keys saved on the Connections page always win. A live key in the environment is ignored on purpose.
+ */
+export function stripeEnvKeys(): StripeKeys | null {
+  const k = { publishableKey: process.env.PROPERTY_STRIPE_PUBLISHABLE_KEY ?? '', secretKey: process.env.PROPERTY_STRIPE_SECRET_KEY ?? '', webhookSecret: process.env.PROPERTY_STRIPE_WEBHOOK_SECRET ?? '', mode: 'sandbox' as const };
+  try { checkKeyShape(k, { needWebhook: true }); } catch { return null; }
+  return k;
+}
+
+async function stripeKeysTx(tx: Tx, tenantId: string): Promise<StripeKeys | null> {
+  const [c] = await tx.execute<{ credentials_enc: string; mode: 'sandbox' | 'live' }>(sql`select credentials_enc, mode from property.connections where kind = 'payments' and provider = 'stripe'`);
+  if (!c) return stripeEnvKeys();
+  const v = JSON.parse(decryptSecret(c.credentials_enc, undefined, `property-connection:${tenantId}:payments`)) as Record<string, string>;
+  return { secretKey: v.secretKey ?? '', publishableKey: v.publishableKey ?? '', webhookSecret: v.webhookSecret ?? '', mode: c.mode };
 }
 
 /**
@@ -67,11 +94,46 @@ export function setGatewayEnabled(db: Db, tenantId: string, actor: Actor, enable
   });
 }
 
-async function processorTx(tx: Tx, tenantId: string, provider?: string) {
-  const [g] = await tx.execute<{ provider: Provider; enabled: boolean; secret_enc: string }>(sql`select provider, enabled, secret_enc from property.payment_gateways`);
+/**
+ * Connect Stripe: the keys were saved (sealed) on the Connections page; this checks them with Stripe
+ * itself, then switches online payments on. A test key stays a test key: the page says "sandbox".
+ */
+export async function connectStripeGateway(db: Db, tenantId: string, actor: Actor) {
+  const by = member(actor);
+  const keys = await run(db, tenantId, (tx) => stripeKeysTx(tx, tenantId));
+  if (!keys) throw new OrgError('Save your Stripe keys first.', 'invalid');
+  const { account } = await verifyStripeKeys(keys);
+  // Keys saved on the Connections page carry no signing secret: Stripe is asked to create the webhook and the secret it returns is sealed away.
+  const saved = await run(db, tenantId, async (tx) => (await tx.execute<{ credentials_enc: string }>(sql`select credentials_enc from property.connections where kind = 'payments' and provider = 'stripe'`))[0]);
+  if (saved && !keys.webhookSecret) {
+    const w = await createRentWebhook(keys, stripeWebhookUrl(tenantId), tenantId);
+    const ctx = `property-connection:${tenantId}:payments`;
+    const v = JSON.parse(decryptSecret(saved.credentials_enc, undefined, ctx)) as Record<string, string>;
+    await run(db, tenantId, (tx) => tx.execute(sql`update property.connections set credentials_enc = ${encryptSecret(JSON.stringify({ ...v, webhookSecret: w.secret, webhookEndpointId: w.id }), undefined, ctx)}, updated_at = now() where kind = 'payments' and provider = 'stripe'`));
+    keys.webhookSecret = w.secret;
+  }
+  await run(db, tenantId, async (tx) => {
+    await tx.execute(sql`insert into property.payment_gateways (tenant_id, provider, enabled, secret_enc, updated_by)
+      values (${tenantId}, 'stripe', true, null, ${by})
+      on conflict (tenant_id) do update set provider = 'stripe', enabled = true, secret_enc = null, updated_by = excluded.updated_by, updated_at = now()`);
+    // Keys from the environment have no saved row; keys saved on the Connections page do.
+    await tx.execute(sql`update property.connections set status = 'connected', last_error = null, updated_at = now() where kind = 'payments' and provider = 'stripe'`);
+    await audit(tx, tenantId, actor, { type: 'workspace', id: tenantId }, 'payment_gateway.connected', { provider: 'stripe', mode: keys.mode });
+  });
+  return { account, mode: keys.mode };
+}
+
+type LoadedProcessor = { provider: Provider; enabled: boolean; processor: RentProcessor; keys: StripeKeys | null };
+
+async function processorTx(tx: Tx, tenantId: string, provider?: string): Promise<LoadedProcessor | null> {
+  const [g] = await tx.execute<{ provider: Provider; enabled: boolean; secret_enc: string | null }>(sql`select provider, enabled, secret_enc from property.payment_gateways`);
   if (!g || (provider && g.provider !== provider)) return null;
-  if (g.provider === 'test' && !testProcessorAllowed()) return null;
-  return { ...g, processor: testProcessor(decryptSecret(g.secret_enc, undefined, context(tenantId))) };
+  if (g.provider === 'stripe') {
+    const keys = await stripeKeysTx(tx, tenantId);
+    return keys ? { provider: 'stripe', enabled: g.enabled, processor: stripeProcessor(keys, tenantId), keys } : null;
+  }
+  if (!testProcessorAllowed() || !g.secret_enc) return null;
+  return { provider: 'test', enabled: g.enabled, processor: testProcessor(decryptSecret(g.secret_enc, undefined, context(tenantId))), keys: null };
 }
 
 /**
@@ -82,7 +144,9 @@ export async function receiveProcessorWebhook(db: Db, tenantId: string, provider
   const g = await run(db, tenantId, (tx) => processorTx(tx, tenantId, provider));
   // Events for money that already moved are still recorded when online payments were switched off.
   if (!g) throw new OrgError('No processor connected.', 'not_found');
-  const event = g.processor.readWebhook(body, signature);
+  const event = await g.processor.readWebhook(body, signature);
+  // Not about rent (a processor sends many kinds of event): acknowledged so it is not sent again.
+  if (!event) return { receiptId: null, status: 'ignored' };
   return applyEvent(db, tenantId, provider, event);
 }
 
@@ -99,7 +163,7 @@ async function testDeliver(db: Db, tenantId: string, event: ProcessorEvent) {
   const g = await run(db, tenantId, (tx) => processorTx(tx, tenantId, 'test'));
   if (!g) throw new OrgError('The test processor is not connected.', 'invalid');
   const body = JSON.stringify(event);
-  return receiveProcessorWebhook(db, tenantId, 'test', body, g.processor.sign(body));
+  return receiveProcessorWebhook(db, tenantId, 'test', body, (g.processor as ReturnType<typeof testProcessor>).sign(body));
 }
 
 /** Staff, test processor only: pretend the bank settled or returned a payment. */
@@ -136,7 +200,10 @@ async function tenantLeaseTx(tx: Tx, partyId: string, leaseId: string) {
 async function onlineBlockTx(tx: Tx, tenantId: string, lease: { property_id: string; certified_funds_only: boolean }, autopay = false) {
   const g = await processorTx(tx, tenantId);
   if (!g || !g.enabled) return 'Online payment is not available yet.';
-  if (!(await settingTx(tx, P.onlinePayments, lease.property_id)) || !(await settingTx(tx, P.paymentMethods, lease.property_id)).includes('ach')) return 'Online payment is not offered for this home.';
+  const methods = await settingTx(tx, P.paymentMethods, lease.property_id);
+  // Autopay takes a saved bank account; a one-off payment may be a bank transfer or, when the business turned it on, a card.
+  const offered = autopay ? methods.includes('ach') : methods.includes('ach') || methods.includes('card');
+  if (!(await settingTx(tx, P.onlinePayments, lease.property_id)) || !offered) return 'Online payment is not offered for this home.';
   if (autopay && !(await settingTx(tx, P.autopayAllowed, lease.property_id))) return 'Autopay is not offered for this home.';
   if (lease.certified_funds_only) return "After bounced payments, please pay by money order, cashier's check or bank transfer.";
   return null;
@@ -176,7 +243,7 @@ export function tenantPayState(db: Db, tenantId: string, partyId: string) {
       select id, amount_minor::text, fee_minor::text, status, created_at::date::text as created_at, autopay_id is not null as autopay
       from property.payment_requests where party_id = ${partyId} order by created_at desc limit 20`);
     const g = await processorTx(tx, tenantId);
-    return { leases: out, autopay: Array.from(autopay), requests: Array.from(requests), test: g?.provider === 'test' };
+    return { leases: out, autopay: Array.from(autopay), requests: Array.from(requests), test: g?.provider === 'test', provider: g?.provider ?? null, sandbox: g?.keys?.mode === 'sandbox' };
   });
 }
 
@@ -206,8 +273,73 @@ export function tenantCheckout(db: Db, tenantId: string, partyId: string, reques
       join property.properties p on p.id = l.property_id and p.tenant_id = l.tenant_id
       where r.id = ${z.uuid().parse(requestId)} and r.party_id = ${partyId}`);
     if (!r) throw new OrgError('Payment not found.', 'not_found');
-    return { id: r.id, amount: Number(r.amount_minor), fee: Number(r.fee_minor), status: r.status, test: r.provider === 'test', property: r.property };
+    return { id: r.id, amount: Number(r.amount_minor), fee: Number(r.fee_minor), status: r.status, test: r.provider === 'test', provider: r.provider as Provider, property: r.property };
   });
+}
+
+// --- Stripe checkout --------------------------------------------------------------------------------
+
+/** The tenant's Stripe customer: made once, remembered, so saved bank accounts belong to the right person. */
+async function stripeCustomer(db: Db, tenantId: string, keys: StripeKeys, partyId: string) {
+  const known = await run(db, tenantId, async (tx) => (await tx.execute<{ customer_id: string }>(sql`select customer_id from property.stripe_customers where party_id = ${partyId}`))[0]?.customer_id);
+  if (known) return known;
+  const who = await run(db, tenantId, async (tx) => (await tx.execute<{ name: string; email: string | null }>(sql`select display_name as name, email from public.customers where id = ${partyId}`))[0]);
+  if (!who) throw new OrgError('Tenant not found.', 'not_found');
+  const id = await ensureCustomerAt(keys, { name: who.name, email: who.email, key: `${tenantId}:${partyId}` });
+  return run(db, tenantId, async (tx) => {
+    await tx.execute(sql`insert into property.stripe_customers (tenant_id, party_id, customer_id) values (${tenantId}, ${partyId}, ${id}) on conflict do nothing`);
+    return (await tx.execute<{ customer_id: string }>(sql`select customer_id from property.stripe_customers where party_id = ${partyId}`))[0]!.customer_id;
+  });
+}
+
+async function stripeOf(db: Db, tenantId: string) {
+  const g = await run(db, tenantId, (tx) => processorTx(tx, tenantId, 'stripe'));
+  if (!g?.keys || !g.enabled) throw new OrgError('Online payment is not available yet.', 'invalid');
+  return g.keys;
+}
+
+/**
+ * The tenant's bank-transfer form: Stripe's own Payment Element takes the bank details in the browser.
+ * The PaymentIntent is made once per request (the idempotency key makes a double click harmless).
+ */
+export async function stripeCheckout(db: Db, tenantId: string, partyId: string, requestId: string) {
+  const keys = await stripeOf(db, tenantId);
+  const r = await run(db, tenantId, async (tx) => {
+    const [row] = await tx.execute<{ id: string; lease_id: string; ref: string; amount_minor: string; fee_minor: string; status: string; provider: string; provider_ref: string | null; property_id: string; certified_funds_only: boolean; property: string }>(sql`
+      select r.id, r.lease_id, r.ref, r.amount_minor::text, r.fee_minor::text, r.status, r.provider, r.provider_ref, l.property_id, l.certified_funds_only, p.name as property
+      from property.payment_requests r join property.leases l on l.id = r.lease_id and l.tenant_id = r.tenant_id
+      join property.properties p on p.id = l.property_id and p.tenant_id = l.tenant_id
+      where r.id = ${z.uuid().parse(requestId)} and r.party_id = ${partyId}`);
+    if (!row) throw new OrgError('Payment not found.', 'not_found');
+    if (row.provider !== 'stripe') throw new OrgError('This payment is not a Stripe payment.', 'invalid');
+    if (row.status !== 'started') throw new OrgError('This payment was already sent.', 'conflict');
+    const block = await onlineBlockTx(tx, tenantId, row);
+    if (block) throw new OrgError(block, 'invalid');
+    const accepted = await settingTx(tx, P.paymentMethods, row.property_id);
+    const methods = [...(accepted.includes('ach') ? ['us_bank_account' as const] : []), ...(accepted.includes('card') ? ['card' as const] : [])];
+    return { ...row, methods };
+  });
+  const meta = rentMetadata({ tenantId, ref: r.ref, leaseId: r.lease_id, amountMinor: Number(r.amount_minor), feeMinor: Number(r.fee_minor) });
+  const customerId = await stripeCustomer(db, tenantId, keys, partyId);
+  const pi = r.provider_ref
+    ? await readIntent(keys, r.provider_ref)
+    : await createRentIntent(keys, { methods: r.methods, customerId, totalMinor: Number(r.amount_minor) + Number(r.fee_minor), meta, description: `Rent: ${r.property}`, idempotencyKey: `rentpi:${tenantId}:${r.id}` });
+  if (!r.provider_ref) await run(db, tenantId, (tx) => tx.execute(sql`update property.payment_requests set provider_ref = ${pi.id}, updated_at = now() where id = ${r.id} and provider_ref is null`));
+  if (!pi.client_secret) throw new OrgError('Stripe did not start the payment. Try again.', 'invalid');
+  return { clientSecret: pi.client_secret, publishableKey: keys.publishableKey, sandbox: keys.mode === 'sandbox' };
+}
+
+/**
+ * "What happened to my payment?" Asks Stripe itself (never the browser) and applies the answer the same
+ * way a webhook would, so the page is right even before the webhook arrives. Safe to repeat.
+ */
+export async function syncStripePayment(db: Db, tenantId: string, partyId: string, requestId: string) {
+  const keys = await stripeOf(db, tenantId);
+  const ref = await run(db, tenantId, async (tx) => (await tx.execute<{ provider_ref: string | null; status: string }>(sql`
+    select provider_ref, status from property.payment_requests where id = ${z.uuid().parse(requestId)} and party_id = ${partyId} and provider = 'stripe'`))[0]);
+  if (!ref?.provider_ref) return null;
+  const event = intentEvent(await readIntent(keys, ref.provider_ref), tenantId);
+  return event ? applyEvent(db, tenantId, 'stripe', event) : null;
 }
 
 const last4 = z.string().trim().regex(/^\d{4}$/, 'Enter the last 4 digits of the account.');
@@ -251,24 +383,52 @@ const enrollSchema = z.object({
   leaseId: z.uuid(),
   day: z.number().int().min(1, 'Pick a day from 1 to 28.').max(28, 'Pick a day from 1 to 28.'),
   maxMinor: amountSchema,
-  accountLast4: last4,
+  /** The test processor asks for the last 4 digits; Stripe tells us itself, from the saved bank account. */
+  accountLast4: last4.optional(),
+  /** Stripe: the SetupIntent the tenant confirmed in their browser. */
+  setupIntentId: z.string().regex(/^seti_[A-Za-z0-9]+$/).optional(),
   agree: z.literal(true, { error: 'Tick the box to agree to autopay.' }),
   ip: z.string().max(100).nullish(),
 });
 
-export function tenantEnrollAutopay(db: Db, tenantId: string, partyId: string, input: z.input<typeof enrollSchema>) {
+/** Start saving a bank account for autopay: Stripe's own form takes the details and shows the mandate. */
+export async function stripeAutopaySetup(db: Db, tenantId: string, partyId: string, leaseId: string) {
+  const keys = await stripeOf(db, tenantId);
+  await run(db, tenantId, async (tx) => {
+    const lease = await tenantLeaseTx(tx, partyId, z.uuid().parse(leaseId));
+    const block = await onlineBlockTx(tx, tenantId, lease, true);
+    if (block) throw new OrgError(block, 'invalid');
+  });
+  const customerId = await stripeCustomer(db, tenantId, keys, partyId);
+  const si = await createSetupIntent(keys, { customerId, meta: { app: 'rent', tenantId, leaseId, partyId }, idempotencyKey: `rentsi:${tenantId}:${leaseId}:${randomBytes(8).toString('hex')}` });
+  if (!si.client_secret) throw new OrgError('Stripe did not start the setup. Try again.', 'invalid');
+  return { clientSecret: si.client_secret, publishableKey: keys.publishableKey, sandbox: keys.mode === 'sandbox' };
+}
+
+export async function tenantEnrollAutopay(db: Db, tenantId: string, partyId: string, input: z.input<typeof enrollSchema>) {
   const e = enrollSchema.parse(input);
+  // With Stripe the saved bank account is read back from Stripe before anything is stored (outside the transaction: it is a network call).
+  const g0 = await run(db, tenantId, (tx) => processorTx(tx, tenantId));
+  let saved: { token: string; label: string } | null = null;
+  if (g0?.provider === 'stripe') {
+    if (!e.setupIntentId) throw new OrgError('Add your bank account first.', 'invalid');
+    const s = await readSavedBank(g0.keys!, e.setupIntentId);
+    const mine = await run(db, tenantId, async (tx) => (await tx.execute<{ customer_id: string }>(sql`select customer_id from property.stripe_customers where party_id = ${partyId}`))[0]?.customer_id);
+    if (s.status !== 'succeeded' || !s.paymentMethod || !s.last4) throw new OrgError('Your bank account was not saved. Please try again.', 'invalid');
+    if (s.customerId !== mine || s.meta.tenantId !== tenantId || s.meta.leaseId !== e.leaseId) throw new OrgError('That bank account does not belong to this lease.', 'forbidden');
+    saved = { token: s.paymentMethod, label: `${s.bank ?? 'Bank'} ••••${s.last4}` };
+  } else if (!e.accountLast4) throw new OrgError('Enter the last 4 digits of the account.', 'invalid');
   return run(db, tenantId, async (tx) => {
     const lease = await tenantLeaseTx(tx, partyId, e.leaseId);
     const block = await onlineBlockTx(tx, tenantId, lease, true);
     if (block) throw new OrgError(block, 'invalid');
     if (e.maxMinor < Number(lease.rent_minor)) throw new OrgError('The limit must cover at least one month of rent.', 'invalid');
     const g = (await processorTx(tx, tenantId))!;
-    const label = `${g.provider === 'test' ? 'Test bank' : 'Bank'} ••••${e.accountLast4}`;
+    const label = saved?.label ?? `${g.provider === 'test' ? 'Test bank' : 'Bank'} ••••${e.accountLast4}`;
     const [b] = await tx.execute<{ name: string }>(sql`select name from public.tenants where id = ${tenantId}`);
     const consent = autopayConsentText(b!.name, e.day, e.maxMinor, label);
-    // A real processor returns a token for the saved bank account; the test one makes one up.
-    const token = `${g.provider}_tok_${randomBytes(12).toString('hex')}`;
+    // Stripe returns the saved bank account's id; the test processor makes a token up.
+    const token = saved?.token ?? `${g.provider}_tok_${randomBytes(12).toString('hex')}`;
     const [row] = await tx.execute<{ id: string }>(sql`insert into property.autopay_enrollments
       (tenant_id, lease_id, party_id, day_of_month, max_minor, method_label, method_token, consent_text, consent_ip)
       values (${tenantId}, ${lease.id}, ${partyId}, ${e.day}, ${e.maxMinor}, ${label}, ${token}, ${consent}, ${e.ip ?? null})
@@ -316,8 +476,8 @@ export async function runAutopay(db: Db, tenantId: string) {
     if (!g || !g.enabled) return [];
     const t = await today(tx);
     const period = t.slice(0, 7);
-    const list = await tx.execute<{ id: string; lease_id: string; party_id: string; max_minor: string; property_id: string; certified_funds_only: boolean; owed: string }>(sql`
-      select a.id, a.lease_id, a.party_id, a.max_minor::text, l.property_id, l.certified_funds_only,
+    const list = await tx.execute<{ id: string; lease_id: string; party_id: string; max_minor: string; property_id: string; certified_funds_only: boolean; owed: string; method_token: string }>(sql`
+      select a.id, a.lease_id, a.party_id, a.max_minor::text, a.method_token, l.property_id, l.certified_funds_only,
         -- Only what is already due: a bill dated next month is not taken early (QA JG-07).
         (coalesce((select sum(amount_minor) from property.charges c where c.lease_id = l.id and c.due_on <= current_date), 0)
           - coalesce((select sum(x.amount_minor) from property.allocations x join property.charges c on c.id = x.charge_id and c.tenant_id = x.tenant_id
@@ -326,7 +486,7 @@ export async function runAutopay(db: Db, tenantId: string) {
       from property.autopay_enrollments a join property.leases l on l.id = a.lease_id and l.tenant_id = a.tenant_id and l.status = 'active'
       where a.status = 'active' and a.day_of_month <= ${Number(t.slice(8, 10))} and (a.last_period is null or a.last_period < ${period})
       for update of a`);
-    const out: { ref: string; leaseId: string; amount: number }[] = [];
+    const out: { ref: string; leaseId: string; amount: number; fee: number; requestId: string; partyId: string; token: string; provider: Provider; keys: StripeKeys | null }[] = [];
     for (const a of Array.from(list)) {
       const block = await onlineBlockTx(tx, tenantId, a, true);
       if (block) {
@@ -340,12 +500,31 @@ export async function runAutopay(db: Db, tenantId: string) {
       const ref = `ap_${randomBytes(12).toString('hex')}`;
       const [r] = await tx.execute<{ id: string }>(sql`insert into property.payment_requests (tenant_id, lease_id, party_id, provider, ref, amount_minor, fee_minor, fee_payer, autopay_id, period)
         values (${tenantId}, ${a.lease_id}, ${a.party_id}, ${g.provider}, ${ref}, ${amount}, ${fee}, ${payer}, ${a.id}, ${period}) on conflict do nothing returning id`);
-      if (r) out.push({ ref, leaseId: a.lease_id, amount });
+      if (r) out.push({ ref, leaseId: a.lease_id, amount, fee, requestId: r.id, partyId: a.party_id, token: a.method_token, provider: g.provider, keys: g.keys });
     }
     return out;
   });
-  // A real processor is asked to debit the saved account here; the test one reports it at once.
-  for (const d of due) await testDeliver(db, tenantId, { type: 'payment.pending', ref: d.ref, leaseId: d.leaseId, amountMinor: d.amount, currency: 'USD' });
+  // Stripe is asked to debit the saved bank account (its answer comes back as events); the test processor reports at once.
+  for (const d of due) {
+    if (d.provider === 'test') { await testDeliver(db, tenantId, { type: 'payment.pending', ref: d.ref, leaseId: d.leaseId, amountMinor: d.amount, currency: 'USD' }); continue; }
+    try {
+      const customerId = await stripeCustomer(db, tenantId, d.keys!, d.partyId);
+      const pi = await createRentIntent(d.keys!, {
+        methods: ['us_bank_account'], customerId, totalMinor: d.amount + d.fee, meta: rentMetadata({ tenantId, ref: d.ref, leaseId: d.leaseId, amountMinor: d.amount, feeMinor: d.fee }),
+        description: 'Rent (autopay)', idempotencyKey: `rentpi:${tenantId}:${d.requestId}`, autopay: { paymentMethod: d.token },
+      });
+      await run(db, tenantId, (tx) => tx.execute(sql`update property.payment_requests set provider_ref = ${pi.id}, updated_at = now() where id = ${d.requestId}`));
+      const event = intentEvent(pi, tenantId);
+      if (event) await applyEvent(db, tenantId, 'stripe', event);
+    } catch (e) {
+      // The debit could not even be started (a closed account, a bad key): the request fails and autopay pauses for a person to look.
+      const why = (e instanceof Error ? e.message : 'Stripe refused the debit.').slice(0, 300);
+      await run(db, tenantId, async (tx) => {
+        await tx.execute(sql`update property.payment_requests set status = 'failed', failure = ${why}, updated_at = now() where id = ${d.requestId} and status = 'started'`);
+        await tx.execute(sql`update property.autopay_enrollments set status = 'paused', paused_reason = ${`The bank debit could not be started: ${why}`.slice(0, 300)}, updated_at = now() where lease_id = ${d.leaseId} and status = 'active'`);
+      });
+    }
+  }
   return due.length;
 }
 

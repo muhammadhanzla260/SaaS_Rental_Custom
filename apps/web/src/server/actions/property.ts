@@ -15,7 +15,7 @@ import {
   createWorkOrder, setEstimate, assignVendor, scheduleWorkOrder, completeWorkOrder, cancelWorkOrder, addWorkOrderNote, decideStaffApproval, recordOwnerApproval,
   WO_CATEGORIES, WO_PRIORITIES, addBill, acceptBill, voidBill, prepareVendorPayments, approveVendorPayments, voidVendorPayments, markVendorPaymentsSent,
   requestOwnerContribution, recordOwnerContribution, clearOwnerContribution, cancelOwnerContribution,
-  connectTestGateway, setGatewayEnabled, testBankEvent, resumeAutopay, cancelAutopay, setCertifiedFunds,
+  connectStripeGateway, connectTestGateway, setGatewayEnabled, testBankEvent, resumeAutopay, cancelAutopay, setCertifiedFunds,
   saveTaxProfile, mark1099Filed,
   saveListing, setListingStatus, addListingPhoto, removeListingPhoto, saveDisclosure, setApplicationFee, runScreening, decideApplication, withdrawApplication,
   leaseFromApplication, sendForSignature, recordPaperSignature, tickMoveInItem, completeMoveIn,
@@ -643,6 +643,15 @@ export async function connectTestGatewayAction(slug: string, _: unknown, f: Form
   return act(slug, 'settings.manage', async (ctx) => {
     await connectTestGateway(db, ctx.tenant.id, ctx.actor);
     return 'Test processor connected. It moves no money: use it to try online payments and autopay.';
+  });
+}
+
+/** Check the saved Stripe keys with Stripe itself, then switch online payments on. */
+export async function connectStripeGatewayAction(slug: string, _: unknown, f: FormData) {
+  void f;
+  return act(slug, 'settings.manage', async (ctx) => {
+    const r = await connectStripeGateway(db, ctx.tenant.id, ctx.actor);
+    return `Connected to Stripe${r.account ? ` (${r.account})` : ''} in ${r.mode === 'sandbox' ? 'testing' : 'live'} mode. Tenants can now pay by bank transfer.`;
   });
 }
 

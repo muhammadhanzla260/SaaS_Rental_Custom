@@ -15,7 +15,9 @@ export const REQUIRED_NOTICES = ['prop_application_received', 'prop_application_
 
 const EDITORS = ['owner', 'admin'] as const;
 const minor = z.number().int().min(0);
-export const PAYMENT_METHODS = ['ach', 'check', 'money_order', 'cashiers_check', 'transfer_in'] as const;
+export const PAYMENT_METHODS = ['ach', 'check', 'money_order', 'cashiers_check', 'transfer_in', 'card'] as const;
+/** Card is opt-in: it carries a higher processor fee and chargebacks, so it is off until a business chooses it. */
+const DEFAULT_METHODS = ['ach', 'check', 'money_order', 'cashiers_check', 'transfer_in'] as const;
 export const PAYOUT_METHODS = ['bank_transfer', 'check'] as const;
 
 export const propertySettings = new SettingsRegistry();
@@ -25,8 +27,8 @@ const perProperty = ['workspace', 'property'] as const;
 
 export const P = {
   paymentMethods: propertySettings.define({
-    ...base, key: 'property.payment_methods', label: 'Accepted payment methods', description: 'How tenants may pay. "ach" is the online processor.',
-    schema: z.array(z.enum(PAYMENT_METHODS)).min(1), default: [...PAYMENT_METHODS], levels: perProperty,
+    ...base, key: 'property.payment_methods', label: 'Accepted payment methods', description: 'How tenants may pay. "ach" is online bank transfer through the processor; "card" adds credit and debit cards (the card fee is paid as the online-fee settings say).',
+    schema: z.array(z.enum(PAYMENT_METHODS)).min(1), default: [...DEFAULT_METHODS], levels: perProperty,
   }),
   allocationOrder: propertySettings.define({
     ...base, key: 'property.allocation_order', label: 'What a payment pays first', description: 'Order in which money is applied to what a tenant owes.',
