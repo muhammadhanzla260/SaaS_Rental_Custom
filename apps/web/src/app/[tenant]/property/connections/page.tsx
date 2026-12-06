@@ -1,15 +1,100 @@
 import Link from 'next/link';
 import { CONNECTION_KINDS, DO_IT_YOURSELF, providerById, providersFor, type ConnectionKind } from '@rental/property';
-import { gatewayState, listConnections } from '@rental/property/server';
+import { feedTargets, gatewayState, listBankFeeds, listConnections, plaidReady } from '@rental/property/server';
 import { Card, CardHeader, Notice, PageTitle, Pill } from '@/components/kit/core';
 import { connectTestGatewayAction, gatewayEnabledAction, removeConnectionAction, saveConnectionAction } from '@/server/actions/property';
 import { db } from '@/server/db';
 import { pageContext } from '@/server/guards';
+import { assignFeedAccountAction, disconnectBankFeedAction, syncBankFeedAction } from '@/server/actions/bank-feed';
 import { ActionForm } from '../action-form';
+import { ConnectBank } from '../connect-bank';
 import { Panel } from '../panel';
 import { Choose, Page, Text } from '../ui';
 
 export const metadata = { title: 'Connections' };
+
+type Feeds = Awaited<ReturnType<typeof listBankFeeds>>;
+type Targets = Awaited<ReturnType<typeof feedTargets>>;
+const FEED_STATUS = { active: ['success', 'Connected'], login_required: ['warning', 'Needs you to sign in again'], error: ['danger', 'Problem syncing'], removed: ['neutral', 'Removed'] } as const;
+
+/**
+ * The bank feed (Plaid): sign in to the bank once and transactions flow in. Optional: statements can
+ * always be imported by hand at month end, and deposits recorded by hand.
+ */
+function BankFeeds({ slug, feeds, targets, ready, when }: { slug: string; feeds: Feeds; targets: Targets; ready: boolean; when: (v: string) => string }) {
+  const trustLinked = feeds.some((f) => f.accounts.some((a) => targets.some((t) => t.kind === 'trust' && t.id === a.bankAccountId)));
+  return (
+    <Card className="p-5" data-testid="bank-feed">
+      <CardHeader title="Bank account feed" sub="Sign in to your bank once and its transactions come into Rent Hatch: deposits are checked off for you and the month-end statement fills itself. Nothing is posted to your books without you." />
+      <div className="mt-4 rounded-md border border-line p-4">
+        <div className="flex flex-wrap items-center gap-2">
+          <p className="text-sm font-medium">Do it yourself</p>
+          {!feeds.length && <Pill tone="success">In use</Pill>}
+        </div>
+        <p className="mt-1 text-sm text-fg-3">Record each deposit on the Deposit check page, and paste or upload the bank statement at month end.</p>
+      </div>
+
+      {feeds.map((f) => (
+        <div key={f.id} className="mt-4 flex flex-col gap-3 rounded-md border border-line p-4" data-testid="bank-feed-item">
+          <div className="flex flex-wrap items-center gap-2">
+            <p className="text-sm font-medium">{f.institution ?? 'Your bank'}</p>
+            <Pill tone={FEED_STATUS[f.status][0]}>{FEED_STATUS[f.status][1]}</Pill>
+            {f.lastSyncedAt && <Pill tone="neutral">Last sync {when(f.lastSyncedAt)}</Pill>}
+          </div>
+          {f.lastError && <Notice kind={f.status === 'login_required' ? 'warning' : 'danger'}>{f.lastError}</Notice>}
+          {(() => {
+            // Checking and savings can be the trust or operating account; loans, cards and investments cannot.
+            const bank = f.accounts.filter((a) => a.type === 'depository' || a.bankAccountId);
+            const other = f.accounts.filter((a) => !bank.includes(a));
+            return (
+              <>
+                <ul className="flex flex-col gap-2">
+                  {bank.map((a) => (
+                    <li key={a.id} className="flex flex-wrap items-end justify-between gap-3 border-t border-subtle pt-2 text-sm" data-testid="bank-feed-account">
+                      <span>
+                        <span className="font-semibold">{a.name}</span>{a.mask ? ` ····${a.mask}` : ''}
+                        <span className="block text-xs text-fg-3">{[a.subtype ?? a.type, `${a.lines} line(s) brought in`].filter(Boolean).join(' · ')}</span>
+                      </span>
+                      <ActionForm action={assignFeedAccountAction.bind(null, slug)} submit="Save" variant="secondary" hidden={{ id: a.id }} className="flex flex-wrap items-end gap-2">
+                        <Choose label="This account is" name="bankAccountId" id={`feed-${a.id}`} defaultValue={a.bankAccountId ?? ''}>
+                          <option value="">Not used</option>
+                          {targets.map((t) => <option key={t.id} value={t.id}>{t.kind === 'trust' ? 'Trust account' : 'Operating account'} ({t.label.split(' · ').slice(1).join(' · ')})</option>)}
+                        </Choose>
+                      </ActionForm>
+                    </li>
+                  ))}
+                </ul>
+                {other.length > 0 && (
+                  <details className="text-sm">
+                    <summary className="flex min-h-11 cursor-pointer items-center text-fg-2">Other accounts at this bank ({other.length}): loans, cards and investments are not used</summary>
+                    <p className="text-xs text-fg-3">{other.map((a) => `${a.name}${a.mask ? ` ····${a.mask}` : ''}`).join(' · ')}</p>
+                  </details>
+                )}
+              </>
+            );
+          })()}
+          <div className="flex flex-wrap gap-2">
+            {f.status === 'login_required'
+              ? <ConnectBank slug={slug} feedId={f.id} label="Reconnect" testId="bank-feed-reconnect" />
+              : <ActionForm action={syncBankFeedAction.bind(null, slug)} submit="Sync now" variant="secondary" hidden={{ id: f.id }} testId="bank-feed-sync" />}
+            <ActionForm action={disconnectBankFeedAction.bind(null, slug)} submit="Disconnect" variant="ghost" hidden={{ id: f.id }} confirm={`Disconnect ${f.institution ?? 'this bank'}? Rent Hatch stops receiving its transactions; lines already brought in stay.`} />
+          </div>
+        </div>
+      ))}
+
+      {feeds.length > 0 && !trustLinked && <Notice kind="info" className="mt-4">Choose which connected account is your trust account. Deposits are only checked against the trust account.</Notice>}
+
+      <div className="mt-4 flex flex-col gap-2">
+        {ready ? (
+          <>
+            <div><ConnectBank slug={slug} label={feeds.length ? 'Connect another bank' : 'Connect bank'} variant={feeds.length ? 'secondary' : 'primary'} testId="bank-feed-connect" /></div>
+            <p className="text-xs text-fg-3">Connected through Plaid. You sign in on your bank&apos;s own screen; Rent Hatch never sees your bank password and can only read transactions, not move money.</p>
+          </>
+        ) : <p className="text-sm text-fg-3">Bank feeds are not switched on for this server yet. Ask Rent Hatch support.</p>}
+      </div>
+    </Card>
+  );
+}
 
 const TITLE: Record<ConnectionKind, [string, string]> = {
   payments: ['Payments', 'How tenants pay rent.'],
@@ -20,13 +105,16 @@ const TITLE: Record<ConnectionKind, [string, string]> = {
 export default async function ConnectionsPage({ params }: { params: Promise<{ tenant: string }> }) {
   const { tenant: slug } = await params;
   const ctx = await pageContext(slug, 'settings.manage');
-  const [saved, gateway] = await Promise.all([listConnections(db, ctx.tenant.id), gatewayState(db, ctx.tenant.id)]);
+  const money = ctx.can('property.money');
+  const [saved, gateway, feeds, targets] = await Promise.all([listConnections(db, ctx.tenant.id), gatewayState(db, ctx.tenant.id), money ? listBankFeeds(db, ctx.tenant.id) : [], money ? feedTargets(db, ctx.tenant.id) : []]);
   const online = !!gateway?.enabled;
 
   return (
     <Page>
       <PageTitle title="Connections" sub="Connecting a service is optional. Every job here also works by hand, so you can start today and connect later." />
       <p className="text-sm"><Link href={`/${slug}/property/settings`} className="text-accent-text hover:underline">← Back to Settings</Link></p>
+
+      {money && <BankFeeds slug={slug} feeds={feeds} targets={targets} ready={plaidReady()} when={(v) => new Date(v).toLocaleString(ctx.tenant.locale, { timeZone: ctx.tenant.timezone, dateStyle: 'medium', timeStyle: 'short' })} />}
 
       {CONNECTION_KINDS.map((kind) => {
         const c = saved.find((x) => x.kind === kind);

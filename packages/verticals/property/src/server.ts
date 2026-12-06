@@ -27,3 +27,5 @@ export * from './infra/deposits';
 export * from './infra/owner-leads';
 export * from './infra/compliance';
 export * from './infra/dashboard';
+export * from './infra/bank-feed';
+export { plaidReady, plaidConfig, setPlaidTransport, PlaidError } from './infra/plaid';

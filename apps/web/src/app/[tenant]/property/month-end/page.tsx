@@ -1,7 +1,8 @@
 import Link from 'next/link';
-import { listOwnerStatements, reconciliationOverview } from '@rental/property/server';
+import { feedStatementLines, listOwnerStatements, reconciliationOverview } from '@rental/property/server';
 import { Card, CardHeader, EmptyState, PageTitle, Pill } from '@/components/kit/core';
 import { approveReconciliationAction, importStatementAction, issueStatementsAction, matchAction, minimumFeesAction, prepareReconciliationAction } from '@/server/actions/property';
+import { importFeedStatementAction } from '@/server/actions/bank-feed';
 import { db } from '@/server/db';
 import { pageContext } from '@/server/guards';
 import { ActionForm } from '../action-form';
@@ -21,6 +22,8 @@ export default async function MonthEndPage({ params }: { params: Promise<{ tenan
   const approver = ctx.can('property.approve');
   const last = lastMonth(today(ctx.tenant.timezone));
   const latest = months[0];
+  // The bank feed's lines for last month, when a connected account is the trust account.
+  const feed = money ? await feedStatementLines(db, ctx.tenant.id, last) : null;
 
   return (
     <Page>
@@ -35,8 +38,17 @@ export default async function MonthEndPage({ params }: { params: Promise<{ tenan
           )}
         </Step>
         <Step n={2} title="Import the trust bank statement" text="Copy the lines from your bank statement. Most match by themselves." done={latest?.period === last}>
+          {money && feed && (
+            <Panel label="Import from bank feed" title="Import last month from the bank feed" sub={`The bank feed has ${feed.lines} posted line(s) for ${last}${feed.pending ? ` (${feed.pending} still pending at the bank, left out)` : ''}, adding up to ${usd(feed.total)}. Enter the opening and closing balances from your statement: they must agree with the lines.`} action={importFeedStatementAction.bind(null, slug)} submit="Import from feed" testId="feed-statement-form" plus={false}>
+              <Text label="Month" name="period" id="feedPeriod" type="month" defaultValue={last} />
+              <div className="grid grid-cols-2 gap-3">
+                <Text label="Opening balance $" name="opening" id="feedOpening" inputMode="decimal" />
+                <Text label="Closing balance $" name="closing" id="feedClosing" inputMode="decimal" />
+              </div>
+            </Panel>
+          )}
           {money && (
-            <Panel label="Import bank statement" title="Import the bank statement" sub="One line each: date,amount,description. Money in positive, money out negative. No $ or commas in amounts." action={importStatementAction.bind(null, slug)} submit="Import" testId="statement-form" plus={false}>
+            <Panel label={feed ? 'Paste a statement instead' : 'Import bank statement'} title="Import the bank statement" sub="One line each: date,amount,description. Money in positive, money out negative. No $ or commas in amounts." action={importStatementAction.bind(null, slug)} submit="Import" testId="statement-form" variant={feed ? 'secondary' : 'primary'} plus={false}>
               <Text label="Month" name="period" type="month" defaultValue={last} />
               <div className="grid grid-cols-2 gap-3">
                 <Text label="Opening balance $" name="opening" inputMode="decimal" />

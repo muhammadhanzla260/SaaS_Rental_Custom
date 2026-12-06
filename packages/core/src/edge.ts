@@ -14,12 +14,12 @@ export const RESERVED_SLUGS = new Set([
   'api', 'app', 'admin', 'auth', 'invite', 'onboarding', 'sign-in', 'sign-up', 'register', 'settings', 'www',
   'help', 'support', 'status', 'billing', 'static', 'assets', 'files', 'l', 'crew', 'coach', 'public', 'docs',
   'owner', 'owner-invite', 'tenant', 'tenant-invite', 'job', 'rentals', 'apply', 'sign', 'console', 'platform', 'orgs', 'mail', 'blog', 'pricing', 'terms', 'privacy', 'quote', 'pay', 'q', 'print',
-  'access', 'account', 'login', 'logout', 'verify-email', 'reset-password', 'book', 'signin', 'signup', 'wp-admin', 'wp-login.php', 'xmlrpc.php', 'phpmyadmin',
+  'plaid', 'access', 'account', 'login', 'logout', 'verify-email', 'reset-password', 'book', 'signin', 'signup', 'wp-admin', 'wp-login.php', 'xmlrpc.php', 'phpmyadmin',
 ]);
 
 /** First path segments the app serves itself (everything else must be a workspace address). */
 export const APP_ROUTES = new Set([
-  'sign-in', 'sign-up', 'register', 'reset-password', 'verify-email', 'book', 'api', 'account', 'coach', 'console', 'invite', 'owner', 'owner-invite', 'tenant', 'tenant-invite', 'job', 'rentals', 'apply', 'sign', 'onboarding', 'orgs',
+  'sign-in', 'sign-up', 'register', 'reset-password', 'verify-email', 'book', 'api', 'account', 'coach', 'console', 'invite', 'owner', 'owner-invite', 'tenant', 'tenant-invite', 'job', 'rentals', 'apply', 'sign', 'onboarding', 'orgs', 'plaid',
   'print', 'privacy', 'q', 'terms', '_next', 'icon.svg', 'favicon.ico', 'robots.txt', 'sitemap.xml',
   'manifest.webmanifest', '.well-known',
 ]);
@@ -222,12 +222,12 @@ export type CspOptions = { nonce: string; dev?: boolean; reportUri?: string; /**
 export function buildCsp({ nonce, dev = false, reportUri, https = !dev }: CspOptions): string {
   const d: Record<string, string[]> = {
     'default-src': ["'self'"],
-    'script-src': ["'self'", `'nonce-${nonce}'`, "'strict-dynamic'", ...(dev ? ["'unsafe-eval'"] : [])],
+    'script-src': ["'self'", `'nonce-${nonce}'`, "'strict-dynamic'", 'https://cdn.plaid.com', ...(dev ? ["'unsafe-eval'"] : [])],
     'style-src': ["'self'", "'unsafe-inline'"],
     'img-src': ["'self'", 'data:', 'blob:', 'https://api.mapbox.com', 'https://*.stripe.com'],
     'font-src': ["'self'", 'data:'],
-    'connect-src': ["'self'", 'https://api.stripe.com', 'https://api.mapbox.com', 'https://events.mapbox.com', ...(dev ? ['ws:', 'wss:'] : [])],
-    'frame-src': ['https://js.stripe.com', 'https://hooks.stripe.com'],
+    'connect-src': ["'self'", 'https://api.stripe.com', 'https://api.mapbox.com', 'https://events.mapbox.com', 'https://sandbox.plaid.com', 'https://production.plaid.com', ...(dev ? ['ws:', 'wss:'] : [])],
+    'frame-src': ['https://js.stripe.com', 'https://hooks.stripe.com', 'https://cdn.plaid.com'],
     'worker-src': ["'self'", 'blob:'],
     'child-src': ['blob:'],
     'object-src': ["'none'"],

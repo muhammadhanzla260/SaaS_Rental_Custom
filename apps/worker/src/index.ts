@@ -27,7 +27,7 @@ import {
 import { dispatchDue } from '@rental/messaging';
 import { balanceCharger, expireLapsedHolds, reconcileStripe, syncQuickBooks } from '@rental/payments';
 import { carsEnabled, expireStaleHolds, registerCarMessages } from '@rental/cars/server';
-import { chargeMinimumFees, runAutopay, runPropertySchedule } from '@rental/property/server';
+import { chargeMinimumFees, plaidReady, runAutopay, runPropertySchedule, syncBankFeed } from '@rental/property/server';
 
 config({ path: resolve(import.meta.dirname, '../../../.env'), quiet: true });
 
@@ -57,6 +57,11 @@ const workspaceJobHandlers: Record<string, (tenantId: string) => Promise<void>> 
     // Autopay after rent is billed, so this month's rent is included.
     const taken = await runAutopay(app.db, tenantId);
     if (taken) console.log(`[property] ${tenantId}: ${taken} autopay payment(s) sent`);
+    // Bank feeds: new transactions, then the deposit check. A failing bank is marked on the feed, not here.
+    if (plaidReady()) {
+      const feed = await syncBankFeed(app.db, tenantId);
+      if (feed.added || feed.matched) console.log(`[property] ${tenantId}: ${feed.added} bank line(s), ${feed.matched} payment(s) marked deposited`);
+    }
   },
 
   /** Car holds that were never confirmed give their car back (only workspaces running car rental). */
