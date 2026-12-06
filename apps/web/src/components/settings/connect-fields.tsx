@@ -1,7 +1,10 @@
 'use client';
 
 import { MAIL_PRESETS, PAYMENT_PROVIDERS } from '@rental/core';
-import { Field, Input, RadioCards, Segmented, Select } from '@/components/kit';
+import { useRouter } from 'next/navigation';
+import { useState, useTransition } from 'react';
+import { Button, Field, Input, Pill, RadioCards, Segmented, Select, useToast } from '@/components/kit';
+import { removeStripeKeysAction } from '@/server/actions/payment-options';
 import { fid, type Scope } from '@/components/fields/scope';
 import { StripeConnectPanel, type StripeConnectInfo } from '@/components/settings/stripe-connect';
 
@@ -110,12 +113,79 @@ export function SmsFields({ s }: { s: Scope }) {
   );
 }
 
+/** Where the owner finds the two keys (kept here so the browser bundle does not pull in the Stripe server library). */
+const STRIPE_KEYS = { live: 'https://dashboard.stripe.com/apikeys', test: 'https://dashboard.stripe.com/test/apikeys', register: 'https://dashboard.stripe.com/register' };
+
+/**
+ * Stripe with the business's own account (every vertical), in one step: copy two keys, save. Rent Hatch checks them
+ * and creates the webhook in their Stripe account itself, so there is no signing secret to copy. The by-hand webhook
+ * stays only as a fallback, when Rent Hatch could not add it (a restricted key, say).
+ */
+function StripeKeysSetup({ s, m, stripe }: { s: Scope; m: ConnectDraft['payments']; stripe?: StripeProp }) {
+  const router = useRouter();
+  const toast = useToast();
+  const [pending, start] = useTransition();
+  const [confirm, setConfirm] = useState(false);
+  const step = 'grid size-6 shrink-0 place-items-center rounded-full bg-accent-soft text-xs font-bold text-accent';
+  const link = 'font-semibold text-accent hover:underline';
+  return (
+    <div className="anim-rise flex flex-col gap-5">
+      {m.hasSecret && (
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-[var(--radius-card)] border border-subtle bg-sunken p-4">
+          <div className="flex min-w-0 flex-col gap-1">
+            <span className="flex items-center gap-2 text-sm font-semibold text-fg">Stripe is connected <Pill tone={m.keyMode === 'live' ? 'success' : 'warning'}>{m.keyMode === 'live' ? 'Live' : 'Test mode'}</Pill></span>
+            <span className="text-[13px] text-fg-2">
+              {m.hasWebhookSecret
+                ? (m.lastEventAt ? `Stripe updates are on. Last update: ${new Date(m.lastEventAt).toLocaleString()}.` : 'Stripe updates are on (Rent Hatch set them up).')
+                : 'Stripe updates are not on yet, so payments are checked every 15 minutes. Press Save to try again.'}
+            </span>
+          </div>
+          {stripe && !stripe.readOnly && (confirm ? (
+            <span className="inline-flex items-center gap-3 text-[13px]">
+              <span className="text-fg-2">Remove Stripe? Customers can no longer pay by card.</span>
+              <button type="button" className="font-semibold text-danger hover:underline" disabled={pending}
+                onClick={() => start(async () => { const r = await removeStripeKeysAction(stripe.slug, stripe.locationId ?? null); setConfirm(false); toast(r.ok ? r.message ?? 'Removed.' : r.error ?? 'Something went wrong.', r.ok ? 'ok' : 'error'); if (r.ok) router.refresh(); })}>Yes, remove</button>
+              <button type="button" className="font-semibold text-fg-2 hover:text-fg" onClick={() => setConfirm(false)}>Keep</button>
+            </span>
+          ) : <Button size="sm" variant="secondary" onClick={() => setConfirm(true)}>Remove Stripe</Button>)}
+        </div>
+      )}
+      <ol className="flex flex-col gap-3 text-[13px] text-fg-2">
+        <li className="flex gap-3"><span className={step}>1</span><span>
+          Open <a className={link} href={STRIPE_KEYS.live} target="_blank" rel="noopener noreferrer">Stripe → Developers → API keys ↗</a>.
+          {' '}Testing first? Open the <a className={link} href={STRIPE_KEYS.test} target="_blank" rel="noopener noreferrer">test keys ↗</a> instead.
+          {' '}No Stripe account yet? <a className={link} href={STRIPE_KEYS.register} target="_blank" rel="noopener noreferrer">Create one ↗</a> (free, about 10 minutes).
+        </span></li>
+        <li className="flex gap-3"><span className={step}>2</span><span>Copy the <strong className="text-fg">Publishable key</strong> (starts with pk_) and paste it below.</span></li>
+        <li className="flex gap-3"><span className={step}>3</span><span>Press <strong className="text-fg">Reveal</strong> on the <strong className="text-fg">Secret key</strong> (starts with sk_), copy it and paste it below.</span></li>
+        <li className="flex gap-3"><span className={step}>4</span><span>Save. Rent Hatch checks the keys and connects Stripe&apos;s payment updates for you. Nothing else to set up.</span></li>
+      </ol>
+      <div className="grid grid-cols-1 gap-5 sm:grid-cols-2">
+        <T s={s} name="publishableKey" label="Publishable key" mono placeholder="pk_live_…" />
+        <Secret s={s} name="secretKey" label="Secret key" saved={m.hasSecret} hint="Encrypted. Never shown again." placeholder="sk_live_…" />
+      </div>
+      {m.hasSecret && !m.hasWebhookSecret && m.webhookUrl && (
+        <details className="rounded-[var(--radius-card)] border border-subtle p-4 text-[13px] text-fg-2">
+          <summary className="cursor-pointer font-semibold text-fg">Set up Stripe updates by hand instead</summary>
+          <div className="mt-3 flex flex-col gap-3">
+            <p>In Stripe → Developers → Webhooks, add this address with the events <span className="mono">payment_intent.succeeded</span>, <span className="mono">charge.refunded</span> and <span className="mono">charge.dispute.*</span>, then paste the signing secret below.</p>
+            <Input readOnly mono value={m.webhookUrl} aria-label="Webhook address for Stripe" onFocus={(e) => e.currentTarget.select()} />
+            <Secret s={s} name="webhookSecret" label="Signing secret" saved={false} hint="Starts with whsec_. Encrypted, never shown again." placeholder="whsec_…" />
+          </div>
+        </details>
+      )}
+    </div>
+  );
+}
+
 /**
  * Card payments. Where Connect with Stripe is set up (`stripe.info.ready`), Stripe is one button: no key fields. The key
  * fields stay only for a workspace that already runs on pasted keys, or a server without Connect.
  * `stripe.location`: a location uses the workspace's connected Stripe account, so there is nothing to connect here.
  */
-export function PaymentFields({ s, stripe }: { s: Scope; stripe?: { slug: string; info: StripeConnectInfo; readOnly?: boolean; location?: boolean } }) {
+type StripeProp = { slug: string; info: StripeConnectInfo; readOnly?: boolean; location?: boolean; locationId?: string | null };
+
+export function PaymentFields({ s, stripe }: { s: Scope; stripe?: StripeProp }) {
   const m = s.v as ConnectDraft['payments'];
   const plugAndPlay = !!stripe?.info.ready && !stripe.info.legacyKeys && !(stripe.location && m.hasSecret);
   return (
@@ -126,24 +196,7 @@ export function PaymentFields({ s, stripe }: { s: Scope; stripe?: { slug: string
           ? <p className="anim-rise rounded-[var(--radius-card)] border border-subtle bg-sunken p-4 text-[13px] text-fg-2">Locations take cards through the workspace&apos;s Stripe account (Settings › Payments › Connect with Stripe). Switch off &quot;Use a separate payment account here&quot; to use it for this location.</p>
           : <div className="anim-rise"><StripeConnectPanel slug={stripe!.slug} info={stripe!.info} readOnly={stripe!.readOnly} /></div>
       )}
-      {m.provider === 'stripe' && !plugAndPlay && (
-        <div className="anim-rise grid grid-cols-1 gap-5 sm:grid-cols-2">
-          <T s={s} name="publishableKey" label="Publishable key" mono placeholder="pk_test_…" />
-          <Secret s={s} name="secretKey" label="Secret key" saved={m.hasSecret} hint="Use a test key (sk_test_) until you go live." placeholder="sk_test_…" />
-          {m.keyMode && <p className="text-[13px] text-fg-2 sm:col-span-2">Saved key is in <strong className="text-fg">{m.keyMode}</strong> mode.</p>}
-          {m.webhookUrl && (
-            <div className="flex flex-col gap-3 rounded-[var(--radius-card)] border border-subtle bg-sunken p-4 sm:col-span-2">
-              <div>
-                <p className="text-sm font-semibold text-fg">Let Stripe tell us about payments, refunds and disputes</p>
-                <p className="mt-1 text-[13px] text-fg-2">In Stripe → Developers → Webhooks, add this address and pick the events <span className="mono">payment_intent.succeeded</span>, <span className="mono">charge.refunded</span> and <span className="mono">charge.dispute.*</span>. Then paste the signing secret Stripe shows below. Optional, but disputes reach you within seconds instead of within 15 minutes.</p>
-              </div>
-              <Input readOnly mono value={m.webhookUrl} aria-label="Webhook address for Stripe" onFocus={(e) => e.currentTarget.select()} />
-              <Secret s={s} name="webhookSecret" label="Signing secret" saved={!!m.hasWebhookSecret} hint="Starts with whsec_. Encrypted, never shown again." placeholder="whsec_…" />
-              <p className="text-[13px] text-fg-2">{m.lastEventAt ? `Last message from Stripe: ${new Date(m.lastEventAt).toLocaleString()}.` : m.hasWebhookSecret ? 'No message from Stripe yet. Use "Send test event" in Stripe to check.' : 'Not set up yet.'}</p>
-            </div>
-          )}
-        </div>
-      )}
+      {m.provider === 'stripe' && !plugAndPlay && <StripeKeysSetup s={s} m={m} stripe={stripe} />}
       {m.provider === 'ipos' && (
         <div className="anim-rise grid grid-cols-1 gap-5 sm:grid-cols-2">
           <T s={s} name="merchantId" label="Terminal ID (TPN)" mono />

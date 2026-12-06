@@ -35,7 +35,7 @@ export default async function PaymentsPage({ params, searchParams }: { params: P
   const checks: CheckItem[] = [];
   const online = options.filter((o) => o.enabled);
   checks.push(cardState === 'none'
-    ? { tone: 'info', text: plugAndPlay ? 'Cards are not connected yet: press Connect with Stripe above. Until then customers can pay the other ways below.' : 'Cards are not connected. That is fine: customers can still pay the other ways below.', fix: plugAndPlay ? undefined : { label: 'Connect cards', href: `/${slug}/settings/workspace?tab=payments` } }
+    ? { tone: 'info', text: plugAndPlay ? 'Cards are not connected yet: press Connect with Stripe above. Until then customers can pay the other ways below.' : 'Cards are not connected. That is fine: customers can still pay the other ways below.', fix: plugAndPlay ? undefined : { label: 'Set up card payments', href: `/${slug}/settings/workspace?tab=payments` } }
     : cardState === 'test'
       ? { tone: 'warning', text: 'Cards are connected in test mode. Customers can try the checkout, but no real money moves.', fix: { label: 'Card settings', href: `/${slug}/settings/workspace?tab=payments` } }
       : { tone: 'ok', text: 'Cards are connected and live.' });

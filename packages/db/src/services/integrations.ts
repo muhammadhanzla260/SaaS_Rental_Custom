@@ -276,3 +276,22 @@ export function disconnectStripeAccount(db: Db, tenantId: string, actor: Actor, 
     return row ? stripPayment(row) : null;
   });
 }
+
+// ---- Stripe with the owner's own keys, set up in one step (payment plan, plug and play) ---------------------------
+
+/** Store the signing secret of the webhook Rent Hatch created in the owner's Stripe account. */
+export function saveStripeWebhookSecret(db: Db, tenantId: string, accountId: string, secret: string) {
+  return withTenant(db, tenantId, (tx) =>
+    tx.update(paymentAccounts).set({ webhookSecretEnc: encryptSecret(secret) }).where(and(eq(paymentAccounts.tenantId, tenantId), eq(paymentAccounts.id, accountId))));
+}
+
+/** The owner removed Stripe (pasted keys): forget the keys and the webhook secret. The webhook address token stays, so a reconnect keeps the same address. */
+export function removeStripeKeys(db: Db, tenantId: string, actor: Actor, accountId: string) {
+  return withTenant(db, tenantId, async (tx) => {
+    const [row] = await tx.update(paymentAccounts)
+      .set({ provider: 'manual', publishableKey: null, secretEnc: null, webhookSecretEnc: null, keyMode: null, lastEventAt: null })
+      .where(and(eq(paymentAccounts.tenantId, tenantId), eq(paymentAccounts.id, accountId), eq(paymentAccounts.connectionMode, 'keys'))).returning();
+    if (row) await audit(tx, tenantId, actor, { type: 'payment_account', id: row.id }, 'integrations.stripe_keys_removed', {});
+    return row ? stripPayment(row) : null;
+  });
+}

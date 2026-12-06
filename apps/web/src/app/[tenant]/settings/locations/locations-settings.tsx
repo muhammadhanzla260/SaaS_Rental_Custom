@@ -24,7 +24,7 @@ type Tab = 'general' | 'tax' | 'area' | 'payments';
 export type LocationRow = {
   id: string; name: string; code: string; timezone: string; phone: string; email: string; address: Record<string, unknown>;
   loadingNotes: string; isPrimary: boolean; isActive: boolean; settings: LocationSettings; taxPercent: number;
-  payments: { provider: 'manual' | 'stripe' | 'ipos'; publishableKey: string; merchantId: string; hasSecret: boolean; keyMode: string | null } | null;
+  payments: { provider: 'manual' | 'stripe' | 'ipos'; publishableKey: string; merchantId: string; hasSecret: boolean; keyMode: string | null; hasWebhookSecret: boolean; lastEventAt: string | null } | null;
   ready: boolean;
 };
 
@@ -329,7 +329,7 @@ function LocationPayments({ slug, row, readOnly, stripe }: Props & { row: Locati
   const after = useAfterSave();
   const initial = useMemo(() => ({
     own: !!row.payments,
-    payments: { provider: row.payments?.provider ?? 'stripe', publishableKey: row.payments?.publishableKey ?? '', secretKey: '', merchantId: row.payments?.merchantId ?? '', hasSecret: !!row.payments?.hasSecret, keyMode: row.payments?.keyMode ?? null },
+    payments: { provider: row.payments?.provider ?? 'stripe', publishableKey: row.payments?.publishableKey ?? '', secretKey: '', merchantId: row.payments?.merchantId ?? '', hasSecret: !!row.payments?.hasSecret, keyMode: row.payments?.keyMode ?? null, hasWebhookSecret: !!row.payments?.hasWebhookSecret, lastEventAt: row.payments?.lastEventAt ?? null },
   }), [row]);
   const form = useForm(initial);
   const v = form.values;
@@ -344,7 +344,7 @@ function LocationPayments({ slug, row, readOnly, stripe }: Props & { row: Locati
   return (
     <div className="flex flex-col gap-6">
       <Toggle checked={v.own} onChange={(x) => form.set('own', x)} label="Use a separate payment account here" sub="Off: payments for this location go to the organization's gateway." />
-      {v.own && <PaymentFields s={scope(form, 'payments')} stripe={{ slug, info: stripe, readOnly, location: true }} />}
+      {v.own && <PaymentFields s={scope(form, 'payments')} stripe={{ slug, info: stripe, readOnly, location: true, locationId: row.id }} />}
       {form.status?.kind === 'error' && <p role="alert" className="text-sm font-medium text-danger">{form.status.text}</p>}
       <SaveBar dirty={form.dirty} pending={form.pending} onSave={save} onDiscard={() => form.reset(initial)} readOnly={readOnly} />
     </div>

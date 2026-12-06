@@ -7,6 +7,7 @@ import { connectAuthorizeUrl, connectConfigured, revokeConnect, signConnectState
 import { invalid, type ActionResult } from '@/lib/result';
 import { requireSettingsAccess } from '../context';
 import { db } from '../db';
+import { removeStripe } from '../stripe-check';
 import { run } from './run';
 
 const refresh = (slug: string) => revalidatePath(`/${slug}/settings/payments`);
@@ -83,6 +84,18 @@ export async function startStripeConnectAction(slug: string): Promise<ActionResu
     const base = process.env.APP_URL || process.env.BETTER_AUTH_URL || '';
     const state = signConnectState({ tenantId: ctx.tenant.id, slug, userId: ctx.user.id });
     return { ok: true, data: { url: connectAuthorizeUrl(state, `${base}/api/stripe/connect/callback`, ctx.tenant.email ?? ctx.user.email) } };
+  });
+}
+
+/** Remove Stripe that runs on the owner's own keys: Rent Hatch's webhook leaves their account and the keys are forgotten. */
+export async function removeStripeKeysAction(slug: string, locationId?: string | null): Promise<ActionResult> {
+  return run(async () => {
+    const ctx = await requireSettingsAccess(slug);
+    const acc = (await getIntegrations(db, ctx.tenant.id)).payments.find((a) => (a.locationId ?? null) === (locationId ?? null));
+    if (!acc || acc.provider !== 'stripe' || acc.connectionMode === 'connect') return { ok: false, error: 'Stripe is not set up here.' };
+    await removeStripe(ctx.tenant.id, ctx.actor, acc);
+    refresh(slug);
+    return { ok: true, message: 'Stripe is removed. Customers can still pay the other ways you offer.' };
   });
 }
 

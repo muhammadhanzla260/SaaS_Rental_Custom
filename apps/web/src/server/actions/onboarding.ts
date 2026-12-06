@@ -14,7 +14,7 @@ import { invalid, type ActionResult } from '@/lib/result';
 import { requirePermission } from '../context';
 import { db } from '../db';
 import { sendInviteEmail } from '../invite-mail';
-import { checkStripeKeys } from '../stripe-check';
+import { checkStripeKeys, connectStripeWebhook, dropOldStripeWebhook } from '../stripe-check';
 import { readUpload, run } from './run';
 
 const done = (slug: string) => revalidatePath(`/onboarding/${slug}`);
@@ -65,9 +65,12 @@ export async function saveConnectStepAction(slug: string, input: unknown): Promi
     const ctx = await requirePermission(slug, 'settings.manage');
     const parsed = connectStepSchema.safeParse(input);
     if (!parsed.success) return invalid(parsed.error);
-    const stripe = await checkStripeKeys(parsed.data.payments, (await getIntegrations(db, ctx.tenant.id)).orgPayments);
+    const saved = (await getIntegrations(db, ctx.tenant.id)).orgPayments;
+    const stripe = await checkStripeKeys(parsed.data.payments, saved);
     if (!stripe.ok) return stripe.result;
+    await dropOldStripeWebhook(ctx.tenant.id, saved, parsed.data.payments);
     await saveConnectStep(db, ctx.tenant.id, ctx.actor, parsed.data);
+    if (parsed.data.payments.provider === 'stripe') await connectStripeWebhook(ctx.tenant.id, null, parsed.data.payments.secretKey).catch(() => null);
     await markOnboarding(db, ctx.tenant.id, 'connect', 'done', 4);
     done(slug);
     return { ok: true };

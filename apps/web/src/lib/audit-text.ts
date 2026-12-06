@@ -24,6 +24,7 @@ const LABELS: Record<string, string> = {
   'integrations.sms_saved': 'saved text-message settings',
   'integrations.payments_saved': 'saved card payment settings',
   'integrations.payments_removed': 'removed a location payment account',
+  'integrations.stripe_keys_removed': 'removed Stripe (card payments)',
   'platform.org_updated': 'edited the organization',
   'platform.org_suspended': 'suspended the organization',
   'platform.org_reactivated': 'reactivated the organization',

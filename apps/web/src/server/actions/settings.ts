@@ -15,7 +15,7 @@ import { invalid, type ActionResult } from '@/lib/result';
 import { requirePermission, requireSettingsAccess } from '../context';
 import { db } from '../db';
 import { sendInviteEmail } from '../invite-mail';
-import { checkStripeKeys } from '../stripe-check';
+import { checkStripeKeys, connectStripeWebhook, dropOldStripeWebhook } from '../stripe-check';
 import { quoteTravelFee } from '../travel';
 import { readUpload, run } from './run';
 
@@ -81,11 +81,14 @@ export async function savePaymentsAction(slug: string, input: unknown): Promise<
     const ctx = await requireSettingsAccess(slug);
     const parsed = z.object({ payments: paymentAccountSchema }).safeParse(input);
     if (!parsed.success) return invalid(parsed.error);
-    const stripe = await checkStripeKeys(parsed.data.payments, (await getIntegrations(db, ctx.tenant.id)).orgPayments);
+    const saved = (await getIntegrations(db, ctx.tenant.id)).orgPayments;
+    const stripe = await checkStripeKeys(parsed.data.payments, saved);
     if (!stripe.ok) return stripe.result;
+    await dropOldStripeWebhook(ctx.tenant.id, saved, parsed.data.payments);
     await savePaymentAccount(db, ctx.tenant.id, ctx.actor, null, parsed.data.payments);
+    const hook = parsed.data.payments.provider === 'stripe' ? await connectStripeWebhook(ctx.tenant.id, null, parsed.data.payments.secretKey) : null;
     refresh(slug);
-    return { ok: true, message: stripe.account ? `Saved. Stripe is connected to ${stripe.account}.` : 'Payment settings saved.' };
+    return { ok: true, message: [stripe.account ? `Saved. Stripe is connected to ${stripe.account}.` : 'Payment settings saved.', hook].filter(Boolean).join(' ') };
   });
 }
 
@@ -166,10 +169,12 @@ export async function saveLocationPaymentsAction(slug: string, locationId: strin
     const saved = (await getIntegrations(db, ctx.tenant.id)).payments.find((p) => p.locationId === locationId);
     const stripe = await checkStripeKeys(parsed.data.own ? parsed.data.payments : undefined, saved);
     if (!stripe.ok) return stripe.result;
+    await dropOldStripeWebhook(ctx.tenant.id, saved, parsed.data.own ? parsed.data.payments : ({ provider: 'manual' } as typeof parsed.data.payments));
     if (parsed.data.own && parsed.data.payments) await savePaymentAccount(db, ctx.tenant.id, ctx.actor, locationId, parsed.data.payments);
     if (!parsed.data.own) await removeLocationPaymentAccount(db, ctx.tenant.id, ctx.actor, locationId);
+    const hook = parsed.data.own && parsed.data.payments?.provider === 'stripe' ? await connectStripeWebhook(ctx.tenant.id, locationId, parsed.data.payments.secretKey) : null;
     refresh(slug);
-    return { ok: true, message: stripe.account ? `Saved. This location's Stripe is ${stripe.account}.` : 'Payment gateway saved for this location.' };
+    return { ok: true, message: [stripe.account ? `Saved. This location's Stripe is ${stripe.account}.` : 'Payment gateway saved for this location.', hook].filter(Boolean).join(' ') };
   });
 }
 

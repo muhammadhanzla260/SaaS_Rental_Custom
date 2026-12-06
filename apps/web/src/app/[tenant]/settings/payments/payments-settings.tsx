@@ -93,7 +93,7 @@ export function PaymentsSettings({ slug, rows, cardState, checks, extras, connec
               {/* Keys only where Connect is not set up, or for a workspace still on its pasted keys. */}
               {(!connect.ready || connect.legacyKeys) && (
                 <Link href={`/${slug}/settings/workspace?tab=payments`} className="press inline-flex h-9 items-center rounded-[var(--radius-control)] border border-control bg-surface px-3 text-sm font-semibold text-fg hover:bg-hover">
-                  {cardState === 'none' ? 'Connect cards' : 'Card settings'}
+                  {cardState === 'none' ? 'Set up card payments' : 'Card settings'}
                 </Link>
               )}
             </div>
