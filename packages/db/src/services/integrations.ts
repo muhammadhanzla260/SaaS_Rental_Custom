@@ -124,6 +124,12 @@ async function upsertPaymentTx(tx: Tx, tenantId: string, actor: Actor, locationI
   const [existing] = await tx.select().from(paymentAccounts).where(scopeWhere(paymentAccounts, locationId)).limit(1);
   const none = input.provider === 'manual';
   const key = input.secretKey || null;
+  // An account linked with Connect with Stripe changes only through Connect and Disconnect: a settings form saved
+  // around it (onboarding, Workspace › Payments) must not half-unlink it.
+  if (existing?.connectionMode === 'connect' && existing.stripeAccountId) return stripPayment(existing);
+  // Stripe picked but no key: the owner links Stripe with the Connect button, so there is nothing to store yet. Storing
+  // an empty Stripe account here would stand in front of the workspace's account and switch card payments off.
+  if (input.provider === 'stripe' && !key && !(existing?.provider === 'stripe' && existing.secretEnc)) return existing ? stripPayment(existing) : null;
   const values = {
     provider: input.provider,
     merchantId: input.provider === 'ipos' ? input.merchantId ?? existing?.merchantId ?? null : null,

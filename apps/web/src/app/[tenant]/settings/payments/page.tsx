@@ -1,7 +1,7 @@
 import { getIntegrations, listPaymentOptions } from '@rental/db';
 import { kindInfo } from '@rental/core';
-import { connectConfigured } from '@rental/payments';
 import { pageContext } from '@/server/guards';
+import { stripeConnectInfo } from '@/server/stripe-check';
 import { db } from '@/server/db';
 import { PaymentsSettings, type CheckItem, type OptionRow } from './payments-settings';
 
@@ -12,7 +12,7 @@ const STRIPE_RESULT: Record<string, { kind: 'success' | 'warning' | 'danger'; te
   'connected-pending': { kind: 'warning', text: 'Stripe is connected, but Stripe still needs a few details from you before cards can be charged. Finish them in your Stripe dashboard.' },
   cancelled: { kind: 'warning', text: 'You cancelled on the Stripe page. Nothing changed.' },
   expired: { kind: 'warning', text: 'That Stripe link expired or was already used. Press Connect with Stripe again.' },
-  failed: { kind: 'danger', text: 'Stripe could not be connected. Try again, or use your own API keys under Card settings.' },
+  failed: { kind: 'danger', text: 'Stripe could not be connected. Try again in a minute; if it keeps failing, contact Rent Hatch support.' },
 };
 
 export default async function PaymentsPage({ params, searchParams }: { params: Promise<{ tenant: string }>; searchParams: Promise<{ stripe?: string }> }) {
@@ -21,7 +21,10 @@ export default async function PaymentsPage({ params, searchParams }: { params: P
   const ctx = await pageContext(slug, 'settings.manage');
   const [options, integrations] = await Promise.all([listPaymentOptions(db, ctx.tenant.id), getIntegrations(db, ctx.tenant.id)]);
   const card = integrations.orgPayments;
-  const cardState: 'none' | 'test' | 'live' = card?.provider === 'stripe' && card.hasSecret ? (card.keyMode === 'live' ? 'live' : 'test') : 'none';
+  const connect = stripeConnectInfo(card);
+  // Cards work with pasted keys (from before Connect) or a Connect-linked account.
+  const cardState: 'none' | 'test' | 'live' = connect.connected ? connect.mode ?? 'test' : card?.provider === 'stripe' && card.hasSecret ? (card.keyMode === 'live' ? 'live' : 'test') : 'none';
+  const plugAndPlay = connect.ready && !connect.legacyKeys;
 
   const rows: OptionRow[] = options.map((o) => ({
     id: o.id, kind: o.kind as OptionRow['kind'], label: o.label, instructions: o.instructions ?? '', enabled: o.enabled,
@@ -32,7 +35,7 @@ export default async function PaymentsPage({ params, searchParams }: { params: P
   const checks: CheckItem[] = [];
   const online = options.filter((o) => o.enabled);
   checks.push(cardState === 'none'
-    ? { tone: 'info', text: 'Cards are not connected. That is fine: customers can still pay the other ways below.', fix: { label: 'Connect cards', href: `/${slug}/settings/workspace?tab=payments` } }
+    ? { tone: 'info', text: plugAndPlay ? 'Cards are not connected yet: press Connect with Stripe above. Until then customers can pay the other ways below.' : 'Cards are not connected. That is fine: customers can still pay the other ways below.', fix: plugAndPlay ? undefined : { label: 'Connect cards', href: `/${slug}/settings/workspace?tab=payments` } }
     : cardState === 'test'
       ? { tone: 'warning', text: 'Cards are connected in test mode. Customers can try the checkout, but no real money moves.', fix: { label: 'Card settings', href: `/${slug}/settings/workspace?tab=payments` } }
       : { tone: 'ok', text: 'Cards are connected and live.' });
@@ -48,10 +51,9 @@ export default async function PaymentsPage({ params, searchParams }: { params: P
     checks.push({ tone: 'info', text: '"Pay the driver" works best when your crew records what they collect on the order.' });
   }
 
-  const connect = { ready: connectConfigured(), connected: card?.connectionMode === 'connect' && !!card.stripeAccountId, account: card?.stripeAccountId ?? null };
   return (
     <PaymentsSettings
-      slug={slug} rows={rows} cardState={connect.connected ? (card?.keyMode === 'live' ? 'live' : 'test') : cardState} checks={checks} extras={ctx.prefs.payments}
+      slug={slug} rows={rows} cardState={cardState} checks={checks} extras={ctx.prefs.payments}
       connect={connect} result={STRIPE_RESULT[sp.stripe ?? ''] ?? null} readOnly={ctx.readOnly}
     />
   );

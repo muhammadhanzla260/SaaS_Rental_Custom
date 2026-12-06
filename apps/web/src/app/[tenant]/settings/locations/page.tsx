@@ -1,4 +1,5 @@
 import { getIntegrations, getNextNumbers, listLocations } from '@rental/db';
+import { stripeConnectInfo } from '@/server/stripe-check';
 import { formatPhone, parseLocationSettings } from '@rental/core';
 import { pageContext } from '@/server/guards';
 import { db } from '@/server/db';
@@ -43,6 +44,7 @@ export default async function LocationsPage({ params, searchParams }: { params: 
       orgName={tenant.name}
       currency={tenant.currency}
       orgTimezone={tenant.timezone}
+      stripe={stripeConnectInfo(integrations.orgPayments)}
       readOnly={ctx.readOnly}
     />
   );

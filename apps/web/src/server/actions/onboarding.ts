@@ -7,7 +7,7 @@ import {
   type OnboardingStepKey, type Role,
 } from '@rental/core';
 import {
-  createInvitations, launchWorkspace, listLocations, markOnboarding, saveBrandStep, saveConnectStep, saveLogo, saveProfileStep, saveWarehouseStep,
+  createInvitations, getIntegrations, launchWorkspace, listLocations, markOnboarding, saveBrandStep, saveConnectStep, saveLogo, saveProfileStep, saveWarehouseStep,
 } from '@rental/db';
 import { createVehicle, startCarRental } from '@rental/cars/server';
 import { invalid, type ActionResult } from '@/lib/result';
@@ -65,7 +65,7 @@ export async function saveConnectStepAction(slug: string, input: unknown): Promi
     const ctx = await requirePermission(slug, 'settings.manage');
     const parsed = connectStepSchema.safeParse(input);
     if (!parsed.success) return invalid(parsed.error);
-    const stripe = await checkStripeKeys(parsed.data.payments);
+    const stripe = await checkStripeKeys(parsed.data.payments, (await getIntegrations(db, ctx.tenant.id)).orgPayments);
     if (!stripe.ok) return stripe.result;
     await saveConnectStep(db, ctx.tenant.id, ctx.actor, parsed.data);
     await markOnboarding(db, ctx.tenant.id, 'connect', 'done', 4);

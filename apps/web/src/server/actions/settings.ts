@@ -7,7 +7,7 @@ import {
   mailAccountSchema, paymentAccountSchema, profileStepSchema, renderPrefix, ROLES, type DocumentKind, type Role,
 } from '@rental/core';
 import {
-  createInvitation, createLocation, deleteLocation, getNextNumbers, removeLocationMailAccount, removeLocationPaymentAccount, resendInvitation, revokeInvitation,
+  createInvitation, createLocation, deleteLocation, getIntegrations, getNextNumbers, removeLocationMailAccount, removeLocationPaymentAccount, resendInvitation, revokeInvitation,
   saveLogo, saveMailAccount, savePaymentAccount, saveProfileStep, setNextNumber, setSetupItem, updateBrand, updateLocation,
   updateMember, updatePreferences,
 } from '@rental/db';
@@ -81,7 +81,7 @@ export async function savePaymentsAction(slug: string, input: unknown): Promise<
     const ctx = await requireSettingsAccess(slug);
     const parsed = z.object({ payments: paymentAccountSchema }).safeParse(input);
     if (!parsed.success) return invalid(parsed.error);
-    const stripe = await checkStripeKeys(parsed.data.payments);
+    const stripe = await checkStripeKeys(parsed.data.payments, (await getIntegrations(db, ctx.tenant.id)).orgPayments);
     if (!stripe.ok) return stripe.result;
     await savePaymentAccount(db, ctx.tenant.id, ctx.actor, null, parsed.data.payments);
     refresh(slug);
@@ -163,7 +163,8 @@ export async function saveLocationPaymentsAction(slug: string, locationId: strin
     const ctx = await requireSettingsAccess(slug);
     const parsed = locPay.safeParse(input);
     if (!parsed.success) return invalid(parsed.error);
-    const stripe = await checkStripeKeys(parsed.data.own ? parsed.data.payments : undefined);
+    const saved = (await getIntegrations(db, ctx.tenant.id)).payments.find((p) => p.locationId === locationId);
+    const stripe = await checkStripeKeys(parsed.data.own ? parsed.data.payments : undefined, saved);
     if (!stripe.ok) return stripe.result;
     if (parsed.data.own && parsed.data.payments) await savePaymentAccount(db, ctx.tenant.id, ctx.actor, locationId, parsed.data.payments);
     if (!parsed.data.own) await removeLocationPaymentAccount(db, ctx.tenant.id, ctx.actor, locationId);

@@ -79,7 +79,7 @@ export async function savePaymentExtrasAction(slug: string, input: unknown): Pro
 export async function startStripeConnectAction(slug: string): Promise<ActionResult<{ url: string }>> {
   return run<{ url: string }>(async () => {
     const ctx = await requireSettingsAccess(slug);
-    if (!connectConfigured()) return { ok: false, error: 'Connect with Stripe is not set up on this server yet. Use your own API keys for now.' };
+    if (!connectConfigured()) return { ok: false, error: 'Card payments are not switched on for Rent Hatch yet. Contact Rent Hatch support.' };
     const base = process.env.APP_URL || process.env.BETTER_AUTH_URL || '';
     const state = signConnectState({ tenantId: ctx.tenant.id, slug, userId: ctx.user.id });
     return { ok: true, data: { url: connectAuthorizeUrl(state, `${base}/api/stripe/connect/callback`, ctx.tenant.email ?? ctx.user.email) } };

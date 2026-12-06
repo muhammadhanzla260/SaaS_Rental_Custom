@@ -13,6 +13,7 @@ import { AddressBlock } from '@/components/fields/address';
 import { scope } from '@/components/fields/scope';
 import { localTime, TimezoneSelect, zoneLabel } from '@/components/fields/timezone-select';
 import { PaymentFields } from '@/components/settings/connect-fields';
+import type { StripeConnectInfo } from '@/components/settings/stripe-connect';
 import { PageBody, Topbar } from '@/components/shell/app-shell';
 import { useForm } from '@/lib/form';
 import { zodFieldErrors } from '@/lib/result';
@@ -32,6 +33,7 @@ type Props = {
   nextNumbers: { quote: number; invoice: number; receipt: number } | null;
   orgDefaults: { freeMiles: number; rateStaffed: number; rateDropoff: number };
   orgName: string; currency: string; orgTimezone: string; readOnly: boolean;
+  stripe: StripeConnectInfo;
 };
 
 const blankRow = (tz: string): LocationRow => ({
@@ -323,7 +325,7 @@ function TaxNumbering({ slug, row, numbering, nextNumbers, readOnly }: Props & {
   );
 }
 
-function LocationPayments({ slug, row, readOnly }: Props & { row: LocationRow }) {
+function LocationPayments({ slug, row, readOnly, stripe }: Props & { row: LocationRow }) {
   const after = useAfterSave();
   const initial = useMemo(() => ({
     own: !!row.payments,
@@ -342,7 +344,7 @@ function LocationPayments({ slug, row, readOnly }: Props & { row: LocationRow })
   return (
     <div className="flex flex-col gap-6">
       <Toggle checked={v.own} onChange={(x) => form.set('own', x)} label="Use a separate payment account here" sub="Off: payments for this location go to the organization's gateway." />
-      {v.own && <PaymentFields s={scope(form, 'payments')} />}
+      {v.own && <PaymentFields s={scope(form, 'payments')} stripe={{ slug, info: stripe, readOnly, location: true }} />}
       {form.status?.kind === 'error' && <p role="alert" className="text-sm font-medium text-danger">{form.status.text}</p>}
       <SaveBar dirty={form.dirty} pending={form.pending} onSave={save} onDiscard={() => form.reset(initial)} readOnly={readOnly} />
     </div>

@@ -3,6 +3,7 @@ import { themeCss, type Corners } from '@rental/core';
 import { getIntegrations, listLocations, listTeam } from '@rental/db';
 import { fileUrl } from '@/lib/urls';
 import { getTenantContext } from '@/server/context';
+import { stripeConnectInfo } from '@/server/stripe-check';
 import { db } from '@/server/db';
 import { listClasses } from '@rental/cars/server';
 import { CarQuickStart } from './car-quick-start';
@@ -97,6 +98,7 @@ export default async function OnboardingPage({ params, searchParams }: { params:
         startStep={startStep}
         logoUrl={fileUrl(tenant.id, tenant.logoFileId)}
         ownerEmail={ctx.user.email}
+        stripe={stripeConnectInfo(pay)}
       />
     </>
   );

@@ -3,6 +3,7 @@
 import { MAIL_PRESETS, PAYMENT_PROVIDERS } from '@rental/core';
 import { Field, Input, RadioCards, Segmented, Select } from '@/components/kit';
 import { fid, type Scope } from '@/components/fields/scope';
+import { StripeConnectPanel, type StripeConnectInfo } from '@/components/settings/stripe-connect';
 
 export type ConnectDraft = {
   mail: { mode: 'platform' | 'smtp'; provider: 'google' | 'microsoft' | 'zoho' | 'other'; host: string; port: number; security: 'starttls' | 'ssl' | 'none'; username: string; password: string; fromName: string; fromEmail: string; hasSecret: boolean; verifiedAt?: string | null };
@@ -109,12 +110,23 @@ export function SmsFields({ s }: { s: Scope }) {
   );
 }
 
-export function PaymentFields({ s }: { s: Scope }) {
+/**
+ * Card payments. Where Connect with Stripe is set up (`stripe.info.ready`), Stripe is one button: no key fields. The key
+ * fields stay only for a workspace that already runs on pasted keys, or a server without Connect.
+ * `stripe.location`: a location uses the workspace's connected Stripe account, so there is nothing to connect here.
+ */
+export function PaymentFields({ s, stripe }: { s: Scope; stripe?: { slug: string; info: StripeConnectInfo; readOnly?: boolean; location?: boolean } }) {
   const m = s.v as ConnectDraft['payments'];
+  const plugAndPlay = !!stripe?.info.ready && !stripe.info.legacyKeys && !(stripe.location && m.hasSecret);
   return (
     <div className="flex flex-col gap-5">
       <RadioCards label="Card payments" columns={3} value={m.provider} onChange={(x) => s.set('provider', x)} options={PAYMENT_PROVIDERS.map((p) => ({ value: p.key, label: p.label, sub: p.sub }))} />
-      {m.provider === 'stripe' && (
+      {m.provider === 'stripe' && plugAndPlay && (
+        stripe!.location
+          ? <p className="anim-rise rounded-[var(--radius-card)] border border-subtle bg-sunken p-4 text-[13px] text-fg-2">Locations take cards through the workspace&apos;s Stripe account (Settings › Payments › Connect with Stripe). Switch off &quot;Use a separate payment account here&quot; to use it for this location.</p>
+          : <div className="anim-rise"><StripeConnectPanel slug={stripe!.slug} info={stripe!.info} readOnly={stripe!.readOnly} /></div>
+      )}
+      {m.provider === 'stripe' && !plugAndPlay && (
         <div className="anim-rise grid grid-cols-1 gap-5 sm:grid-cols-2">
           <T s={s} name="publishableKey" label="Publishable key" mono placeholder="pk_test_…" />
           <Secret s={s} name="secretKey" label="Secret key" saved={m.hasSecret} hint="Use a test key (sk_test_) until you go live." placeholder="sk_test_…" />
