@@ -241,9 +241,16 @@ await go(`/${SLUG}/property/month-end`);
 await press('Issue owner statements');
 check(await waitText('Statements were already issued') || await waitText('statement(s) issued'), 'issuing statements for a quiet month is harmless');
 
+// A click that lands before the page is interactive does nothing: press again if no link appears.
+const pressForLink = async (label) => {
+  for (let i = 0; i < 3; i++) {
+    await press(label);
+    if (await jordan.page.waitForSelector('[data-testid=invite-link]', { timeout: 8000 }).then(() => true, () => false)) return;
+  }
+};
 // The owner gets their own read-only account from a link.
 await go(`/${SLUG}/property/payouts`);
-await press('Invite owner');
+await pressForLink('Invite owner');
 await jordan.page.waitForSelector('[data-testid=invite-link]', { timeout: 20000 });
 const link = await jordan.page.$eval('[data-testid=invite-link]', (e) => e.value);
 const ownerContext = await browser.createBrowserContext();
@@ -263,7 +270,7 @@ check(await op.evaluate(() => !document.body.innerText.includes('Elm House')), '
 
 // The tenant gets theirs.
 await go(`/${SLUG}/property/rent`);
-await press('Invite tenant');
+await pressForLink('Invite tenant');
 await jordan.page.waitForSelector('[data-testid=invite-link]', { timeout: 20000 });
 const tlink = await jordan.page.$eval('[data-testid=invite-link]', (e) => e.value);
 const tp = await (await browser.createBrowserContext()).newPage();
@@ -277,6 +284,16 @@ check(await has('Hello, Terry') && await has('$1,800.00'), 'tenant sees their re
 check(await tp.evaluate(() => [...document.querySelectorAll('table')].every((t) => t.getBoundingClientRect().right <= window.innerWidth + 1)), 'tenant tables fit a phone screen');
 check(!(await tp.evaluate(() => /Olive|\$256\.00|\$144|\$900/.test(document.body.innerText))), 'tenant sees nothing of the owner');
 if (SHOTS) await tp.screenshot({ path: `${SHOTS}/7-tenant.png`, fullPage: true });
+// QA DR-14: a tenant sent to sign in from their portal sees the business, not the product's sales pitch.
+{
+  const sp = await (await browser.createBrowserContext()).newPage();
+  await sp.setViewport({ width: 1280, height: 900 });
+  sp.on('pageerror', (e) => errors.push(e.message));
+  await sp.goto(`${BASE}/sign-in?next=${encodeURIComponent(`/tenant/${SLUG}`)}`, { waitUntil: 'networkidle2', timeout: 60000 });
+  const txt = await sp.evaluate(() => document.body.innerText);
+  check(/Tenant sign in/.test(txt) && /M ?(&|and) ?G/i.test(txt) && !/car rental|free trial/i.test(txt), 'portal sign-in shows the managing business, no car rental or trial pitch');
+  await sp.close();
+}
 
 // Renewal: the lease ends within 90 days, so it is listed; an offer is made and accepted.
 await go(`/${SLUG}/property/leases`);
@@ -492,6 +509,15 @@ await vp.goto(BASE + new URL(jobMsg.link).pathname, { waitUntil: 'networkidle2',
 const vHas = (n) => vp.waitForFunction((x) => document.body.innerText.includes(x), { timeout: 20000 }, n).then(() => true, () => false);
 check(await vHas('Kitchen sink leaking') && await vHas('Elm'), 'vendor opens the job without signing in');
 const vClick = (label) => vp.evaluate((l) => [...document.querySelectorAll('main button')].find((b) => b.textContent.trim() === l).click(), label);
+// QA DR-20: every field labelled, controls big enough to tap, the office one tap away.
+check(await vp.evaluate(() => [...document.querySelectorAll('main input:not([type=hidden])')].every((i) => i.labels?.length > 0 || i.getAttribute('aria-label'))), 'every vendor field has a label (photo upload included)');
+check(await vp.evaluate(() => { const d = document.querySelector('[data-testid=vendor-schedule] [name=scheduledOn]'); return d && d.getBoundingClientRect().height >= 44; }), 'vendor date field is at least 44px tall');
+check(await vp.evaluate(() => [...document.querySelectorAll('main button[type=submit]')].every((b) => b.getBoundingClientRect().height >= 44)), 'vendor buttons are at least 44px tall');
+await vClick("Yes, I'll take it");
+check(await vHas('office knows you are taking the job'), 'vendor accepts the job');
+await vp.type('[data-testid=vendor-estimate] [name=amount]', '230');
+await vClick('Send estimate');
+check(await vHas('Estimate sent'), 'vendor sends an estimate');
 await vp.$eval('[data-testid=vendor-schedule] [name=scheduledOn]', (el, v) => { const set = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set; set.call(el, v); el.dispatchEvent(new Event('input', { bubbles: true })); }, new Date(Date.now() + 2 * 86_400_000).toISOString().slice(0, 10));
 await vClick('Save date');
 check(await vHas('Date saved'), 'vendor sets the date');
@@ -505,6 +531,8 @@ if (SHOTS) await vp.screenshot({ path: `${SHOTS}/11-vendor-job.png`, fullPage: t
 await jordan.page.goto(woUrl, { waitUntil: 'load', timeout: 60000 });
 await jordan.page.waitForNetworkIdle({ idleTime: 400, timeout: 8000, concurrency: 2 }).catch(() => {});
 check(await waitText('Vendor sent invoice RP-1001'), 'job history shows the invoice');
+check(await waitText('Vendor accepted') && await waitText('$230.00'), "staff see the vendor's answer and estimate");
+check(await jordan.page.$eval('[data-testid=job-link] input', (e) => e.value.includes('/job/')).catch(() => false), "staff can see and copy the vendor's job link");
 await go(`/${SLUG}/property/bills`);
 await press('Accept');
 check(await waitText('Bill accepted'), 'bill accepted');

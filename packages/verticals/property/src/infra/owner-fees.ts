@@ -9,6 +9,7 @@ import { z } from 'zod';
 import { audit, OrgError, postLedgerEntriesTx, type Actor, type Db, type Tx } from '@rental/db';
 import { splitByShares } from '../domain/money-rules';
 import { run, today } from './run';
+import { lockMoneyIn } from './locks';
 
 export type OwnerFeeKind = 'placement' | 'renewal' | 'other';
 const MEMO: Record<OwnerFeeKind, string> = { placement: 'Placement fee', renewal: 'Renewal fee', other: 'Owner fee' };
@@ -29,12 +30,13 @@ export async function insertOwnerFeeTx(tx: Tx, tenantId: string, actor: Actor, f
  * no more; an owner without money yet pays later. Returns the amount taken.
  */
 export async function collectOwnerFeesTx(tx: Tx, tenantId: string, actor: Actor, propertyId?: string): Promise<number> {
+  // Shared money lock: a payout (exclusive) never runs while a fee is being taken; two clearings taking
+  // fees at once wait on the fee rows (for update) and the owner balance rows, never on each other's lock.
+  await lockMoneyIn(tx);
   const fees = await tx.execute<{ id: string; property_id: string; kind: OwnerFeeKind; amount_minor: string; collected_minor: string }>(sql`
     select id, property_id, kind, amount_minor::text, collected_minor::text from property.owner_fees
-    where status = 'open' ${propertyId ? sql`and property_id = ${propertyId}` : sql``} order by created_at, id`);
+    where status = 'open' ${propertyId ? sql`and property_id = ${propertyId}` : sql``} order by created_at, id for update`);
   if (!fees.length) return 0;
-  // The same lock as payouts: a fee and a payout never spend the same dollar.
-  await tx.execute(sql`select pg_advisory_xact_lock(hashtextextended(${'payouts/' + tenantId}, 0))`);
   const accounts = await tx.execute<{ book_id: string; id: string; code: string }>(sql`
     select a.book_id, a.id, a.code from platform.ledger_accounts a join platform.books b on b.id = a.book_id and b.tenant_id = a.tenant_id
     where b.kind = 'trust' and b.status = 'active'`);

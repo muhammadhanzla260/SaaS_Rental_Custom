@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import Link from 'next/link';
-import { listLeases, listReceipts, portalStates, trustSummary } from '@rental/property/server';
+import { leaseChoices, listLeases, listReceipts, portalStates, trustSummary } from '@rental/property/server';
 import { Card, CardHeader, EmptyState, Notice, PageTitle, Pill } from '@/components/kit/core';
 import { billAction, bouncePaymentAction, clearPaymentAction, lateFeesAction, recordPaymentAction } from '@/server/actions/property';
 import { db } from '@/server/db';
@@ -8,7 +8,7 @@ import { pageContext } from '@/server/guards';
 import { ActionForm } from '../action-form';
 import { Invite } from '../invite-owner';
 import { Panel } from '../panel';
-import { Choose, Page, Table, Text, today, usd } from '../ui';
+import { Choose, ListSearch, Page, Pager, Table, Text, today, usd } from '../ui';
 
 export const metadata = { title: 'Rent' };
 
@@ -16,18 +16,28 @@ const METHOD: Record<string, string> = { ach: 'Online', check: 'Check', money_or
 const TONE = { pending: 'warning', cleared: 'success', returned: 'danger' } as const;
 const LABEL = { pending: 'Clearing', cleared: 'Cleared', returned: 'Bounced' } as const;
 
-export default async function RentPage({ params, searchParams }: { params: Promise<{ tenant: string }>; searchParams: Promise<{ new?: string }> }) {
+type Search = { new?: string; q?: string; page?: string; pq?: string; pp?: string; status?: string };
+
+export default async function RentPage({ params, searchParams }: { params: Promise<{ tenant: string }>; searchParams: Promise<Search> }) {
   const { tenant: slug } = await params;
-  const open = (await searchParams).new;
+  const sp = await searchParams;
+  const open = sp.new;
   const ctx = await pageContext(slug, 'property.view');
-  const [leases, receipts, trust, portal] = await Promise.all([
-    listLeases(db, ctx.tenant.id), listReceipts(db, ctx.tenant.id), trustSummary(db, ctx.tenant.id), portalStates(db, ctx.tenant.id, 'tenant'),
+  // Both lists come a page at a time, so the screen stays quick with a thousand homes (QA AC-04).
+  const [leasePage, receiptPage, choices, trust, portal] = await Promise.all([
+    listLeases(db, ctx.tenant.id, { q: sp.q, page: Number(sp.page) }), listReceipts(db, ctx.tenant.id, { q: sp.pq, page: Number(sp.pp), status: sp.status }),
+    leaseChoices(db, ctx.tenant.id), trustSummary(db, ctx.tenant.id), portalStates(db, ctx.tenant.id, 'tenant'),
   ]);
+  const leases = leasePage.rows;
+  const receipts = receiptPage.rows;
+  const base = `/${slug}/property/rent`;
+  const leaseQuery = { q: sp.q, page: sp.page };
+  const payQuery = { pq: sp.pq, pp: sp.pp, status: sp.status };
   const money = ctx.can('property.money');
-  const options = leases.map((l) => <option key={l.id} value={l.id}>{l.tenant} · {l.property}</option>);
+  const options = choices.map((l) => <option key={l.id} value={l.id}>{l.tenant} · {l.property}</option>);
   const td = today(ctx.tenant.timezone);
 
-  const actions = money && leases.length > 0 && (
+  const actions = money && choices.length > 0 && (
     <div className="flex flex-wrap gap-2">
       <Panel label="Bill rent" title="Bill rent or a deposit" sub="This records what the tenant owes. No money moves." action={billAction.bind(null, slug)} submit="Save bill" testId="bill-form" variant="secondary" defaultOpen={open === 'bill'}>
         <Choose label="Tenant" name="leaseId">{options}</Choose>
@@ -52,12 +62,17 @@ export default async function RentPage({ params, searchParams }: { params: Promi
     <Page>
       <PageTitle title="Rent" sub="Who owes what, and the payments you have received." actions={actions} />
       <p className="-mt-2 text-sm"><Link href={`/${slug}/property/rent/online`} className="font-semibold text-accent-text hover:underline" data-testid="online-link">Online payments and autopay →</Link><span className="mx-2 text-fg-3">·</span><Link href={`/${slug}/property/rent/deposits`} className="font-semibold text-accent-text hover:underline" data-testid="deposits-link">Deposit check →</Link></p>
-      {money && leases.length > 0 && !trust.ready && (
+      {money && choices.length > 0 && !trust.ready && (
         <Notice kind="warning">To record payments, first <Link href={`/${slug}/property`} className="font-semibold underline">set up your bank accounts</Link>.</Notice>
       )}
 
-      {leases.length === 0 ? (
+      {choices.length > 0 && (
+        <ListSearch base={base} name="q" value={leasePage.q} placeholder="Find a tenant, property or lease" keep={payQuery} testId="lease-search" />
+      )}
+      {choices.length === 0 ? (
         <Card className="p-0"><EmptyState title="No tenants yet" sub="Add a property and a tenant first." action={<Link href={`/${slug}/property/properties`} className="font-semibold text-accent-text underline">Go to Properties</Link>} /></Card>
+      ) : leases.length === 0 ? (
+        <Card className="p-0"><EmptyState title="No tenant matches that search" /></Card>
       ) : (
         <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
           {leases.map((l) => (
@@ -80,15 +95,26 @@ export default async function RentPage({ params, searchParams }: { params: Promi
           ))}
         </div>
       )}
+      <Pager base={base} param="page" page={leasePage.page} pages={leasePage.pages} total={leasePage.total} query={{ ...payQuery, q: sp.q }} testId="lease-pager" />
 
       <Card className="scroll-mt-20 p-0" id="payments">
         <div className="flex flex-wrap items-center justify-between gap-3 p-5 pb-2">
           <CardHeader title="Payments received" sub="Mark a check cleared once your bank has the money. Only cleared money can be paid to owners." />
-          {money && leases.some((l) => l.owed > 0) && (
+          {money && choices.length > 0 && (
             <ActionForm action={lateFeesAction.bind(null, slug)} submit="Charge late fees now" variant="secondary" confirm="Charge a late fee on rent that was not received within the grace days?" />
           )}
         </div>
-        {receipts.length === 0 ? <EmptyState title="No payments yet" /> : (
+        <div className="flex flex-wrap items-center gap-3 px-5 pb-3">
+          <ListSearch base={base} name="pq" value={receiptPage.q} placeholder="Find a payment by tenant or lease" keep={{ ...leaseQuery, status: sp.status }} hash="payments" testId="payment-search" />
+          <nav aria-label="Show payments" className="flex flex-wrap gap-1 text-sm">
+            {([['', 'All'], ['pending', 'Clearing'], ['cleared', 'Cleared'], ['returned', 'Bounced']] as const).map(([v, label]) => {
+              const on = (sp.status ?? '') === v;
+              const qs = new URLSearchParams(Object.entries({ ...leaseQuery, pq: sp.pq, status: v }).filter((e): e is [string, string] => !!e[1])).toString();
+              return <a key={v} href={`${base}${qs ? `?${qs}` : ''}#payments`} aria-current={on ? 'true' : undefined} className={`inline-flex min-h-11 items-center rounded-md px-3 font-semibold ${on ? 'bg-accent text-on-accent' : 'hover:bg-surface-2'}`}>{label}</a>;
+            })}
+          </nav>
+        </div>
+        {receipts.length === 0 ? <EmptyState title={receiptPage.q || sp.status ? 'No payment matches' : 'No payments yet'} /> : (
           <Table fit head={['Received', 'Tenant', 'How', 'Amount', 'Status', '']}>
             {receipts.map((r) => (
               <tr key={r.id}>
@@ -108,6 +134,7 @@ export default async function RentPage({ params, searchParams }: { params: Promi
             ))}
           </Table>
         )}
+        <Pager base={base} param="pp" page={receiptPage.page} pages={receiptPage.pages} total={receiptPage.total} query={{ ...leaseQuery, pq: sp.pq, status: sp.status }} hash="payments" testId="payment-pager" />
       </Card>
     </Page>
   );

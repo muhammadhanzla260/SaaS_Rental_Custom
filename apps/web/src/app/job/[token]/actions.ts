@@ -3,7 +3,7 @@
 import { revalidatePath } from 'next/cache';
 import { z } from 'zod';
 import { parseMajor } from '@rental/kernel';
-import { vendorAddPhoto, vendorCompleteJob, vendorScheduleJob, vendorSubmitInvoice } from '@rental/property/server';
+import { vendorAddPhoto, vendorCompleteJob, vendorRespondJob, vendorScheduleJob, vendorSendEstimate, vendorSubmitInvoice } from '@rental/property/server';
 import type { ActionResult } from '@/lib/result';
 import { db } from '@/server/db';
 import { readUpload, run } from '@/server/actions/run';
@@ -27,6 +27,23 @@ async function act(token: string, fn: () => Promise<string>): Promise<ActionResu
 
 export async function vendorScheduleAction(token: string, _: unknown, f: FormData) {
   return act(token, async () => { await vendorScheduleJob(db, token, text(f, 'scheduledOn')); return 'Date saved. The office and the tenant are told.'; });
+}
+
+export async function vendorAcceptAction(token: string, _: unknown, _f: FormData) {
+  return act(token, async () => { await vendorRespondJob(db, token, { answer: 'accept' }); return 'Thanks. The office knows you are taking the job.'; });
+}
+
+export async function vendorDeclineAction(token: string, _: unknown, f: FormData) {
+  return act(token, async () => { await vendorRespondJob(db, token, { answer: 'decline', reason: text(f, 'reason') }); return 'Thanks for letting us know. The office will find someone else.'; });
+}
+
+export async function vendorEstimateAction(token: string, _: unknown, f: FormData) {
+  return act(token, async () => {
+    const v = text(f, 'amount').replaceAll(',', '').replace(/^\$/, '');
+    if (!/^\d{1,9}(\.\d{1,2})?$/.test(v)) throw new ActionError('Enter an amount like 450 or 450.50.');
+    await vendorSendEstimate(db, token, { amountMinor: parseMajor(v, 'USD').amount, note: text(f, 'note') });
+    return 'Estimate sent. The office will confirm before you start if approval is needed.';
+  });
 }
 
 export async function vendorCompleteAction(token: string, _: unknown, f: FormData) {

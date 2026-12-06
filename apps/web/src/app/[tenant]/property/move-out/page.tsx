@@ -1,4 +1,4 @@
-import { listLeases, listMoveOuts } from '@rental/property/server';
+import { leaseChoices, listMoveOuts } from '@rental/property/server';
 import { Card, EmptyState, Notice, PageTitle, Pill } from '@/components/kit/core';
 import { approveDepositAction, moveOutAction, prepareDepositAction, refundSentAction } from '@/server/actions/property';
 import { db } from '@/server/db';
@@ -12,7 +12,7 @@ export const metadata = { title: 'Move-out' };
 export default async function MoveOutPage({ params }: { params: Promise<{ tenant: string }> }) {
   const { tenant: slug } = await params;
   const ctx = await pageContext(slug, 'property.view');
-  const [leases, moves] = await Promise.all([listLeases(db, ctx.tenant.id), listMoveOuts(db, ctx.tenant.id)]);
+  const [leases, moves] = await Promise.all([leaseChoices(db, ctx.tenant.id), listMoveOuts(db, ctx.tenant.id)]);
   const money = ctx.can('property.money');
 
   const record = ctx.can('property.manage') && leases.length > 0 && (

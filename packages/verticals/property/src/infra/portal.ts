@@ -121,3 +121,8 @@ export function tenantOverview(db: Db, tenantId: string, partyId: string) {
       select received_at::date::text as date, method, amount_minor::text as amount, status from property.receipts order by received_at desc limit 60`),
   }));
 }
+
+/** Every portal a person can open, across workspaces (QA DR-13: where a tenant or owner lands after signing in). */
+export async function portalsOf(db: Db, userId: string): Promise<{ slug: string; kind: PortalKind; business: string }[]> {
+  return rows<{ slug: string; kind: PortalKind; business: string }>(db, sql`select * from property.portals_of(${userId})`);
+}

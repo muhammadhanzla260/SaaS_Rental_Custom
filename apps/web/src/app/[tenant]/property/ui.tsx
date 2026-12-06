@@ -41,6 +41,46 @@ export function Table({ head, children, fit }: { head: string[]; children: React
   );
 }
 
+type Query = Record<string, string | undefined>;
+const withQuery = (base: string, q: Query, hash?: string) => {
+  const s = new URLSearchParams(Object.entries(q).filter((e): e is [string, string] => !!e[1])).toString();
+  return `${base}${s ? `?${s}` : ''}${hash ? `#${hash}` : ''}`;
+};
+
+/**
+ * A search box for a long list (a plain GET form, so it works without scripts). `keep` holds the other
+ * lists' search and page on the same screen, so searching one does not reset the other.
+ */
+export function ListSearch({ base, name, value, placeholder, keep = {}, hash, testId }: { base: string; name: string; value: string; placeholder: string; keep?: Query; hash?: string; testId?: string }) {
+  return (
+    <form action={hash ? `${base}#${hash}` : base} method="get" role="search" className="flex flex-wrap items-center gap-2" data-testid={testId}>
+      {Object.entries(keep).map(([k, v]) => v ? <input key={k} type="hidden" name={k} value={v} /> : null)}
+      <label htmlFor={`${name}-search`} className="sr-only">{placeholder}</label>
+      <Input id={`${name}-search`} name={name} type="search" defaultValue={value} placeholder={placeholder} className="w-60 max-sm:w-full" />
+      <button type="submit" className="min-h-11 rounded-md border border-subtle px-3 text-sm font-semibold hover:bg-surface-2">Search</button>
+      {value && <a href={withQuery(base, keep, hash)} className="text-sm font-semibold text-accent-text hover:underline">Clear</a>}
+    </form>
+  );
+}
+
+/** Previous / next links for a paged list, with "21–40 of 998". Hidden when everything fits on one page. */
+export function Pager({ base, param, page, pages, total, size = 50, query, hash, testId }: { base: string; param: string; page: number; pages: number; total: number; size?: number; query: Query; hash?: string; testId?: string }) {
+  if (pages <= 1) return total > 0 ? <p className="px-5 py-3 text-sm text-fg-3" data-testid={testId}>{total} in all</p> : null;
+  const href = (p: number) => withQuery(base, { ...query, [param]: p > 1 ? String(p) : undefined }, hash);
+  const from = (page - 1) * size + 1;
+  const link = 'inline-flex min-h-11 items-center rounded-md border border-subtle px-3 font-semibold hover:bg-surface-2';
+  return (
+    <nav aria-label="Pages" className="flex flex-wrap items-center justify-between gap-3 px-5 py-3 text-sm" data-testid={testId}>
+      <span className="text-fg-3">{from}–{Math.min(from + size - 1, total)} of {total}</span>
+      <span className="flex gap-2">
+        {page > 1 ? <a className={link} href={href(page - 1)} rel="prev">← Previous</a> : <span className={`${link} opacity-40`} aria-disabled="true">← Previous</span>}
+        <span className="inline-flex items-center px-2 text-fg-3">Page {page} of {pages}</span>
+        {page < pages ? <a className={link} href={href(page + 1)} rel="next">Next →</a> : <span className={`${link} opacity-40`} aria-disabled="true">Next →</span>}
+      </span>
+    </nav>
+  );
+}
+
 export const Page = ({ children }: { children: ReactNode }) => (
   <main id="main" className="mx-auto flex w-full max-w-[1100px] flex-col gap-5 px-[var(--gutter)] py-6">{children}</main>
 );

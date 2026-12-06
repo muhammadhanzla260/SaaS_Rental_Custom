@@ -10,6 +10,7 @@ import { P } from '../domain/settings';
 import { settingTx } from './config';
 import { lockLease } from './rent';
 import { run, today } from './run';
+import { lockMoneyOut } from './locks';
 import { notifyApproversTx, usdText } from './notices';
 
 const rows = async <T extends Record<string, unknown>>(tx: Tx, q: ReturnType<typeof sql>) => Array.from(await tx.execute<T>(q)) as T[];
@@ -71,7 +72,7 @@ export function prepareDisposition(db: Db, tenantId: string, actor: Actor, id: s
 export function approveDisposition(db: Db, tenantId: string, actor: Actor, id: string) {
   return run(db, tenantId, async (tx) => {
     const by = member(actor);
-    await tx.execute(sql`select pg_advisory_xact_lock(hashtextextended(${'payouts/' + tenantId}, 0))`);
+    await lockMoneyOut(tx);
     const [d] = await rows<{ lease_id: string; status: string; held: string; applied: string; refund: string; prepared_by: string; property_id: string; tenant_party_id: string; ended: string }>(tx, sql`
       select d.lease_id, d.status, d.held_minor::text as held, d.applied_minor::text as applied, d.refund_minor::text as refund, d.prepared_by,
         l.property_id, l.tenant_party_id, d.surrendered_on::text as ended

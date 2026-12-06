@@ -16,3 +16,16 @@ export async function setPropertySetting(db: Db, tenantId: string, actor: Actor 
   });
   await publishSettingDrafts(db, tenantId, actor, [draft.id]);
 }
+
+/**
+ * Settings for a batch run: each (setting, property) is read once, not once per lease (QA AC-03).
+ * Use within one transaction; a new run reads fresh values.
+ */
+export function settingsCache(tx: Tx) {
+  const memo = new Map<string, Promise<unknown>>();
+  return <T>(def: SettingDef<T>, propertyId?: string): Promise<T> => {
+    const k = `${def.key}|${propertyId ?? ''}`;
+    if (!memo.has(k)) memo.set(k, settingTx(tx, def, propertyId));
+    return memo.get(k) as Promise<T>;
+  };
+}

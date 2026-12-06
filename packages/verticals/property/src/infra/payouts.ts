@@ -8,6 +8,7 @@ import { sql } from 'drizzle-orm';
 import { z } from 'zod';
 import { audit, encryptSecret, OrgError, postLedgerEntriesTx, type Actor, type Db, type Tx } from '@rental/db';
 import { run, today } from './run';
+import { lockMoneyOut } from './locks';
 import { P } from '../domain/settings';
 import { settingTx } from './config';
 import { collectOwnerFeesTx } from './owner-fees';
@@ -20,7 +21,6 @@ function member(actor: Actor): string {
 }
 
 /** One money-out step at a time per workspace, so two people cannot spend the same balance. */
-const lockPayouts = (tx: Tx, tenantId: string) => tx.execute(sql`select pg_advisory_xact_lock(hashtextextended(${'payouts/' + tenantId}, 0))`);
 
 async function accounts(tx: Tx, kind: 'trust' | 'operating') {
   const rows = await tx.execute<{ book_id: string; id: string; code: string }>(sql`
@@ -87,7 +87,7 @@ export function verifyPayoutAccount(db: Db, tenantId: string, actor: Actor, id: 
 export function transferEarnedFees(db: Db, tenantId: string, actor: Actor) {
   return run(db, tenantId, async (tx) => {
     const by = member(actor);
-    await lockPayouts(tx, tenantId);
+    await lockMoneyOut(tx);
     const trust = await accounts(tx, 'trust');
     const op = await accounts(tx, 'operating');
     const [owed] = await tx.execute(sql`select 1 from platform.ledger_exceptions where status = 'open' and kind = 'fee_owed_to_trust'`);
@@ -119,7 +119,7 @@ export function transferEarnedFees(db: Db, tenantId: string, actor: Actor) {
 export function repayFeesToTrust(db: Db, tenantId: string, actor: Actor) {
   return run(db, tenantId, async (tx) => {
     const by = member(actor);
-    await lockPayouts(tx, tenantId);
+    await lockMoneyOut(tx);
     const trust = await accounts(tx, 'trust');
     const op = await accounts(tx, 'operating');
     const [r] = await tx.execute<{ due: string }>(sql`select coalesce(sum(balance_minor), 0)::text as due from platform.ledger_balances where account_id = ${trust.acc['2400']!}`);
@@ -162,7 +162,7 @@ export const availableForPayout = (db: Db, tenantId: string) => run(db, tenantId
 export function preparePayoutBatch(db: Db, tenantId: string, actor: Actor) {
   return run(db, tenantId, async (tx) => {
     const by = member(actor);
-    await lockPayouts(tx, tenantId);
+    await lockMoneyOut(tx);
     const [open] = await tx.execute(sql`select 1 from property.payout_batches where status = 'prepared'`);
     if (open) throw new OrgError('A payout batch is already waiting for approval.', 'conflict');
     // Fees the owner owes come out before the owner is paid.
@@ -206,7 +206,7 @@ export function preparePayoutBatch(db: Db, tenantId: string, actor: Actor) {
 export function approvePayoutBatch(db: Db, tenantId: string, actor: Actor, batchId: string) {
   return run(db, tenantId, async (tx) => {
     const by = member(actor);
-    await lockPayouts(tx, tenantId);
+    await lockMoneyOut(tx);
     const [batch] = await tx.execute<{ status: string; prepared_by: string }>(sql`select status, prepared_by from property.payout_batches where id = ${batchId} for update`);
     if (!batch || batch.status !== 'prepared') throw new OrgError('This batch is not waiting for approval.', 'conflict');
     if (batch.prepared_by === by) throw new OrgError('Someone else must approve a batch you prepared.', 'forbidden');
@@ -241,7 +241,7 @@ export function approvePayoutBatch(db: Db, tenantId: string, actor: Actor, batch
 export function voidPayoutBatch(db: Db, tenantId: string, actor: Actor, batchId: string) {
   return run(db, tenantId, async (tx) => {
     member(actor);
-    await lockPayouts(tx, tenantId);
+    await lockMoneyOut(tx);
     const rows = await tx.execute(sql`update property.payout_batches set status = 'void' where id = ${batchId} and status = 'prepared' returning id`);
     if (!rows.length) throw new OrgError('Only a batch waiting for approval can be voided.', 'conflict');
     await audit(tx, tenantId, actor, { type: 'payout_batch', id: batchId }, 'payout.voided');

@@ -9,8 +9,8 @@ import { shrinkImage, UPLOAD_MAX_BYTES, UPLOAD_TOO_BIG } from '@/lib/shrink-imag
 type Action = (prev: unknown, form: FormData) => Promise<ActionResult>;
 
 /** A form that runs a server action, shows what happened, and blocks double presses. */
-export function ActionForm({ action, submit, variant = 'primary', hidden, children, className, reset, testId, confirm, onDone }: {
-  action: Action; submit: string; variant?: 'primary' | 'secondary' | 'danger' | 'ghost'; hidden?: Record<string, string>;
+export function ActionForm({ action, submit, variant = 'primary', size = 'sm', hidden, children, className, reset, testId, confirm, onDone }: {
+  action: Action; submit: string; variant?: 'primary' | 'secondary' | 'danger' | 'ghost'; size?: 'sm' | 'md' | 'lg'; hidden?: Record<string, string>;
   children?: ReactNode; className?: string; reset?: boolean; testId?: string;
   /** Asked before something that cannot be undone. */
   confirm?: string;
@@ -51,7 +51,7 @@ export function ActionForm({ action, submit, variant = 'primary', hidden, childr
     }}>
       {Object.entries(hidden ?? {}).map(([k, v]) => <input key={k} type="hidden" name={k} value={v} />)}
       {children}
-      <Button type="submit" size="sm" variant={variant} pending={pending}>{submit}</Button>
+      <Button type="submit" size={size} variant={variant} pending={pending}>{submit}</Button>
       {error && <p role="alert" className="basis-full text-xs font-medium text-danger">{error}</p>}
     </form>
   );

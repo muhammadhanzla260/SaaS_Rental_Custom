@@ -9,6 +9,7 @@ import {
 import { db } from '@/server/db';
 import { pageContext } from '@/server/guards';
 import { ActionForm } from '../../action-form';
+import { CopyLink } from '../../copy-link';
 import { DocumentsTable, UploadDocument } from '../../documents-table';
 import { APPROVAL, BILL_STATUS, PRIORITY, STATUS } from '../../maintenance-labels';
 import { Panel } from '../../panel';
@@ -53,7 +54,22 @@ export default async function WorkOrderPage({ params }: { params: Promise<{ tena
             {w.description && <p className="mt-4 whitespace-pre-line text-sm">{w.description}</p>}
             {w.entryNote && <p className="mt-3 text-sm text-fg-2"><strong>Access:</strong> {w.entryNote}</p>}
             {w.completionNote && <p className="mt-3 text-sm text-fg-2"><strong>Done:</strong> {w.completionNote}</p>}
-            {w.hasLink && <p className="mt-3 text-xs text-fg-3">The vendor has a job link until {w.linkExpires?.slice(0, 10)}. Sending again makes a new link.</p>}
+            {w.vendorResponse && (
+              <p className="mt-3 text-sm" data-testid="vendor-response">
+                <Pill tone={w.vendorResponse === 'accepted' ? 'success' : 'danger'}>{w.vendorResponse === 'accepted' ? 'Vendor accepted' : 'Vendor turned it down'}</Pill>
+                {w.vendorDeclineReason && <span className="ms-2 text-fg-2">{w.vendorDeclineReason}</span>}
+              </p>
+            )}
+            {w.vendorEstimate && (
+              <div className="mt-3 flex flex-wrap items-center gap-3 rounded-md bg-surface-2 p-3 text-sm" data-testid="vendor-estimate">
+                <span>Vendor&apos;s estimate: <strong className="mono">{usd(w.vendorEstimate)}</strong>{w.vendorEstimateNote ? ` · ${w.vendorEstimateNote}` : ''}</span>
+                {manage && open && w.estimate !== w.vendorEstimate && (
+                  <ActionForm action={setEstimateAction.bind(null, slug)} submit="Use as expected cost" variant="secondary" hidden={{ id, estimate: dollars(w.vendorEstimate) }} />
+                )}
+              </div>
+            )}
+            {w.hasLink && <p className="mt-3 text-xs text-fg-3">The vendor has a job link until {w.linkExpires?.slice(0, 10)}. Sending again makes a new link and the old one stops working.</p>}
+            {manage && w.jobLink && <div className="mt-3"><CopyLink url={w.jobLink} label="Vendor's job link (private: share only with the vendor)" testId="job-link" /></div>}
           </Card>
 
           {w.approvals.length > 0 && (

@@ -506,7 +506,7 @@ export async function setEstimateAction(slug: string, _: unknown, f: FormData) {
 export async function assignVendorAction(slug: string, _: unknown, f: FormData) {
   return act(slug, 'property.manage', async (ctx) => {
     await assignVendor(db, ctx.tenant.id, ctx.actor, uuid(f, 'id'), { vendorPartyId: uuid(f, 'vendorPartyId'), scheduledOn: text(f, 'scheduledOn') || null });
-    return 'Sent to the vendor with a job link';
+    return 'Sent to the vendor. You can copy their job link from this page.';
   });
 }
 

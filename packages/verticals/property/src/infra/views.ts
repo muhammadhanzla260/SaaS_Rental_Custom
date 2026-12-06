@@ -65,30 +65,72 @@ export function listProperties(db: Db, tenantId: string) {
 
 export type LeaseRow = { tenantPartyId: string; id: string; number: string; property: string; tenant: string; rent: number; owed: number; credit: number; startsOn: string; endsOn: string | null };
 
-export function listLeases(db: Db, tenantId: string) {
+/** One page of a long list (QA AC-04): the rows, how many there are in all, and the search used. */
+export type Paged<T> = { rows: T[]; total: number; page: number; pages: number; q: string };
+export type PageOpts = { page?: number; q?: string; size?: number };
+
+function paging(o: PageOpts, fallback: number) {
+  const size = Math.min(Math.max(Math.trunc(o.size ?? fallback), 1), 200);
+  const page = Math.max(Math.trunc(Number(o.page) || 1), 1);
+  const q = (o.q ?? '').trim().slice(0, 100);
+  // A search matches anywhere in the name; % and _ typed by a person are taken literally.
+  const like = `%${q.replace(/[\\%_]/g, (c) => `\\${c}`)}%`;
+  return { size, page, q, like, offset: (page - 1) * size };
+}
+const paged = <T>(rows: T[], total: number, p: ReturnType<typeof paging>): Paged<T> =>
+  ({ rows, total, page: p.page, pages: Math.max(Math.ceil(total / p.size), 1), q: p.q });
+
+/** Active leases with what each tenant owes, a page at a time, searchable by tenant, property or lease number. */
+export function listLeases(db: Db, tenantId: string, opts: PageOpts = {}): Promise<Paged<LeaseRow>> {
+  const p = paging(opts, 50);
   return run(db, tenantId, async (tx) => {
+    const where = sql`l.status = 'active' and (${p.q} = '' or c.display_name ilike ${p.like} or p.name ilike ${p.like} or l.number ilike ${p.like})`;
+    const [n] = await rows<{ n: number }>(tx, sql`select count(*)::int as n from property.leases l
+      join property.properties p on p.id = l.property_id and p.tenant_id = l.tenant_id
+      join public.customers c on c.id = l.tenant_party_id and c.tenant_id = l.tenant_id where ${where}`);
     const r = await rows<Omit<LeaseRow, 'rent' | 'owed' | 'credit'> & { rent: string; billed: string; applied: string; received: string }>(tx, sql`
       select l.id, l.tenant_party_id as "tenantPartyId", l.number, p.name as property, c.display_name as tenant, l.rent_minor::text as rent, lower(l.occupancy)::text as "startsOn", l.term_ends_on::text as "endsOn",
-        coalesce((select sum(amount_minor) from property.charges x where x.lease_id = l.id), 0)::text as billed,
+        coalesce((select sum(amount_minor) from property.charges x where x.tenant_id = l.tenant_id and x.lease_id = l.id), 0)::text as billed,
         coalesce((select sum(a.amount_minor) from property.allocations a join property.charges x on x.id = a.charge_id and x.tenant_id = a.tenant_id
-                  where x.lease_id = l.id and a.reversed_at is null), 0)::text as applied,
-        coalesce((select sum(amount_minor) from property.receipts y where y.lease_id = l.id and y.status <> 'returned'), 0)::text as received
+                  where x.tenant_id = l.tenant_id and x.lease_id = l.id and a.reversed_at is null), 0)::text as applied,
+        coalesce((select sum(amount_minor) from property.receipts y where y.tenant_id = l.tenant_id and y.lease_id = l.id and y.status <> 'returned'), 0)::text as received
       from property.leases l join property.properties p on p.id = l.property_id and p.tenant_id = l.tenant_id
       join public.customers c on c.id = l.tenant_party_id and c.tenant_id = l.tenant_id
-      where l.status = 'active' order by l.number limit 500`);
-    return r.map((x): LeaseRow => ({ tenantPartyId: x.tenantPartyId, id: x.id, number: x.number, property: x.property, tenant: x.tenant, rent: Number(x.rent), owed: Number(x.billed) - Number(x.applied), credit: Number(x.received) - Number(x.applied), startsOn: x.startsOn, endsOn: x.endsOn }));
+      where ${where} order by l.number limit ${p.size} offset ${p.offset}`);
+    return paged(r.map((x): LeaseRow => ({ tenantPartyId: x.tenantPartyId, id: x.id, number: x.number, property: x.property, tenant: x.tenant, rent: Number(x.rent), owed: Number(x.billed) - Number(x.applied), credit: Number(x.received) - Number(x.applied), startsOn: x.startsOn, endsOn: x.endsOn })), n!.n, p);
   });
+}
+
+export type LeaseChoice = { id: string; number: string; tenantPartyId: string; tenant: string; property: string };
+
+/** Every active lease for a pick list: names only, no money sums, so it stays quick with many homes. */
+export function leaseChoices(db: Db, tenantId: string): Promise<LeaseChoice[]> {
+  return run(db, tenantId, (tx) => rows<LeaseChoice>(tx, sql`
+    select l.id, l.number, l.tenant_party_id as "tenantPartyId", c.display_name as tenant, p.name as property
+    from property.leases l join property.properties p on p.id = l.property_id and p.tenant_id = l.tenant_id
+    join public.customers c on c.id = l.tenant_party_id and c.tenant_id = l.tenant_id
+    where l.status = 'active' order by c.display_name, p.name limit 5000`));
 }
 
 export type ReceiptRow = { id: string; lease: string; tenant: string; method: string; source: string; amount: string; status: 'pending' | 'cleared' | 'returned'; receivedAt: string };
 
-export function listReceipts(db: Db, tenantId: string) {
-  return run(db, tenantId, (tx) => rows<ReceiptRow>(tx, sql`
-    select r.id, l.number as lease, c.display_name as tenant, r.method, r.source, r.amount_minor::text as amount, r.status,
-      to_char(r.received_at, 'YYYY-MM-DD') as "receivedAt"
-    from property.receipts r join property.leases l on l.id = r.lease_id and l.tenant_id = r.tenant_id
-    join public.customers c on c.id = l.tenant_party_id and c.tenant_id = l.tenant_id
-    order by r.received_at desc, r.id limit 100`));
+/** Payments received, newest first, a page at a time; searchable by tenant or lease number, or by status. */
+export function listReceipts(db: Db, tenantId: string, opts: PageOpts & { status?: string } = {}): Promise<Paged<ReceiptRow>> {
+  const p = paging(opts, 50);
+  const status = ['pending', 'cleared', 'returned'].includes(opts.status ?? '') ? opts.status! : '';
+  return run(db, tenantId, async (tx) => {
+    const where = sql`(${p.q} = '' or c.display_name ilike ${p.like} or l.number ilike ${p.like}) and (${status} = '' or r.status = ${status})`;
+    const [n] = await rows<{ n: number }>(tx, sql`select count(*)::int as n from property.receipts r
+      join property.leases l on l.id = r.lease_id and l.tenant_id = r.tenant_id
+      join public.customers c on c.id = l.tenant_party_id and c.tenant_id = l.tenant_id where ${where}`);
+    const r = await rows<ReceiptRow>(tx, sql`
+      select r.id, l.number as lease, c.display_name as tenant, r.method, r.source, r.amount_minor::text as amount, r.status,
+        to_char(r.received_at, 'YYYY-MM-DD') as "receivedAt"
+      from property.receipts r join property.leases l on l.id = r.lease_id and l.tenant_id = r.tenant_id
+      join public.customers c on c.id = l.tenant_party_id and c.tenant_id = l.tenant_id
+      where ${where} order by r.received_at desc, r.id limit ${p.size} offset ${p.offset}`);
+    return paged(r, n!.n, p);
+  });
 }
 
 export type OwnerRow = { partyId: string; name: string; phone: string | null; verifiedPhone: string | null; accountId: string | null; last4: string | null; accountStatus: string | null; requestedBy: string | null; usableFrom: string | null };

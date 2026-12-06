@@ -9,6 +9,7 @@ import { sql } from 'drizzle-orm';
 import { z } from 'zod';
 import { audit, OrgError, postLedgerEntriesTx, type Actor, type Db, type Tx, type TrustEntry } from '@rental/db';
 import { run, today } from './run';
+import { lockMoneyIn } from './locks';
 import { feeSlice, managementFee, splitByShares, type FeeMode, type Share } from '../domain/money-rules';
 import { P } from '../domain/settings';
 import { settingTx } from './config';
@@ -31,9 +32,8 @@ const ARRIVES_IN: Record<string, string> = { ach: '1020', check: '1010', money_o
 
 
 export async function lockLease(tx: Tx, leaseId: string): Promise<Lease> {
-  // Lock order for every money path: the workspace's payouts lock, then the lease, then ledger balances.
-  // Money going out takes the payouts lock first too, so the two can never wait on each other (QA JG-03).
-  await tx.execute(sql`select pg_advisory_xact_lock(hashtextextended('payouts/' || current_setting('app.tenant_id'), 0))`);
+  // Shared money lock first, then the lease row (see locks.ts): payments on different leases run side by side.
+  await lockMoneyIn(tx);
   const rows = await tx.execute<Lease>(sql`select id, property_id, tenant_party_id from property.leases where id = ${leaseId} for update`);
   if (!rows[0]) throw new OrgError('Lease not found.', 'not_found');
   return rows[0];

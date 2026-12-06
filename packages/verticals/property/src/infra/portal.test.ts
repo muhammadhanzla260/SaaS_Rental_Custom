@@ -8,7 +8,7 @@ import { customerSchema } from '@rental/core';
 import { createCustomer, createDb, schema, setupOrganization } from '@rental/db';
 import { createLease, createProperty, setupTrustAccounting } from './setup';
 import { postCharge, recordManualReceipt } from './rent';
-import { acceptPortalInvite, asPortal, findPortalInvite, invitePortal, ownerOverview, portalFor, removePortalAccess } from './portal';
+import { acceptPortalInvite, asPortal, findPortalInvite, invitePortal, ownerOverview, portalFor, portalsOf, removePortalAccess } from './portal';
 
 config({ path: resolve(import.meta.dirname, '../../../../../.env'), quiet: true });
 const app = createDb(process.env.DATABASE_URL!, { max: 4 });
@@ -58,6 +58,8 @@ describe('owner portal', () => {
     expect(await acceptPortalInvite(db, invite.token, `olive-${run}`)).toBe(slug);
     expect(await acceptPortalInvite(db, invite.token, `olive-${run}`)).toBeNull();
     expect((await portalFor(db, `olive-${run}`, slug, 'owner'))!.party_id).toBe(homes[0]!.partyId);
+    // Where they land after signing in (QA DR-13).
+    expect(await portalsOf(db, `olive-${run}`)).toEqual([{ slug, kind: 'owner', business: expect.any(String) }]);
     await removePortalAccess(db, tenantId, staff, homes[0]!.partyId, 'owner');
     expect(await portalFor(db, `olive-${run}`, slug, 'owner')).toBeNull();
   });

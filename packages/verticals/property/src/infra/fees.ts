@@ -9,9 +9,10 @@ import { audit, OrgError, postLedgerEntriesTx, type Actor, type Db } from '@rent
 import { splitByShares } from '../domain/money-rules';
 import { lateFeeAmount } from '../domain/late-fee';
 import { P } from '../domain/settings';
-import { settingTx } from './config';
+import { settingsCache } from './config';
 import { applyReceiptsTx, lockLease } from './rent';
 import { run, today } from './run';
+import { lockMoneyOut } from './locks';
 
 function member(actor: Actor): string {
   if (actor.type !== 'user' || !actor.userId) throw new OrgError('A team member must do this.', 'forbidden');
@@ -19,38 +20,70 @@ function member(actor: Actor): string {
 }
 
 /** One late fee per unpaid rent charge, only after the grace days have fully passed. */
-export function chargeLateFees(db: Db, tenantId: string, actor: Actor) {
-  return run(db, tenantId, async (tx) => {
-    member(actor);
+export async function chargeLateFees(db: Db, tenantId: string, actor: Actor) {
+  member(actor);
+  // 1. One short read of what may be late; settings once per property, and properties whose late fee is
+  //    $0 are skipped at once (QA AC-03).
+  type Late = { chargeId: string; dueOn: string; rent: number; grace: number; amount: number };
+  const plan = await run(db, tenantId, async (tx) => {
+    const setting = settingsCache(tx);
     const late = await tx.execute<{ lease_id: string; property_id: string; due_on: string; rent: string; days: number; charge_id: string }>(sql`
       select c.id as charge_id, c.lease_id, l.property_id, c.due_on::text, c.amount_minor::text as rent, (current_date - c.due_on) as days
       from property.charges c join property.leases l on l.id = c.lease_id and l.tenant_id = c.tenant_id and l.status = 'active'
       where c.code = 'rent'
         -- This month and last only: turning late fees on, or raising them, never bills old months (QA JG-17).
         and c.due_on >= (date_trunc('month', current_date) - interval '1 month')::date
-        and not exists (select 1 from property.charges f where f.lease_id = c.lease_id and f.code = 'late_fee' and f.due_on = c.due_on)
+        and not exists (select 1 from property.charges f where f.tenant_id = c.tenant_id and f.lease_id = c.lease_id and f.code = 'late_fee' and f.due_on = c.due_on)
       order by c.lease_id, c.due_on`);
-    let charged = 0;
+    const todo = new Map<string, Late[]>();
     for (const c of Array.from(late)) {
-      const grace = await settingTx(tx, P.lateFeeGraceDays, c.property_id);
+      const fee = await setting(P.lateFeeMinor, c.property_id);
+      if (!fee) continue;
+      const grace = await setting(P.lateFeeGraceDays, c.property_id);
       if (c.days <= grace) continue;
-      const [paid] = await tx.execute<{ short: boolean }>(sql`
-        select ${Number(c.rent)} > coalesce((select sum(a.amount_minor) from property.allocations a
-          join property.receipts r on r.id = a.receipt_id and r.tenant_id = a.tenant_id
-          where a.charge_id = ${c.charge_id} and a.reversed_at is null and r.received_at::date <= ${c.due_on}::date + ${grace}::int), 0) as short`);
-      if (!paid!.short) continue;
-      const amount = lateFeeAmount(Number(c.rent), await settingTx(tx, P.lateFeeMinor, c.property_id), await settingTx(tx, P.lateFeeMaxBp, c.property_id));
+      const amount = lateFeeAmount(Number(c.rent), fee, await setting(P.lateFeeMaxBp, c.property_id));
       if (!amount) continue;
-      const lease = await lockLease(tx, c.lease_id);
-      const [row] = await tx.execute<{ id: string }>(sql`insert into property.charges (tenant_id, lease_id, code, amount_minor, due_on)
-        values (${tenantId}, ${c.lease_id}, 'late_fee', ${amount}, ${c.due_on}) on conflict (tenant_id, lease_id, code, due_on) where code <> 'returned_fee' do nothing returning id`);
-      if (!row) continue;
-      await audit(tx, tenantId, actor, { type: 'lease', id: lease.id }, 'late_fee.charged', { amountMinor: amount, rentDue: c.due_on, graceDays: grace });
-      await applyReceiptsTx(tx, tenantId, actor, lease);
-      charged++;
+      const list = todo.get(c.lease_id) ?? [];
+      list.push({ chargeId: c.charge_id, dueOn: c.due_on, rent: Number(c.rent), grace, amount });
+      todo.set(c.lease_id, list);
     }
-    return charged;
+    return todo;
   });
+
+  // 2. Each lease in its own short transaction: payments can be recorded while the run goes on, and the
+  //    "paid in time?" check is made under the lease lock, so a payment that just landed counts.
+  let charged = 0;
+  const failed: unknown[] = [];
+  for (const [leaseId, items] of plan) {
+    try {
+      charged += await run(db, tenantId, async (tx) => {
+        const lease = await lockLease(tx, leaseId);
+        let n = 0;
+        for (const c of items) {
+          const [paid] = await tx.execute<{ short: boolean }>(sql`
+            select ${c.rent} > coalesce((select sum(a.amount_minor) from property.allocations a
+              join property.receipts r on r.id = a.receipt_id and r.tenant_id = a.tenant_id
+              where a.charge_id = ${c.chargeId} and a.reversed_at is null and r.received_at::date <= ${c.dueOn}::date + ${c.grace}::int), 0) as short`);
+          if (!paid!.short) continue;
+          const [row] = await tx.execute<{ id: string }>(sql`insert into property.charges (tenant_id, lease_id, code, amount_minor, due_on)
+            values (${tenantId}, ${leaseId}, 'late_fee', ${c.amount}, ${c.dueOn}) on conflict (tenant_id, lease_id, code, due_on) where code <> 'returned_fee' do nothing returning id`);
+          if (!row) continue;
+          await audit(tx, tenantId, actor, { type: 'lease', id: lease.id }, 'late_fee.charged', { amountMinor: c.amount, rentDue: c.dueOn, graceDays: c.grace });
+          n++;
+        }
+        if (n) await applyReceiptsTx(tx, tenantId, actor, lease);
+        return n;
+      });
+    } catch (e) {
+      failed.push(e);
+    }
+  }
+  if (failed.length) {
+    const first = failed[0];
+    if (first instanceof OrgError && failed.length === plan.size) throw first;
+    throw new OrgError(`${charged} late fees charged; ${failed.length} of ${plan.size} leases could not be done just now. Run it again to finish them.`, 'conflict');
+  }
+  return charged;
 }
 
 /**
@@ -63,7 +96,7 @@ export function chargeMinimumFees(db: Db, tenantId: string, actor: Actor, period
     // A person at month end, or the scheduler when the workspace turned on the automatic run.
     const by = actor.type === 'system' ? 'system' : member(actor);
     if (period >= (await today(tx)).slice(0, 7)) throw new OrgError('The month has not ended.', 'invalid');
-    await tx.execute(sql`select pg_advisory_xact_lock(hashtextextended(${'payouts/' + tenantId}, 0))`);
+    await lockMoneyOut(tx);
     const accounts = await tx.execute<{ book_id: string; id: string; code: string }>(sql`
       select a.book_id, a.id, a.code from platform.ledger_accounts a join platform.books b on b.id = a.book_id and b.tenant_id = a.tenant_id and b.kind = 'trust'`);
     if (!accounts[0]) throw new OrgError('Set up the trust account first.', 'invalid');

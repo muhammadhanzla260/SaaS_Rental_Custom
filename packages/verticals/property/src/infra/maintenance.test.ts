@@ -8,7 +8,7 @@ import { createCustomer, createDb, schema, setupOrganization, withTenant } from 
 import { P } from '../domain/settings';
 import { acceptBill, addBill, approveVendorPayments, clearOwnerContribution, listBills, prepareVendorPayments, recordOwnerContribution, requestOwnerContribution, vendorSubmitInvoice, voidVendorPayments } from './bills';
 import { setPropertySetting } from './config';
-import { assignVendor, cancelWorkOrder, createWorkOrder, decideStaffApproval, jobForVendor, ownerDecideApproval, pendingApprovals, recordOwnerApproval, setEstimate, vendorCompleteJob, vendorScheduleJob, workOrderDetail } from './maintenance';
+import { assignVendor, cancelWorkOrder, createWorkOrder, decideStaffApproval, jobForVendor, ownerDecideApproval, pendingApprovals, recordOwnerApproval, setEstimate, vendorCompleteJob, vendorRespondJob, vendorScheduleJob, vendorSendEstimate, workOrderDetail } from './maintenance';
 import { postCharge, recordManualReceipt } from './rent';
 import { createLease, createProperty, setupTrustAccounting } from './setup';
 import { saveVendor } from './vendors';
@@ -111,6 +111,37 @@ describe('repairs', () => {
     const events = (await workOrderDetail(db, w.tenantId, job.id))!.events.map((e) => e.kind);
     expect(events).toEqual(expect.arrayContaining(['created', 'estimate', 'assigned', 'status', 'bill']));
     await expect(cancelWorkOrder(db, w.tenantId, jordan, job.id, 'no longer')).rejects.toThrow(/already closed/);
+  });
+
+  it('lets the vendor quote, accept or turn down the job, and lets staff open the link again (QA DR-20)', async () => {
+    const w = await workspace();
+    const job = await createWorkOrder(db, w.tenantId, jordan, { propertyId: w.propertyId, title: 'Fence down', category: 'general' });
+    const link = await assignVendor(db, w.tenantId, jordan, job.id, { vendorPartyId: w.vince });
+    const token = link.split('/job/')[1]!;
+    expect((await workOrderDetail(db, w.tenantId, job.id))!.jobLink).toBe(link);
+    await vendorSendEstimate(db, token, { amountMinor: 32_500, note: 'Two panels' });
+    let d = (await workOrderDetail(db, w.tenantId, job.id))!;
+    // The vendor's number is shown, never applied by itself.
+    expect(d).toMatchObject({ vendorEstimate: '32500', vendorEstimateNote: 'Two panels', estimate: null });
+    await vendorRespondJob(db, token, { answer: 'accept' });
+    expect((await jobForVendor(db, token))!.vendor_response).toBe('accepted');
+    await expect(vendorRespondJob(db, token, { answer: 'decline', reason: 'x' })).rejects.toThrow(/why/);
+    await vendorRespondJob(db, token, { answer: 'decline', reason: 'Truck broke down' });
+    d = (await workOrderDetail(db, w.tenantId, job.id))!;
+    expect(d).toMatchObject({ status: 'open', vendorResponse: 'declined', vendorDeclineReason: 'Truck broke down' });
+    await expect(vendorScheduleJob(db, token, day(2))).rejects.toThrow(/turned this job down/);
+    await expect(vendorCompleteJob(db, token, null)).rejects.toThrow(/turned this job down/);
+    await expect(vendorSubmitInvoice(db, token, { amountMinor: 1_000 })).rejects.toThrow(/turned this job down/);
+    expect((await jobForVendor(db, token))!.vendor_response).toBe('declined');
+    // Sending again starts fresh, with a new link; the old one stops working.
+    const again = await assignVendor(db, w.tenantId, jordan, job.id, { vendorPartyId: w.vince });
+    expect(again).not.toBe(link);
+    expect(await jobForVendor(db, token)).toBeNull();
+    d = (await workOrderDetail(db, w.tenantId, job.id))!;
+    expect(d).toMatchObject({ jobLink: again, vendorResponse: null, vendorEstimate: null });
+    // Picking a date counts as taking the job.
+    await vendorScheduleJob(db, again.split('/job/')[1]!, day(2));
+    expect((await workOrderDetail(db, w.tenantId, job.id))!.vendorResponse).toBe('accepted');
   });
 });
 

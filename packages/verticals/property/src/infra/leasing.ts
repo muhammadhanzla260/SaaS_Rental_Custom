@@ -8,7 +8,7 @@ import { z } from 'zod';
 import { audit, OrgError, type Actor, type Db, type Tx } from '@rental/db';
 import { proratedRent } from '../domain/money-rules';
 import { P } from '../domain/settings';
-import { settingTx } from './config';
+import { settingsCache, settingTx } from './config';
 import { insertOwnerFeeTx } from './owner-fees';
 import { dateText, notifyPartyTx, queueScheduledNotices, usdText } from './notices';
 import { applyReceiptsTx, lockLease } from './rent';
@@ -35,47 +35,76 @@ const daysIn = (y: number, m: number) => new Date(Date.UTC(y, m, 0)).getUTCDate(
  * configured days before, next month's. A lease starting mid-month gets a part-month bill on its first
  * day. Never bills before the lease starts or after it ends, and never the same rent twice.
  */
-export function billRentDue(db: Db, tenantId: string, actor: Actor) {
-  return run(db, tenantId, async (tx) => {
+export async function billRentDue(db: Db, tenantId: string, actor: Actor) {
+  // 1. Work out what is due in one short read: settings once per property, and bills already made are
+  //    skipped before anything is locked (QA AC-03).
+  type Bill = { due: string; start: string; part: { startDay: number; days: number } | null };
+  const plan = await run(db, tenantId, async (tx) => {
     const day = await today(tx);
+    const setting = settingsCache(tx);
     const leases = await tx.execute<{ id: string; property_id: string; starts: string; ends: string | null }>(sql`
       select id, property_id, lower(occupancy)::text as starts, (upper(occupancy) - 1)::text as ends from property.leases
       where status = 'active' and lower(occupancy) <= ${day}::date + 31 order by id`);
-    let billed = 0;
+    const [y, m] = [Number(day.slice(0, 4)), Number(day.slice(5, 7))];
+    const [ny, nm] = m === 12 ? [y + 1, 1] : [y, m + 1];
+    const months: [number, number][] = [[y, m], [ny, nm]];
+    const billed = new Set(Array.from(await tx.execute<{ k: string }>(sql`
+      select lease_id || '|' || due_on::text as k from property.charges
+      where code = 'rent' and due_on between ${`${y}-${pad(m)}-01`}::date and ${`${ny}-${pad(nm)}-${pad(daysIn(ny, nm))}`}::date`), (r) => r.k));
+    const todo = new Map<string, Bill[]>();
     for (const l of leases) {
-      if (!(await settingTx(tx, P.autoBillRent, l.property_id))) continue;
-      const dueDay = await settingTx(tx, P.rentDueDay, l.property_id);
-      const ahead = await settingTx(tx, P.billDaysAhead, l.property_id);
-      const [y, m] = [Number(day.slice(0, 4)), Number(day.slice(5, 7))];
-      const bills: { due: string; amount: (rent: number) => number; start: string }[] = [];
-      for (const [yy, mm] of [[y, m], m === 12 ? [y + 1, 1] : [y, m + 1]] as const) {
+      if (!(await setting(P.autoBillRent, l.property_id))) continue;
+      const dueDay = await setting(P.rentDueDay, l.property_id);
+      const ahead = await setting(P.billDaysAhead, l.property_id);
+      const horizon = addDays(day, ahead);
+      const bills: Bill[] = [];
+      for (const [yy, mm] of months) {
         const due = `${yy}-${pad(mm)}-${pad(dueDay)}`;
         const monthStart = `${yy}-${pad(mm)}-01`;
         const monthEnd = `${yy}-${pad(mm)}-${pad(daysIn(yy, mm))}`;
         if (l.starts > monthEnd || (l.ends && l.ends < monthStart)) continue;
         if (l.starts > monthStart && l.starts.slice(0, 7) === monthStart.slice(0, 7) && Number(l.starts.slice(8)) !== dueDay) {
           // First, part month: due the day the lease starts.
-          const startDay = Number(l.starts.slice(8));
-          bills.push({ due: l.starts, start: l.starts, amount: (rent) => proratedRent(rent, startDay, daysIn(yy, mm)) });
+          bills.push({ due: l.starts, start: l.starts, part: { startDay: Number(l.starts.slice(8)), days: daysIn(yy, mm) } });
         } else if (due >= l.starts) {
-          bills.push({ due, start: due, amount: (rent) => rent });
+          bills.push({ due, start: due, part: null });
         }
       }
-      for (const b of bills) {
-        const [{ open } = { open: false }] = await tx.execute<{ open: boolean }>(sql`select ${b.due}::date - ${ahead}::int <= ${day}::date as open`);
-        if (!open) continue;
-        const rent = await rentOnTx(tx, l.id, b.start);
-        if (!rent) continue;
-        const lease = await lockLease(tx, l.id);
-        const id = await insertChargeTx(tx, tenantId, l.id, 'rent', b.amount(rent), b.due);
-        if (!id) continue;
-        await audit(tx, tenantId, actor, { type: 'lease', id: l.id }, 'rent.billed', { dueOn: b.due, amountMinor: b.amount(rent), automatic: true });
-        await applyReceiptsTx(tx, tenantId, actor, lease);
-        billed++;
-      }
+      const open = bills.filter((b) => b.due <= horizon && !billed.has(`${l.id}|${b.due}`));
+      if (open.length) todo.set(l.id, open);
     }
-    return billed;
+    return todo;
   });
+
+  // 2. Each lease in its own short transaction, so a payment can be recorded while the run goes on.
+  let billed = 0;
+  const failed: unknown[] = [];
+  for (const [leaseId, bills] of plan) {
+    try {
+      billed += await run(db, tenantId, async (tx) => {
+        const lease = await lockLease(tx, leaseId);
+        const [s] = await tx.execute<{ status: string }>(sql`select status from property.leases where id = ${leaseId}`);
+        if (s?.status !== 'active') return 0;
+        let n = 0;
+        for (const b of bills) {
+          const rent = await rentOnTx(tx, leaseId, b.start);
+          if (!rent) continue;
+          const amount = b.part ? proratedRent(rent, b.part.startDay, b.part.days) : rent;
+          const id = await insertChargeTx(tx, tenantId, leaseId, 'rent', amount, b.due);
+          if (!id) continue;
+          await audit(tx, tenantId, actor, { type: 'lease', id: leaseId }, 'rent.billed', { dueOn: b.due, amountMinor: amount, automatic: true });
+          n++;
+        }
+        if (n) await applyReceiptsTx(tx, tenantId, actor, lease);
+        return n;
+      });
+    } catch (e) {
+      failed.push(e);
+    }
+  }
+  // The others are billed; the run is reported as failed so the next one tries these again.
+  if (failed.length) throw new Error(`${failed.length} of ${plan.size} leases could not be billed (${billed} bills made)`, { cause: failed[0] });
+  return billed;
 }
 
 const offerSchema = z.object({

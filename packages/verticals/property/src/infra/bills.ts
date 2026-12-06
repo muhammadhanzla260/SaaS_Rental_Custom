@@ -14,6 +14,7 @@ import { uploadDocumentTx } from './documents';
 import { approvalStateTx, jobTokenRef, requestApprovalsTx, workOrderEventTx } from './maintenance';
 import { notifyApproversTx, notifyPartyTx, usdText } from './notices';
 import { run, today } from './run';
+import { lockMoneyOut } from './locks';
 import { vendorBlockTx } from './vendors';
 
 const who = (a: Actor) => a.userId ?? a.type;
@@ -21,7 +22,6 @@ function member(actor: Actor): string {
   if (actor.type !== 'user' || !actor.userId) throw new OrgError('A team member must do this.', 'forbidden');
   return actor.userId;
 }
-const lockMoneyOut = (tx: Tx, tenantId: string) => tx.execute(sql`select pg_advisory_xact_lock(hashtextextended(${'payouts/' + tenantId}, 0))`);
 
 async function trustAccounts(tx: Tx) {
   const rows = await tx.execute<{ book_id: string; id: string; code: string }>(sql`
@@ -210,7 +210,7 @@ async function billBlockTx(tx: Tx, b: { id: string; work_order_id: string | null
 export function prepareVendorPayments(db: Db, tenantId: string, actor: Actor) {
   return run(db, tenantId, async (tx) => {
     const by = member(actor);
-    await lockMoneyOut(tx, tenantId);
+    await lockMoneyOut(tx);
     const [open] = await tx.execute(sql`select 1 from property.vendor_payment_batches where status = 'prepared'`);
     if (open) throw new OrgError('A vendor payment batch is already waiting for approval.', 'conflict');
     const bills = await tx.execute<{ id: string; vendor_party_id: string; property_id: string; work_order_id: string | null; amount: string; markup: string; vendor: string; invoice: string | null }>(sql`
@@ -255,7 +255,7 @@ export function prepareVendorPayments(db: Db, tenantId: string, actor: Actor) {
 export function approveVendorPayments(db: Db, tenantId: string, actor: Actor, batchId: string) {
   return run(db, tenantId, async (tx) => {
     const by = member(actor);
-    await lockMoneyOut(tx, tenantId);
+    await lockMoneyOut(tx);
     const [batch] = await tx.execute<{ status: string; prepared_by: string }>(sql`select status, prepared_by from property.vendor_payment_batches where id = ${batchId} for update`);
     if (!batch || batch.status !== 'prepared') throw new OrgError('This batch is not waiting for approval.', 'conflict');
     if (batch.prepared_by === by) throw new OrgError('Someone else must approve a batch you prepared.', 'forbidden');
@@ -303,7 +303,7 @@ export function approveVendorPayments(db: Db, tenantId: string, actor: Actor, ba
 export function voidVendorPayments(db: Db, tenantId: string, actor: Actor, batchId: string) {
   return run(db, tenantId, async (tx) => {
     member(actor);
-    await lockMoneyOut(tx, tenantId);
+    await lockMoneyOut(tx);
     const rows = await tx.execute(sql`update property.vendor_payment_batches set status = 'void' where id = ${batchId} and status = 'prepared' returning id`);
     if (!rows.length) throw new OrgError('Only a batch waiting for approval can be voided.', 'conflict');
     await tx.execute(sql`update property.vendor_bills set status = 'open' where id in (select bill_id from property.vendor_payment_items where batch_id = ${batchId}) and status = 'in_batch'`);

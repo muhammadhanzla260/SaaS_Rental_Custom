@@ -1,5 +1,5 @@
 import Link from 'next/link';
-import { DOCUMENT_SUBJECTS, listDocuments, listLeases, listOwners, listProperties, listVendors, type DocumentSubject } from '@rental/property/server';
+import { DOCUMENT_SUBJECTS, leaseChoices, listDocuments, listOwners, listProperties, listVendors, type DocumentSubject } from '@rental/property/server';
 import { Card, PageTitle } from '@/components/kit/core';
 import { db } from '@/server/db';
 import { pageContext } from '@/server/guards';
@@ -20,7 +20,7 @@ export default async function DocumentsPage({ params, searchParams }: { params: 
   const about = (DOCUMENT_SUBJECTS as readonly string[]).includes(q.about ?? '') ? (q.about as DocumentSubject) : 'all';
   const propertyId = /^[0-9a-f-]{36}$/i.test(q.property ?? '') ? q.property : undefined;
   const [docs, properties, leases, owners, vendors] = await Promise.all([
-    listDocuments(db, ctx.tenant.id, { propertyId }), listProperties(db, ctx.tenant.id), listLeases(db, ctx.tenant.id), listOwners(db, ctx.tenant.id), listVendors(db, ctx.tenant.id),
+    listDocuments(db, ctx.tenant.id, { propertyId }), listProperties(db, ctx.tenant.id), leaseChoices(db, ctx.tenant.id), listOwners(db, ctx.tenant.id), listVendors(db, ctx.tenant.id),
   ]);
   const shown = about === 'all' ? docs : docs.filter((d) => d.subjectType === about);
   const manage = ctx.can('property.manage');

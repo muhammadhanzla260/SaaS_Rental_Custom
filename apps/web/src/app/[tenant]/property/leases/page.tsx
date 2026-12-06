@@ -6,16 +6,19 @@ import { db } from '@/server/db';
 import { pageContext } from '@/server/guards';
 import { ActionForm } from '../action-form';
 import { Panel } from '../panel';
-import { Choose, Page, Table, Text, usd, dollars } from '../ui';
+import { Choose, ListSearch, Page, Pager, Table, Text, usd, dollars } from '../ui';
 
 export const metadata = { title: 'Leases and renewals' };
 
 const plusYear = (day: string) => `${Number(day.slice(0, 4)) + 1}${day.slice(4)}`;
 
-export default async function LeasesPage({ params }: { params: Promise<{ tenant: string }> }) {
+export default async function LeasesPage({ params, searchParams }: { params: Promise<{ tenant: string }>; searchParams: Promise<{ q?: string; page?: string }> }) {
   const { tenant: slug } = await params;
+  const sp = await searchParams;
   const ctx = await pageContext(slug, 'property.view');
-  const [due, leases, s, team, assigned] = await Promise.all([renewalsDue(db, ctx.tenant.id), listLeases(db, ctx.tenant.id), workspaceSettings(db, ctx.tenant.id), teamForAssignment(db, ctx.tenant.id), renewalAssignees(db, ctx.tenant.id)]);
+  const base = `/${slug}/property/leases`;
+  const [due, leasePage, s, team, assigned] = await Promise.all([renewalsDue(db, ctx.tenant.id), listLeases(db, ctx.tenant.id, { q: sp.q, page: Number(sp.page) }), workspaceSettings(db, ctx.tenant.id), teamForAssignment(db, ctx.tenant.id), renewalAssignees(db, ctx.tenant.id)]);
+  const leases = leasePage.rows;
   const names = new Map(team.map((m) => [m.id, m.name]));
   const buckets = RENEWAL_BUCKETS.map((b) => ({ ...b, items: due.filter((r) => renewalBucket(r.daysLeft) === b.key) })).filter((b) => b.items.length);
   const manage = ctx.can('property.manage');
@@ -86,9 +89,12 @@ export default async function LeasesPage({ params }: { params: Promise<{ tenant:
         )}
       </Card>
 
-      <Card className="p-0">
-        <div className="p-5 pb-2"><CardHeader title="All active leases" /></div>
-        {leases.length === 0 ? <EmptyState title="No leases yet" sub="Add a tenant to a property to start a lease." /> : (
+      <Card className="scroll-mt-20 p-0" id="all">
+        <div className="flex flex-wrap items-center justify-between gap-3 p-5 pb-2">
+          <CardHeader title="All active leases" />
+          {(leasePage.total > 0 || leasePage.q) && <ListSearch base={base} name="q" value={leasePage.q} placeholder="Find a tenant, property or lease" hash="all" testId="lease-search" />}
+        </div>
+        {leases.length === 0 ? (leasePage.q ? <EmptyState title="No lease matches that search" /> : <EmptyState title="No leases yet" sub="Add a tenant to a property to start a lease." />) : (
           <Table head={['Lease', 'Tenant', 'Property', 'Rent', 'Started', 'Ends']}>
             {leases.map((l) => (
               <tr key={l.id}>
@@ -102,6 +108,7 @@ export default async function LeasesPage({ params }: { params: Promise<{ tenant:
             ))}
           </Table>
         )}
+        <Pager base={base} param="page" page={leasePage.page} pages={leasePage.pages} total={leasePage.total} query={{ q: sp.q }} hash="all" testId="lease-pager" />
       </Card>
     </Page>
   );

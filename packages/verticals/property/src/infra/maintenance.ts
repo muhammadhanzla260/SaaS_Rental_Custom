@@ -7,7 +7,7 @@
 import { createHash, randomBytes } from 'node:crypto';
 import { sql } from 'drizzle-orm';
 import { z } from 'zod';
-import { audit, OrgError, type Actor, type Db, type Tx } from '@rental/db';
+import { audit, decryptSecret, encryptSecret, OrgError, type Actor, type Db, type Tx } from '@rental/db';
 import { P } from '../domain/settings';
 import { settingTx } from './config';
 import { appUrl, dateText, notifyApproversTx, notifyPartyTx, usdText } from './notices';
@@ -23,6 +23,8 @@ export const WO_CATEGORY_LABELS: Record<(typeof WO_CATEGORIES)[number], string> 
 export type ApprovalState = 'none' | 'pending' | 'approved' | 'declined';
 
 const hash = (token: string) => createHash('sha256').update(token).digest('hex');
+/** The job link is kept encrypted so staff can open or copy it again (QA DR-20); only its hash is looked up. */
+const sealContext = (tenantId: string, workOrderId: string) => `job-link:${tenantId}:${workOrderId}`;
 const who = (a: Actor) => a.userId ?? a.type;
 function member(actor: Actor): string {
   if (actor.type !== 'user' || !actor.userId) throw new OrgError('A team member must do this.', 'forbidden');
@@ -209,8 +211,10 @@ export function assignVendor(db: Db, tenantId: string, actor: Actor, id: string,
     const token = randomBytes(24).toString('base64url');
     const days = await settingTx(tx, P.jobLinkDays);
     const scheduled = input.scheduledOn || null;
+    // A new send starts a fresh answer and estimate from the vendor.
     await tx.execute(sql`update property.work_orders set vendor_party_id = ${input.vendorPartyId}, status = ${scheduled ? 'scheduled' : 'assigned'}, scheduled_on = ${scheduled},
-      job_token_hash = ${hash(token)}, job_token_expires = now() + make_interval(days => ${days}::int) where id = ${id}`);
+      job_token_hash = ${hash(token)}, job_token_sealed = ${encryptSecret(token, undefined, sealContext(tenantId, id))}, job_token_expires = now() + make_interval(days => ${days}::int),
+      vendor_response = null, vendor_responded_at = null, vendor_decline_reason = null, vendor_estimate_minor = null, vendor_estimate_note = null where id = ${id}`);
     const [v] = await tx.execute<{ name: string }>(sql`select display_name as name from public.customers where id = ${input.vendorPartyId}`);
     await event(tx, tenantId, id, 'assigned', `Sent to ${v!.name}${scheduled ? ` for ${dateText(scheduled)}` : ''}`, by, true);
     const link = `${appUrl()}/job/${token}`;
@@ -263,7 +267,7 @@ export function cancelWorkOrder(db: Db, tenantId: string, actor: Actor, id: stri
     const [bill] = await tx.execute(sql`select 1 from property.vendor_bills where work_order_id = ${id} and status in ('in_batch','paid')`);
     if (bill) throw new OrgError('A bill for this job is being paid or paid. Mark the job done instead.', 'conflict');
     await cancelApprovalsTx(tx, 'work_order', id, by);
-    await tx.execute(sql`update property.work_orders set status = 'cancelled', cancel_reason = ${why}, job_token_hash = null where id = ${id}`);
+    await tx.execute(sql`update property.work_orders set status = 'cancelled', cancel_reason = ${why}, job_token_hash = null, job_token_sealed = null where id = ${id}`);
     await event(tx, tenantId, id, 'status', `Cancelled: ${why}`, by, true);
     await audit(tx, tenantId, actor, { type: 'work_order', id }, 'work_order.cancelled', { reason: why });
   });
@@ -299,11 +303,14 @@ export function listWorkOrders(db: Db, tenantId: string, filter: { open?: boolea
 
 export function workOrderDetail(db: Db, tenantId: string, id: string) {
   return run(db, tenantId, async (tx) => {
-    const [w] = await tx.execute<WorkOrderRow & { description: string | null; entryNote: string | null; completionNote: string | null; leaseId: string | null; tenant: string | null; vendorPartyId: string | null; linkExpires: string | null; hasLink: boolean }>(sql`
+    const [w] = await tx.execute<WorkOrderRow & { description: string | null; entryNote: string | null; completionNote: string | null; leaseId: string | null; tenant: string | null; vendorPartyId: string | null; linkExpires: string | null; hasLink: boolean;
+      sealed: string | null; vendorResponse: 'accepted' | 'declined' | null; vendorRespondedAt: string | null; vendorDeclineReason: string | null; vendorEstimate: string | null; vendorEstimateNote: string | null }>(sql`
       select w.id, w.number, w.title, w.description, w.category, w.priority, w.status, w.source, p.name as property, p.id as "propertyId", c.display_name as vendor,
         w.vendor_party_id as "vendorPartyId", w.estimate_minor::text as estimate, w.scheduled_on::text as "scheduledOn", w.created_at::text as "createdAt",
         w.entry_note as "entryNote", w.completion_note as "completionNote", w.lease_id as "leaseId", t.display_name as tenant,
-        w.job_token_expires::text as "linkExpires", (w.job_token_hash is not null and w.job_token_expires > now()) as "hasLink"
+        w.job_token_expires::text as "linkExpires", (w.job_token_hash is not null and w.job_token_expires > now()) as "hasLink", w.job_token_sealed as sealed,
+        w.vendor_response as "vendorResponse", w.vendor_responded_at::text as "vendorRespondedAt", w.vendor_decline_reason as "vendorDeclineReason",
+        w.vendor_estimate_minor::text as "vendorEstimate", w.vendor_estimate_note as "vendorEstimateNote"
       from property.work_orders w join property.properties p on p.id = w.property_id and p.tenant_id = w.tenant_id
       left join public.customers c on c.id = w.vendor_party_id and c.tenant_id = w.tenant_id
       left join property.leases l on l.id = w.lease_id and l.tenant_id = w.tenant_id
@@ -316,7 +323,13 @@ export function workOrderDetail(db: Db, tenantId: string, id: string) {
         e.created_at::text as at, e.visible_to_tenant as tenant
       from property.work_order_events e left join public.users u on u.id = e.by_who where e.work_order_id = ${id} order by e.created_at, e.id`));
     const approvals = Array.from(await tx.execute<ApprovalRow>(sql`${APPROVAL_SELECT} where a.subject_type = 'work_order' and a.subject_id = ${id} order by a.requested_at`));
-    return { ...w, approval, events, approvals };
+    // Links sent before the link was kept (or a key that is gone) simply show no link: send again to get one.
+    let jobLink: string | null = null;
+    if (w.hasLink && w.sealed) {
+      try { jobLink = `${appUrl()}/job/${decryptSecret(w.sealed, undefined, sealContext(tenantId, id))}`; } catch { jobLink = null; }
+    }
+    const { sealed: _sealed, ...rest } = w;
+    return { ...rest, jobLink, approval, events, approvals };
   });
 }
 
@@ -340,8 +353,15 @@ export function pendingApprovals(db: Db, tenantId: string) {
 
 async function byToken(db: Db, token: string) {
   if (!/^[A-Za-z0-9_-]{20,64}$/.test(token)) return null;
-  const [r] = await db.execute<{ tenant_id: string; work_order_id: string }>(sql`select * from property.job_for_token(${hash(token)})`);
+  const [r] = await db.execute<{ tenant_id: string; work_order_id: string; declined: boolean }>(sql`select * from property.job_for_token(${hash(token)})`);
   return r ?? null;
+}
+
+/** For photos and invoices: a link whose vendor turned the job down no longer takes them. */
+async function activeJobRef(db: Db, token: string) {
+  const r = await byToken(db, token);
+  if (r?.declined) throw new OrgError('You turned this job down, so it can no longer be changed here. Call the office if that was a mistake.', 'conflict');
+  return r;
 }
 
 /** What the vendor sees on the job link, or null when the link is wrong, expired or the job was cancelled. */
@@ -351,10 +371,12 @@ export async function jobForVendor(db: Db, token: string) {
   return run(db, ref.tenant_id, async (tx) => {
     const [j] = await tx.execute<{ id: string; number: string; title: string; description: string | null; category: string; priority: string; status: string;
       scheduled_on: string | null; entry_note: string | null; address: string; property: string; property_id: string; tenant: string | null; tenant_phone: string | null;
-      business: string; business_phone: string | null; vendor: string; vendor_party_id: string }>(sql`
+      business: string; business_phone: string | null; vendor: string; vendor_party_id: string;
+      vendor_response: 'accepted' | 'declined' | null; vendor_decline_reason: string | null; vendor_estimate: string | null; vendor_estimate_note: string | null }>(sql`
       select w.id, w.number, w.title, w.description, w.category, w.priority, w.status, w.scheduled_on::text, w.entry_note,
         p.line1 || ', ' || p.city as address, p.name as property, p.id as property_id, t.display_name as tenant, t.phone as tenant_phone,
-        tn.name as business, tn.phone as business_phone, v.display_name as vendor, w.vendor_party_id
+        tn.name as business, tn.phone as business_phone, v.display_name as vendor, w.vendor_party_id,
+        w.vendor_response, w.vendor_decline_reason, w.vendor_estimate_minor::text as vendor_estimate, w.vendor_estimate_note
       from property.work_orders w join property.properties p on p.id = w.property_id and p.tenant_id = w.tenant_id
       join public.tenants tn on tn.id = w.tenant_id
       join public.customers v on v.id = w.vendor_party_id and v.tenant_id = w.tenant_id
@@ -369,12 +391,72 @@ export async function jobForVendor(db: Db, token: string) {
   });
 }
 
+/** The vendor on the link, refusing work once they have turned the job down. */
+async function vendorOnJob(tx: Tx, workOrderId: string) {
+  const [w] = await tx.execute<{ vendor_party_id: string; vendor_response: string | null }>(sql`
+    select vendor_party_id, vendor_response from property.work_orders where id = ${workOrderId} for update`);
+  if (w!.vendor_response === 'declined') throw new OrgError('You turned this job down, so it can no longer be changed here. Call the office if that was a mistake.', 'conflict');
+  return `vendor:${w!.vendor_party_id}`;
+}
+
 export async function vendorScheduleJob(db: Db, token: string, day: string) {
   const ref = await byToken(db, token);
   if (!ref) throw new OrgError('This link no longer works.', 'not_found');
   return run(db, ref.tenant_id, async (tx) => {
-    const [w] = await tx.execute<{ vendor_party_id: string }>(sql`select vendor_party_id from property.work_orders where id = ${ref.work_order_id}`);
-    await scheduleTx(tx, ref.tenant_id, ref.work_order_id, day, `vendor:${w!.vendor_party_id}`);
+    const by = await vendorOnJob(tx, ref.work_order_id);
+    await scheduleTx(tx, ref.tenant_id, ref.work_order_id, day, by);
+    // Picking a date is taking the job.
+    await tx.execute(sql`update property.work_orders set vendor_response = 'accepted', vendor_responded_at = coalesce(vendor_responded_at, now())
+      where id = ${ref.work_order_id} and vendor_response is null`);
+  });
+}
+
+const respondSchema = z.discriminatedUnion('answer', [
+  z.object({ answer: z.literal('accept') }),
+  z.object({ answer: z.literal('decline'), reason: z.string().trim().min(3, 'Say briefly why, so the office can find someone else.').max(500) }),
+]);
+
+/** The vendor takes the job or turns it down (QA DR-20). Turning it down puts the job back for the office to send again. */
+export async function vendorRespondJob(db: Db, token: string, input: z.input<typeof respondSchema>) {
+  const r = respondSchema.parse(input);
+  const ref = await byToken(db, token);
+  if (!ref) throw new OrgError('This link no longer works.', 'not_found');
+  return run(db, ref.tenant_id, async (tx) => {
+    const w = await loadWo(tx, ref.work_order_id, true);
+    const by = await vendorOnJob(tx, w.id);
+    if (w.status === 'completed' || w.status === 'cancelled') throw new OrgError('This job is closed.', 'conflict');
+    if (r.answer === 'accept') {
+      await tx.execute(sql`update property.work_orders set vendor_response = 'accepted', vendor_responded_at = now() where id = ${w.id}`);
+      await event(tx, ref.tenant_id, w.id, 'vendor', 'The vendor accepted the job', by);
+      return;
+    }
+    await tx.execute(sql`update property.work_orders set vendor_response = 'declined', vendor_responded_at = now(), vendor_decline_reason = ${r.reason},
+      status = 'open', scheduled_on = null where id = ${w.id}`);
+    await event(tx, ref.tenant_id, w.id, 'vendor', `The vendor turned the job down: ${r.reason}`, by);
+    await notifyApproversTx(tx, ref.tenant_id, { type: 'prop_approval_needed', key: `declined:${w.id}:${Date.now()}`, path: `/maintenance/${w.id}`, what: `A vendor turned down ${w.number} ${w.title}. Send it to another vendor` });
+  });
+}
+
+const vendorEstimateSchema = z.object({
+  amountMinor: z.number().int().positive('Enter an amount above $0.').max(100_000_000, 'Up to $1,000,000.'),
+  note: z.string().trim().max(1000).nullish().transform((v) => v || null),
+});
+
+/**
+ * The vendor's quote for the job. It is shown to the office, who decide whether to use it as the
+ * expected cost (which may need the owner's approval); the vendor's number alone never approves spending.
+ */
+export async function vendorSendEstimate(db: Db, token: string, input: z.input<typeof vendorEstimateSchema>) {
+  const e = vendorEstimateSchema.parse(input);
+  const ref = await byToken(db, token);
+  if (!ref) throw new OrgError('This link no longer works.', 'not_found');
+  return run(db, ref.tenant_id, async (tx) => {
+    const w = await loadWo(tx, ref.work_order_id, true);
+    const by = await vendorOnJob(tx, w.id);
+    if (w.status === 'completed' || w.status === 'cancelled') throw new OrgError('This job is closed.', 'conflict');
+    await tx.execute(sql`update property.work_orders set vendor_estimate_minor = ${e.amountMinor}, vendor_estimate_note = ${e.note} where id = ${w.id}`);
+    await event(tx, ref.tenant_id, w.id, 'vendor', `The vendor's estimate: ${usdText(e.amountMinor)}${e.note ? ` (${e.note})` : ''}`, by);
+    await notifyApproversTx(tx, ref.tenant_id, { type: 'prop_approval_needed', key: `vendor-estimate:${w.id}:${e.amountMinor}`, path: `/maintenance/${w.id}`, what: `The vendor sent an estimate of ${usdText(e.amountMinor)} for ${w.number}. Check it and set the expected cost` });
   });
 }
 
@@ -382,11 +464,11 @@ export async function vendorCompleteJob(db: Db, token: string, text: string | nu
   const ref = await byToken(db, token);
   if (!ref) throw new OrgError('This link no longer works.', 'not_found');
   return run(db, ref.tenant_id, async (tx) => {
-    const [w] = await tx.execute<{ vendor_party_id: string }>(sql`select vendor_party_id from property.work_orders where id = ${ref.work_order_id}`);
-    await completeTx(tx, ref.tenant_id, ref.work_order_id, note.parse(text), `vendor:${w!.vendor_party_id}`);
+    const by = await vendorOnJob(tx, ref.work_order_id);
+    await completeTx(tx, ref.tenant_id, ref.work_order_id, note.parse(text), by);
     await notifyApproversTx(tx, ref.tenant_id, { type: 'prop_approval_needed', key: `done:${ref.work_order_id}`, path: `/maintenance/${ref.work_order_id}`, what: 'A vendor marked a job done. Check it and enter the bill' });
   });
 }
 
-export const jobTokenRef = byToken;
+export const jobTokenRef = activeJobRef;
 export { event as workOrderEventTx, loadWo as loadWorkOrderTx };
