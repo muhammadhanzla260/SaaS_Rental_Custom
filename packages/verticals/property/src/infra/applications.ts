@@ -320,11 +320,15 @@ export function applicationDetail(db: Db, tenantId: string, id: string) {
       income: string | null; disclosures: { title: string; version: number; at: string }[]; consent: string | null; consent_at: string | null; ip: string | null;
       fee: string; fee_status: string; screening_status: string | null; screening_provider: string | null; screening_ref: string | null; screening_result: Record<string, unknown> | null; decision_reason: string | null;
       decided_at: string | null; adverse_action_sent_at: string | null; lease_id: string | null; listing_id: string; headline: string; rent: string; deposit: string; unit_id: string; property: string; submitted: string;
+      decision_due: string | null; decision_late: boolean; refund_due: string | null; refund_late: boolean; refunded_at: string | null; refund_note: string | null;
     }>(tx, sql`
       select a.id, a.number, a.status, c.display_name as name, c.email::text as email, c.phone, a.party_id, a.details, a.move_in_on::text, a.monthly_income_minor::text as income,
         a.disclosures, a.screening_consent_text as consent, to_char(a.screening_consent_at, 'YYYY-MM-DD HH24:MI TZ') as consent_at, a.ip, a.fee_minor::text as fee, a.fee_status,
         a.screening_status, a.screening_provider, a.screening_ref, a.screening_result, a.decision_reason, to_char(a.decided_at, 'YYYY-MM-DD') as decided_at, to_char(a.adverse_action_sent_at, 'YYYY-MM-DD') as adverse_action_sent_at,
-        a.lease_id, a.listing_id, l.headline, l.rent_minor::text as rent, l.deposit_minor::text as deposit, l.unit_id, p.name as property, a.created_at::date::text as submitted
+        a.lease_id, a.listing_id, l.headline, l.rent_minor::text as rent, l.deposit_minor::text as deposit, l.unit_id, p.name as property, a.created_at::date::text as submitted,
+        a.decision_due_on::text as decision_due, (a.status in ('submitted','screening') and a.decision_due_on < current_date) as decision_late,
+        a.fee_refund_due_on::text as refund_due, (a.fee_refund_due_on is not null and a.fee_refunded_at is null and a.fee_refund_due_on < current_date) as refund_late,
+        a.fee_refunded_at::date::text as refunded_at, a.fee_refund_note as refund_note
       from property.applications a join property.listings l on l.id = a.listing_id and l.tenant_id = a.tenant_id
       join property.properties p on p.id = a.property_id and p.tenant_id = a.tenant_id
       join public.customers c on c.id = a.party_id and c.tenant_id = a.tenant_id where a.id = ${id}`);

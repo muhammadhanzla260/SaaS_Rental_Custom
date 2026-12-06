@@ -15,6 +15,7 @@ import { DocumentsTable, UploadDocument } from '../../documents-table';
 import { APPROVAL, BILL_STATUS, PRIORITY, STATUS } from '../../maintenance-labels';
 import { Panel } from '../../panel';
 import { Choose, Page, Table, Text, today, usd, dollars } from '../../ui';
+import { FilePick } from '../../file-pick';
 
 export const metadata = { title: 'Work order' };
 
@@ -77,7 +78,7 @@ export default async function WorkOrderPage({ params }: { params: Promise<{ tena
             <Card className="flex flex-col gap-3 p-5" data-testid="repair-ops">
               <CardHeader title="Service targets" sub="Acknowledged, vendor on site, work done, then the tenant confirms it is fixed." />
               <ul className="grid gap-2 text-sm sm:grid-cols-2">
-                <li><span className="text-fg-3">Acknowledged: </span>{ops.acknowledgedAt ? `${ops.acknowledgedAt} by ${ops.acknowledgedBy}` : <>{ops.ackLate ? <Pill tone="danger">Late</Pill> : 'Not yet'}{ops.ackDueAt && ` · due ${ops.ackDueAt}`}</>}</li>
+                <li><span className="text-fg-3">Acknowledged: </span>{ops.acknowledgedAt ? <>{ops.ackWasLate && <Pill tone="danger">Late</Pill>} {ops.acknowledgedAt} by {ops.acknowledgedBy}{ops.ackDueAt && ` (due ${ops.ackDueAt})`}</> : <>{ops.ackLate ? <Pill tone="danger">Late</Pill> : 'Not yet'}{ops.ackDueAt && ` · due ${ops.ackDueAt}`}</>}</li>
                 <li><span className="text-fg-3">After hours: </span>{ops.afterHours ? 'Yes' : 'No'}{ops.escalatedAt && ` · escalated ${ops.escalatedAt}`}</li>
                 <li><span className="text-fg-3">Vendor on site: </span>{ops.vendorArrivedAt ?? '-'}</li>
                 <li><span className="text-fg-3">Work done: </span>{ops.workDoneAt ?? '-'}{ops.workDoneNote ? ` · ${ops.workDoneNote}` : ''}</li>
@@ -127,7 +128,7 @@ export default async function WorkOrderPage({ params }: { params: Promise<{ tena
                   <Text label="Invoice number" name="invoiceNumber" required={false} hint="Stops the same invoice being entered twice" />
                   <Text label="Bill date" name="billDate" type="date" defaultValue={today(ctx.tenant.timezone)} />
                   <Text label="Due" name="dueOn" type="date" required={false} />
-                  <label className="flex flex-col gap-1 text-sm font-semibold">Invoice file (optional)<input type="file" name="file" accept="application/pdf,image/*" className="text-sm font-normal" /></label>
+                  <FilePick name="file" label="Invoice file (optional)" button="Attach the invoice" accept="application/pdf,image/*" />
                 </Panel>
               )}
             </div>

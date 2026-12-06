@@ -344,7 +344,7 @@ if (cedar) {
 // ---------------------------------------------------------------- brokerage records
 await step('licenses and insurance', async () => {
   await S.saveLicense(db, T, jordan, { kind: 'entity_license', holder: 'M&G Property Management LLC', number: '0607232', issuedOn: '2025-03-01', expiresOn: '2027-02-28' });
-  await S.saveLicense(db, T, jordan, { kind: 'broker_license', holder: 'Mark (designated broker)', number: 'Confirm with M&G', expiresOn: '2027-06-30' });
+  await S.saveLicense(db, T, jordan, { kind: 'broker_license', holder: `${alexU.name} (designated broker)`, number: 'TREC-TEST-0001', expiresOn: '2027-06-30' });
   await S.saveLicense(db, T, jordan, { kind: 'eo_insurance', holder: 'M&G Property Management LLC', number: 'EO-TEST-001', expiresOn: day(30), note: 'Renewal quote requested' });
   await S.saveLicense(db, T, jordan, { kind: 'assumed_name', holder: 'M&G Property Management', number: 'Bexar DBA (test)', expiresOn: day(-10) });
 });

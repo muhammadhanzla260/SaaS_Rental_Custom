@@ -258,7 +258,7 @@ export default async function RecordsPage({ params }: { params: Promise<{ tenant
                 <td>{h.subject ?? cap(h.subjectType)}</td>
                 <td className="max-w-md">{h.reason}{h.releaseNote && <div className="text-xs text-fg-3">Released: {h.releaseNote}</div>}</td>
                 <td><Pill tone={h.releasedAt ? 'neutral' : 'danger'}>{h.releasedAt ? `Released ${h.releasedAt}` : 'On hold'}</Pill></td>
-                <td>{approve && !h.releasedAt && (
+                <td>{!h.releasedAt && ctx.role !== 'owner' && <span className="text-xs text-fg-3">Only the business owner can release</span>}{approve && ctx.role === 'owner' && !h.releasedAt && (
                   <Panel label="Release" title="Release the hold" sub="Only the business owner can. Say why (e.g. case closed, counsel's letter)." action={releaseHoldAction.bind(null, slug)} submit="Release" hidden={{ id: h.id }} variant="secondary" plus={false}>
                     <Area label="Why" name="note" />
                   </Panel>

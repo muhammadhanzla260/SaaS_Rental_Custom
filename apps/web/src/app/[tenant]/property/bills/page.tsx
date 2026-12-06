@@ -11,6 +11,7 @@ import { ActionForm } from '../action-form';
 import { BILL_STATUS } from '../maintenance-labels';
 import { Panel } from '../panel';
 import { Choose, Page, Table, Text, today, usd, dollars } from '../ui';
+import { FilePick } from '../file-pick';
 
 export const metadata = { title: 'Bills' };
 
@@ -40,7 +41,7 @@ export default async function BillsPage({ params, searchParams }: { params: Prom
               <Text label="Invoice number" name="invoiceNumber" required={false} />
               <Text label="Bill date" name="billDate" type="date" defaultValue={today(ctx.tenant.timezone)} />
               <Text label="Due" name="dueOn" type="date" required={false} />
-              <label className="flex flex-col gap-1 text-sm font-semibold">Invoice file (optional)<input type="file" name="file" accept="application/pdf,image/*" className="text-sm font-normal" /></label>
+              <FilePick name="file" label="Invoice file (optional)" button="Attach the invoice" accept="application/pdf,image/*" />
             </Panel>
           )}
           {money && !waiting && <ActionForm action={prepareVendorPaymentsAction.bind(null, slug)} submit="Prepare vendor payments" testId="prepare-vendor-payments" />}

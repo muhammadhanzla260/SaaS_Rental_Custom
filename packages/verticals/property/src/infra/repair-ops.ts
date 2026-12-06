@@ -229,7 +229,7 @@ export function recordTenantConfirmation(db: Db, tenantId: string, actor: Actor,
 }
 
 export type RepairOps = {
-  id: string; afterHours: boolean; ackDueAt: string | null; acknowledgedAt: string | null; acknowledgedBy: string | null; escalatedAt: string | null; ackLate: boolean;
+  id: string; afterHours: boolean; ackDueAt: string | null; acknowledgedAt: string | null; acknowledgedBy: string | null; escalatedAt: string | null; ackLate: boolean; ackWasLate: boolean;
   backupVendorPartyId: string | null; backupVendor: string | null; vendorArrivedAt: string | null; workDoneAt: string | null; workDoneNote: string | null;
   tenantConfirmation: string | null; tenantConfirmedAt: string | null; tenantFeedback: string | null; ownerReplyDueAt: string | null; reopenedCount: number;
 };
@@ -238,6 +238,7 @@ export function repairOps(db: Db, tenantId: string, id: string) {
   return run(db, tenantId, async (tx) => (await rows<RepairOps>(tx, sql`select w.id, w.after_hours as "afterHours", to_char(w.ack_due_at, 'YYYY-MM-DD HH24:MI') as "ackDueAt",
     to_char(w.acknowledged_at, 'YYYY-MM-DD HH24:MI') as "acknowledgedAt", coalesce(u.name, w.acknowledged_by) as "acknowledgedBy", to_char(w.escalated_at, 'YYYY-MM-DD HH24:MI') as "escalatedAt",
     (w.acknowledged_at is null and w.ack_due_at < now() and w.status not in ('completed','cancelled')) as "ackLate",
+    (w.acknowledged_at is not null and w.acknowledged_at > w.ack_due_at) as "ackWasLate",
     w.backup_vendor_party_id as "backupVendorPartyId", b.display_name as "backupVendor", to_char(w.vendor_arrived_at, 'YYYY-MM-DD HH24:MI') as "vendorArrivedAt",
     to_char(w.work_done_at, 'YYYY-MM-DD HH24:MI') as "workDoneAt", w.work_done_note as "workDoneNote", w.tenant_confirmation as "tenantConfirmation",
     to_char(w.tenant_confirmed_at, 'YYYY-MM-DD HH24:MI') as "tenantConfirmedAt", w.tenant_feedback as "tenantFeedback", to_char(w.owner_reply_due_at, 'YYYY-MM-DD HH24:MI') as "ownerReplyDueAt",
@@ -267,4 +268,14 @@ export function tenantRepairsToConfirm(db: Db, tenantId: string, partyId: string
     left join property.leases l on l.id = w.lease_id and l.tenant_id = w.tenant_id
     where w.status = 'completed' and w.tenant_confirmation is null and (w.reported_by_party = ${partyId} or l.tenant_party_id = ${partyId})
       and w.completed_at > now() - interval '30 days' order by w.completed_at desc`));
+}
+
+/** The number a tenant should call for an emergency: the person on call, else the business phone. */
+export function emergencyPhone(db: Db, tenantId: string) {
+  return run(db, tenantId, async (tx) => {
+    const on = await onCallTx(tx);
+    if (on?.phone) return on.phone;
+    const [b] = await rows<{ phone: string | null }>(tx, sql`select phone from public.tenants where id = ${tenantId}`);
+    return b?.phone ?? null;
+  });
 }

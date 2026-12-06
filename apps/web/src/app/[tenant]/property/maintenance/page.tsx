@@ -42,7 +42,7 @@ export default async function MaintenancePage({ params, searchParams }: { params
 
       <div className="grid gap-5 md:grid-cols-2">
         <Card className="p-5" data-testid="ack-queue">
-          <CardHeader title={`Waiting to be acknowledged (${queue.unacknowledged.length})`} sub="Emergencies within the minutes in Settings, around the clock; routine jobs within business days. Late ones alert the office." />
+          <CardHeader title={`Waiting to be acknowledged (${queue.unacknowledged.length})`} sub="Emergencies must be acknowledged around the clock, routine jobs within business days, using the times in Settings (Service targets). Late ones alert the person on call and the approvers." />
           {queue.unacknowledged.length === 0 ? <p className="mt-3 text-sm text-fg-3">Every open job has been acknowledged.</p> : (
             <ul className="mt-3 flex flex-col divide-y divide-subtle text-sm">
               {queue.unacknowledged.map((q) => (

@@ -100,10 +100,10 @@ export function recommendRent(comps: { rent: number; sqft: number | null; status
   const sized = use.filter((c) => c.sqft);
   if (sqft && sized.length >= 2) {
     const perFt = sized.map((c) => c.rent / c.sqft!);
-    return { rentMinor: round(median(perFt) * sqft), lowMinor: round(Math.min(...perFt) * sqft), highMinor: round(Math.max(...perFt) * sqft), basis: `median rent per sq ft of ${sized.length} comparable homes`, comps: use.length };
+    return { rentMinor: round(median(perFt) * sqft), lowMinor: round(Math.min(...perFt) * sqft), highMinor: round(Math.max(...perFt) * sqft), basis: `median rent per sq ft of ${sized.length} comparable home${sized.length === 1 ? '' : 's'}`, comps: use.length };
   }
   const rents = use.map((c) => c.rent);
-  return { rentMinor: round(median(rents)), lowMinor: Math.min(...rents), highMinor: Math.max(...rents), basis: `median rent of ${use.length} comparable homes`, comps: use.length };
+  return { rentMinor: round(median(rents)), lowMinor: Math.min(...rents), highMinor: Math.max(...rents), basis: `median rent of ${use.length} comparable home${use.length === 1 ? '' : 's'}`, comps: use.length };
 }
 
 async function compsTx(tx: Tx, leadId: string) {

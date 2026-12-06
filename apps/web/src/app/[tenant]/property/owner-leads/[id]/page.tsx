@@ -77,23 +77,10 @@ export default async function OwnerLeadPage({ params }: { params: Promise<{ tena
           </Table>
         )}
         <div className="p-5 text-sm" data-testid="recommendation">
-          {rec ? <><span className="font-semibold">Recommended rent {usd(rec.rentMinor)}</span> (range {usd(rec.lowMinor)} to {usd(rec.highMinor)}), from the {rec.basis}.</>
+          {rec ? <><span className="font-semibold">Recommended rent {usd(rec.rentMinor)}</span>{rec.lowMinor !== rec.highMinor && <> (range {usd(rec.lowMinor)} to {usd(rec.highMinor)})</>}, from the {rec.basis}.
+            {rec.comps < 3 && <span className="mt-1 block font-semibold text-warning" data-testid="few-comps">Only {rec.comps} comparable home{rec.comps === 1 ? '' : 's'}: add {3 - rec.comps} more before relying on this figure.</span>}</>
             : 'Add comparable homes to get a recommended rent.'}
         </div>
-      </Card>
-
-      <Card className="flex flex-col gap-3 p-5" data-testid="lead-proposal">
-        <CardHeader title="Proposal" sub="A PDF with the recommended rent, comps, make-ready estimate and your current fee schedule." />
-        {l.proposal ? (
-          <p className="text-sm">Made {l.proposal.date}{l.proposal.rentMinor ? ` at ${usd(l.proposal.rentMinor)}` : ''}{l.proposal.sentVia ? ` · sent by ${l.proposal.sentVia.replace('_', ' ')} on ${l.proposal.sentOn}` : ' · not recorded as sent'}
-            {l.proposalFileId && <> · <a href={`/${slug}/property/owner-leads/${id}/proposal`} className="text-accent-text hover:underline" target="_blank">Open PDF</a></>}</p>
-        ) : <p className="text-sm text-fg-3">No proposal yet.</p>}
-        {manage && (
-          <ActionForm action={issueProposalAction.bind(null, slug)} submit={l.proposal ? 'Make a new proposal' : 'Make the proposal'} hidden={hidden} className="flex flex-wrap items-end gap-3" testId="issue-proposal">
-            <Text label="Rent to propose $" name="rent" inputMode="decimal" required={false} defaultValue={rec ? dollars(rec.rentMinor) : undefined} hint="Blank uses the recommendation." />
-            <Choose label="Sent" name="sentVia" defaultValue=""><option value="">Not yet (just make it)</option><option value="email">By email</option><option value="in_person">In person</option><option value="mail">By mail</option></Choose>
-          </ActionForm>
-        )}
       </Card>
 
       <Card className="flex flex-wrap items-center justify-between gap-3 p-5" data-testid="lead-iabs">
@@ -104,6 +91,22 @@ export default async function OwnerLeadPage({ params }: { params: Promise<{ tena
           </ActionForm>
         )}
       </Card>
+
+      <Card className="flex flex-col gap-3 p-5" data-testid="lead-proposal">
+        {!l.iabsGivenAt && <p className="text-sm font-semibold text-warning">Give the IABS (above) before or with the proposal.</p>}
+        <CardHeader title="Proposal" sub="A PDF with the recommended rent, comps, make-ready estimate and your current fee schedule." />
+        {l.proposal ? (
+          <p className="text-sm">Made {l.proposal.date}{l.proposal.rentMinor ? ` at ${usd(l.proposal.rentMinor)}` : ''}{l.proposal.sentVia ? ` · ${l.proposal.sentVia === 'in_person' ? 'given in person' : `sent by ${l.proposal.sentVia}`} on ${l.proposal.sentOn}` : ' · not recorded as sent'}
+            {l.proposalFileId && <> · <a href={`/${slug}/property/owner-leads/${id}/proposal`} className="text-accent-text hover:underline" target="_blank">Open PDF</a></>}</p>
+        ) : <p className="text-sm text-fg-3">No proposal yet.</p>}
+        {manage && (
+          <ActionForm action={issueProposalAction.bind(null, slug)} submit={l.proposal ? 'Make a new proposal' : 'Make the proposal'} hidden={hidden} className="flex flex-wrap items-end gap-3" testId="issue-proposal">
+            <Text label="Rent to propose $" name="rent" inputMode="decimal" required={false} defaultValue={rec ? dollars(rec.rentMinor) : undefined} hint="Blank uses the recommendation." />
+            <Choose label="Sent" name="sentVia" defaultValue=""><option value="">Not yet (just make it)</option><option value="email">By email</option><option value="in_person">In person</option><option value="mail">By mail</option></Choose>
+          </ActionForm>
+        )}
+      </Card>
+
       {l.notes && <Card className="p-5 text-sm whitespace-pre-line"><CardHeader title="Notes" />{l.notes}</Card>}
     </Page>
   );

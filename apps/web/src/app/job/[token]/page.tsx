@@ -5,6 +5,7 @@ import { Card, CardHeader, Notice, PageTitle, Pill } from '@/components/kit/core
 import { db } from '@/server/db';
 import { ActionForm } from '../../[tenant]/property/action-form';
 import { Text, usd, dollars } from '../../[tenant]/property/ui';
+import { FilePick } from '../../[tenant]/property/file-pick';
 import {
   vendorAcceptAction, vendorArrivedAction, vendorCompleteAction, vendorDeclineAction, vendorEstimateAction, vendorInvoiceAction, vendorPhotoAction, vendorScheduleAction,
 } from './actions';
@@ -99,10 +100,7 @@ export default async function JobPage({ params }: { params: Promise<{ token: str
         <Card className="p-4">
           <CardHeader title="Photos" sub="Before and after photos help the owner see the work." />
           <ActionForm action={vendorPhotoAction.bind(null, token)} submit="Add photo" variant="secondary" size="lg" reset className={`mt-3 ${form}`} testId="vendor-photo">
-            <label htmlFor="job-photo" className="flex flex-col gap-1 text-sm font-semibold">
-              Photo of the work
-              <input id="job-photo" type="file" name="file" accept="image/*" capture="environment" required className="min-h-12 py-2 text-base font-normal" />
-            </label>
+            <FilePick name="file" label="Photo of the work" button="Take or choose a photo" accept="image/*" capture="environment" required photo large />
           </ActionForm>
         </Card>
       )}
@@ -133,10 +131,7 @@ export default async function JobPage({ params }: { params: Promise<{ token: str
             <Text label="Amount $" name="amount" id="invoice-amount" inputMode="decimal" />
             <Text label="Invoice number" name="invoiceNumber" id="invoice-number" required={false} />
             <Text label="Note" name="note" id="invoice-note" required={false} />
-            <label htmlFor="invoice-file" className="flex flex-col gap-1 text-sm font-semibold">
-              Invoice (PDF or photo, optional)
-              <input id="invoice-file" type="file" name="file" accept="application/pdf,image/*" className="min-h-12 py-2 text-base font-normal" />
-            </label>
+            <FilePick name="file" label="Invoice (PDF or photo, optional)" button="Attach the invoice" accept="application/pdf,image/*" large />
           </ActionForm>
         </Card>
       )}

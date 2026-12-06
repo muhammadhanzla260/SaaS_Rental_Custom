@@ -1,5 +1,5 @@
 import { notFound } from 'next/navigation';
-import { portalDocuments, portalFor, tenantOverview, tenantPayState, tenantRepairs, tenantRepairsToConfirm, WO_CATEGORIES, WO_CATEGORY_LABELS } from '@rental/property/server';
+import { portalDocuments, portalFor, tenantOverview, tenantPayState, emergencyPhone, tenantRepairs, tenantRepairsToConfirm, WO_CATEGORIES, WO_CATEGORY_LABELS } from '@rental/property/server';
 import { ActionForm } from '../../[tenant]/property/action-form';
 import { Panel } from '../../[tenant]/property/panel';
 import { cancelMyAutopayAction, confirmRepairAction, enrollAutopayAction, requestRepairAction, startPaymentAction } from './actions';
@@ -8,6 +8,7 @@ import { Card, CardHeader, EmptyState, Kpi, Notice, PageTitle, Pill } from '@/co
 import { requireUser } from '@/server/context';
 import { db } from '@/server/db';
 import { Choose, dollars, Table, Text, usd } from '../../[tenant]/property/ui';
+import { FilePick } from '../../[tenant]/property/file-pick';
 
 export const metadata = { title: 'My rent' };
 
@@ -23,6 +24,7 @@ export default async function TenantPage({ params }: { params: Promise<{ tenant:
   const docs = await portalDocuments(db, me.tenant_id, 'tenant', me.party_id);
   const pay = await tenantPayState(db, me.tenant_id, me.party_id);
   const repairs = leases.length ? await tenantRepairs(db, me.tenant_id, me.party_id) : [];
+  const emergency = leases.length ? await emergencyPhone(db, me.tenant_id) : null;
   const toConfirm = leases.length ? await tenantRepairsToConfirm(db, me.tenant_id, me.party_id) : [];
   const sum = (k: 'owed' | 'deposit') => leases.reduce((s, l) => s + Number(l[k]), 0);
 
@@ -107,16 +109,14 @@ export default async function TenantPage({ params }: { params: Promise<{ tenant:
       {leases.length > 0 && (
         <Card className="flex flex-col gap-3 p-4" data-testid="repairs">
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <CardHeader title="Repairs" sub="Something broken? Tell us here. For fire, gas or flooding call 911 first, then the office." />
+            <CardHeader title="Repairs" sub={`Something broken? Tell us here. For fire, gas or flooding call 911 first, then ${emergency ? `our emergency line ${emergency}` : 'the office'}.`} />
             <Panel label="Report a repair" title="Report a repair" sub="Photos help us send the right person." action={requestRepairAction.bind(null, slug)} submit="Send" testId="repair-form">
               <Text label="What needs fixing?" name="title" hint="E.g. Kitchen sink is leaking" />
               <Choose label="Kind" name="category" defaultValue="general">{WO_CATEGORIES.map((c) => <option key={c} value={c}>{WO_CATEGORY_LABELS[c]}</option>)}</Choose>
               <label className="flex flex-col gap-1 text-sm font-semibold">More detail
                 <textarea name="description" rows={3} maxLength={4000} className="rounded-lg border border-subtle bg-surface px-3 py-2 font-normal" />
               </label>
-              <label className="flex flex-col gap-1 text-sm font-semibold">Photos (up to 3)
-                <input type="file" name="photos" accept="image/*" multiple className="text-sm font-normal" />
-              </label>
+              <FilePick name="photos" label="Photos (up to 3)" button="Add photos" accept="image/*" multiple photo large hint="Optional. A photo helps us send the right person." />
               <label className="flex items-start gap-2 text-sm"><input type="checkbox" name="urgent" className="mt-1" /> <span>It is urgent (no water, no heat or AC in extreme weather, a leak that is spreading, a door that will not lock)</span></label>
               <label className="flex items-start gap-2 text-sm"><input type="checkbox" name="enter" className="mt-1" /> <span>The repair person may come in if I am not home</span></label>
               <Text label="Anything about getting in" name="entryNote" required={false} hint="Pets, gate code, best times" />

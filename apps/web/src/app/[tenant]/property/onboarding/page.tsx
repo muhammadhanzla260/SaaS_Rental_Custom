@@ -45,6 +45,7 @@ export default async function OnboardingPage({ params }: { params: Promise<{ ten
             </Panel>
           )}
         </div>
+        {manage && fresh.length === 0 && <p className="mt-2 text-sm text-fg-3">Every property already has an onboarding. Add a new property on <Link href={`/${slug}/property/properties`} className="text-accent-text hover:underline">Properties</Link> (or sign an <Link href={`/${slug}/property/owner-leads`} className="text-accent-text hover:underline">owner lead</Link>), then start its onboarding here.</p>}
         {onboarding.length === 0 ? <EmptyState title="No onboarding yet" /> : <ul className="mt-2">{onboarding.map((c) => <Row key={c.id} c={c} />)}</ul>}
       </Card>
       <Card className="p-5" data-testid="turnover-list">

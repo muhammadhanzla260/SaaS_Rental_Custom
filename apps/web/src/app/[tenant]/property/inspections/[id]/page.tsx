@@ -7,6 +7,7 @@ import { db } from '@/server/db';
 import { pageContext } from '@/server/guards';
 import { ActionForm } from '../../action-form';
 import { Page, Text } from '../../ui';
+import { FilePick } from '../../file-pick';
 
 export const metadata = { title: 'Inspection' };
 const LABEL: Record<string, string> = { new: 'New', good: 'Good', fair: 'Fair', poor: 'Poor', damaged: 'Damaged' };
@@ -99,7 +100,7 @@ export default async function InspectionPage({ params }: { params: Promise<{ ten
           <CardHeader title="Photos" sub="Pick the area, then the photo (up to 6 per area)." />
           <ActionForm action={inspectionPhotoAction.bind(null, slug)} submit="Add photo" variant="secondary" hidden={{ id }} reset className="flex flex-wrap items-end gap-3">
             <label className="flex flex-col gap-1 text-sm font-semibold">Area<select name="area" className={sel}>{i.areas.map((a) => <option key={a.area}>{a.area}</option>)}</select></label>
-            <input type="file" name="file" accept="image/*,application/pdf" className="text-sm" />
+            <FilePick name="file" label="Photo" button="Take or choose a photo" accept="image/*,application/pdf" capture="environment" required photo />
           </ActionForm>
         </Card>
       )}

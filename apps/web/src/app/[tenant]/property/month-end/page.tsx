@@ -92,6 +92,7 @@ export default async function MonthEndPage({ params }: { params: Promise<{ tenan
                 <span><span className="mono">{r.period}</span> · {r.reason} <span className="text-xs text-fg-3">· asked by {r.requestedByName} {r.requestedAt}</span></span>
                 <span className="flex items-center gap-2">
                   <Pill tone={r.status === 'requested' ? 'warning' : r.status === 'approved' ? 'success' : 'neutral'}>{r.status === 'requested' ? 'Waiting' : r.status === 'approved' ? `Reopened ${r.approvedAt ?? ''}` : 'Refused'}</Pill>
+                  {r.status === 'requested' && r.requestedBy === ctx.user.id && <span className="text-xs text-fg-2">Needs someone other than {r.requestedByName}</span>}
                   {r.status === 'requested' && approver && r.requestedBy !== ctx.user.id && (
                     <>
                       <ActionForm action={decideReopenAction.bind(null, slug)} submit="Reopen" hidden={{ id: r.id, decision: 'approve' }} confirm={`Reopen ${r.period}? It must be prepared and approved again.`} />

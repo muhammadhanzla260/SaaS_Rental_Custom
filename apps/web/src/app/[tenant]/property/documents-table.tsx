@@ -4,6 +4,7 @@ import { removeDocumentAction, updateDocumentAction, uploadDocumentAction } from
 import { ActionForm } from './action-form';
 import { Panel } from './panel';
 import { Choose, Table, Text } from './ui';
+import { FilePick } from './file-pick';
 
 const size = (n: number) => (n >= 1024 * 1024 ? `${(n / 1024 / 1024).toFixed(1)} MB` : `${Math.max(1, Math.round(n / 1024))} KB`);
 const canShare = (t: DocumentSubject) => ({ owner: t !== 'vendor' && t !== 'tenant', tenant: t === 'property' || t === 'lease' || t === 'tenant' });
@@ -41,9 +42,7 @@ export function UploadDocument({ slug, subject, choices, label = 'Upload', defau
     <Panel label={label} title={subject ? `Add a document for ${subject.name}` : 'Add a document or photo'} sub="PDFs, photos, Word and Excel files, up to 4 MB. Big photos are shrunk for you."
       action={uploadDocumentAction.bind(null, slug)} submit="Upload file" testId="upload-document" variant={variant} plus={variant === 'primary'}
       hidden={subject ? { subjectType: subject.type, subjectId: subject.id } : undefined}>
-      <label className="flex flex-col gap-1 text-sm font-semibold">File
-        <input type="file" name="file" required accept={DOCUMENT_ACCEPT} className="text-sm font-normal" />
-      </label>
+      <FilePick name="file" label="File" button="Choose the file" required accept={DOCUMENT_ACCEPT} />
       {!subject && choices && (
         <Choose label="About" name="subject">
           {choices.map((g) => <optgroup key={g.group} label={g.group}>{g.options.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}</optgroup>)}

@@ -10,6 +10,7 @@ import { pageContext } from '@/server/guards';
 import { ActionForm } from '../action-form';
 import { Panel } from '../panel';
 import { Choose, Page, Table, Text, usd, dollars } from '../ui';
+import { FilePick } from '../file-pick';
 
 export const metadata = { title: 'Leasing' };
 
@@ -114,7 +115,7 @@ export default async function LeasingPage({ params }: { params: Promise<{ tenant
                         <ListingFields units={units} l={l} />
                       </Panel>
                       <Panel label="Photos" title={`Photos for ${l.headline}`} sub="JPEG, PNG or WebP. Up to 12. Anyone with the listing link sees them." action={listingPhotoAction.bind(null, slug)} submit="Add photo" hidden={{ id: l.id }} variant="secondary" plus={false}>
-                        <input type="file" name="file" accept="image/jpeg,image/png,image/webp" required className="text-sm" />
+                        <FilePick name="file" label="Photo" button="Choose a photo" accept="image/jpeg,image/png,image/webp" required photo />
                       </Panel>
                     </div>
                   )}

@@ -6,11 +6,13 @@ import { Card, CardHeader, Notice, PageTitle, Pill } from '@/components/kit/core
 import {
   applicationFeeAction, decideApplicationAction, leaseFromApplicationAction, recordScreeningAction, runScreeningAction, withdrawApplicationAction,
 } from '@/server/actions/property';
+import { feeRefundedAction } from '@/server/actions/operations';
 import { db } from '@/server/db';
 import { pageContext } from '@/server/guards';
 import { ActionForm } from '../../../action-form';
 import { Panel } from '../../../panel';
 import { Choose, Page, Text, today, usd, dollars } from '../../../ui';
+import { FilePick } from '../../../file-pick';
 
 export const metadata = { title: 'Application' };
 
@@ -65,8 +67,23 @@ export default async function ApplicationPage({ params }: { params: Promise<{ te
         </Card>
       </div>
 
+      {(['submitted', 'screening'].includes(a.status) && a.decision_due) && (
+        <Notice kind={a.decision_late ? 'warning' : 'info'}>{a.decision_late ? `The decision is late: it was due ${a.decision_due}.` : `Decide by ${a.decision_due}.`} Next: {a.fee_status === 'due' && Number(a.fee) > 0 ? 'mark the fee paid or waived, then enter the screening result, then decide.' : 'enter the screening result, then approve or decline.'}</Notice>
+      )}
       <Card className="p-5" data-testid="application-fee">
         <CardHeader title="Application fee" sub={Number(a.fee) > 0 ? usd(Number(a.fee)) : 'No fee for this listing'} />
+        {a.refund_due && (
+          <div className="mt-3 flex flex-wrap items-center gap-2 text-sm" data-testid="fee-refund">
+            {a.refunded_at ? <span>Fee refunded {a.refunded_at}{a.refund_note ? `: ${a.refund_note}` : ''}</span> : <>
+              <span className={a.refund_late ? 'font-semibold text-danger' : ''}>Refund the {usd(Number(a.fee))} fee by {a.refund_due}.</span>
+              {ctx.can('property.money') && (
+                <Panel label="Record refund" title="Fee refunded" sub="How and when the application fee went back." action={feeRefundedAction.bind(null, slug)} submit="Save" hidden={{ id: a.id }} variant="secondary" plus={false}>
+                  <Text label="How" name="note" placeholder="Zelle on 12 Dec, ref 4471" />
+                </Panel>
+              )}
+            </>}
+          </div>
+        )}
         {Number(a.fee) > 0 && (
           <div className="mt-3 flex flex-wrap items-center gap-2">
             <Pill tone={a.fee_status === 'due' ? 'warning' : 'success'}>{a.fee_status === 'due' ? 'Not paid' : a.fee_status === 'paid' ? 'Paid' : 'Waived'}</Pill>
@@ -108,7 +125,7 @@ export default async function ApplicationPage({ params }: { params: Promise<{ te
                   <Text label="Evictions" name="evictions" inputMode="numeric" defaultValue="0" />
                   <Text label="Criminal records" name="criminal" required={false} placeholder="none reported" />
                   <Text label="Notes" name="notes" required={false} />
-                  <label className="flex flex-col gap-1 text-sm">The report (PDF, optional)<input type="file" name="report" accept="application/pdf" /></label>
+                  <FilePick name="report" label="The report (PDF, optional)" button="Attach the report" accept="application/pdf" />
                 </Panel>
               </div>
             )}

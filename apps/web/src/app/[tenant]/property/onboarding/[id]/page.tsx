@@ -8,6 +8,7 @@ import { pageContext } from '@/server/guards';
 import { ActionForm } from '../../action-form';
 import { Panel } from '../../panel';
 import { Choose, Page, Text } from '../../ui';
+import { FilePick } from '../../file-pick';
 
 export const metadata = { title: 'Checklist' };
 
@@ -56,7 +57,7 @@ export default async function ChecklistPage({ params }: { params: Promise<{ tena
                       {i.needsDoc && (
                         <>
                           <Choose label="Document already on file" name="documentId" defaultValue=""><option value="">None</option>{docs.map((d) => <option key={d.id} value={d.id}>{d.title}</option>)}</Choose>
-                          <label className="flex flex-col gap-1 text-sm font-semibold">Or upload it<input type="file" name="file" accept="application/pdf,image/*" className="text-sm font-normal" /></label>
+                          <FilePick name="file" label="Or upload it" button="Upload the document" accept="application/pdf,image/*" />
                         </>
                       )}
                     </Panel>
@@ -77,7 +78,9 @@ export default async function ChecklistPage({ params }: { params: Promise<{ tena
       {approve && (
         <Card className="flex flex-wrap items-center justify-between gap-3 p-5" data-testid="checklist-approve">
           <CardHeader title={turnover ? 'Approve to re-list' : 'Approve for marketing'} sub="Someone other than the person who did the checklist. Once approved it cannot change." />
-          <ActionForm action={approveChecklistAction.bind(null, slug)} submit="Approve" hidden={{ id }} confirm={c.ready ? undefined : 'Some steps are not done yet; approving will be refused. Continue?'} />
+          {c.ready
+            ? <ActionForm action={approveChecklistAction.bind(null, slug)} submit="Approve" hidden={{ id }} testId="approve-checklist" />
+            : <p className="text-sm font-semibold text-fg-2">{c.items.filter((i) => !i.done && !i.na).length} step(s) left before it can be approved.</p>}
         </Card>
       )}
     </Page>
