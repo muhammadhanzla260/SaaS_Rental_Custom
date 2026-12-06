@@ -24,6 +24,7 @@ export default async function RentalsPage({ params }: { params: Promise<{ slug: 
   return (
     <main id="main" className="mx-auto flex w-full max-w-[1000px] flex-col gap-5 px-4 py-8">
       <PageTitle title={`Homes for rent from ${all.business}`} sub={[all.phone, all.email].filter(Boolean).join(' · ') || undefined} />
+      <p className="text-sm">Own a rental home? <Link href={`/rentals/${slug}/owners`} className="font-semibold text-accent-text hover:underline" data-testid="owner-inquiry-link">Have us manage it →</Link></p>
       {all.listings.length === 0 ? <EmptyState title="No homes are available right now" sub="Please check back soon." /> : (
         <div className="grid gap-4 sm:grid-cols-2" data-testid="public-listings">
           {all.listings.map((l) => (

@@ -193,8 +193,10 @@ export async function recordReceiptTx(tx: Tx, tenantId: string, actor: Actor, in
   });
   // A bank transfer a person has seen in the account is already cleared.
   const status = r.method === 'transfer_in' ? 'cleared' : 'pending';
+  // A processor payment or a transfer is in the trust account already: deposited the day it arrived.
   await tx.execute(sql`update property.receipts set journal_entry_id = ${entryId}, status = ${status},
-    cleared_at = case when ${status} = 'cleared' then now() end where id = ${id}`);
+    cleared_at = case when ${status} = 'cleared' then now() end,
+    deposited_on = case when ${!!r.processor || r.method === 'transfer_in'} then received_at::date end where id = ${id}`);
   await audit(tx, tenantId, actor, { type: 'receipt', id }, 'receipt.recorded', { method: r.method, amountMinor: r.amountMinor, leaseId: lease.id });
   await applyReceiptsTx(tx, tenantId, actor, lease);
   await tellTenantTx(tx, tenantId, lease, 'prop_payment_received', `receipt:${id}`, { 'payment.amount': usdText(r.amountMinor), 'payment.detail': `${METHOD_TEXT[r.method]}, ${dateText(r.receivedOn ?? (await today(tx)))}` });
@@ -235,7 +237,10 @@ export async function clearReceiptTx(tx: Tx, tenantId: string, actor: Actor, rec
   await tx.execute(sql`select platform.release_hold(h.id, 'cleared') from platform.fund_holds h
     join property.allocations a on a.journal_entry_id = h.source_entry_id and a.tenant_id = h.tenant_id
     where a.receipt_id = ${receipt.id} and h.released_at is null`);
-  await tx.execute(sql`update property.receipts set status = 'cleared', cleared_at = now(), clear_entry_id = ${entryId} where id = ${receipt.id}`);
+  // Money that cleared was deposited: if nobody recorded the deposit, today is the latest it can have been.
+  await tx.execute(sql`update property.receipts set status = 'cleared', cleared_at = now(), clear_entry_id = ${entryId},
+    deposit_note = case when deposited_on is null then 'Deposit date not recorded; the clearing date is used.' else deposit_note end,
+    deposited_on = coalesce(deposited_on, current_date) where id = ${receipt.id}`);
   await audit(tx, tenantId, actor, { type: 'receipt', id: receipt.id }, 'receipt.cleared');
   const [l] = await tx.execute<{ property_id: string }>(sql`select property_id from property.leases where id = ${receipt.lease_id}`);
   await collectOwnerFeesTx(tx, tenantId, actor, l!.property_id);
@@ -257,7 +262,9 @@ export async function returnReceiptTx(tx: Tx, tenantId: string, actor: Actor, re
     await tx.execute(sql`select platform.reverse_entry(${entryId}, ${'Returned ' + returnCode}, ${'return:' + entryId}, ${who(actor)}, false)`);
   }
   await tx.execute(sql`update property.allocations set reversed_at = now() where receipt_id = ${receipt.id} and reversed_at is null`);
-  await tx.execute(sql`update property.receipts set status = 'returned', returned_at = now(), return_code = ${returnCode} where id = ${receipt.id}`);
+  await tx.execute(sql`update property.receipts set status = 'returned', returned_at = now(), return_code = ${returnCode},
+    deposit_note = case when deposited_on is null then 'Deposit date not recorded; the return date is used.' else deposit_note end,
+    deposited_on = coalesce(deposited_on, current_date) where id = ${receipt.id}`);
   await audit(tx, tenantId, actor, { type: 'receipt', id: receipt.id }, 'receipt.returned', { returnCode });
   const lease = await lockLease(tx, receipt.lease_id);
   const after = await bouncedPaymentTx(tx, tenantId, actor, lease, receipt.id);

@@ -331,8 +331,60 @@ const tfill = async (sel, value) => {
 check(await has('Online payment is not available yet'), 'tenant is told online payment is not open before a processor is connected');
 await go(`/${SLUG}/property/rent`);
 check(!!(await jordan.page.$('[data-testid=online-link]')), 'Rent links to online payments');
+// Connections: doing it by hand is the default for all three; keys can be saved and are never shown back.
+await go(`/${SLUG}/property/connections`);
+check(await waitText('Record by hand (in use)') && await waitText('Tenant screening') && await waitText('1099 e-filing'), 'connections page: by hand is the default for payments, screening and 1099s');
+await press('Connect Avalara 1099 & W-9 (formerly Track1099)');
+await fill('[data-testid=connect-avalara]', 'apiToken', 'tok_e2e_secret_9876');
+await fill('[data-testid=connect-avalara]', 'teamId', '12345');
+await press('Save keys');
+check(await waitText('Test keys') && await waitText('…9876') && !(await text()).includes('tok_e2e_secret'), 'avalara keys saved; only the last 4 characters are shown');
+await press('Remove these keys');
+check(await jordan.page.waitForFunction(() => !document.body.innerText.includes('…9876'), { timeout: 20000 }).then(() => true, () => false), 'saved keys can be removed');
+// Owner leads: the public inquiry form lands in the pipeline; the team moves it to a signed agreement.
+{
+  const op = await jordan.page.browser().newPage();
+  await op.goto(`${BASE}/rentals/${SLUG}/owners`, { waitUntil: 'load' });
+  const set = (n, v) => op.$eval(`[data-testid=owner-inquiry] [name="${n}"]`, (el, x) => { Object.getOwnPropertyDescriptor(Object.getPrototypeOf(el), 'value').set.call(el, x); el.dispatchEvent(new Event('input', { bubbles: true })); }, v);
+  await set('name', 'Pat Investor');
+  await set('email', 'pat.investor@example.test');
+  await set('propertyAddress', '9 Oak St, San Antonio');
+  await op.evaluate(() => [...document.querySelectorAll('button')].find((b) => b.textContent.trim() === 'Send').click());
+  check(await op.waitForFunction(() => document.body.innerText.includes('We will be in touch'), { timeout: 20000 }).then(() => true, () => false), 'owner sends the public inquiry form');
+  await op.close();
+}
+await go(`/${SLUG}/property/owner-leads`);
+check(await waitText('Pat Investor') && await waitText('Website form'), 'website inquiry shows in the owner lead pipeline');
+await press('Consultation held');
+check(await waitText('Lead moved on'), 'lead moved to consultation');
+await press('Proposal sent');
+await fill('form', 'rentEstimate', '1750');
+await press('Mark proposal sent');
+check(await waitText('rent about $1,750.00'), 'proposal recorded with a rent estimate');
+await press('Agreement signed');
+check(await waitText('The owner is on file'), 'signed lead becomes an owner record');
+
+// Deposit check, the operating dashboard and the compliance calendar.
+await go(`/${SLUG}/property/rent/deposits`);
+check(await waitText('No payment is past its deposit deadline') && (await jordan.page.$$('[data-testid=deposit-row]')).length > 0, 'deposit check lists payments with their deadlines');
+await go(`/${SLUG}/property/dashboard`);
+await jordan.page.waitForSelector('[data-testid=m-contribution]', { timeout: 20000 }).catch(() => {});
+check((await jordan.page.$$('[data-testid^=m-]')).length === 9, 'operating dashboard shows the nine plan metrics');
+check(/^1\b/.test(await jordan.page.$eval('[data-testid=m-homes] p:nth-child(2)', (e) => e.textContent.trim())), 'dashboard counts the home under management');
+await go(`/${SLUG}/property/compliance`);
+check(await waitText('Weekly review') && await waitText('Monthly review') && await waitText('Quarterly review'), 'compliance calendar makes the weekly, monthly and quarterly reviews');
+await jordan.page.evaluate(() => [...document.querySelectorAll('[data-testid=review]')].find((d) => d.innerText.includes('Weekly review')).querySelector('button').click());
+await jordan.page.waitForSelector('[data-testid=prepare-weekly] input[name=done]');
+await jordan.page.$$eval('[data-testid=prepare-weekly] input[name=done]', (els) => els.forEach((e) => { if (!e.checked) e.click(); }));
+await press('Save review');
+check(await waitText('Review prepared'), 'weekly review prepared');
+check(await waitText('Another person approves what you prepared'), 'the preparer cannot approve their own review');
+await alex.go(`/${SLUG}/property/compliance`);
+await alex.page.evaluate(() => [...document.querySelectorAll('[data-testid=review]')].find((d) => d.innerText.includes('Weekly review')).querySelector('[data-testid=approve-weekly] button').click());
+check(await alex.waitText('Review approved'), 'the broker approves the weekly review');
+
 await go(`/${SLUG}/property/rent/online`);
-const noProc = await waitText('No processor is connected yet');
+const noProc = await waitText('No processor is connected');
 check(noProc, 'online payments page explains there is no processor');
 if (!noProc) console.log((await text()).slice(0, 800));
 await press('Connect the test processor');
@@ -541,6 +593,7 @@ await jordan.page.waitForSelector('[data-testid=application-decision]', { timeou
 check(await waitText('Screening waits until the fee is paid') && await waitText('Meets 3×'), 'screening waits for the fee; income checked against the rule');
 await press('Mark paid');
 check(await waitText('Fee marked paid'), 'fee marked paid');
+check(await waitText('Enter a result from outside'), 'a result from an outside screening company can be entered');
 await press('Run screening');
 check(await waitText('Screening done: recommended'), 'test screening recommends the applicant');
 await press('Approve');

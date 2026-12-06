@@ -22,3 +22,8 @@ export * from './infra/statements';
 export * from './infra/applications';
 export * from './infra/admin';
 export * from './infra/requests';
+export * from './infra/connections';
+export * from './infra/deposits';
+export * from './infra/owner-leads';
+export * from './infra/compliance';
+export * from './infra/dashboard';

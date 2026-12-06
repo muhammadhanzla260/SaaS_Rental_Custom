@@ -10,10 +10,11 @@ import { createProperty, setupTrustAccounting } from './setup';
 import { postCharge, recordManualReceipt } from './rent';
 import { uploadDocument } from './documents';
 import {
-  applicationByToken, completeMoveIn, decideApplication, leaseFromApplication, listDisclosures, moveInChecklist, publicListing, publicListings, runScreening,
+  applicationByToken, completeMoveIn, decideApplication, leaseFromApplication, listDisclosures, moveInChecklist, publicListing, publicListings, recordScreeningResult, runScreening,
   saveDisclosure, saveListing, sendForSignature, setApplicationFee, setListingStatus, signingView, signLease, submitApplication, tickMoveInItem, withdrawApplication,
 } from './applications';
 import { setPropertySetting } from './config';
+import { listConnections, removeConnection, saveConnection } from './connections';
 import { P } from '../domain/settings';
 
 config({ path: resolve(import.meta.dirname, '../../../../../.env'), quiet: true });
@@ -126,6 +127,40 @@ describe('listings and applications', () => {
     const again = await apply(s, 'Decline');
     const parties = await q<{ party_id: string }>(sql`select party_id from property.applications where id in (${r.id}, ${again.id})`);
     expect(new Set(parties.map((p) => p.party_id)).size).toBe(1);
+  });
+
+  it('takes a result entered from an outside screening company, keeps the report private, and names the company in a decline', async () => {
+    const s = (await publicListings(db, slug))!.listings.find((x) => x.headline === 'Duplex unit')!.slug;
+    const r = await apply(s, 'Outside');
+    const result = { company: 'Lone Star Screening', address: '5 Commerce St, San Antonio, TX 78205', phone: '(210) 555-0199', recommendation: 'decline' as const, creditScore: 540, evictions: 1 };
+    await expect(recordScreeningResult(db, tenantId, actor, r.id, { ...result, address: '' })).rejects.toThrow(/address/);
+    await expect(recordScreeningResult(db, tenantId, actor, r.id, result, { filename: 'x.pdf', mime: 'application/pdf', bytes: Buffer.from('not a pdf') })).rejects.toThrow(/PDF/);
+    await recordScreeningResult(db, tenantId, actor, r.id, result, { filename: 'report.pdf', mime: 'application/pdf', bytes: Buffer.from('%PDF-1.4 test report') });
+    await expect(recordScreeningResult(db, tenantId, actor, r.id, result)).rejects.toThrow(/already screened/);
+    const [a] = await q<{ screening_provider: string; screening_ref: string }>(sql`select screening_provider, screening_ref from property.applications where id = ${r.id}`);
+    expect(a!.screening_provider).toBe('outside:Lone Star Screening');
+    const [d] = await q<{ kind: string; share_owner: boolean; share_tenant: boolean }>(sql`select kind, share_owner, share_tenant from property.documents where id = ${a!.screening_ref}`);
+    expect(d).toEqual({ kind: 'id', share_owner: false, share_tenant: false });
+    expect((await decideApplication(db, tenantId, actor, r.id, { decision: 'denied', reason: 'Prior eviction' })).adverseAction).toBe(true);
+    const [m] = await q<{ meta: { fields: Record<string, string> } }>(sql`select meta from public.messages where type = 'prop_application_decision' and idempotency_key like ${'%' + r.id + '%'}`);
+    expect(m!.meta.fields['decision.text']).toMatch(/Lone Star Screening, 5 Commerce St.*\(210\) 555-0199/);
+  });
+});
+
+describe('connections', () => {
+  it('saves keys sealed, shows only a hint, and removes them', async () => {
+    await expect(saveConnection(db, tenantId, actor, { kind: 'tax_filing', provider: 'avalara', mode: 'sandbox', fields: { apiToken: 'tok_abcdef1234' } })).rejects.toThrow(/team api id/);
+    await expect(saveConnection(db, tenantId, actor, { kind: 'screening', provider: 'avalara', mode: 'sandbox', fields: {} })).rejects.toThrow(/provider/);
+    await saveConnection(db, tenantId, actor, { kind: 'tax_filing', provider: 'avalara', mode: 'sandbox', fields: { apiToken: 'tok_abcdef1234', teamId: '42' } });
+    const [c] = await listConnections(db, tenantId);
+    expect(c).toMatchObject({ kind: 'tax_filing', provider: 'avalara', mode: 'sandbox', hint: '…1234', status: 'saved' });
+    const [raw] = await q<{ credentials_enc: string }>(sql`select credentials_enc from property.connections where kind = 'tax_filing'`);
+    expect(raw!.credentials_enc).not.toContain('abcdef');
+    const [log] = await q<{ n: number }>(sql`select count(*)::int as n from public.audit_log where action = 'connection.saved' and changes::text like '%abcdef%'`);
+    expect(log!.n).toBe(0);
+    await expect(saveConnection(db, tenantId, { type: 'system' } as never, { kind: 'tax_filing', provider: 'avalara', mode: 'live', fields: { apiToken: 'x', teamId: 'y' } })).rejects.toThrow(/team member/);
+    expect(await removeConnection(db, tenantId, actor, 'tax_filing')).toBe(true);
+    expect(await listConnections(db, tenantId)).toEqual([]);
   });
 });
 

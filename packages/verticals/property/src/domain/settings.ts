@@ -260,4 +260,24 @@ export const P = {
     ...base, key: 'property.staff_mfa_all', label: 'Everyone on the team uses two-step sign-in', description: 'Trust money and tenant records: recommended on. Owners and admins always need it.',
     schema: z.boolean(), default: true, levels: ['workspace'],
   }),
+  depositWorkingDays: propertySettings.define({
+    ...base, key: 'property.deposit_working_days', label: 'Working days to deposit a payment', description: 'TREC: by the close of the second working day after receipt, unless agreed otherwise in writing. Payments not deposited in time are flagged.',
+    schema: z.number().int().min(1).max(10), default: 2, levels: ['workspace'],
+  }),
+  statementDueDay: propertySettings.define({
+    ...base, key: 'property.statement_due_day', label: 'Owner statements are due by this day of the next month', description: 'Used for "on-time owner statements" on the dashboard.',
+    schema: z.number().int().min(1).max(28), default: 10, levels: ['workspace'],
+  }),
+  servicingCostMinor: propertySettings.define({
+    ...base, key: 'property.servicing_cost_minor', label: 'Direct servicing cost per occupied home per month', description: 'For "contribution per occupied home" on the dashboard. The plan assumes $24.',
+    schema: minor.max(100_000_00), default: 2400, levels: ['workspace'],
+  }),
+  complianceSecondPerson: propertySettings.define({
+    ...base, key: 'property.compliance_second_person', label: 'A different person approves a compliance review', description: 'The person who prepares a review cannot approve it. Recommended on; turn off only while one person runs everything.',
+    schema: z.boolean(), default: true, levels: ['workspace'],
+  }),
+  complianceDueDays: propertySettings.define({
+    ...base, key: 'property.compliance_due_days', label: 'Days after a period ends to finish its review', description: 'Weekly, monthly and quarterly reviews are due this many days after the period ends.',
+    schema: z.number().int().min(0).max(30), default: 5, levels: ['workspace'],
+  }),
 };

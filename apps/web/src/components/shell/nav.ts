@@ -98,6 +98,8 @@ export const ORG_NAV: NavGroup[] = [
       { id: 'property-overview', label: 'Overview', icon: 'overview', href: '/property', permission: 'property.view', vertical: 'property', exact: true },
       { id: 'properties', label: 'Properties', icon: 'locations', href: '/property/properties', permission: 'property.view', vertical: 'property' },
       { id: 'property-leases', label: 'Leases & renewals', icon: 'calendar', href: '/property/leases', permission: 'property.view', vertical: 'property' },
+      { id: 'property-dashboard', label: 'Dashboard', icon: 'reports', href: '/property/dashboard', permission: 'property.view', vertical: 'property' },
+      { id: 'property-owner-leads', label: 'Owner leads', icon: 'leads', href: '/property/owner-leads', permission: 'property.view', vertical: 'property' },
       { id: 'property-rent', label: 'Rent', icon: 'payments', href: '/property/rent', permission: 'property.view', vertical: 'property', match: ['/property/rent/'] },
       { id: 'property-payouts', label: 'Owner payouts', icon: 'invoices', href: '/property/payouts', permission: 'property.view', vertical: 'property' },
       { id: 'property-move-out', label: 'Move-out', icon: 'orgs', href: '/property/move-out', permission: 'property.view', vertical: 'property' },
@@ -109,7 +111,9 @@ export const ORG_NAV: NavGroup[] = [
       { id: 'property-documents', label: 'Documents', icon: 'folder', href: '/property/documents', permission: 'property.view', vertical: 'property' },
       { id: 'property-vendors', label: 'Vendors', icon: 'crew', href: '/property/vendors', permission: 'property.view', vertical: 'property' },
       { id: 'property-notices', label: 'Notices', icon: 'messaging', href: '/property/notices', permission: 'property.view', vertical: 'property' },
+      { id: 'property-compliance', label: 'Compliance', icon: 'approvals', href: '/property/compliance', permission: 'property.view', vertical: 'property' },
       { id: 'property-settings', label: 'Property settings', icon: 'plans', href: '/property/settings', permission: 'settings.manage', vertical: 'property' },
+      { id: 'property-connections', label: 'Connections', icon: 'plans', href: '/property/connections', permission: 'settings.manage', vertical: 'property' },
     ],
   },
   {

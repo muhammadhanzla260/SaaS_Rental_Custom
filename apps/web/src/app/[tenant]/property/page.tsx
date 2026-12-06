@@ -31,6 +31,8 @@ export default async function OverviewPage({ params, searchParams }: { params: P
     { n: a.emergencies, text: s(a.emergencies, 'emergency repair is open', 'emergency repairs are open'), href: `${base}/maintenance`, cta: 'See repairs' },
     { n: a.approvals, text: s(a.approvals, 'repair is waiting for approval', 'repairs are waiting for approval'), href: `${base}/maintenance`, cta: 'See approvals' },
     { n: a.vendorBills, text: s(a.vendorBills, 'invoice from a vendor needs checking', 'invoices from vendors need checking'), href: `${base}/bills`, cta: 'Check bills' },
+    { n: a.depositsOverdue, text: s(a.depositsOverdue, 'payment is past its trust deposit deadline', 'payments are past their trust deposit deadline'), href: `${base}/rent/deposits`, cta: 'Deposit check' },
+    { n: a.reviewsOverdue, text: s(a.reviewsOverdue, 'compliance review is overdue', 'compliance reviews are overdue'), href: `${base}/compliance`, cta: 'See reviews' },
     { n: a.contributions, text: s(a.contributions, 'request for owner money is open', 'requests for owner money are open'), href: `${base}/bills`, cta: 'See requests' },
     { n: a.insurance, text: s(a.insurance, 'vendor has expired or missing insurance', 'vendors have expired or missing insurance'), href: `${base}/vendors`, cta: 'See vendors' },
     { n: a.deposits - a.overdue, text: s(a.deposits - a.overdue, 'deposit to settle after a move-out', 'deposits to settle after move-outs'), href: `${base}/move-out`, cta: 'Settle' },

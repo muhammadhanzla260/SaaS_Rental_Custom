@@ -19,9 +19,9 @@ import {
   saveTaxProfile, mark1099Filed,
   saveListing, setListingStatus, addListingPhoto, removeListingPhoto, saveDisclosure, setApplicationFee, runScreening, decideApplication, withdrawApplication,
   leaseFromApplication, sendForSignature, recordPaperSignature, tickMoveInItem, completeMoveIn,
-  setFeeTerms, saveCustomField, saveCustomValues, setBookLock, setRenewalAssignee, checkImport, runImport, CUSTOM_ENTITIES, CUSTOM_KINDS,
+  saveConnection, removeConnection, recordScreeningResult, recordDeposit, setDepositException, createOwnerLead, moveOwnerLead, updateOwnerLeadNotes, markReferralAsked, LEAD_STAGES, LEAD_SOURCES, addComplianceReview, prepareComplianceReview, approveComplianceReview, markCorrected, setFeeTerms, saveCustomField, saveCustomValues, setBookLock, setRenewalAssignee, checkImport, runImport, CUSTOM_ENTITIES, CUSTOM_KINDS,
 } from '@rental/property/server';
-import { FEE_MODES } from '@rental/property';
+import { CONNECTION_KINDS, FEE_MODES, providerById } from '@rental/property';
 import type { ActionResult } from '@/lib/result';
 import { ActionError, requirePermission } from '../context';
 import { db } from '../db';
@@ -274,6 +274,11 @@ export async function saveSettingsAction(slug: string, _: unknown, f: FormData) 
       [P.signLinkDays.key, whole('signLinkDays')],
       [P.lateFeeNoticeText.key, text(f, 'lateFeeNoticeText')],
       [P.staffMfaAll.key, f.get('staffMfaAll') === 'on'],
+      [P.depositWorkingDays.key, whole('depositWorkingDays')],
+      [P.complianceDueDays.key, whole('complianceDueDays')],
+      [P.complianceSecondPerson.key, f.get('complianceSecondPerson') === 'on'],
+      [P.statementDueDay.key, whole('statementDueDay')],
+      [P.servicingCostMinor.key, cents(f, 'servicingCost')],
       [P.moveInItems.key, text(f, 'moveInItems').split(/\r?\n/).map((s) => s.trim()).filter(Boolean)],
     ];
     // Check every value before saving any, so a mistake changes nothing.
@@ -868,5 +873,122 @@ export async function runImportAction(slug: string, _: unknown, f: FormData) {
   return act(slug, 'property.manage', async (ctx) => {
     const r = await runImport(db, ctx.tenant.id, ctx.actor, text(f, 'csv'));
     return `Added ${r.created} of ${r.rows} properties.${r.skipped.length ? ` Skipped ${r.skipped.length}: see the list below.` : ''}`;
+  });
+}
+
+// --- connections to outside services ----------------------------------------------------------------
+
+export async function saveConnectionAction(slug: string, _: unknown, f: FormData) {
+  return act(slug, 'settings.manage', async (ctx) => {
+    const provider = providerById(text(f, 'provider'));
+    if (!provider) throw new ActionError('Choose a provider from the list.');
+    const fields = Object.fromEntries(provider.fields.map((x) => [x.key, text(f, x.key)]));
+    await saveConnection(db, ctx.tenant.id, ctx.actor, { kind: provider.kind, provider: provider.id, mode: z.enum(['sandbox', 'live']).parse(text(f, 'mode') || 'sandbox'), fields });
+    return `${provider.name} keys saved. They are locked away and never shown again.`;
+  });
+}
+
+export async function removeConnectionAction(slug: string, _: unknown, f: FormData) {
+  return act(slug, 'settings.manage', async (ctx) => {
+    await removeConnection(db, ctx.tenant.id, ctx.actor, z.enum(CONNECTION_KINDS).parse(text(f, 'kind')));
+    return 'Connection removed. The do-it-yourself way keeps working.';
+  });
+}
+
+export async function recordScreeningAction(slug: string, _: unknown, f: FormData) {
+  return act(slug, 'property.manage', async (ctx) => {
+    const score = text(f, 'creditScore');
+    if (score && !/^\d{3}$/.test(score)) throw new ActionError('Enter the credit score as a 3-digit number, or leave it empty.');
+    const evictions = text(f, 'evictions') || '0';
+    if (!/^\d{1,2}$/.test(evictions)) throw new ActionError('Enter the number of evictions.');
+    const file = await readUpload(f.get('report'));
+    const r = await recordScreeningResult(db, ctx.tenant.id, ctx.actor, uuid(f, 'id'), {
+      company: text(f, 'company'), address: text(f, 'address'), phone: text(f, 'phone'),
+      recommendation: z.enum(['accept', 'conditional', 'decline']).parse(text(f, 'recommendation')),
+      creditScore: score ? Number(score) : null, evictions: Number(evictions), criminal: text(f, 'criminal') || undefined, notes: text(f, 'notes') || undefined,
+    }, file);
+    return `Result saved: ${r.recommendation === 'accept' ? 'recommended' : r.recommendation === 'conditional' ? 'recommended with conditions' : 'not recommended'}.`;
+  });
+}
+
+// --- running the business: deposits, owner leads, compliance ----------------------------------------
+
+export async function recordDepositAction(slug: string, _: unknown, f: FormData) {
+  return act(slug, 'property.money', async (ctx) => {
+    const n = await recordDeposit(db, ctx.tenant.id, ctx.actor, { receiptIds: f.getAll('receipt').map(String), depositedOn: text(f, 'depositedOn'), note: text(f, 'note') || undefined });
+    return `Deposit recorded for ${n} payment${n === 1 ? '' : 's'}.`;
+  });
+}
+
+export async function depositExceptionAction(slug: string, _: unknown, f: FormData) {
+  return act(slug, 'property.approve', async (ctx) => {
+    await setDepositException(db, ctx.tenant.id, ctx.actor, uuid(f, 'id'), text(f, 'exception'));
+    return 'Written exception recorded.';
+  });
+}
+
+
+
+export async function createOwnerLeadAction(slug: string, _: unknown, f: FormData) {
+  return act(slug, 'property.manage', async (ctx) => {
+    const homes = text(f, 'homes') || '1';
+    if (!/^\d{1,3}$/.test(homes)) throw new ActionError('Enter the number of homes.');
+    await createOwnerLead(db, ctx.tenant.id, ctx.actor, {
+      name: text(f, 'name'), email: text(f, 'email'), phone: text(f, 'phone') || undefined, propertyAddress: text(f, 'propertyAddress') || undefined, homes: Number(homes),
+      source: z.enum(LEAD_SOURCES).parse(text(f, 'source') || 'other'), referredBy: text(f, 'referredBy') || undefined, rentEstimateMinor: optionalCents(f, 'rentEstimate'), notes: text(f, 'notes') || undefined,
+    });
+    return 'Lead added.';
+  });
+}
+
+export async function moveOwnerLeadAction(slug: string, _: unknown, f: FormData) {
+  return act(slug, 'property.manage', async (ctx) => {
+    const stage = z.enum(LEAD_STAGES).parse(text(f, 'stage'));
+    await moveOwnerLead(db, ctx.tenant.id, ctx.actor, uuid(f, 'id'), { stage, lostReason: text(f, 'lostReason') || undefined, rentEstimateMinor: optionalCents(f, 'rentEstimate') });
+    return stage === 'signed' ? 'Agreement signed. The owner is on file: pick them when you add the property.' : stage === 'lost' ? 'Marked lost.' : 'Lead moved on.';
+  });
+}
+
+export async function ownerLeadNotesAction(slug: string, _: unknown, f: FormData) {
+  return act(slug, 'property.manage', async (ctx) => {
+    await updateOwnerLeadNotes(db, ctx.tenant.id, ctx.actor, uuid(f, 'id'), text(f, 'notes'));
+    return 'Notes saved.';
+  });
+}
+
+export async function referralAskedAction(slug: string, _: unknown, f: FormData) {
+  return act(slug, 'property.manage', async (ctx) => {
+    await markReferralAsked(db, ctx.tenant.id, ctx.actor, uuid(f, 'id'));
+    return 'Noted: referral asked.';
+  });
+}
+
+export async function addComplianceReviewAction(slug: string, _: unknown, f: FormData) {
+  return act(slug, 'property.manage', async (ctx) => {
+    await addComplianceReview(db, ctx.tenant.id, ctx.actor, { kind: z.enum(['renewal', 'complaint', 'other']).parse(text(f, 'kind')), title: text(f, 'title'), dueOn: text(f, 'dueOn'), notes: text(f, 'notes') || undefined });
+    return 'Added to the calendar.';
+  });
+}
+
+export async function prepareComplianceReviewAction(slug: string, _: unknown, f: FormData) {
+  return act(slug, 'property.manage', async (ctx) => {
+    await prepareComplianceReview(db, ctx.tenant.id, ctx.actor, uuid(f, 'id'), {
+      done: f.getAll('done').map((x) => Number(x)), findings: text(f, 'findings') || undefined, correctiveAction: text(f, 'correctiveAction') || undefined, correctiveDueOn: text(f, 'correctiveDueOn') || undefined,
+    });
+    return 'Review prepared. The broker can approve it now.';
+  });
+}
+
+export async function approveComplianceReviewAction(slug: string, _: unknown, f: FormData) {
+  return act(slug, 'property.approve', async (ctx) => {
+    await approveComplianceReview(db, ctx.tenant.id, ctx.actor, uuid(f, 'id'));
+    return 'Review approved.';
+  });
+}
+
+export async function correctedAction(slug: string, _: unknown, f: FormData) {
+  return act(slug, 'property.manage', async (ctx) => {
+    await markCorrected(db, ctx.tenant.id, ctx.actor, uuid(f, 'id'), text(f, 'correctedOn'));
+    return 'Correction marked finished.';
   });
 }

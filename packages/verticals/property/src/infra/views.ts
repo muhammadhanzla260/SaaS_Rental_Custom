@@ -4,6 +4,7 @@ import { type Db, type Tx } from '@rental/db';
 import { run } from './run';
 import { P, propertySettings } from '../domain/settings';
 import { settingTx } from './config';
+import { depositCheckTx } from './deposits';
 
 const rows = async <T extends Record<string, unknown>>(tx: Tx, q: ReturnType<typeof sql>) => Array.from(await tx.execute<T>(q)) as T[];
 
@@ -143,7 +144,7 @@ export function setupProgress(db: Db, tenantId: string): Promise<Progress> {
   });
 }
 
-export type Attention = Record<'late' | 'clearing' | 'payouts' | 'months' | 'deposits' | 'overdue' | 'accounts' | 'renewals' | 'ownerFees' | 'insurance' | 'approvals' | 'emergencies' | 'vendorBills' | 'contributions', number>;
+export type Attention = Record<'late' | 'clearing' | 'payouts' | 'months' | 'deposits' | 'overdue' | 'accounts' | 'renewals' | 'ownerFees' | 'insurance' | 'approvals' | 'emergencies' | 'vendorBills' | 'contributions' | 'depositsOverdue' | 'reviewsOverdue', number>;
 
 /** What is waiting on someone, for the Overview. */
 export function attention(db: Db, tenantId: string): Promise<Attention> {
@@ -165,7 +166,8 @@ export function attention(db: Db, tenantId: string): Promise<Attention> {
       (select count(*) from property.spend_approvals where status = 'pending')::int as approvals,
       (select count(*) from property.work_orders where priority = 'emergency' and status not in ('completed','cancelled'))::int as emergencies,
       (select count(*) from property.vendor_bills where status = 'submitted')::int as "vendorBills",
-      (select count(*) from property.owner_contributions where status = 'requested' or (status = 'received' and not cleared))::int as contributions`);
-    return a!;
+      (select count(*) from property.owner_contributions where status = 'requested' or (status = 'received' and not cleared))::int as contributions,
+      (select count(*) from property.compliance_reviews where status <> 'approved' and due_on < current_date)::int as "reviewsOverdue"`);
+    return { ...a!, depositsOverdue: (await depositCheckTx(tx)).overdue };
   });
 }

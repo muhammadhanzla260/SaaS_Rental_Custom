@@ -15,6 +15,7 @@ import { P } from '../domain/settings';
 import { settingTx } from './config';
 import { appUrl, notifyApproversTx, notifyPartyTx } from './notices';
 import { renderPdf } from './pdf';
+import { eventReviewTx } from './compliance';
 import { createLeaseTx, insertChargeTx } from './setup';
 import { run, today } from './run';
 
@@ -138,8 +139,11 @@ export function setListingStatus(db: Db, tenantId: string, actor: Actor, id: str
   return run(db, tenantId, async (tx) => {
     member(actor);
     const s = z.enum(['draft', 'published', 'closed']).parse(status);
-    const r = await tx.execute(sql`update property.listings set status = ${s}, updated_at = now() where id = ${id} returning id`);
+    const r = await rows<{ id: string; headline: string }>(tx, sql`update property.listings set status = ${s}, updated_at = now(),
+      published_at = case when ${s} = 'published' then coalesce(published_at, now()) else published_at end where id = ${id} returning id, headline`);
     if (!r.length) throw new OrgError('Listing not found.', 'not_found');
+    // The broker checks a listing before it is marketed (plan page 10).
+    if (s === 'published') await eventReviewTx(tx, tenantId, member(actor), { kind: 'before_marketing', subjectType: 'listing', subjectId: id, title: `Before marketing: ${r[0]!.headline}` });
     await audit(tx, tenantId, actor, { type: 'listing', id }, `listing.${s}`);
   });
 }
@@ -302,12 +306,12 @@ export function applicationDetail(db: Db, tenantId: string, id: string) {
     const [a] = await rows<{
       id: string; number: string; status: string; name: string; email: string | null; phone: string | null; party_id: string; details: Record<string, unknown>; move_in_on: string | null;
       income: string | null; disclosures: { title: string; version: number; at: string }[]; consent: string | null; consent_at: string | null; ip: string | null;
-      fee: string; fee_status: string; screening_status: string | null; screening_provider: string | null; screening_result: Record<string, unknown> | null; decision_reason: string | null;
+      fee: string; fee_status: string; screening_status: string | null; screening_provider: string | null; screening_ref: string | null; screening_result: Record<string, unknown> | null; decision_reason: string | null;
       decided_at: string | null; adverse_action_sent_at: string | null; lease_id: string | null; listing_id: string; headline: string; rent: string; deposit: string; unit_id: string; property: string; submitted: string;
     }>(tx, sql`
       select a.id, a.number, a.status, c.display_name as name, c.email::text as email, c.phone, a.party_id, a.details, a.move_in_on::text, a.monthly_income_minor::text as income,
         a.disclosures, a.screening_consent_text as consent, to_char(a.screening_consent_at, 'YYYY-MM-DD HH24:MI TZ') as consent_at, a.ip, a.fee_minor::text as fee, a.fee_status,
-        a.screening_status, a.screening_provider, a.screening_result, a.decision_reason, to_char(a.decided_at, 'YYYY-MM-DD') as decided_at, to_char(a.adverse_action_sent_at, 'YYYY-MM-DD') as adverse_action_sent_at,
+        a.screening_status, a.screening_provider, a.screening_ref, a.screening_result, a.decision_reason, to_char(a.decided_at, 'YYYY-MM-DD') as decided_at, to_char(a.adverse_action_sent_at, 'YYYY-MM-DD') as adverse_action_sent_at,
         a.lease_id, a.listing_id, l.headline, l.rent_minor::text as rent, l.deposit_minor::text as deposit, l.unit_id, p.name as property, a.created_at::date::text as submitted
       from property.applications a join property.listings l on l.id = a.listing_id and l.tenant_id = a.tenant_id
       join property.properties p on p.id = a.property_id and p.tenant_id = a.tenant_id
@@ -377,6 +381,50 @@ export function runScreening(db: Db, tenantId: string, actor: Actor, id: string,
   });
 }
 
+const outsideSchema = z.object({
+  company: z.string().trim().min(2, 'Enter the screening company.').max(120),
+  address: z.string().trim().min(5, "Enter the screening company's address (it goes in a decline notice).").max(300),
+  phone: z.string().trim().min(7, "Enter the screening company's phone number (it goes in a decline notice).").max(40),
+  recommendation: z.enum(['accept', 'conditional', 'decline']),
+  creditScore: z.number().int().min(300).max(900).nullish(),
+  evictions: z.number().int().min(0).max(50).default(0),
+  criminal: z.string().trim().max(500).default('none reported'),
+  notes: z.string().trim().max(2000).default(''),
+});
+
+/**
+ * A report ordered on the screening company's own site, entered by staff (no connection needed). The
+ * company's name, address and phone are kept because a decline that used the report must name them.
+ */
+export function recordScreeningResult(db: Db, tenantId: string, actor: Actor, id: string, input: z.input<typeof outsideSchema>, report?: { filename: string; mime: string; bytes: Buffer } | null) {
+  return run(db, tenantId, async (tx) => {
+    member(actor);
+    const o = outsideSchema.parse(input);
+    const a = await loadApplicationTx(tx, id);
+    if (!['submitted', 'screening'].includes(a.status)) throw new OrgError('Only an open application can be screened.', 'invalid');
+    if (!a.screening_consent_at) throw new OrgError('The applicant did not agree to screening.', 'invalid');
+    if (a.fee_status === 'due' && (await settingTx(tx, P.feeBeforeScreening))) throw new OrgError('Mark the application fee paid or waived first.', 'invalid');
+    if (a.screening_status === 'complete') throw new OrgError('This applicant was already screened.', 'conflict');
+    const result: ScreeningResult = { recommendation: o.recommendation, creditScore: o.creditScore ?? null, evictions: o.evictions, criminal: o.criminal || 'none reported', notes: o.notes, provider: { name: o.company, address: o.address, phone: o.phone } };
+    let ref: string | null = null;
+    if (report) {
+      // Kept with the applicant as a sensitive paper: only staff who manage properties can open it,
+      // never the owner or the tenant portal.
+      const maxMb = await settingTx(tx, P.documentMaxMb);
+      if (report.mime !== 'application/pdf' || report.bytes.subarray(0, 5).toString('latin1') !== '%PDF-') throw new OrgError('Upload the screening report as a PDF.', 'invalid');
+      if (report.bytes.length > maxMb * 1024 * 1024) throw new OrgError(`The file is larger than ${maxMb} MB.`, 'invalid');
+      const fileId = await storeFile(tx, tenantId, actor.userId ?? null, report, 'property_document', false);
+      const [doc] = await rows<{ id: string }>(tx, sql`insert into property.documents (tenant_id, file_id, subject_type, subject_id, property_id, kind, title, share_owner, share_tenant, created_by)
+        values (${tenantId}, ${fileId}, 'tenant', ${a.party_id}, ${a.property_id}, 'id', ${'Screening report, application ' + a.number}, false, false, ${actor.userId!}) returning id`);
+      ref = doc!.id;
+    }
+    await tx.execute(sql`update property.applications set status = 'screening', screening_provider = ${'outside:' + o.company}, screening_status = 'complete', screening_ref = ${ref},
+      screening_result = ${JSON.stringify(result)}::jsonb, updated_at = now() where id = ${id}`);
+    await audit(tx, tenantId, actor, { type: 'application', id }, 'application.screened', { provider: 'outside', recommendation: o.recommendation });
+    return result;
+  });
+}
+
 /** The FCRA adverse action notice, when a decline relied on a screening report. */
 function adverseActionText(business: string, p: ScreeningResult['provider'], reason: string) {
   return `We are sorry: your application was not approved. ${reason ? `Reason: ${reason}. ` : ''}`
@@ -443,6 +491,7 @@ export async function leaseFromApplication(db: Db, tenantId: string, actor: Acto
     await tx.execute(sql`update property.applications set status = 'leased', lease_id = ${leaseId}, updated_at = now() where id = ${id}`);
     await tx.execute(sql`update property.listings set status = 'closed', updated_at = now() where id = ${a.listing_id}`);
     await checklistTx(tx, tenantId, leaseId);
+    await eventReviewTx(tx, tenantId, member(actor), { kind: 'before_move_in', subjectType: 'lease', subjectId: leaseId, title: `Before move-in: ${a.first} ${a.last}, ${a.headline}`, dueOn: c.startsOn });
     await audit(tx, tenantId, actor, { type: 'application', id }, 'application.leased', { leaseId });
     return leaseId;
   });

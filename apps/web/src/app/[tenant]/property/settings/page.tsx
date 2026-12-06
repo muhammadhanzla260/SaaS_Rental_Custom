@@ -10,7 +10,7 @@ import { Panel } from '../panel';
 import { db } from '@/server/db';
 import { pageContext } from '@/server/guards';
 import { ActionForm } from '../action-form';
-import { Choose, Page, Text } from '../ui';
+import { Choose, Page, Text, dollars } from '../ui';
 
 export const metadata = { title: 'Property settings' };
 
@@ -46,6 +46,7 @@ export default async function PropertySettingsPage({ params }: { params: Promise
   return (
     <Page>
       <PageTitle title="Property settings" sub="Your business rules. A second approver for money going out and the no-overdraft rule are always on." />
+      <p className="text-sm">Online payments, tenant screening and 1099 e-filing services: <Link href={`/${slug}/property/connections`} className="font-semibold text-accent-text hover:underline" data-testid="connections-link">Connections</Link></p>
       <ActionForm action={saveSettingsAction.bind(null, slug)} submit="Save settings" className="flex flex-col items-start gap-5" testId="settings-form">
         <Section title="Collecting rent" sub="How tenants may pay and what a payment pays first.">
           <fieldset className="flex flex-col gap-2 sm:col-span-2">
@@ -171,6 +172,15 @@ export default async function PropertySettingsPage({ params }: { params: Promise
 
         <Section title="Deposits" sub="After a tenant moves out.">
           <Text label="Days to refund a deposit" name="refundDays" inputMode="numeric" hint="30 at most; confirm with counsel" defaultValue={num(P.depositRefundDays.key)} />
+        </Section>
+        <Section title="Trust deposits and compliance" sub="The deposit check and the compliance calendar.">
+          <Text label="Working days to deposit a payment" name="depositWorkingDays" inputMode="numeric" hint="TREC: 2 unless agreed otherwise in writing" defaultValue={num(P.depositWorkingDays.key)} />
+          <Text label="Days after a period to finish its review" name="complianceDueDays" inputMode="numeric" defaultValue={num(P.complianceDueDays.key)} />
+          <Check name="complianceSecondPerson" label="A different person approves a compliance review" hint="The preparer cannot approve their own review. Recommended on." on={s[P.complianceSecondPerson.key] as boolean} />
+        </Section>
+        <Section title="Dashboard" sub="Used by the operating dashboard.">
+          <Text label="Owner statements due by day" name="statementDueDay" inputMode="numeric" hint="Of the next month" defaultValue={num(P.statementDueDay.key)} />
+          <Text label="Servicing cost per occupied home $" name="servicingCost" inputMode="decimal" hint="A month; the plan assumes 24" defaultValue={dollars(num(P.servicingCostMinor.key))} />
         </Section>
         <Section title="Security and records" sub="Your trust account and tenant records are protected by these rules.">
           <Check name="staffMfaAll" label="Everyone on the team uses two-step sign-in" hint="Owners and admins always need it. Recommended on for trust money." on={s[P.staffMfaAll.key] as boolean} />

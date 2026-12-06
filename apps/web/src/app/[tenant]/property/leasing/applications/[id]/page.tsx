@@ -4,13 +4,13 @@ import { OrgError } from '@rental/db';
 import { applicationDetail } from '@rental/property/server';
 import { Card, CardHeader, Notice, PageTitle, Pill } from '@/components/kit/core';
 import {
-  applicationFeeAction, decideApplicationAction, leaseFromApplicationAction, runScreeningAction, withdrawApplicationAction,
+  applicationFeeAction, decideApplicationAction, leaseFromApplicationAction, recordScreeningAction, runScreeningAction, withdrawApplicationAction,
 } from '@/server/actions/property';
 import { db } from '@/server/db';
 import { pageContext } from '@/server/guards';
 import { ActionForm } from '../../../action-form';
 import { Panel } from '../../../panel';
-import { Page, Text, today, usd, dollars } from '../../../ui';
+import { Choose, Page, Text, today, usd, dollars } from '../../../ui';
 
 export const metadata = { title: 'Application' };
 
@@ -81,17 +81,37 @@ export default async function ApplicationPage({ params }: { params: Promise<{ te
       </Card>
 
       <Card className="p-5" data-testid="application-screening">
-        <CardHeader title="Screening" sub="Credit, eviction and criminal checks. Which screening company to use is still to be decided; the test one is used for now." />
+        <CardHeader title="Screening" sub="Credit, eviction and criminal checks. Run one here, or order it on the screening company's own site and enter the result." />
         {r ? (
           <div className="mt-3 flex flex-col gap-2 text-sm">
-            <div><Pill tone={REC[r.recommendation ?? 'conditional']![0]}>{REC[r.recommendation ?? 'conditional']![1]}</Pill> <span className="text-xs text-fg-3">by {a.screening_provider === 'test' ? 'Test Screening Co (no real check)' : a.screening_provider}</span></div>
+            <div><Pill tone={REC[r.recommendation ?? 'conditional']![0]}>{REC[r.recommendation ?? 'conditional']![1]}</Pill> <span className="text-xs text-fg-3">by {a.screening_provider === 'test' ? 'Test Screening Co (no real check)' : a.screening_provider?.replace(/^outside:/, '')}</span></div>
+            {a.screening_ref && a.screening_provider?.startsWith('outside:') && <Link href={`/${slug}/property/documents/${a.screening_ref}`} className="text-accent-text hover:underline" data-testid="screening-report">Open the screening report</Link>}
             <p>Credit score {r.creditScore ?? '–'} · evictions {r.evictions ?? 0} · criminal: {r.criminal}</p>
             {r.notes && <p className="text-fg-3">{r.notes}</p>}
           </div>
         ) : !a.consent_at ? <p className="mt-3 text-sm text-fg-3">The applicant did not consent to screening.</p> : (
           <div className="mt-3 flex flex-col gap-2">
             {feeBlocks && <Notice kind="info">Screening waits until the fee is paid or waived. You can change this in Settings.</Notice>}
-            {manage && open && !feeBlocks && <ActionForm action={runScreeningAction.bind(null, slug)} submit="Run screening" hidden={id1} testId="run-screening" />}
+            {manage && open && !feeBlocks && (
+              <div className="flex flex-wrap gap-2">
+                <ActionForm action={runScreeningAction.bind(null, slug)} submit="Run screening" hidden={id1} testId="run-screening" />
+                <Panel label="Enter a result from outside" title="Enter a screening result" sub="For a report you ordered on the screening company's own site. The company details go in the decline notice if you decline." action={recordScreeningAction.bind(null, slug)} submit="Save result" hidden={id1} testId="record-screening" variant="secondary" plus={false}>
+                  <Text label="Screening company" name="company" required />
+                  <Text label="Company address" name="address" required />
+                  <Text label="Company phone" name="phone" type="tel" required />
+                  <Choose label="Their recommendation" name="recommendation" defaultValue="accept">
+                    <option value="accept">Recommended</option>
+                    <option value="conditional">Recommended with conditions</option>
+                    <option value="decline">Not recommended</option>
+                  </Choose>
+                  <Text label="Credit score" name="creditScore" inputMode="numeric" required={false} hint="Leave empty if the report has none." />
+                  <Text label="Evictions" name="evictions" inputMode="numeric" defaultValue="0" />
+                  <Text label="Criminal records" name="criminal" required={false} placeholder="none reported" />
+                  <Text label="Notes" name="notes" required={false} />
+                  <label className="flex flex-col gap-1 text-sm">The report (PDF, optional)<input type="file" name="report" accept="application/pdf" /></label>
+                </Panel>
+              </div>
+            )}
           </div>
         )}
       </Card>

@@ -32,7 +32,7 @@ export default async function OnlinePaymentsPage({ params }: { params: Promise<{
         <CardHeader title="Payment processor" sub="Payments go straight into your trust account. The processor's fees are billed to operating, or paid by the tenant if you choose that in Settings." />
         {!gateway ? (
           <div className="mt-3 flex flex-col gap-3">
-            <Notice>No processor is connected yet. Which processor to use is still to be decided. Until then you can connect the test processor to try every step; it moves no money.</Notice>
+            <Notice>No processor is connected, so you record payments by hand under Rent. That always works. To also take payments online, save your processor keys under <Link href={`/${slug}/property/connections`} className="font-semibold hover:underline">Connections</Link>. You can try every step now with the test processor; it moves no money.</Notice>
             {admin && <ActionForm action={connectTestGatewayAction.bind(null, slug)} submit="Connect the test processor" testId="connect-test-gateway" />}
           </div>
         ) : (
