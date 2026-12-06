@@ -281,7 +281,11 @@ export const P = {
     schema: z.number().int().min(0).max(30), default: 5, levels: ['workspace'],
   }),
   requireOnboardingApproval: propertySettings.define({
-    ...base, key: 'property.require_onboarding_approval', label: 'A property is approved before it is marketed', description: 'A listing can be published only after the owner onboarding checklist is approved, and after a turnover is approved to re-list.',
+    ...base, key: 'property.require_onboarding_approval', label: 'A property is approved before it is marketed', description: 'A listing can be published only after the owner onboarding checklist is approved by a second person.',
+    schema: z.boolean(), default: true, levels: ['workspace'],
+  }),
+  requireTurnoverApproval: propertySettings.define({
+    ...base, key: 'property.require_turnover_approval', label: 'A home between tenants is approved before it is re-listed', description: 'While a turnover checklist is open (keys back, rekey, smoke alarms, repairs), the home cannot be re-listed.',
     schema: z.boolean(), default: true, levels: ['workspace'],
   }),
   businessHours: propertySettings.define({

@@ -58,8 +58,9 @@ export const DEDUCTION_CATEGORIES = ['damage', 'cleaning', 'unpaid_rent', 'unpai
 export const DEDUCTION_LABELS: Record<(typeof DEDUCTION_CATEGORIES)[number], string> = { damage: 'Damage beyond normal wear', cleaning: 'Cleaning beyond normal', unpaid_rent: 'Unpaid rent or fees', unpaid_utilities: 'Unpaid utilities', rekey: 'Rekey (lease allows)', other: 'Other' };
 /**
  * Texas Property Code 92.104: no deduction for normal wear and tear; damage and charges are itemised.
- * Damage and cleaning need the person preparing to confirm it is beyond normal wear, and evidence
- * (a photo or an invoice uploaded to the lease).
+ * Damage and cleaning need the person preparing to confirm it is beyond normal wear. Every deduction
+ * needs evidence (a photo, invoice or bill uploaded to the lease) except unpaid rent, which is checked
+ * against what the lease's own ledger says is still owed (QA JG-G-01).
  */
 const deductionSchema = z.object({
   description: z.string().trim().min(3, 'Describe each deduction.').max(200),
@@ -70,7 +71,7 @@ const deductionSchema = z.object({
   documentId: z.uuid().nullish(),
 }).superRefine((d, ctx) => {
   if ((d.category === 'damage' || d.category === 'cleaning') && !d.beyondWear) ctx.addIssue({ code: 'custom', message: `"${d.description}": confirm it is beyond normal wear and tear, or remove it.` });
-  if (['damage', 'cleaning', 'rekey'].includes(d.category) && !d.documentId) ctx.addIssue({ code: 'custom', message: `"${d.description}": attach a photo or invoice (upload it to the lease's documents first).` });
+  if (d.category !== 'unpaid_rent' && !d.documentId) ctx.addIssue({ code: 'custom', message: `"${d.description}": attach a photo or invoice (upload it to the lease's documents first).` });
 });
 
 /** One person lists the deductions (none is fine: the whole deposit goes back). */
@@ -85,6 +86,13 @@ export function prepareDisposition(db: Db, tenantId: string, actor: Actor, id: s
     for (const l of lines.filter((x) => x.documentId)) {
       const [doc] = await rows<{ id: string }>(tx, sql`select id from property.documents where id = ${l.documentId!} and removed_at is null and subject_type = 'lease' and subject_id = ${d.lease_id}`);
       if (!doc) throw new OrgError(`"${l.description}": the evidence must be a document on this lease.`, 'invalid');
+    }
+    const unpaid = lines.filter((l) => l.category === 'unpaid_rent').reduce((s, l) => s + l.amountMinor, 0);
+    if (unpaid) {
+      const [o] = await rows<{ n: string }>(tx, sql`select (coalesce((select sum(c.amount_minor) from property.charges c where c.lease_id = ${d.lease_id} and c.code <> 'deposit'), 0)
+        - coalesce((select sum(a.amount_minor) from property.allocations a join property.charges c on c.id = a.charge_id and c.tenant_id = a.tenant_id
+                    where c.lease_id = ${d.lease_id} and c.code <> 'deposit' and a.reversed_at is null), 0))::text as n`);
+      if (unpaid > Number(o!.n)) throw new OrgError(`Unpaid rent and fees on this lease come to ${usdText(Math.max(0, Number(o!.n)))}: the deduction cannot be more than that.`, 'invalid');
     }
     const held = await heldFor(tx, d.lease_id);
     const total = lines.reduce((s, l) => s + l.amountMinor, 0);
@@ -175,8 +183,10 @@ export function recordKeysAndPossession(db: Db, tenantId: string, actor: Actor, 
   return run(db, tenantId, async (tx) => {
     const by = member(actor);
     if (k.returnedOn > (await today(tx))) throw new OrgError('The date cannot be in the future.', 'invalid');
-    const [d] = await rows<{ surrendered: string }>(tx, sql`select surrendered_on::text as surrendered from property.deposit_dispositions where id = ${z.uuid().parse(id)} for update`);
+    const [d] = await rows<{ surrendered: string; status: string }>(tx, sql`select surrendered_on::text as surrendered, status from property.deposit_dispositions where id = ${z.uuid().parse(id)} for update`);
     if (!d) throw new OrgError('Not found.', 'not_found');
+    if (d.status === 'approved') throw new OrgError('The refund is already approved; keys and possession can no longer change.', 'conflict');
+    if (k.returnedOn < d.surrendered) throw new OrgError(`The keys cannot come back before the move-out date (${d.surrendered}).`, 'invalid');
     await tx.execute(sql`update property.deposit_dispositions set keys_returned = ${k.keys}, keys_returned_on = ${k.returnedOn}, possession_confirmed_at = now(), possession_by = ${by},
       possession_note = ${k.note || null} where id = ${id}`);
     await audit(tx, tenantId, actor, { type: 'deposit', id }, 'deposit.possession', { keys: k.keys });

@@ -15,7 +15,7 @@ export const metadata = { title: 'Checklist' };
 export default async function ChecklistPage({ params }: { params: Promise<{ tenant: string; id: string }> }) {
   const { tenant: slug, id } = await params;
   const ctx = await pageContext(slug, 'property.view');
-  if (!/^[0-9a-f-]{36}$/i.test(id)) notFound();
+  if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id)) notFound();
   const c = await getChecklist(db, ctx.tenant.id, id).catch(() => null);
   if (!c) notFound();
   const docs = await listDocuments(db, ctx.tenant.id, { propertyId: c.property_id });

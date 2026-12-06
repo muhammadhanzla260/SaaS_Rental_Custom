@@ -10,7 +10,7 @@ export const metadata = { title: 'Owner statement' };
 export default async function StatementPage({ params }: { params: Promise<{ tenant: string; id: string }> }) {
   const { tenant: slug, id } = await params;
   const ctx = await pageContext(slug, 'property.view');
-  if (!/^[0-9a-f-]{36}$/i.test(id)) notFound();
+  if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id)) notFound();
   const [s] = await listOwnerStatements(db, ctx.tenant.id, id);
   if (!s) notFound();
   const summary: [string, string][] = [

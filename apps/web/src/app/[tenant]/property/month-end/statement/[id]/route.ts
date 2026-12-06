@@ -3,7 +3,7 @@ import { db } from '@/server/db';
 import { privateFileResponse } from '@/server/file-response';
 import { pageContext } from '@/server/guards';
 
-const UUID = /^[0-9a-f-]{36}$/i;
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 /** An owner statement as a PDF, for the team. */
 export async function GET(_: Request, { params }: { params: Promise<{ tenant: string; id: string }> }) {

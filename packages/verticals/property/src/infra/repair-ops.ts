@@ -11,7 +11,7 @@ import { addWorkingDays, isWorkingDay } from '../domain/working-days';
 import { P } from '../domain/settings';
 import { settingTx } from './config';
 import { notifyApproversTx, notifyUsersTx } from './notices';
-import { run, today } from './run';
+import { run } from './run';
 import { vendorBlockTx } from './vendors';
 
 const rows = async <T>(tx: Tx, q: ReturnType<typeof sql>) => Array.from(await tx.execute(q)) as T[];
@@ -95,10 +95,16 @@ export async function serviceTargetsTx(tx: Tx, tenantId: string, id: string, w: 
     due = (await rows<{ d: string }>(tx, sql`select (now() + make_interval(mins => ${await settingTx(tx, P.emergencyAckMinutes)}::int))::text as d`))[0]!.d;
   } else {
     // Counting starts from the next working morning when it comes in after hours.
-    const n = await settingTx(tx, P.routineAckBusinessDays);
-    const start = clock.open || clock.hour < clock.hours.start ? clock.day : addWorkingDays(clock.day, 1);
-    const dueDay = addWorkingDays(start, Math.max(0, n - (isWorkingDay(start) ? 1 : 0)));
-    due = (await rows<{ d: string }>(tx, sql`select ((${dueDay}::date + make_interval(hours => ${clock.hours.end}::int))::timestamp at time zone current_setting('TimeZone'))::text as d`))[0]!.d;
+    // Due the same time of day N working days later (QA JG-G-12); after hours, the clock starts at the next opening.
+    const n = Math.max(1, await settingTx(tx, P.routineAckBusinessDays));
+    if (clock.open) {
+      const dueDay = addWorkingDays(clock.day, n);
+      due = (await rows<{ d: string }>(tx, sql`select ((${dueDay}::date + localtime)::timestamp at time zone current_setting('TimeZone'))::text as d`))[0]!.d;
+    } else {
+      const start = isWorkingDay(clock.day) && clock.hour < clock.hours.start ? clock.day : addWorkingDays(clock.day, 1);
+      const dueDay = addWorkingDays(start, n);
+      due = (await rows<{ d: string }>(tx, sql`select ((${dueDay}::date + make_interval(hours => ${clock.hours.start}::int))::timestamp at time zone current_setting('TimeZone'))::text as d`))[0]!.d;
+    }
   }
   await tx.execute(sql`update property.work_orders set after_hours = ${afterHours}, ack_due_at = ${due}::timestamptz,
     acknowledged_at = case when ${w.acknowledgedBy}::text is not null then now() end, acknowledged_by = ${w.acknowledgedBy} where id = ${id}`);
@@ -138,7 +144,8 @@ export function escalateRepairs(db: Db, tenantId: string) {
       where acknowledged_at is null and escalated_at is null and ack_due_at < now() and status not in ('completed','cancelled') limit 100`);
     for (const w of late) {
       const what = `${w.priority === 'emergency' ? 'Emergency' : 'Repair'} ${w.number} (${w.title}) was not acknowledged in time`;
-      alerts += await notifyApproversTx(tx, tenantId, { type: 'prop_deadline', key: `ack-late:${w.id}`, path: `/maintenance/${w.id}`, what });
+      // The person on call gets one alert even when they are also an approver (QA JG-G-13).
+      alerts += await notifyApproversTx(tx, tenantId, { type: 'prop_deadline', key: `ack-late:${w.id}`, path: `/maintenance/${w.id}`, what, skipUser: oncall?.userId ?? null });
       if (oncall) alerts += await notifyUsersTx(tx, tenantId, { userIds: [oncall.userId], type: 'prop_deadline', key: `ack-late-oncall:${w.id}`, path: `/maintenance/${w.id}`, what });
       await tx.execute(sql`update property.work_orders set escalated_at = now() where id = ${w.id}`);
       await eventTx(tx, tenantId, w.id, 'status', 'Not acknowledged in time: the approvers and the person on call were alerted', 'system');
@@ -154,12 +161,14 @@ export function escalateRepairs(db: Db, tenantId: string) {
     }
     const hours = await settingTx(tx, P.vendorReplyHours);
     const vendors = await rows<{ id: string; number: string; title: string; backup: boolean }>(tx, sql`select w.id, w.number, w.title, w.backup_vendor_party_id is not null as backup from property.work_orders w
-      where w.status = 'assigned' and w.vendor_response is null and w.vendor_arrived_at is null
+      where w.status = 'assigned' and w.vendor_response is null and w.vendor_arrived_at is null and w.vendor_escalated_at is null
         and (select max(e.created_at) from property.work_order_events e where e.work_order_id = w.id and e.kind = 'assigned')
             < now() - make_interval(mins => (case when w.priority = 'emergency' then ${hours * 15} else ${hours * 60} end)::int) limit 100`);
     for (const w of vendors) {
-      alerts += await notifyApproversTx(tx, tenantId, { type: 'prop_deadline', key: `vendor-late:${w.id}:${await today(tx)}`, path: `/maintenance/${w.id}`,
+      // Once per send: a new send to a vendor clears vendor_escalated_at (QA JG-G-13).
+      alerts += await notifyApproversTx(tx, tenantId, { type: 'prop_deadline', key: `vendor-late:${w.id}:${Date.now()}`, path: `/maintenance/${w.id}`,
         what: `The vendor has not accepted ${w.number} (${w.title}).${w.backup ? ' Send it to the backup vendor.' : ' Call them or send it to another vendor.'}` });
+      await tx.execute(sql`update property.work_orders set vendor_escalated_at = now() where id = ${w.id}`);
     }
     return alerts;
   });
@@ -201,6 +210,7 @@ async function confirmTx(tx: Tx, tenantId: string, id: string, fixed: boolean, f
   // Not fixed: the job opens again with the same vendor, and the office is told.
   await tx.execute(sql`update property.work_orders set tenant_confirmation = 'not_fixed', tenant_confirmed_at = now(), tenant_feedback = ${feedback},
     status = ${w.vendor ? 'assigned' : 'open'}, completed_at = null, reopened_count = reopened_count + 1, acknowledged_at = null, acknowledged_by = null, escalated_at = null,
+    vendor_arrived_at = null, work_done_at = null, work_done_note = null, vendor_escalated_at = null,
     ack_due_at = now() + interval '1 day' where id = ${id}`);
   await eventTx(tx, tenantId, id, 'status', `Tenant says it is not fixed: ${feedback}. The job is open again`, by, true);
   await notifyApproversTx(tx, tenantId, { type: 'prop_deadline', key: `not-fixed:${id}:${Date.now()}`, path: `/maintenance/${id}`, what: `The tenant says ${w.number} (${w.title}) is not fixed: ${feedback}` });

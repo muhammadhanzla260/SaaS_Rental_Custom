@@ -8,6 +8,7 @@ import { customerSchema } from '@rental/core';
 import { createCustomer, createDb, schema, setupOrganization, verifyWorkspaceBooks, withTenant } from '@rental/db';
 import { P } from '../domain/settings';
 import { setPropertySetting } from './config';
+import { uploadDocument } from './documents';
 import { chargeLateFees } from './fees';
 import { approveDisposition, listMoveOuts, markRefundSent, prepareDisposition, recordKeysAndPossession, recordMoveOut } from './moveout';
 import { clearReceipt, postCharge, recordManualReceipt } from './rent';
@@ -83,7 +84,11 @@ describe('move-out', () => {
     const [open] = await listMoveOuts(db, tenantId);
     expect(open).toMatchObject({ status: 'open', heldNow: '100000', overdue: false });
 
-    const r = await prepareDisposition(db, tenantId, a, open!.id, [{ description: 'Broken window', amountMinor: 30_000 }]);
+    await rejectsWith(prepareDisposition(db, tenantId, a, open!.id, [{ description: 'Broken window', amountMinor: 30_000 }]), /attach a photo or invoice/);
+    await rejectsWith(prepareDisposition(db, tenantId, a, open!.id, [{ description: 'Back rent', amountMinor: 30_000, category: 'unpaid_rent' }]), /cannot be more than that/);
+    const invoice = await uploadDocument(db, tenantId, a, { subjectType: 'lease', subjectId: leaseId, kind: 'other', title: 'Glazier invoice' },
+      { filename: 'invoice.pdf', mime: 'application/pdf', bytes: Buffer.from('%PDF-1.4 %%EOF') });
+    const r = await prepareDisposition(db, tenantId, a, open!.id, [{ description: 'Broken window', amountMinor: 30_000, documentId: invoice }]);
     expect(r).toEqual({ held: 100_000, applied: 30_000, refund: 70_000, balanceDue: 0 });
     await rejectsWith(approveDisposition(db, tenantId, a, open!.id), /Someone else/);
     await rejectsWith(approveDisposition(db, tenantId, b, open!.id), /keys returned/);

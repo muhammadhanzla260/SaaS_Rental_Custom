@@ -16,7 +16,7 @@ const sel = 'h-10 rounded-md border border-line bg-surface px-2 text-sm';
 export default async function InspectionPage({ params }: { params: Promise<{ tenant: string; id: string }> }) {
   const { tenant: slug, id } = await params;
   const ctx = await pageContext(slug, 'property.view');
-  if (!/^[0-9a-f-]{36}$/i.test(id)) notFound();
+  if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id)) notFound();
   const i = await getInspection(db, ctx.tenant.id, id);
   if (!i) notFound();
   const edit = ctx.can('property.manage') && i.status === 'draft';

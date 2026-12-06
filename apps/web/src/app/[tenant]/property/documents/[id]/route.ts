@@ -3,7 +3,7 @@ import { db } from '@/server/db';
 import { privateFileResponse } from '@/server/file-response';
 import { pageContext } from '@/server/guards';
 
-const UUID = /^[0-9a-f-]{36}$/i;
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 /** A document's file, for team members who can see property records. */
 export async function GET(req: Request, { params }: { params: Promise<{ tenant: string; id: string }> }) {

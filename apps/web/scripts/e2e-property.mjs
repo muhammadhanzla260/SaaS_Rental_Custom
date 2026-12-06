@@ -579,6 +579,10 @@ await press('Prepare');
 check(await waitText('attach a photo or invoice'), 'a damage deduction needs evidence on the lease');
 await fill('[data-testid=deductions-form]', 'cat_0', 'other');
 await press('Prepare');
+check(await waitText('attach a photo or invoice'), 'any deduction other than unpaid rent needs evidence (QA JG-G-01)');
+const picked = await jordan.page.$eval('[data-testid=deductions-form] [name=doc_0]', (el) => { const o = [...el.options].find((x) => x.value); if (o) el.value = o.value; return !!o; });
+check(picked, 'the lease has a document to attach as evidence');
+await press('Prepare');
 check(await waitText('A second person approves') && await waitText('Broken window'), 'deposit prepared with a deduction');
 await jordan.shot('8-move-out');
 

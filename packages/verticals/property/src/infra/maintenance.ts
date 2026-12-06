@@ -222,7 +222,8 @@ export function assignVendor(db: Db, tenantId: string, actor: Actor, id: string,
     // A new send starts a fresh answer and estimate from the vendor.
     await tx.execute(sql`update property.work_orders set vendor_party_id = ${input.vendorPartyId}, status = ${scheduled ? 'scheduled' : 'assigned'}, scheduled_on = ${scheduled},
       job_token_hash = ${hash(token)}, job_token_sealed = ${encryptSecret(token, undefined, sealContext(tenantId, id))}, job_token_expires = now() + make_interval(days => ${days}::int),
-      vendor_response = null, vendor_responded_at = null, vendor_decline_reason = null, vendor_estimate_minor = null, vendor_estimate_note = null where id = ${id}`);
+      vendor_response = null, vendor_responded_at = null, vendor_decline_reason = null, vendor_estimate_minor = null, vendor_estimate_note = null,
+      vendor_arrived_at = null, work_done_at = null, work_done_note = null, vendor_escalated_at = null where id = ${id}`);
     const [v] = await tx.execute<{ name: string }>(sql`select display_name as name from public.customers where id = ${input.vendorPartyId}`);
     await event(tx, tenantId, id, 'assigned', `Sent to ${v!.name}${scheduled ? ` for ${dateText(scheduled)}` : ''}`, by, true);
     const link = `${appUrl()}/job/${token}`;

@@ -427,9 +427,10 @@ export function approveChecklist(db: Db, tenantId: string, actor: Actor, id: str
     const v = await viewTx(tx, c);
     const open = v.items.filter((i) => !i.done && !i.na);
     if (open.length) throw new OrgError(`Still to do: ${open.map((i) => i.label).slice(0, 3).join('; ')}${open.length > 3 ? ` and ${open.length - 3} more` : ''}.`, 'invalid');
+    // QA JG-G-10: the approver must not have started the list or ticked any step of it.
     const tickers = new Set(c.items.map((i) => i.by).filter(Boolean));
-    if ((await settingTx(tx, P.complianceSecondPerson)) && (c.created_by === by || (tickers.size === 1 && tickers.has(by)))) {
-      throw new OrgError('A different person approves than the one who did the checklist.', 'forbidden');
+    if ((await settingTx(tx, P.complianceSecondPerson)) && (c.created_by === by || tickers.has(by))) {
+      throw new OrgError('A different person approves: someone who did not start the checklist or tick any of its steps.', 'forbidden');
     }
     // Freeze the automatic items as they stand, so the approved record shows what was true.
     const frozen = v.items.map(({ detail, ...i }) => (i.auto && !i.na ? { ...i, note: detail ?? i.note ?? null, at: i.at ?? new Date().toISOString() } : i));
@@ -440,13 +441,12 @@ export function approveChecklist(db: Db, tenantId: string, actor: Actor, id: str
 
 /** Why a unit cannot be marketed yet, or null. Used when a listing is published. */
 export async function marketingBlockTx(tx: Tx, unitId: string): Promise<string | null> {
-  if (!(await settingTx(tx, P.requireOnboardingApproval))) return null;
   const [u] = await rows<{ property_id: string }>(tx, sql`select property_id from property.units where id = ${unitId}`);
   if (!u) return 'Unit not found.';
   const [ok] = await rows<{ id: string }>(tx, sql`select id from property.checklists where kind = 'owner_onboarding' and subject_id = ${u.property_id} and status = 'approved' limit 1`);
-  if (!ok) return 'This property is not approved for marketing yet: finish and approve its onboarding checklist (Onboarding).';
+  if (!ok && (await settingTx(tx, P.requireOnboardingApproval))) return 'This property is not approved for marketing yet: finish and approve its onboarding checklist (Onboarding).';
   const [turn] = await rows<{ id: string }>(tx, sql`select id from property.checklists where kind = 'turnover' and subject_id = ${unitId} and status = 'open' limit 1`);
-  if (turn) return 'This home is in turnover: finish and approve the turnover checklist before re-listing.';
+  if (turn && (await settingTx(tx, P.requireTurnoverApproval))) return 'This home is in turnover: finish and approve the turnover checklist before re-listing.';
   return null;
 }
 
@@ -454,8 +454,10 @@ export async function marketingBlockTx(tx: Tx, unitId: string): Promise<string |
 export function recordLeadIabs(db: Db, tenantId: string, actor: Actor, leadId: string, method: 'email' | 'in_person' | 'website' | 'mail') {
   return run(db, tenantId, async (tx) => {
     const by = member(actor);
-    const [l] = await rows<{ name: string }>(tx, sql`update property.owner_leads set iabs_given_at = coalesce(iabs_given_at, now()), updated_at = now() where id = ${z.uuid().parse(leadId)} returning name`);
+    const [l] = await rows<{ name: string; given: string | null }>(tx, sql`select name, iabs_given_at::text as given from property.owner_leads where id = ${z.uuid().parse(leadId)} for update`);
     if (!l) throw new OrgError('Lead not found.', 'not_found');
+    if (l.given) return; // Already recorded: one delivery on the notice log (QA JG-G-14).
+    await tx.execute(sql`update property.owner_leads set iabs_given_at = now(), updated_at = now() where id = ${leadId}`);
     await tx.execute(sql`insert into property.notice_deliveries (tenant_id, notice, to_name, lead_id, method, given_on, created_by)
       values (${tenantId}, 'iabs', ${l.name}, ${leadId}, ${z.enum(['email', 'in_person', 'website', 'mail']).parse(method)}, ${await today(tx)}, ${by})`);
     await audit(tx, tenantId, actor, { type: 'owner_lead', id: leadId }, 'owner_lead.iabs');

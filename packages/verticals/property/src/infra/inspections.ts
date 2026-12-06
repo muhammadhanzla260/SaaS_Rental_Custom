@@ -57,6 +57,11 @@ export function startInspection(db: Db, tenantId: string, actor: Actor, input: z
     if (!propertyId) throw new OrgError('Pick the property.', 'invalid');
     const [p] = await rows<{ id: string }>(tx, sql`select id from property.properties where id = ${propertyId}`);
     if (!p) throw new OrgError('Property not found.', 'not_found');
+    if (unitId) {
+      // QA JG-G-15: the unit must be one of this property's.
+      const [u] = await rows<{ id: string }>(tx, sql`select id from property.units where id = ${unitId} and property_id = ${propertyId}`);
+      if (!u) throw new OrgError('That unit is not in this property.', 'invalid');
+    }
     let areas: Area[] = DEFAULT_AREAS.map((area) => ({ area, condition: null, note: null, photoIds: [] }));
     if (s.kind === 'move_out') {
       const [mi] = await rows<{ areas: Area[] }>(tx, sql`select areas from property.inspections where lease_id = ${s.leaseId!} and kind = 'move_in' order by inspected_on desc limit 1`);
@@ -166,7 +171,9 @@ export function compareInspections(db: Db, tenantId: string, leaseId: string) {
     const rowsOut: Comparison = names.map((area) => {
       const a = mi?.areas.find((x) => x.area === area) ?? null;
       const b = mo?.areas.find((x) => x.area === area) ?? null;
-      return { area, moveIn: a, moveOut: b, worse: !!(a?.condition && b?.condition && RANK[b.condition] > RANK[a.condition]) };
+      // Only final inspections count as evidence (QA JG-G-15): a draft can still change.
+      const final = mi?.status === 'final' && mo?.status === 'final';
+      return { area, moveIn: a, moveOut: b, worse: !!(final && a?.condition && b?.condition && RANK[b.condition] > RANK[a.condition]) };
     });
     return { moveIn: mi ? { id: mi.id, on: mi.on, status: mi.status } : null, moveOut: mo ? { id: mo.id, on: mo.on, status: mo.status } : null, rows: rowsOut };
   });

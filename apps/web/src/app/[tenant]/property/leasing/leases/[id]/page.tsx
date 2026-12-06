@@ -19,7 +19,7 @@ const SIGN: Record<string, ['warning' | 'success' | 'neutral', string]> = { sent
 export default async function LeasingLeasePage({ params }: { params: Promise<{ tenant: string; id: string }> }) {
   const { tenant: slug, id } = await params;
   const ctx = await pageContext(slug, 'property.view');
-  if (!/^[0-9a-f-]{36}$/i.test(id)) notFound();
+  if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id)) notFound();
   const lease = await leasingLease(db, ctx.tenant.id, id).catch((e) => { if (e instanceof OrgError) notFound(); throw e; });
   const [signing, docs, checklist, inspections] = await Promise.all([
     leaseSigning(db, ctx.tenant.id, id), listDocuments(db, ctx.tenant.id, { subjectType: 'lease', subjectId: id }), moveInChecklist(db, ctx.tenant.id, id), listInspections(db, ctx.tenant.id, { leaseId: id }),

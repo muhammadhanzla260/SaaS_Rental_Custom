@@ -24,7 +24,7 @@ const REC: Record<string, ['success' | 'warning' | 'danger', string]> = { accept
 export default async function ApplicationPage({ params }: { params: Promise<{ tenant: string; id: string }> }) {
   const { tenant: slug, id } = await params;
   const ctx = await pageContext(slug, 'property.view');
-  if (!/^[0-9a-f-]{36}$/i.test(id)) notFound();
+  if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id)) notFound();
   const a = await applicationDetail(db, ctx.tenant.id, id).catch((e) => { if (e instanceof OrgError) notFound(); throw e; });
   const manage = ctx.can('property.manage');
   const d = a.details as { currentAddress?: string; employer?: string | null; occupants?: number; pets?: string | null; message?: string | null };

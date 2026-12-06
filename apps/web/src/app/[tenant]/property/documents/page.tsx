@@ -18,7 +18,7 @@ export default async function DocumentsPage({ params, searchParams }: { params: 
   const q = await searchParams;
   const ctx = await pageContext(slug, 'property.view');
   const about = (DOCUMENT_SUBJECTS as readonly string[]).includes(q.about ?? '') ? (q.about as DocumentSubject) : 'all';
-  const propertyId = /^[0-9a-f-]{36}$/i.test(q.property ?? '') ? q.property : undefined;
+  const propertyId = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(q.property ?? '') ? q.property : undefined;
   const [docs, properties, leases, owners, vendors] = await Promise.all([
     listDocuments(db, ctx.tenant.id, { propertyId }), listProperties(db, ctx.tenant.id), leaseChoices(db, ctx.tenant.id), listOwners(db, ctx.tenant.id), listVendors(db, ctx.tenant.id),
   ]);

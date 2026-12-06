@@ -213,7 +213,7 @@ export async function prepareDeductionsAction(slug: string, _: unknown, f: FormD
     for (let i = 0; i < 8; i++) {
       if (!text(f, `desc_${i}`) && !text(f, `amount_${i}`)) continue;
       lines.push({
-        description: text(f, `desc_${i}`), amountMinor: cents(f, `amount_${i}`)!, category: z.enum(DEDUCTION_CATEGORIES).catch('other').parse(text(f, `cat_${i}`)),
+        description: text(f, `desc_${i}`), amountMinor: cents(f, `amount_${i}`)!, category: z.enum(DEDUCTION_CATEGORIES, 'Pick a category for each deduction.').parse(text(f, `cat_${i}`)),
         area: text(f, `area_${i}`) || null, beyondWear: f.get(`wear_${i}`) === 'on', documentId: optUuid(f, `doc_${i}`),
       });
     }

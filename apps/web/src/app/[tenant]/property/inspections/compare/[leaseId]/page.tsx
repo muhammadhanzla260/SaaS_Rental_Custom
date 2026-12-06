@@ -12,7 +12,7 @@ const LABEL: Record<string, string> = { new: 'New', good: 'Good', fair: 'Fair', 
 export default async function ComparePage({ params }: { params: Promise<{ tenant: string; leaseId: string }> }) {
   const { tenant: slug, leaseId } = await params;
   const ctx = await pageContext(slug, 'property.view');
-  if (!/^[0-9a-f-]{36}$/i.test(leaseId)) notFound();
+  if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(leaseId)) notFound();
   const c = await compareInspections(db, ctx.tenant.id, leaseId);
   const photos = (ids: string[] | undefined) => (ids ?? []).map((p, k) => <a key={p} href={`/${slug}/property/documents/${p}`} className="me-2 text-xs text-accent-text hover:underline">Photo {k + 1}</a>);
 

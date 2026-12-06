@@ -19,12 +19,16 @@ import { P } from '../../../packages/verticals/property/src/domain/settings';
 import * as S from '../../../packages/verticals/property/src/server';
 
 const SLUG = 'mg-test-data';
-const MAIL = 'muhammadhanzla260';
-const at = (tag: string) => `${MAIL}+${tag}@gmail.com`;
+// Test people get plus-addresses on SEED_TEST_EMAIL (one inbox sees every message); without it, example.test (QA JG-G-19).
+const [MAIL, DOMAIN] = (process.env.SEED_TEST_EMAIL || 'tester@example.test').split('@') as [string, string];
+const at = (tag: string) => `${MAIL}+${tag}@${DOMAIN}`;
 const PASSWORD = 'Tentpole-2026!';
 
-const url = new URL(requireEnv('DATABASE_URL_OWNER'));
-if (!['localhost', '127.0.0.1'].includes(url.hostname)) throw new Error('Local databases only.');
+for (const k of ['DATABASE_URL_OWNER', 'DATABASE_URL']) {
+  if (!['localhost', '127.0.0.1'].includes(new URL(requireEnv(k)).hostname)) throw new Error(`Local databases only (${k}).`);
+}
+// Messages stay in the outbox: real email and texts never go to the test people.
+if (process.env.MESSAGING_DELIVERY && process.env.MESSAGING_DELIVERY !== 'outbox') throw new Error('Run with MESSAGING_DELIVERY=outbox.');
 const app = createDb(requireEnv('DATABASE_URL'), { max: 4 });
 const owner = createDb(requireEnv('DATABASE_URL_OWNER'), { max: 1 });
 const db = app.db;
@@ -42,7 +46,7 @@ await owner.client`delete from users where email = any(${portalEmails})`;
 await owner.client`delete from audit_log where tenant_id in (select id from tenants where slug = ${SLUG})`;
 await owner.client`select set_config('app.retention_override', 'on', false)`;
 // A legal hold blocks a purge even with the override: the demo releases its own holds first.
-await owner.client`update property.legal_holds set released_at = now(), released_by = ${alexU.id}, release_note = 'Test data reset' where released_at is null and tenant_id in (select id from tenants where slug = ${SLUG})`;
+await owner.client`update property.legal_holds set released_at = now(), released_by = ${jordanU.id}, release_note = 'Test data reset' where released_at is null and tenant_id in (select id from tenants where slug = ${SLUG})`;
 await owner.client`delete from tenants where slug = ${SLUG}`;
 await owner.client`delete from released_slugs where slug = ${SLUG}`;
 
@@ -295,7 +299,7 @@ if (cedar) {
       await S.prepareDisposition(db, T, jordan, d!.id, [
         { description: 'Repair two holes in hallway wall', amountMinor: 22_500, category: 'damage', area: 'Walls, paint and ceilings', beyondWear: true, documentId: inv },
         { description: 'Patch carpet burn', amountMinor: 15_000, category: 'damage', area: 'Floors and carpet', beyondWear: true, documentId: photo },
-        { description: 'Missing garage remote', amountMinor: 4_500, category: 'other', area: null, beyondWear: false, documentId: null },
+        { description: 'Missing garage remote (replacement receipt)', amountMinor: 4_500, category: 'other', area: null, beyondWear: false, documentId: inv },
       ]);
     });
   }

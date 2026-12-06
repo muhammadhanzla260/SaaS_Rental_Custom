@@ -119,6 +119,12 @@ export function saveListing(db: Db, tenantId: string, actor: Actor, input: z.inp
     if (!u) throw new OrgError('Unit not found.', 'not_found');
     const fee = l.applicationFeeMinor ?? (await settingTx(tx, P.applicationFeeMinor));
     if (l.id) {
+      // A live listing moved to another home passes the marketing gate again (QA JG-G-07).
+      const [cur] = await rows<{ status: string; unit_id: string }>(tx, sql`select status, unit_id from property.listings where id = ${l.id} for update`);
+      if (cur?.status === 'published' && cur.unit_id !== l.unitId) {
+        const block = await marketingBlockTx(tx, l.unitId);
+        if (block) throw new OrgError(block, 'invalid');
+      }
       const r = await tx.execute(sql`update property.listings set unit_id = ${l.unitId}, property_id = ${u.property_id}, headline = ${l.headline}, description = ${l.description},
         rent_minor = ${l.rentMinor}, deposit_minor = ${l.depositMinor}, application_fee_minor = ${fee}, available_on = ${l.availableOn ?? null},
         beds = ${l.beds ?? null}, baths = ${l.baths ?? null}, sqft = ${l.sqft ?? null}, pets = ${l.pets}, updated_at = now() where id = ${l.id} returning id`);
@@ -697,8 +703,9 @@ export function moveInChecklist(db: Db, tenantId: string, leaseId: string) {
     const c = await checklistTx(tx, tenantId, leaseId);
     const [d] = await rows<{ keys: number | null; codes: string | null; utilities: Utility[] }>(tx, sql`select keys_issued as keys, access_codes_sealed as codes, utilities from property.move_in_checklists where lease_id = ${leaseId}`);
     let accessCodes: string | null = null;
-    if (d?.codes) { try { accessCodes = decryptSecret(d.codes, undefined, `move-in:${tenantId}:${leaseId}`); } catch { accessCodes = null; } }
-    return { auto: await autoChecksTx(tx, leaseId), items: c.items, completedAt: c.completed_at, keysIssued: d?.keys ?? null, accessCodes, utilities: d?.utilities ?? [] };
+    let accessCodesUnreadable = false;
+    if (d?.codes) { try { accessCodes = decryptSecret(d.codes, undefined, `move-in:${tenantId}:${leaseId}`); } catch { accessCodesUnreadable = true; } }
+    return { auto: await autoChecksTx(tx, leaseId), items: c.items, completedAt: c.completed_at, keysIssued: d?.keys ?? null, accessCodes, accessCodesUnreadable, utilities: d?.utilities ?? [] };
   });
 }
 
@@ -716,8 +723,15 @@ export function saveMoveInDetails(db: Db, tenantId: string, actor: Actor, leaseI
     member(actor);
     const c = await checklistTx(tx, tenantId, leaseId);
     if (c.completed_at) throw new OrgError('Move-in is already complete.', 'invalid');
+    // QA JG-G-17: codes that cannot be read (e.g. after a key change) are kept, not wiped, when the field is left blank.
+    let keepOld = false;
+    if (!d.accessCodes) {
+      const [old] = await rows<{ codes: string | null }>(tx, sql`select access_codes_sealed as codes from property.move_in_checklists where lease_id = ${leaseId}`);
+      if (old?.codes) { try { decryptSecret(old.codes, undefined, `move-in:${tenantId}:${leaseId}`); } catch { keepOld = true; } }
+    }
+    const sealed = d.accessCodes ? encryptSecret(d.accessCodes, undefined, `move-in:${tenantId}:${leaseId}`) : null;
     await tx.execute(sql`update property.move_in_checklists set keys_issued = ${d.keysIssued}, utilities = ${JSON.stringify(d.utilities)}::text::jsonb,
-      access_codes_sealed = ${d.accessCodes ? encryptSecret(d.accessCodes, undefined, `move-in:${tenantId}:${leaseId}`) : null}, updated_at = now() where lease_id = ${leaseId}`);
+      access_codes_sealed = case when ${keepOld} then access_codes_sealed else ${sealed} end, updated_at = now() where lease_id = ${leaseId}`);
     await audit(tx, tenantId, actor, { type: 'lease', id: leaseId }, 'lease.move_in_details', { keys: d.keysIssued, utilities: d.utilities.length });
   });
 }

@@ -22,7 +22,7 @@ export const metadata = { title: 'Work order' };
 export default async function WorkOrderPage({ params }: { params: Promise<{ tenant: string; id: string }> }) {
   const { tenant: slug, id } = await params;
   const ctx = await pageContext(slug, 'property.view');
-  if (!/^[0-9a-f-]{36}$/i.test(id)) notFound();
+  if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id)) notFound();
   const w = await workOrderDetail(db, ctx.tenant.id, id);
   if (!w) notFound();
   const [vendors, bills, docs, ops] = await Promise.all([listVendors(db, ctx.tenant.id), listBills(db, ctx.tenant.id, { workOrderId: id }), listDocuments(db, ctx.tenant.id, { subjectType: 'work_order', subjectId: id }), repairOps(db, ctx.tenant.id, id)]);

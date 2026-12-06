@@ -100,6 +100,7 @@ export function updateDocument(db: Db, tenantId: string, actor: Actor, id: strin
     const d = editSchema.parse(input);
     const [cur] = await tx.execute<{ subject_type: DocumentSubject }>(sql`select subject_type from property.documents where id = ${id} and removed_at is null`);
     if (!cur) throw new OrgError('Document not found.', 'not_found');
+    await holdCheckTx(tx, id, 'changed');
     if ((cur.subject_type === 'vendor' && (d.shareOwner || d.shareTenant)) || (cur.subject_type === 'owner' && d.shareTenant) || (cur.subject_type === 'tenant' && d.shareOwner)) {
       throw new OrgError('That person cannot be shown this document.', 'invalid');
     }
@@ -108,13 +109,21 @@ export function updateDocument(db: Db, tenantId: string, actor: Actor, id: strin
   });
 }
 
+/** Said plainly here; the database refuses it too (LEGAL_HOLD, property.document_held covers related records). */
+async function holdCheckTx(tx: Tx, id: string, what: 'changed' | 'removed') {
+  const [hold] = await tx.execute<{ held: boolean }>(sql`select property.document_held(d.tenant_id, d.subject_type, d.subject_id, d.property_id) as held
+    from property.documents d where d.id = ${id} and d.removed_at is null`);
+  if (hold?.held) throw new OrgError(`LEGAL_HOLD: this document is under a legal hold and cannot be ${what} until the hold is released.`, 'conflict');
+}
+
 /** Hide a document everywhere. The record and the file are kept. */
 export function removeDocument(db: Db, tenantId: string, actor: Actor, id: string) {
   return run(db, tenantId, async (tx) => {
-    // Said plainly here; the database refuses it too (LEGAL_HOLD).
-    const [hold] = await tx.execute(sql`select 1 from property.documents d join property.legal_holds h on h.tenant_id = d.tenant_id and h.released_at is null
-      and (h.subject_type = 'workspace' or h.subject_id = d.subject_id or h.subject_id = d.property_id) where d.id = ${id} limit 1`);
-    if (hold) throw new OrgError('LEGAL_HOLD: this document is under a legal hold and cannot be removed until the hold is released.', 'conflict');
+    await holdCheckTx(tx, id, 'removed');
+    // A photo on a final inspection is part of that record.
+    const [insp] = await tx.execute(sql`select 1 from property.inspections i, jsonb_array_elements(i.areas) a
+      where i.status = 'final' and a->'photoIds' ? ${id} limit 1`);
+    if (insp) throw new OrgError('This photo is part of a final inspection and cannot be removed.', 'conflict');
     const rows = await tx.execute(sql`update property.documents set removed_at = now(), removed_by = ${who(actor)} where id = ${id} and removed_at is null returning id`);
     if (!rows[0]) throw new OrgError('Document not found.', 'not_found');
     await audit(tx, tenantId, actor, { type: 'property_document', id }, 'document.removed', {});

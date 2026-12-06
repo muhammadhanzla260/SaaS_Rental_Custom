@@ -23,23 +23,24 @@ export default async function RecordsPage({ params }: { params: Promise<{ tenant
   const { tenant: slug } = await params;
   const ctx = await pageContext(slug, 'property.view');
   const t = ctx.tenant.id;
+  const manage = ctx.can('property.manage');
+  // Accommodation requests can hold health details: only brokers who decide see them (QA JG-G-05).
+  const approve = ctx.can('property.approve');
   const [acc, disputes, complaints, licenses, supervision, notices, holds, disposals, team, parties, targets] = await Promise.all([
-    listAccommodations(db, t), listDisputes(db, t), listComplaints(db, t), listLicenses(db, t), listSupervision(db, t), listNoticeDeliveries(db, t),
+    approve ? listAccommodations(db, t) : Promise.resolve([]), listDisputes(db, t), listComplaints(db, t), listLicenses(db, t), listSupervision(db, t), listNoticeDeliveries(db, t),
     listLegalHolds(db, t), listDisposals(db, t), teamMembers(db, t), partiesForRecords(db, t), inspectionTargets(db, t),
   ]);
-  const manage = ctx.can('property.manage');
-  const approve = ctx.can('property.approve');
   const day = today(ctx.tenant.timezone);
   const properties = [...new Map(targets.units.map((u) => [u.propertyId, u.name.split(' · ')[0]!])).entries()];
   const people = parties.map((p) => <option key={p.id} value={p.id}>{p.name}{p.roles ? ` (${p.roles})` : ''}</option>);
-  const sections = [['accommodations', 'Accommodations'], ['disputes', 'Disputes'], ['complaints', 'Complaints'], ['licenses', 'Licenses'], ['supervision', 'Supervision'], ['notices', 'Notices given'], ['holds', 'Legal holds'], ['disposals', 'Disposals']];
+  const sections = [...(approve ? [['accommodations', 'Accommodations']] : []), ['disputes', 'Disputes'], ['complaints', 'Complaints'], ['licenses', 'Licenses'], ['supervision', 'Supervision'], ['notices', 'Notices given'], ['holds', 'Legal holds'], ['disposals', 'Disposals']];
 
   return (
     <Page>
       <PageTitle title="Brokerage records" sub="The records TREC, fair housing and your counsel expect: who asked for what and when you answered, licenses and insurance, supervision, notices given, holds and destruction." />
       <nav className="flex flex-wrap gap-3 text-sm">{sections.map(([id, label]) => <a key={id} href={`#${id}`} className="text-accent-text hover:underline">{label}</a>)}</nav>
 
-      <Card className="p-0" id="accommodations" data-testid="accommodations">
+      {approve && <Card className="p-0" id="accommodations" data-testid="accommodations">
         <div className="flex flex-wrap items-center justify-between gap-3 p-5 pb-2">
           <CardHeader title="Reasonable accommodation and modification requests" sub="Fair Housing Act. Answer within the time in Settings; a broker decides. Never ask for a diagnosis." />
           {approve && (
@@ -69,7 +70,7 @@ export default async function RecordsPage({ params }: { params: Promise<{ tenant
             ))}
           </Table>
         )}
-      </Card>
+      </Card>}
 
       <Card className="p-0" id="disputes" data-testid="disputes">
         <div className="flex flex-wrap items-center justify-between gap-3 p-5 pb-2">
