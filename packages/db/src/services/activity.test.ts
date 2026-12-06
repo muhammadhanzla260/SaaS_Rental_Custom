@@ -108,4 +108,16 @@ describe('activity log', () => {
     const orgs = await platformActivityOrgs(db, admin, new Date(Date.now() - 3_600_000));
     expect(orgs.find((o) => o.tenantId === tenantA.id)).toMatchObject({ issues: 2, errors: 1, people: 1 });
   });
+
+  it('the organization list counts members sign-in problems (no workspace on the row) and data changes too (0071)', async () => {
+    const since = new Date(Date.now() - 3_600_000);
+    const before = (await platformActivityOrgs(db, admin, since)).find((o) => o.tenantId === tenantA.id)!;
+    await logActivity(db, [{ userId: alice, kind: 'auth', name: 'Sign-in failed', outcome: 'fail', message: 'Invalid email or password' }]);
+    const after = (await platformActivityOrgs(db, admin, since)).find((o) => o.tenantId === tenantA.id)!;
+    expect(after.issues).toBe(before.issues + 1);
+    expect(after.events).toBe(before.events + 1);
+    // Mallory's workspace does not get Alice's sign-in.
+    const b = (await platformActivityOrgs(db, admin, since)).find((o) => o.tenantId === tenantB.id)!;
+    expect(b.issues).toBe(0);
+  });
 });

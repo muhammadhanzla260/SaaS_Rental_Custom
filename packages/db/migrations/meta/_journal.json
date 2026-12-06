@@ -491,6 +491,13 @@
       "when": 1795243058183,
       "tag": "0070_quickbooks_full_sync",
       "breakpoints": true
+    },
+    {
+      "idx": 71,
+      "version": "7",
+      "when": 1795329458183,
+      "tag": "0071_activity_org_counts",
+      "breakpoints": true
     }
   ]
 }

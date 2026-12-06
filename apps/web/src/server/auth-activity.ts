@@ -59,6 +59,8 @@ export function logAuthEvent(ctx: AuthCtx, override?: { name: string; outcome: '
     const session = ctx.context.newSession ?? ctx.context.session ?? null;
     const email = override?.email ?? String((ctx.body as { email?: unknown } | undefined)?.email ?? '').trim().toLowerCase();
     const base = {
+      // When it happened, not when the log write runs (that is after the response).
+      at: new Date(),
       kind: 'auth' as const,
       name,
       outcome,

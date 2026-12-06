@@ -60,7 +60,8 @@ export function ActivityTracker({ slug }: { slug?: string | null }) {
   const flush = (beacon = false) => {
     if (!queue.current.length) return;
     const events = queue.current.splice(0, 50);
-    const payload = JSON.stringify({ slug: slug ?? null, events });
+    // sentAt lets the server correct for this computer's clock (events keep their order, in server time).
+    const payload = JSON.stringify({ slug: slug ?? null, events, sentAt: Date.now() });
     try {
       if (beacon && navigator.sendBeacon) navigator.sendBeacon('/api/activity', new Blob([payload], { type: 'application/json' }));
       else void fetch('/api/activity', { method: 'POST', headers: { 'content-type': 'application/json' }, body: payload, keepalive: true }).catch(() => {});

@@ -2,7 +2,7 @@
 
 import { useRouter } from 'next/navigation';
 import { Copy, Download, ShieldCheck, ShieldOff } from 'lucide-react';
-import { useMemo, useState, useTransition, type FormEvent } from 'react';
+import { useMemo, useRef, useState, useTransition, type FormEvent } from 'react';
 import { renderSVG } from 'uqr';
 import { Button, Card, Field, Input, Notice, Pill, useToast } from '@/components/kit';
 import { authClient } from '@/lib/auth-client';
@@ -20,13 +20,22 @@ export function SecurityView({ enabled, requirement, forced, next }: { enabled: 
   const [backupCodes, setBackupCodes] = useState<string[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [pending, start] = useTransition();
+  // One submit at a time: a double click (or Enter, then a click) must not send the same code twice.
+  const busy = useRef(false);
+  const once = (fn: () => Promise<void>) => {
+    if (busy.current) return;
+    busy.current = true;
+    start(async () => {
+      try { await fn(); } finally { busy.current = false; }
+    });
+  };
   const secret = useMemo(() => (uri ? (new URL(uri).searchParams.get('secret') ?? '') : ''), [uri]);
   const qr = useMemo(() => (uri ? renderSVG(uri, { border: 2 }) : ''), [uri]);
   const isOn = enabled || stage === 'codes';
 
   const begin = (e: FormEvent) => {
     e.preventDefault();
-    start(async () => {
+    once(async () => {
       setError(null);
       const r = await authClient.twoFactor.enable({ password, issuer: 'Rent Hatch' });
       if (r.error || !r.data || r.data.method !== 'totp') {
@@ -42,7 +51,7 @@ export function SecurityView({ enabled, requirement, forced, next }: { enabled: 
 
   const confirm = (e: FormEvent) => {
     e.preventDefault();
-    start(async () => {
+    once(async () => {
       setError(null);
       const r = await authClient.twoFactor.verifyTotp({ code: code.replace(/\D/g, '') });
       if (r.error) {
@@ -56,7 +65,7 @@ export function SecurityView({ enabled, requirement, forced, next }: { enabled: 
 
   const turnOff = (e: FormEvent) => {
     e.preventDefault();
-    start(async () => {
+    once(async () => {
       setError(null);
       const r = await authClient.twoFactor.disable({ password });
       if (r.error) {

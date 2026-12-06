@@ -20,7 +20,7 @@ const event = z.object({
   durationMs: z.number().int().min(0).max(86_400_000).nullish(),
   meta: z.record(z.string(), z.unknown()).nullish(),
 });
-const body = z.object({ slug: z.string().regex(/^[a-z0-9-]{3,40}$/).nullish(), events: z.array(event).max(50) });
+const body = z.object({ slug: z.string().regex(/^[a-z0-9-]{3,40}$/).nullish(), events: z.array(event).max(50), sentAt: z.number().int().optional() });
 
 const done = () => new Response(null, { status: 204, headers: { 'cache-control': 'no-store' } });
 
@@ -45,9 +45,17 @@ export async function POST(request: Request) {
     const ip = request.headers.get('x-rh-client-ip');
     const userAgent = request.headers.get('user-agent');
     const now = Date.now();
+    // Browser clocks drift: shift the batch by (our clock - theirs at send time), so a page opened right after
+    // signing in never shows before the sign-in. Without sentAt (an older tab), the browser time is used if it is
+    // within 10 minutes of ours. Never later than now.
+    const skew = parsed.data.sentAt && Math.abs(parsed.data.sentAt - now) < 86_400_000 ? now - parsed.data.sentAt : 0;
+    const when = (at?: number) => {
+      if (!at) return new Date(now);
+      const t = at + skew;
+      return Math.abs(t - now) < 600_000 ? new Date(Math.min(t, now)) : new Date(now);
+    };
     track(parsed.data.events.map((e) => ({
-      // The browser clock is trusted only within 10 minutes of ours.
-      at: e.at && Math.abs(e.at - now) < 600_000 ? new Date(e.at) : new Date(now),
+      at: when(e.at),
       tenantId,
       userId: session.user.id,
       sessionKey,
