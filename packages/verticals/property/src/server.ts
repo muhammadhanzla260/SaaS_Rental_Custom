@@ -29,3 +29,7 @@ export * from './infra/compliance';
 export * from './infra/dashboard';
 export * from './infra/bank-feed';
 export { plaidReady, plaidConfig, setPlaidTransport, PlaidError } from './infra/plaid';
+export * from './infra/onboarding';
+export * from './infra/inspections';
+export * from './infra/repair-ops';
+export * from './infra/records';

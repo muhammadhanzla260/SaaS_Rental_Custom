@@ -280,4 +280,53 @@ export const P = {
     ...base, key: 'property.compliance_due_days', label: 'Days after a period ends to finish its review', description: 'Weekly, monthly and quarterly reviews are due this many days after the period ends.',
     schema: z.number().int().min(0).max(30), default: 5, levels: ['workspace'],
   }),
+  requireOnboardingApproval: propertySettings.define({
+    ...base, key: 'property.require_onboarding_approval', label: 'A property is approved before it is marketed', description: 'A listing can be published only after the owner onboarding checklist is approved, and after a turnover is approved to re-list.',
+    schema: z.boolean(), default: true, levels: ['workspace'],
+  }),
+  businessHours: propertySettings.define({
+    ...base, key: 'property.business_hours', label: 'Office hours', description: 'Hours in the workspace time zone, 24-hour clock, Monday to Friday. Repairs reported outside these hours go to the person on call.',
+    schema: z.object({ start: z.number().int().min(0).max(23), end: z.number().int().min(1).max(24) }).refine((h) => h.end > h.start, 'Closing must be after opening.'),
+    default: { start: 8, end: 18 }, levels: ['workspace'],
+  }),
+  emergencyAckMinutes: propertySettings.define({
+    ...base, key: 'property.emergency_ack_minutes', label: 'Minutes to acknowledge an emergency repair', description: 'If nobody acknowledges it in time, the person on call and the approvers are alerted again.',
+    schema: z.number().int().min(5).max(24 * 60), default: 60, levels: ['workspace'],
+  }),
+  routineAckBusinessDays: propertySettings.define({
+    ...base, key: 'property.routine_ack_business_days', label: 'Working days to acknowledge a routine repair', description: 'The plan\'s service target is one working day.',
+    schema: z.number().int().min(1).max(10), default: 1, levels: ['workspace'],
+  }),
+  ownerReplyHours: propertySettings.define({
+    ...base, key: 'property.owner_reply_hours', label: 'Hours an owner has to answer a spending request', description: 'After this the office is told to call the owner. Emergencies use a quarter of this time.',
+    schema: z.number().int().min(1).max(14 * 24), default: 48, levels: perProperty,
+  }),
+  vendorReplyHours: propertySettings.define({
+    ...base, key: 'property.vendor_reply_hours', label: 'Hours a vendor has to accept a job', description: 'After this the office is told; if a backup vendor is set, the job can go to them. Emergencies use a quarter of this time.',
+    schema: z.number().int().min(1).max(7 * 24), default: 24, levels: ['workspace'],
+  }),
+  decisionDays: propertySettings.define({
+    ...base, key: 'property.application_decision_days', label: 'Days to decide on an application', description: 'Texas: an applicant not told within 7 days is treated as rejected. Overdue applications are flagged.',
+    schema: z.number().int().min(1).max(30), default: 7, levels: ['workspace'],
+  }),
+  refundFeeWhenDeclined: propertySettings.define({
+    ...base, key: 'property.refund_fee_when_declined', label: 'Refund the application fee when an application is declined', description: 'Off when the fee only pays for screening. When on, the refund gets a due date.',
+    schema: z.boolean(), default: false, levels: ['workspace'],
+  }),
+  feeRefundDays: propertySettings.define({
+    ...base, key: 'property.fee_refund_days', label: 'Days to refund an application fee or deposit', description: 'Texas: 30 days after rejection.',
+    schema: z.number().int().min(1).max(60), default: 30, levels: ['workspace'],
+  }),
+  accommodationDays: propertySettings.define({
+    ...base, key: 'property.accommodation_response_days', label: 'Days to answer an accommodation request', description: 'Answer promptly; HUD guidance treats long delays as a denial.',
+    schema: z.number().int().min(1).max(30), default: 10, levels: ['workspace'],
+  }),
+  disputeDays: propertySettings.define({
+    ...base, key: 'property.dispute_response_days', label: 'Days to answer an owner or tenant dispute', description: 'The dispute is flagged when it is not answered in time.',
+    schema: z.number().int().min(1).max(60), default: 10, levels: ['workspace'],
+  }),
+  complaintDays: propertySettings.define({
+    ...base, key: 'property.complaint_response_days', label: 'Days to answer a complaint', description: 'A regulator\'s request can set its own date: change it on the complaint.',
+    schema: z.number().int().min(1).max(60), default: 10, levels: ['workspace'],
+  }),
 };

@@ -1,0 +1,460 @@
+/**
+ * Owner onboarding (M&G plan page 2, steps 1-8): comparable rentals and a rent recommendation, the
+ * make-ready estimate, a proposal with the written fee schedule, the IABS notice, ownership and signing
+ * authority, the signed agreement, the funded reserve, the inspection, any existing tenant, and finally
+ * "approved for marketing" by a second person. The same checklist engine runs turnovers ("approved to re-list").
+ */
+import { sql } from 'drizzle-orm';
+import { z } from 'zod';
+import { audit, OrgError, storeFile, type Actor, type Db, type Tx } from '@rental/db';
+import { P } from '../domain/settings';
+import { settingTx } from './config';
+import { dateText, usdText } from './notices';
+import { renderPdf, type PdfBlock } from './pdf';
+import { run, today } from './run';
+
+const rows = async <T>(tx: Tx, q: ReturnType<typeof sql>) => Array.from(await tx.execute(q)) as T[];
+const member = (actor: Actor) => {
+  if (actor.type !== 'user' || !actor.userId) throw new OrgError('A team member must do this.', 'forbidden');
+  return actor.userId;
+};
+const pctText = (bp: number) => `${(bp / 100).toFixed(bp % 100 ? 2 : 0)}%`;
+
+// ---------------------------------------------------------------- comps, recommendation, make-ready
+
+const leadDetailsSchema = z.object({
+  beds: z.number().min(0).max(20).nullish(),
+  baths: z.number().min(0).max(20).nullish(),
+  sqft: z.number().int().min(100).max(50_000).nullish(),
+  makeReadyMinor: z.number().int().min(0).max(1_000_000_00).nullish(),
+  makeReadyDays: z.number().int().min(0).max(365).nullish(),
+  makeReadyNote: z.string().trim().max(2000).optional(),
+});
+
+export function saveLeadDetails(db: Db, tenantId: string, actor: Actor, leadId: string, input: z.input<typeof leadDetailsSchema>) {
+  const d = leadDetailsSchema.parse(input);
+  return run(db, tenantId, async (tx) => {
+    member(actor);
+    const r = await tx.execute(sql`update property.owner_leads set beds = ${d.beds ?? null}, baths = ${d.baths ?? null}, sqft = ${d.sqft ?? null},
+      make_ready_minor = ${d.makeReadyMinor ?? null}, make_ready_days = ${d.makeReadyDays ?? null}, make_ready_note = ${d.makeReadyNote || null}, updated_at = now()
+      where id = ${z.uuid().parse(leadId)} returning id`);
+    if (!r.length) throw new OrgError('Lead not found.', 'not_found');
+    await audit(tx, tenantId, actor, { type: 'owner_lead', id: leadId }, 'owner_lead.details');
+  });
+}
+
+const compSchema = z.object({
+  address: z.string().trim().min(3, 'Enter the address of the comparable home.').max(300),
+  beds: z.number().min(0).max(20).nullish(),
+  baths: z.number().min(0).max(20).nullish(),
+  sqft: z.number().int().min(100).max(50_000).nullish(),
+  rentMinor: z.number().int().positive('Enter the rent.'),
+  status: z.enum(['leased', 'listed']).default('leased'),
+  source: z.string().trim().max(120).optional(),
+  seenOn: z.iso.date().optional(),
+});
+
+export function addRentComp(db: Db, tenantId: string, actor: Actor, leadId: string, input: z.input<typeof compSchema>) {
+  const c = compSchema.parse(input);
+  return run(db, tenantId, async (tx) => {
+    const by = member(actor);
+    const [lead] = await rows<{ id: string }>(tx, sql`select id from property.owner_leads where id = ${z.uuid().parse(leadId)}`);
+    if (!lead) throw new OrgError('Lead not found.', 'not_found');
+    const [r] = await rows<{ id: string }>(tx, sql`insert into property.rent_comps (tenant_id, lead_id, address, beds, baths, sqft, rent_minor, status, source, seen_on, created_by)
+      values (${tenantId}, ${leadId}, ${c.address}, ${c.beds ?? null}, ${c.baths ?? null}, ${c.sqft ?? null}, ${c.rentMinor}, ${c.status}, ${c.source || null}, ${c.seenOn ?? (await today(tx))}, ${by}) returning id`);
+    await refreshRecommendationTx(tx, leadId);
+    return r!.id;
+  });
+}
+
+export function removeRentComp(db: Db, tenantId: string, actor: Actor, compId: string) {
+  return run(db, tenantId, async (tx) => {
+    member(actor);
+    const [r] = await rows<{ lead_id: string }>(tx, sql`delete from property.rent_comps where id = ${z.uuid().parse(compId)} returning lead_id`);
+    if (!r) throw new OrgError('Not found.', 'not_found');
+    await refreshRecommendationTx(tx, r.lead_id);
+  });
+}
+
+export type RentComp = { id: string; address: string; beds: string | null; baths: string | null; sqft: number | null; rent: string; status: string; source: string | null; seenOn: string };
+export type Recommendation = { rentMinor: number; lowMinor: number; highMinor: number; basis: string; comps: number } | null;
+
+const median = (xs: number[]) => {
+  const s = [...xs].sort((a, b) => a - b);
+  const m = Math.floor(s.length / 2);
+  return s.length % 2 ? s[m]! : (s[m - 1]! + s[m]!) / 2;
+};
+
+/**
+ * The recommendation: with the home's size and at least two sized comps, the median rent per square
+ * foot times the size; otherwise the median rent. Leased comps count; listed ones only when there are
+ * fewer than three leased (asking rents run high). Rounded to the nearest $25.
+ */
+export function recommendRent(comps: { rent: number; sqft: number | null; status: string }[], sqft: number | null): Recommendation {
+  const leased = comps.filter((c) => c.status === 'leased');
+  const use = leased.length >= 3 ? leased : comps;
+  if (!use.length) return null;
+  const round = (v: number) => Math.round(v / 2500) * 2500;
+  const sized = use.filter((c) => c.sqft);
+  if (sqft && sized.length >= 2) {
+    const perFt = sized.map((c) => c.rent / c.sqft!);
+    return { rentMinor: round(median(perFt) * sqft), lowMinor: round(Math.min(...perFt) * sqft), highMinor: round(Math.max(...perFt) * sqft), basis: `median rent per sq ft of ${sized.length} comparable homes`, comps: use.length };
+  }
+  const rents = use.map((c) => c.rent);
+  return { rentMinor: round(median(rents)), lowMinor: Math.min(...rents), highMinor: Math.max(...rents), basis: `median rent of ${use.length} comparable homes`, comps: use.length };
+}
+
+async function compsTx(tx: Tx, leadId: string) {
+  return rows<RentComp>(tx, sql`select id, address, beds::text, baths::text, sqft, rent_minor::text as rent, status, source, seen_on::text as "seenOn"
+    from property.rent_comps where lead_id = ${leadId} order by seen_on desc, created_at desc`);
+}
+
+async function refreshRecommendationTx(tx: Tx, leadId: string) {
+  const [l] = await rows<{ sqft: number | null }>(tx, sql`select sqft from property.owner_leads where id = ${leadId}`);
+  const rec = recommendRent((await compsTx(tx, leadId)).map((c) => ({ rent: Number(c.rent), sqft: c.sqft, status: c.status })), l?.sqft ?? null);
+  await tx.execute(sql`update property.owner_leads set recommended_rent_minor = ${rec?.rentMinor || null}, updated_at = now() where id = ${leadId}`);
+  return rec;
+}
+
+export type LeadFile = {
+  id: string; name: string; email: string | null; phone: string | null; propertyAddress: string | null; stage: string; beds: string | null; baths: string | null; sqft: number | null;
+  rentEstimate: string | null; recommendedRent: string | null; makeReady: string | null; makeReadyDays: number | null; makeReadyNote: string | null;
+  proposal: Proposal | null; proposalFileId: string | null; iabsGivenAt: string | null; ownerPartyId: string | null; notes: string | null;
+  comps: RentComp[]; recommendation: Recommendation;
+};
+
+export function leadFile(db: Db, tenantId: string, leadId: string): Promise<LeadFile | null> {
+  return run(db, tenantId, async (tx) => {
+    const [l] = await rows<Omit<LeadFile, 'comps' | 'recommendation'>>(tx, sql`select id, name, email, phone, property_address as "propertyAddress", stage, beds::text, baths::text, sqft,
+      rent_estimate_minor::text as "rentEstimate", recommended_rent_minor::text as "recommendedRent", make_ready_minor::text as "makeReady", make_ready_days as "makeReadyDays",
+      make_ready_note as "makeReadyNote", proposal, proposal_file_id as "proposalFileId", to_char(iabs_given_at, 'YYYY-MM-DD') as "iabsGivenAt", owner_party_id as "ownerPartyId", notes
+      from property.owner_leads where id = ${z.uuid().parse(leadId)}`);
+    if (!l) return null;
+    const comps = await compsTx(tx, leadId);
+    return { ...l, comps, recommendation: recommendRent(comps.map((c) => ({ rent: Number(c.rent), sqft: c.sqft, status: c.status })), l.sqft) };
+  });
+}
+
+// ---------------------------------------------------------------- proposal and fee schedule
+
+export type Proposal = {
+  date: string; rentMinor: number | null; lowMinor: number | null; highMinor: number | null; makeReadyMinor: number | null; makeReadyDays: number | null;
+  fees: [string, string][]; sentVia: string | null; sentOn: string | null;
+};
+
+const SENT_VIA = ['email', 'in_person', 'mail'] as const;
+
+/** The fee schedule as it stands today, in words an owner reads. */
+async function feeScheduleTx(tx: Tx): Promise<[string, string][]> {
+  const s = async <T>(d: Parameters<typeof settingTx<T>>[1]) => settingTx(tx, d);
+  const mode = String(await s(P.placementFeeMode));
+  const placement = mode === 'flat' ? usdText(await s(P.placementFeeMinor)) : `${pctText(await s(P.placementFeeBp))} of the first month's rent`;
+  const markup = await s(P.maintenanceMarkupBp);
+  const out: [string, string][] = [
+    ['Management fee', `${pctText(await s(P.managementBp))} of rent collected`],
+    ['Minimum monthly fee', (await s(P.minimumFeeMinor)) ? `${usdText(await s(P.minimumFeeMinor))} in months with rent collected` : 'None'],
+    ['Leasing (placement) fee', placement],
+    ['Renewal fee', (await s(P.renewalFeeMinor)) ? usdText(await s(P.renewalFeeMinor)) : 'None'],
+    ['Maintenance coordination', markup ? `${pctText(markup)} added to vendor bills` : 'No markup on vendor bills'],
+    ['Repair reserve kept in trust', usdText(await s(P.reserveMinor))],
+    ['Owner approval needed for repairs above', usdText(await s(P.ownerApprovalMinor))],
+    ['Late fees', `The company keeps ${pctText(await s(P.lateFeeCompanyBp))} of late fees collected`],
+    ['Owner payouts', `Monthly, after the trust account is reconciled (around day ${await s(P.payoutDay)})`],
+  ];
+  return out;
+}
+
+const proposalSchema = z.object({ sentVia: z.enum(SENT_VIA).nullish(), rentMinor: z.number().int().positive().nullish() });
+
+/** Build the proposal PDF from the comps, make-ready estimate and today's fee schedule; record how it was sent. */
+export function issueProposal(db: Db, tenantId: string, actor: Actor, leadId: string, input: z.input<typeof proposalSchema> = {}) {
+  const p = proposalSchema.parse(input);
+  return run(db, tenantId, async (tx) => {
+    const by = member(actor);
+    const [l] = await rows<{ name: string; address: string | null; stage: string; sqft: number | null; make_ready: string | null; days: number | null; note: string | null }>(tx, sql`
+      select name, property_address as address, stage, sqft, make_ready_minor::text as make_ready, make_ready_days as days, make_ready_note as note
+      from property.owner_leads where id = ${z.uuid().parse(leadId)} for update`);
+    if (!l) throw new OrgError('Lead not found.', 'not_found');
+    if (l.stage === 'lost') throw new OrgError('Reopen the lead first.', 'invalid');
+    const comps = await compsTx(tx, leadId);
+    const rec = recommendRent(comps.map((c) => ({ rent: Number(c.rent), sqft: c.sqft, status: c.status })), l.sqft);
+    const day = await today(tx);
+    const rent = p.rentMinor ?? rec?.rentMinor ?? null;
+    const proposal: Proposal = {
+      date: day, rentMinor: rent, lowMinor: rec?.lowMinor ?? null, highMinor: rec?.highMinor ?? null, makeReadyMinor: l.make_ready === null ? null : Number(l.make_ready),
+      makeReadyDays: l.days, fees: await feeScheduleTx(tx), sentVia: p.sentVia ?? null, sentOn: p.sentVia ? day : null,
+    };
+    const [biz] = await rows<{ name: string; phone: string | null; email: string | null }>(tx, sql`select name, phone, email::text as email from public.tenants where id = ${tenantId}`);
+    const blocks: PdfBlock[] = [
+      { kind: 'heading', text: 'Recommended rent' },
+      { kind: 'pairs', pairs: [
+        ['Recommended monthly rent', rent ? usdText(rent) : 'To be set after we review comparable homes'],
+        ...(rec ? [['Range from comparable homes', `${usdText(rec.lowMinor)} to ${usdText(rec.highMinor)}`] as [string, string], ['How we got there', rec.basis] as [string, string]] : []),
+      ] },
+    ];
+    if (comps.length) {
+      blocks.push({ kind: 'table', columns: [{ label: 'Comparable home', width: 230 }, { label: 'Beds/Baths', width: 70 }, { label: 'Sq ft', width: 55, align: 'right' }, { label: 'Rent', width: 70, align: 'right' }, { label: 'Status', width: 60 }],
+        rows: comps.map((c) => [c.address, `${c.beds ?? '-'}/${c.baths ?? '-'}`, c.sqft ? String(c.sqft) : '-', usdText(c.rent), c.status === 'leased' ? 'Leased' : 'Listed']) });
+    }
+    blocks.push(
+      { kind: 'heading', text: 'Getting the home ready' },
+      { kind: 'pairs', pairs: [
+        ['Estimated make-ready cost', proposal.makeReadyMinor === null ? 'After our inspection' : usdText(proposal.makeReadyMinor)],
+        ['Estimated time to rent-ready', proposal.makeReadyDays === null ? 'After our inspection' : `${proposal.makeReadyDays} days`],
+      ] },
+      ...(l.note ? [{ kind: 'text', lines: [l.note] } as PdfBlock] : []),
+      { kind: 'heading', text: 'Fee schedule' },
+      { kind: 'pairs', pairs: proposal.fees },
+      { kind: 'text', lines: ['Fees and terms are confirmed in the written management agreement. Rent figures are estimates, not a guarantee.', 'Client funds are held in a separate trust account and reconciled every month before owners are paid.'], size: 9 },
+    );
+    const bytes = renderPdf({ title: 'Property management proposal', subtitle: [`For ${l.name}${l.address ? ` · ${l.address}` : ''}`, `${biz?.name ?? ''} · ${dateText(day)}`, [biz?.phone, biz?.email].filter(Boolean).join(' · ')], blocks, footer: `${biz?.name ?? ''} · Proposal` });
+    const fileId = await storeFile(tx, tenantId, by, { filename: `proposal-${l.name.replace(/[^a-z0-9]+/gi, '-').toLowerCase()}-${day}.pdf`, mime: 'application/pdf', bytes }, 'owner_proposal', false);
+    await tx.execute(sql`update property.owner_leads set proposal = ${JSON.stringify(proposal)}::text::jsonb, proposal_file_id = ${fileId}, updated_at = now(),
+      rent_estimate_minor = coalesce(${rent}::bigint, rent_estimate_minor),
+      stage = case when ${!!p.sentVia} and stage in ('inquiry','consultation') then 'proposal' else stage end,
+      consultation_at = case when ${!!p.sentVia} then coalesce(consultation_at, now()) else consultation_at end,
+      proposal_at = case when ${!!p.sentVia} then coalesce(proposal_at, now()) else proposal_at end
+      where id = ${leadId}`);
+    await audit(tx, tenantId, actor, { type: 'owner_lead', id: leadId }, 'owner_lead.proposal', { sentVia: p.sentVia ?? null, rentMinor: rent });
+    return fileId;
+  });
+}
+
+/** The stored proposal PDF, for download by the office. */
+export function proposalFileId(db: Db, tenantId: string, leadId: string) {
+  return run(db, tenantId, async (tx) => (await rows<{ f: string | null }>(tx, sql`select proposal_file_id as f from property.owner_leads where id = ${z.uuid().parse(leadId)}`))[0]?.f ?? null);
+}
+
+// ---------------------------------------------------------------- checklists
+
+export type ChecklistKind = 'owner_onboarding' | 'turnover';
+type AutoKey = 'lead_comps' | 'lead_proposal' | 'lead_iabs' | 'agreement' | 'reserve' | 'inspection_onboarding' | 'inspection_move_out' | 'keys_back' | 'repairs_closed';
+export type CheckItem = {
+  key: string; label: string; hint?: string; auto?: AutoKey; needsDoc?: boolean; allowNa?: boolean;
+  done: boolean; na?: boolean; by?: string | null; at?: string | null; note?: string | null; documentId?: string | null;
+};
+type Template = Omit<CheckItem, 'done'>;
+
+export const CHECKLIST_TEMPLATES: Record<ChecklistKind, Template[]> = {
+  owner_onboarding: [
+    { key: 'consultation', label: 'Consultation held; owner goals, occupancy and known repairs recorded' },
+    { key: 'comps', label: 'Comparable rentals reviewed and a rent recommended', auto: 'lead_comps', allowNa: true },
+    { key: 'make_ready', label: 'Make-ready cost and timing estimated', hint: 'Put the estimate on the owner lead.' },
+    { key: 'proposal', label: 'Proposal and written fee schedule delivered', auto: 'lead_proposal', allowNa: true },
+    { key: 'iabs', label: 'Information About Brokerage Services given to the owner', auto: 'lead_iabs', allowNa: true },
+    { key: 'authority', label: 'Ownership and signing authority verified', hint: 'Deed or county record, plus entity papers, trust certificate or power of attorney if someone signs for the owner. Attach it.', needsDoc: true },
+    { key: 'agreement', label: 'Management agreement signed', auto: 'agreement' },
+    { key: 'insurance', label: "Owner's landlord insurance on file", hint: 'Attach the declarations page.', needsDoc: true, allowNa: true },
+    { key: 'reserve', label: 'Repair reserve funded in trust', auto: 'reserve' },
+    { key: 'inspection', label: 'Property inspected; condition, photos and safety items recorded', auto: 'inspection_onboarding' },
+    { key: 'existing_tenant', label: 'Existing tenant transferred: lease, deposit and ledger received from the last manager', allowNa: true, hint: 'Mark "Not needed" for a vacant home.' },
+    { key: 'utilities', label: 'Utilities, HOA and access (keys, codes, garage remotes) recorded' },
+  ],
+  turnover: [
+    { key: 'keys_back', label: 'Keys and remotes returned; possession confirmed', auto: 'keys_back' },
+    { key: 'move_out_inspection', label: 'Move-out inspection finished and compared with move-in', auto: 'inspection_move_out' },
+    { key: 'rekey', label: 'Locks rekeyed (Texas: within 7 days of the tenant leaving)' },
+    { key: 'smoke', label: 'Smoke alarms tested; security devices checked' },
+    { key: 'repairs', label: 'Make-ready repairs finished', auto: 'repairs_closed' },
+    { key: 'clean', label: 'Cleaned, and photographed for the listing' },
+    { key: 'utilities', label: 'Utilities back in the owner\'s name' },
+  ],
+};
+
+type Row = { id: string; kind: ChecklistKind; subject_type: 'property' | 'unit'; subject_id: string; title: string; items: CheckItem[]; status: 'open' | 'approved';
+  approved_by: string | null; approved_at: string | null; created_by: string; created_at: string; property_id: string };
+
+export async function createChecklistTx(tx: Tx, tenantId: string, by: string, c: { kind: ChecklistKind; subjectType: 'property' | 'unit'; subjectId: string; title: string }) {
+  const [open] = await rows<{ id: string }>(tx, sql`select id from property.checklists where kind = ${c.kind} and subject_id = ${c.subjectId} and status = 'open'`);
+  if (open) return open.id;
+  const items: CheckItem[] = CHECKLIST_TEMPLATES[c.kind].map((t) => ({ ...t, done: false }));
+  const [r] = await rows<{ id: string }>(tx, sql`insert into property.checklists (tenant_id, kind, subject_type, subject_id, title, items, created_by)
+    values (${tenantId}, ${c.kind}, ${c.subjectType}, ${c.subjectId}, ${c.title.slice(0, 200)}, ${JSON.stringify(items)}::text::jsonb, ${by}) returning id`);
+  return r!.id;
+}
+
+/** Start onboarding for a property (one open checklist at a time). */
+export function startOwnerOnboarding(db: Db, tenantId: string, actor: Actor, propertyId: string) {
+  return run(db, tenantId, async (tx) => {
+    const by = member(actor);
+    const [p] = await rows<{ name: string }>(tx, sql`select name from property.properties where id = ${z.uuid().parse(propertyId)}`);
+    if (!p) throw new OrgError('Property not found.', 'not_found');
+    const [done] = await rows<{ id: string }>(tx, sql`select id from property.checklists where kind = 'owner_onboarding' and subject_id = ${propertyId} and status = 'approved' limit 1`);
+    if (done) throw new OrgError('This property is already approved for marketing.', 'conflict');
+    const id = await createChecklistTx(tx, tenantId, by, { kind: 'owner_onboarding', subjectType: 'property', subjectId: propertyId, title: `Onboarding: ${p.name}` });
+    await audit(tx, tenantId, actor, { type: 'checklist', id }, 'checklist.started', { kind: 'owner_onboarding' });
+    return id;
+  });
+}
+
+async function propertyOfTx(tx: Tx, c: { subject_type: string; subject_id: string }) {
+  if (c.subject_type === 'property') return c.subject_id;
+  return (await rows<{ p: string }>(tx, sql`select property_id as p from property.units where id = ${c.subject_id}`))[0]?.p ?? null;
+}
+
+/** The signed lead for this property's owners (newest), for the lead-based items. */
+async function leadForPropertyTx(tx: Tx, propertyId: string) {
+  return (await rows<{ id: string; recommended: string | null; proposal_at: string | null; iabs: string | null }>(tx, sql`
+    select o.id, o.recommended_rent_minor::text as recommended, o.proposal_at::text, o.iabs_given_at::text as iabs from property.owner_leads o
+    where o.owner_party_id in (select s.owner_party_id from property.ownership_shares s join property.ownership_sets os on os.id = s.ownership_set_id and os.tenant_id = s.tenant_id
+                               where os.property_id = ${propertyId} and os.effective @> current_date)
+    order by o.signed_at desc nulls last, o.created_at desc limit 1`))[0];
+}
+
+/** Live state of the automatic items, worded for the person reading the checklist. */
+async function autoStateTx(tx: Tx, c: Row, key: AutoKey): Promise<{ done: boolean; detail: string }> {
+  const propertyId = c.property_id;
+  switch (key) {
+    case 'lead_comps': case 'lead_proposal': case 'lead_iabs': {
+      const l = await leadForPropertyTx(tx, propertyId);
+      if (!l) return { done: false, detail: 'No signed owner lead for this property: record it on the lead, or mark not needed with a reason.' };
+      if (key === 'lead_comps') return l.recommended ? { done: true, detail: `Recommended ${usdText(l.recommended)}` } : { done: false, detail: 'Add comparable homes on the owner lead.' };
+      if (key === 'lead_proposal') return l.proposal_at ? { done: true, detail: `Sent ${l.proposal_at.slice(0, 10)}` } : { done: false, detail: 'Issue and send the proposal from the owner lead.' };
+      return l.iabs ? { done: true, detail: `Given ${l.iabs.slice(0, 10)}` } : { done: false, detail: 'Record the IABS notice on the owner lead.' };
+    }
+    case 'agreement': {
+      const [a] = await rows<{ bp: number }>(tx, sql`select management_bp as bp from property.management_agreements where property_id = ${propertyId} and status = 'active' and term @> current_date limit 1`);
+      return a ? { done: true, detail: `Active, ${pctText(a.bp)} fee` } : { done: false, detail: 'Add the management agreement on the property.' };
+    }
+    case 'reserve': {
+      const [r] = await rows<{ target: string; held: string }>(tx, sql`select coalesce((select reserve_target_minor from property.management_agreements where property_id = ${propertyId} and status = 'active' and term @> current_date limit 1), 0)::text as target,
+        coalesce((select sum(j.credit_minor - j.debit_minor) from platform.journal_lines j join platform.ledger_accounts a on a.tenant_id = j.tenant_id and a.id = j.account_id and a.code = '2000'
+                  where j.subject_type = 'property' and j.subject_id = ${propertyId}), 0)::text as held`);
+      const target = Number(r!.target), held = Number(r!.held);
+      if (!target) return { done: true, detail: 'No reserve required by the agreement' };
+      return held >= target ? { done: true, detail: `${usdText(held)} held, target ${usdText(target)}` } : { done: false, detail: `${usdText(held)} held of ${usdText(target)}: ask the owner for a contribution (Maintenance > Owner money).` };
+    }
+    case 'inspection_onboarding': {
+      const [i] = await rows<{ on: string }>(tx, sql`select inspected_on::text as on from property.inspections where property_id = ${propertyId} and kind = 'onboarding' and status = 'final' order by inspected_on desc limit 1`);
+      return i ? { done: true, detail: `Finished ${i.on}` } : { done: false, detail: 'Do the onboarding inspection and mark it final.' };
+    }
+    case 'inspection_move_out': case 'keys_back': case 'repairs_closed': {
+      const [d] = await rows<{ lease_id: string; keys: number | null; possession: string | null }>(tx, sql`select d.lease_id, d.keys_returned as keys, d.possession_confirmed_at::text as possession
+        from property.deposit_dispositions d join property.leases l on l.id = d.lease_id and l.tenant_id = d.tenant_id where l.unit_id = ${c.subject_id} order by d.surrendered_on desc limit 1`);
+      if (key === 'keys_back') return d?.possession ? { done: true, detail: `${d.keys ?? 0} key(s) back; possession confirmed` } : { done: false, detail: 'Record the keys and possession on Move-out.' };
+      if (key === 'inspection_move_out') {
+        const [i] = d ? await rows<{ on: string }>(tx, sql`select inspected_on::text as on from property.inspections where lease_id = ${d.lease_id} and kind = 'move_out' and status = 'final' limit 1`) : [];
+        return i ? { done: true, detail: `Finished ${i.on}` } : { done: false, detail: 'Do the move-out inspection and mark it final.' };
+      }
+      const [w] = await rows<{ n: number }>(tx, sql`select count(*)::int as n from property.work_orders where property_id = ${propertyId} and status not in ('completed','cancelled') and created_at >= ${c.created_at}::timestamptz`);
+      return w!.n ? { done: false, detail: `${w!.n} repair job(s) still open` } : { done: true, detail: 'No open repair jobs since the turnover started' };
+    }
+  }
+}
+
+export type ChecklistView = Omit<Row, 'items'> & { items: (CheckItem & { detail?: string })[]; ready: boolean; subject: string; leadId: string | null };
+
+async function loadTx(tx: Tx, id: string, lock = false) {
+  const [c] = await rows<Omit<Row, 'property_id'>>(tx, sql`select id, kind, subject_type, subject_id, title, items, status, approved_by, approved_at::text, created_by, created_at::text
+    from property.checklists where id = ${z.uuid().parse(id)} ${lock ? sql`for update` : sql``}`);
+  if (!c) throw new OrgError('Checklist not found.', 'not_found');
+  const propertyId = await propertyOfTx(tx, c);
+  return { ...c, property_id: propertyId! } as Row;
+}
+
+async function viewTx(tx: Tx, c: Row): Promise<ChecklistView> {
+  const items = [];
+  for (const i of c.items) {
+    if (i.auto && !i.na && c.status === 'open') {
+      const s = await autoStateTx(tx, c, i.auto);
+      items.push({ ...i, done: s.done, detail: s.detail });
+    } else items.push(i);
+  }
+  const [s] = await rows<{ name: string }>(tx, c.subject_type === 'property'
+    ? sql`select name from property.properties where id = ${c.subject_id}`
+    : sql`select p.name || ' · ' || u.label as name from property.units u join property.properties p on p.id = u.property_id and p.tenant_id = u.tenant_id where u.id = ${c.subject_id}`);
+  const lead = c.kind === 'owner_onboarding' ? await leadForPropertyTx(tx, c.property_id) : undefined;
+  return { ...c, items, ready: items.every((i) => i.done || i.na), subject: s?.name ?? '', leadId: lead?.id ?? null };
+}
+
+export function getChecklist(db: Db, tenantId: string, id: string) {
+  return run(db, tenantId, async (tx) => viewTx(tx, await loadTx(tx, id)));
+}
+
+export function listChecklists(db: Db, tenantId: string, kind?: ChecklistKind) {
+  return run(db, tenantId, async (tx) => {
+    const list = await rows<{ id: string }>(tx, sql`select id from property.checklists ${kind ? sql`where kind = ${kind}` : sql``} order by (status = 'approved'), created_at desc limit 200`);
+    const out: ChecklistView[] = [];
+    for (const r of list) out.push(await viewTx(tx, await loadTx(tx, r.id)));
+    return out;
+  });
+}
+
+const tickSchema = z.object({ key: z.string().min(1).max(40), done: z.boolean(), na: z.boolean().default(false), note: z.string().trim().max(1000).optional(), documentId: z.uuid().nullish() });
+
+/** Tick an item (with a note or a document), mark it not needed (a reason is required), or untick it. */
+export function tickChecklistItem(db: Db, tenantId: string, actor: Actor, id: string, input: z.input<typeof tickSchema>) {
+  const t = tickSchema.parse(input);
+  return run(db, tenantId, async (tx) => {
+    const by = member(actor);
+    const c = await loadTx(tx, id, true);
+    if (c.status === 'approved') throw new OrgError('This checklist is approved and cannot change.', 'conflict');
+    const item = c.items.find((i) => i.key === t.key);
+    if (!item) throw new OrgError('Item not found.', 'not_found');
+    if (t.na && !item.allowNa) throw new OrgError('This item is always needed.', 'invalid');
+    if (t.na && (!t.note || t.note.length < 3)) throw new OrgError('Say why it is not needed.', 'invalid');
+    if (item.auto && t.done && !t.na) throw new OrgError('This item ticks itself when the record exists.', 'invalid');
+    if (t.done && !t.na && item.needsDoc && !t.documentId && !item.documentId) throw new OrgError('Attach the document that proves it.', 'invalid');
+    if (t.documentId) {
+      const [d] = await rows<{ id: string }>(tx, sql`select id from property.documents where id = ${t.documentId} and removed_at is null`);
+      if (!d) throw new OrgError('Document not found.', 'not_found');
+    }
+    const items = c.items.map((i) => i.key !== t.key ? i : {
+      ...i, done: t.done || t.na, na: t.na, by: t.done || t.na ? by : null, at: t.done || t.na ? new Date().toISOString() : null,
+      note: t.note || (t.done ? i.note : null) || null, documentId: t.documentId ?? (t.done ? i.documentId : null) ?? null,
+    });
+    await tx.execute(sql`update property.checklists set items = ${JSON.stringify(items)}::text::jsonb, updated_at = now() where id = ${c.id}`);
+    await audit(tx, tenantId, actor, { type: 'checklist', id: c.id }, 'checklist.ticked', { key: t.key, done: t.done, na: t.na });
+  });
+}
+
+/** A second person approves once every item is done or not needed. Onboarding: "approved for marketing". */
+export function approveChecklist(db: Db, tenantId: string, actor: Actor, id: string) {
+  return run(db, tenantId, async (tx) => {
+    const by = member(actor);
+    const c = await loadTx(tx, id, true);
+    if (c.status === 'approved') throw new OrgError('Already approved.', 'conflict');
+    const v = await viewTx(tx, c);
+    const open = v.items.filter((i) => !i.done && !i.na);
+    if (open.length) throw new OrgError(`Still to do: ${open.map((i) => i.label).slice(0, 3).join('; ')}${open.length > 3 ? ` and ${open.length - 3} more` : ''}.`, 'invalid');
+    const tickers = new Set(c.items.map((i) => i.by).filter(Boolean));
+    if ((await settingTx(tx, P.complianceSecondPerson)) && (c.created_by === by || (tickers.size === 1 && tickers.has(by)))) {
+      throw new OrgError('A different person approves than the one who did the checklist.', 'forbidden');
+    }
+    // Freeze the automatic items as they stand, so the approved record shows what was true.
+    const frozen = v.items.map(({ detail, ...i }) => (i.auto && !i.na ? { ...i, note: detail ?? i.note ?? null, at: i.at ?? new Date().toISOString() } : i));
+    await tx.execute(sql`update property.checklists set items = ${JSON.stringify(frozen)}::text::jsonb, status = 'approved', approved_by = ${by}, approved_at = now(), updated_at = now() where id = ${c.id}`);
+    await audit(tx, tenantId, actor, { type: 'checklist', id: c.id }, 'checklist.approved', { kind: c.kind });
+  });
+}
+
+/** Why a unit cannot be marketed yet, or null. Used when a listing is published. */
+export async function marketingBlockTx(tx: Tx, unitId: string): Promise<string | null> {
+  if (!(await settingTx(tx, P.requireOnboardingApproval))) return null;
+  const [u] = await rows<{ property_id: string }>(tx, sql`select property_id from property.units where id = ${unitId}`);
+  if (!u) return 'Unit not found.';
+  const [ok] = await rows<{ id: string }>(tx, sql`select id from property.checklists where kind = 'owner_onboarding' and subject_id = ${u.property_id} and status = 'approved' limit 1`);
+  if (!ok) return 'This property is not approved for marketing yet: finish and approve its onboarding checklist (Onboarding).';
+  const [turn] = await rows<{ id: string }>(tx, sql`select id from property.checklists where kind = 'turnover' and subject_id = ${unitId} and status = 'open' limit 1`);
+  if (turn) return 'This home is in turnover: finish and approve the turnover checklist before re-listing.';
+  return null;
+}
+
+/** IABS given to an owner lead (also logged as a notice delivery). */
+export function recordLeadIabs(db: Db, tenantId: string, actor: Actor, leadId: string, method: 'email' | 'in_person' | 'website' | 'mail') {
+  return run(db, tenantId, async (tx) => {
+    const by = member(actor);
+    const [l] = await rows<{ name: string }>(tx, sql`update property.owner_leads set iabs_given_at = coalesce(iabs_given_at, now()), updated_at = now() where id = ${z.uuid().parse(leadId)} returning name`);
+    if (!l) throw new OrgError('Lead not found.', 'not_found');
+    await tx.execute(sql`insert into property.notice_deliveries (tenant_id, notice, to_name, lead_id, method, given_on, created_by)
+      values (${tenantId}, 'iabs', ${l.name}, ${leadId}, ${z.enum(['email', 'in_person', 'website', 'mail']).parse(method)}, ${await today(tx)}, ${by})`);
+    await audit(tx, tenantId, actor, { type: 'owner_lead', id: leadId }, 'owner_lead.iabs');
+  });
+}
+
+/** Properties with no onboarding at all yet, to start one. */
+export function propertiesWithoutOnboarding(db: Db, tenantId: string) {
+  return run(db, tenantId, (tx) => rows<{ id: string; name: string }>(tx, sql`select p.id, p.name from property.properties p
+    where not exists (select 1 from property.checklists c where c.kind = 'owner_onboarding' and c.subject_id = p.id) order by p.name limit 200`));
+}
+

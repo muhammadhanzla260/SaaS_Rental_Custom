@@ -4,6 +4,7 @@ import { resolve } from 'node:path';
 import { config } from 'dotenv';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { sql } from 'drizzle-orm';
+import { decideMonthReopen, listMonthReopens, requestMonthReopen } from './records';
 import { customerSchema } from '@rental/core';
 import { addPartyRole, createCustomer, createDb, postLedgerEntries, schema, setupOrganization, withTenant } from '@rental/db';
 import { parseBankCsv } from '../domain/bank-csv';
@@ -120,5 +121,21 @@ describe('month end', () => {
   it('lets owners be paid once last month is reconciled', async () => {
     const [b] = await withTenant(db, tenantId, (tx) => tx.execute<{ id: string }>(sql`select id from property.payout_batches where status = 'prepared'`));
     await approvePayoutBatch(db, tenantId, broker, b!.id);
+  });
+
+  it('reopens an approved month only with a reason and a second person, keeping the approved figures', async () => {
+    await rejectsWith(requestMonthReopen(db, tenantId, bookkeeper, reconciliationId, 'short'), /Explain/);
+    const reopen = await requestMonthReopen(db, tenantId, bookkeeper, reconciliationId, 'A deposit was matched to the wrong bank line.');
+    await rejectsWith(requestMonthReopen(db, tenantId, bookkeeper, reconciliationId, 'A deposit was matched to the wrong bank line.'), /already waiting/);
+    await rejectsWith(decideMonthReopen(db, tenantId, bookkeeper, reopen, true), /SECOND_PERSON|Someone else/);
+    await decideMonthReopen(db, tenantId, broker, reopen, true);
+    expect((await reconciliationOverview(db, tenantId)).months[0]).toMatchObject({ status: 'prepared' });
+    const [r] = await listMonthReopens(db, tenantId);
+    expect(r).toMatchObject({ status: 'approved', period: lastMonth });
+    // Statements already sent stay; the month is approved again by a second person.
+    expect(await listOwnerStatements(db, tenantId)).toHaveLength(1);
+    await prepareReconciliation(db, tenantId, bookkeeper, statementId);
+    await approveReconciliation(db, tenantId, broker, reconciliationId);
+    expect((await reconciliationOverview(db, tenantId)).months[0]).toMatchObject({ status: 'approved' });
   });
 });

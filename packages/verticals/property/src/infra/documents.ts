@@ -111,6 +111,10 @@ export function updateDocument(db: Db, tenantId: string, actor: Actor, id: strin
 /** Hide a document everywhere. The record and the file are kept. */
 export function removeDocument(db: Db, tenantId: string, actor: Actor, id: string) {
   return run(db, tenantId, async (tx) => {
+    // Said plainly here; the database refuses it too (LEGAL_HOLD).
+    const [hold] = await tx.execute(sql`select 1 from property.documents d join property.legal_holds h on h.tenant_id = d.tenant_id and h.released_at is null
+      and (h.subject_type = 'workspace' or h.subject_id = d.subject_id or h.subject_id = d.property_id) where d.id = ${id} limit 1`);
+    if (hold) throw new OrgError('LEGAL_HOLD: this document is under a legal hold and cannot be removed until the hold is released.', 'conflict');
     const rows = await tx.execute(sql`update property.documents set removed_at = now(), removed_by = ${who(actor)} where id = ${id} and removed_at is null returning id`);
     if (!rows[0]) throw new OrgError('Document not found.', 'not_found');
     await audit(tx, tenantId, actor, { type: 'property_document', id }, 'document.removed', {});

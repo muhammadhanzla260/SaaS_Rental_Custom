@@ -101,7 +101,7 @@ describe('repairs', () => {
     expect(await jobForVendor(db, 'x'.repeat(32))).toBeNull();
     await vendorScheduleJob(db, token, day(3));
     await vendorCompleteJob(db, token, 'Replaced the trap');
-    expect((await w.messages('prop_repair_update')).map((m) => m.meta.fields!['job.status'])).toEqual([expect.stringMatching(/^is scheduled for/), 'is done']);
+    expect((await w.messages('prop_repair_update')).map((m) => m.meta.fields!['job.status'])).toEqual([expect.stringMatching(/^is scheduled for/), 'is done. Please tell us in your portal if it is fixed']);
     const billId = await vendorSubmitInvoice(db, token, { amountMinor: 24_000, invoiceNumber: 'INV-7' });
     expect((await listBills(db, w.tenantId))[0]).toMatchObject({ id: billId, status: 'submitted' });
     await acceptBill(db, w.tenantId, jordan, billId);

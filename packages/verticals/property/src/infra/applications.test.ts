@@ -11,9 +11,10 @@ import { postCharge, recordManualReceipt } from './rent';
 import { uploadDocument } from './documents';
 import {
   applicationByToken, completeMoveIn, decideApplication, leaseFromApplication, listDisclosures, moveInChecklist, publicListing, publicListings, recordScreeningResult, runScreening,
-  saveDisclosure, saveListing, sendForSignature, setApplicationFee, setListingStatus, signingView, signLease, submitApplication, tickMoveInItem, withdrawApplication,
+  saveDisclosure, saveListing, sendForSignature, setApplicationFee, setListingStatus, signingView, signLease, submitApplication, tickMoveInItem, withdrawApplication, saveMoveInDetails,
 } from './applications';
 import { setPropertySetting } from './config';
+import { finalizeInspection, getInspection, saveInspection, startInspection } from './inspections';
 import { listConnections, removeConnection, saveConnection } from './connections';
 import { P } from '../domain/settings';
 
@@ -38,6 +39,8 @@ beforeAll(async () => {
   await owner.db.execute(sql`update public.tenants set verticals = array_append(verticals, 'property') where id = ${tenantId} and not 'property' = any(verticals)`);
   const bank = { institution: 'Test Bank', title: 'M and G', routingNumber: '111000025', accountNumber: '000123456' };
   await setupTrustAccounting(db, tenantId, actor, { trust: bank, operating: bank });
+  // The marketing gate (onboarding approval) has its own test; here listings publish freely.
+  await setPropertySetting(db, tenantId, actor, P.requireOnboardingApproval.key, false);
   const o = (await createCustomer(db, tenantId, actor, customerSchema.parse({ firstName: 'Olive', lastName: 'Owner', email: `olive-${run}@example.test`, address: { country: 'US' } }))).id;
   for (const code of ['A', 'B']) {
     const p = await createProperty(db, tenantId, actor, { code: `${code}${run.slice(0, 3)}`, name: `Elm ${code}`, line1: `${code} Elm`, city: 'San Antonio', region: 'TX', owners: [{ partyId: o, shareBp: 10_000 }], managementBp: 800, startsOn: '2026-01-01' });
@@ -191,6 +194,14 @@ describe('signing and move-in', () => {
     await postCharge(db, tenantId, actor, { leaseId, code: 'rent', amountMinor: 180_000, dueOn: today });
     await recordManualReceipt(db, tenantId, actor, { leaseId, amountMinor: 360_000, method: 'transfer_in', idempotencyKey: `movein-${run}` });
     c = await moveInChecklist(db, tenantId, leaseId);
+    expect(c.auto.filter((x) => !x.done).map((x) => x.key)).toEqual(['move_in_inspection', 'keys']);
+    const insp = await startInspection(db, tenantId, actor, { leaseId, kind: 'move_in' });
+    const got = (await getInspection(db, tenantId, insp))!;
+    await saveInspection(db, tenantId, actor, insp, { areas: got.areas.map((x) => ({ area: x.area, condition: 'good' as const, note: null })), safety: got.safety.map((x) => ({ item: x.item, ok: true, note: null })) });
+    await finalizeInspection(db, tenantId, actor, insp);
+    await saveMoveInDetails(db, tenantId, actor, leaseId, { keysIssued: 2, accessCodes: 'Gate 4321', utilities: [{ service: 'Electric', provider: 'CPS Energy', inTenantName: true, account: null }] });
+    c = await moveInChecklist(db, tenantId, leaseId);
+    expect(c.accessCodes).toBe('Gate 4321');
     expect(c.auto.every((x) => x.done)).toBe(true);
     await completeMoveIn(db, tenantId, actor, leaseId);
     expect((await moveInChecklist(db, tenantId, leaseId)).completedAt).not.toBeNull();

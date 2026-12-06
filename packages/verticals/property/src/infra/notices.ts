@@ -89,6 +89,23 @@ export async function notifyApproversTx(tx: Tx, tenantId: string, n: { type: 'pr
   return queued;
 }
 
+/** Queue an office alert to particular team members (the person on call, an assignee). */
+export async function notifyUsersTx(tx: Tx, tenantId: string, n: { userIds: string[]; type: 'prop_approval_needed' | 'prop_deadline'; key: string; what: string; path: string }) {
+  if (!n.userIds.length || !(await enabled(tx, n.type))) return 0;
+  const people = await tx.execute<{ id: string; name: string; email: string }>(sql`
+    select u.id, u.name, u.email::text as email from public.memberships m join public.users u on u.id = m.user_id
+    where m.tenant_id = current_setting('app.tenant_id')::uuid and m.status = 'active' and u.id = any(string_to_array(${n.userIds.join(',')}, ',')) order by u.id`);
+  let queued = 0;
+  for (const p of people) {
+    const row = await enqueueMessage(tx, tenantId, {
+      key: `prop:${n.key}:${p.id}`, type: n.type, channel: 'email', audience: 'office', toAddress: p.email, toName: p.name,
+      meta: { fields: { 'alert.what': n.what, 'alert.link': `${appUrl()}/${await slugOf(tx)}/property${n.path}` } },
+    });
+    if (row) queued++;
+  }
+  return queued;
+}
+
 /** What a lease owes right now, as text. */
 export async function balanceTextTx(tx: Tx, leaseId: string) {
   const [r] = await tx.execute<{ n: string }>(sql`select (coalesce((select sum(amount_minor) from property.charges where lease_id = ${leaseId}), 0)

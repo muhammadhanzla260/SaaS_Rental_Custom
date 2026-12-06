@@ -9,7 +9,7 @@ import { createCustomer, createDb, schema, setupOrganization, verifyWorkspaceBoo
 import { P } from '../domain/settings';
 import { setPropertySetting } from './config';
 import { chargeLateFees } from './fees';
-import { approveDisposition, listMoveOuts, markRefundSent, prepareDisposition, recordMoveOut } from './moveout';
+import { approveDisposition, listMoveOuts, markRefundSent, prepareDisposition, recordKeysAndPossession, recordMoveOut } from './moveout';
 import { clearReceipt, postCharge, recordManualReceipt } from './rent';
 import { createLease, createProperty, setupTrustAccounting } from './setup';
 
@@ -86,6 +86,8 @@ describe('move-out', () => {
     const r = await prepareDisposition(db, tenantId, a, open!.id, [{ description: 'Broken window', amountMinor: 30_000 }]);
     expect(r).toEqual({ held: 100_000, applied: 30_000, refund: 70_000, balanceDue: 0 });
     await rejectsWith(approveDisposition(db, tenantId, a, open!.id), /Someone else/);
+    await rejectsWith(approveDisposition(db, tenantId, b, open!.id), /keys returned/);
+    await recordKeysAndPossession(db, tenantId, a, open!.id, { keys: 2, returnedOn: daysAgo(2) });
     await rejectsWith(approveDisposition(db, tenantId, b, open!.id), /INSUFFICIENT_CLIENT_FUNDS/);
     await clearReceipt(db, tenantId, a, receipt);
     const owed = await balance('2000');

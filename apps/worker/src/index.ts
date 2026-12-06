@@ -27,7 +27,7 @@ import {
 import { dispatchDue } from '@rental/messaging';
 import { balanceCharger, expireLapsedHolds, reconcileStripe, syncQuickBooks } from '@rental/payments';
 import { carsEnabled, expireStaleHolds, registerCarMessages } from '@rental/cars/server';
-import { chargeMinimumFees, plaidReady, runAutopay, runPropertySchedule, syncBankFeed } from '@rental/property/server';
+import { chargeMinimumFees, escalateRepairs, plaidReady, recordDeadlines, runAutopay, runPropertySchedule, syncBankFeed } from '@rental/property/server';
 
 config({ path: resolve(import.meta.dirname, '../../../.env'), quiet: true });
 
@@ -42,7 +42,7 @@ const app = createDb(process.env.DATABASE_URL!, { max: 5 });
 const hooks = { chargeBalance: balanceCharger(app.db) };
 
 /** Jobs that run per workspace (seconds between runs). */
-const WORKSPACE_JOBS: Record<string, number> = { reconcile_payments: 900, cars_expire_holds: 60, sync_accounting: 600, verify_ledger: 86_400, property_daily: 3_600 };
+const WORKSPACE_JOBS: Record<string, number> = { reconcile_payments: 900, cars_expire_holds: 60, sync_accounting: 600, verify_ledger: 86_400, property_daily: 3_600, property_repairs: 600 };
 
 const workspaceJobHandlers: Record<string, (tenantId: string) => Promise<void>> = {
   /** Client money: balances must equal the journal lines. A difference fails the job, which logs an error. */
@@ -62,6 +62,14 @@ const workspaceJobHandlers: Record<string, (tenantId: string) => Promise<void>> 
       const feed = await syncBankFeed(app.db, tenantId);
       if (feed.added || feed.matched) console.log(`[property] ${tenantId}: ${feed.added} bank line(s), ${feed.matched} payment(s) marked deposited`);
     }
+    // Licenses expiring, complaints and application decisions past due (each alert goes once).
+    await recordDeadlines(app.db, tenantId);
+  },
+
+  /** Repairs nobody acknowledged in time, owners and vendors who did not answer (every 10 minutes: emergencies are due within the hour). */
+  property_repairs: async (tenantId) => {
+    const alerts = await escalateRepairs(app.db, tenantId);
+    if (alerts) console.log(`[property] ${tenantId}: ${alerts} repair alert(s)`);
   },
 
   /** Car holds that were never confirmed give their car back (only workspaces running car rental). */

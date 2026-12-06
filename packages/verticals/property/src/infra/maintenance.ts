@@ -13,6 +13,7 @@ import { settingTx } from './config';
 import { appUrl, dateText, notifyApproversTx, notifyPartyTx, usdText } from './notices';
 import { run } from './run';
 import { vendorBlockTx } from './vendors';
+import { ownerReplyDueTx, serviceTargetsTx } from './repair-ops';
 
 export const WO_CATEGORIES = ['plumbing', 'electrical', 'hvac', 'appliance', 'roof', 'pest', 'landscaping', 'cleaning', 'locks', 'general', 'other'] as const;
 export const WO_PRIORITIES = ['emergency', 'high', 'normal', 'low'] as const;
@@ -34,7 +35,11 @@ function member(actor: Actor): string {
 async function event(tx: Tx, tenantId: string, workOrderId: string, kind: string, body: string, by: string, visibleToTenant = false) {
   await tx.execute(sql`insert into property.work_order_events (tenant_id, work_order_id, kind, body, by_who, visible_to_tenant)
     values (${tenantId}, ${workOrderId}, ${kind}, ${body.slice(0, 4000)}, ${by}, ${visibleToTenant})`);
-  await tx.execute(sql`update property.work_orders set updated_at = now() where id = ${workOrderId}`);
+  // Anything a team member does on a job acknowledges it (the service target is about a person picking it up).
+  const staff = !by.includes(':') && kind !== 'created';
+  await tx.execute(sql`update property.work_orders set updated_at = now(),
+    acknowledged_at = case when ${staff} then coalesce(acknowledged_at, now()) else acknowledged_at end,
+    acknowledged_by = case when ${staff} then coalesce(acknowledged_by, ${by}) else acknowledged_by end where id = ${workOrderId}`);
 }
 
 type Wo = { id: string; number: string; property_id: string; lease_id: string | null; title: string; status: string; priority: string; vendor_party_id: string | null;
@@ -84,6 +89,7 @@ export async function requestApprovalsTx(tx: Tx, tenantId: string, actor: Actor,
     const [a] = await tx.execute<{ id: string }>(sql`insert into property.spend_approvals (tenant_id, subject_type, subject_id, property_id, level, amount_minor, what, requested_by)
       values (${tenantId}, ${s.subjectType}, ${s.subjectId}, ${s.propertyId}, ${level}, ${s.amountMinor}, ${s.what.slice(0, 300)}, ${by}) returning id`);
     if (level === 'owner') {
+      if (s.job) await ownerReplyDueTx(tx, s.job.workOrderId, s.propertyId, s.emergency);
       for (const owner of await ownersOf(tx, s.propertyId)) {
         await notifyPartyTx(tx, tenantId, { type: 'prop_repair_approval', partyId: owner, key: `approval:${a!.id}:${owner}`, propertyId: s.propertyId, portal: 'owner',
           fields: { 'property.name': s.job?.property ?? '', 'job.title': s.job?.title ?? s.what, 'job.number': s.job?.number ?? '', 'repair.amount': usdText(s.amountMinor) } });
@@ -175,6 +181,8 @@ export async function createWorkOrderTx(tx: Tx, tenantId: string, actor: Actor, 
   await event(tx, tenantId, id, 'created', `Reported${w.source !== 'staff' ? ` by the ${w.source}` : ''}: ${w.title}`, who(actor), true);
   await audit(tx, tenantId, actor, { type: 'work_order', id }, 'work_order.created', { number: num!.n, priority: w.priority });
   if (w.priority === 'emergency') await notifyApproversTx(tx, tenantId, { type: 'prop_approval_needed', key: `emergency:${id}`, path: `/maintenance/${id}`, what: `Emergency repair ${num!.n}: ${w.title}` });
+  // A job a team member enters is picked up already; one from a tenant or owner waits for someone to acknowledge it.
+  await serviceTargetsTx(tx, tenantId, id, { number: num!.n, title: w.title, priority: w.priority, acknowledgedBy: actor.type === 'user' && actor.userId ? actor.userId : null });
   if (w.estimateMinor) await estimateTx(tx, tenantId, actor, id, w.estimateMinor);
   return { id, number: num!.n };
 }
@@ -245,9 +253,11 @@ async function scheduleTx(tx: Tx, tenantId: string, id: string, day: string, by:
 async function completeTx(tx: Tx, tenantId: string, id: string, text: string | null, by: string) {
   const w = await loadWo(tx, id, true);
   if (w.status === 'completed' || w.status === 'cancelled') throw new OrgError('This job is already closed.', 'conflict');
-  await tx.execute(sql`update property.work_orders set status = 'completed', completed_at = now(), completion_note = ${text} where id = ${id}`);
+  const vendor = by.startsWith('vendor:');
+  await tx.execute(sql`update property.work_orders set status = 'completed', completed_at = now(), completion_note = ${text}, tenant_confirmation = null, tenant_confirmed_at = null,
+    work_done_at = case when ${vendor} then now() else coalesce(work_done_at, now()) end, work_done_note = case when ${vendor} then ${text} else coalesce(work_done_note, ${text}) end where id = ${id}`);
   await event(tx, tenantId, id, 'status', `Marked done${text ? `: ${text}` : ''}`, by, true);
-  await tellTenantTx(tx, tenantId, w, 'is done', 'done');
+  await tellTenantTx(tx, tenantId, w, 'is done. Please tell us in your portal if it is fixed', `done:${Date.now()}`);
 }
 
 export function scheduleWorkOrder(db: Db, tenantId: string, actor: Actor, id: string, day: string) {
@@ -433,7 +443,7 @@ export async function vendorRespondJob(db: Db, token: string, input: z.input<typ
     await tx.execute(sql`update property.work_orders set vendor_response = 'declined', vendor_responded_at = now(), vendor_decline_reason = ${r.reason},
       status = 'open', scheduled_on = null where id = ${w.id}`);
     await event(tx, ref.tenant_id, w.id, 'vendor', `The vendor turned the job down: ${r.reason}`, by);
-    await notifyApproversTx(tx, ref.tenant_id, { type: 'prop_approval_needed', key: `declined:${w.id}:${Date.now()}`, path: `/maintenance/${w.id}`, what: `A vendor turned down ${w.number} ${w.title}. Send it to another vendor` });
+    await notifyApproversTx(tx, ref.tenant_id, { type: 'prop_approval_needed', key: `declined:${w.id}:${Date.now()}`, path: `/maintenance/${w.id}`, what: `A vendor turned down ${w.number} ${w.title}. ${(await tx.execute<{ b: string | null }>(sql`select backup_vendor_party_id::text as b from property.work_orders where id = ${w.id}`))[0]?.b ? 'Send it to the backup vendor' : 'Send it to another vendor'}` });
   });
 }
 
@@ -467,6 +477,19 @@ export async function vendorCompleteJob(db: Db, token: string, text: string | nu
     const by = await vendorOnJob(tx, ref.work_order_id);
     await completeTx(tx, ref.tenant_id, ref.work_order_id, note.parse(text), by);
     await notifyApproversTx(tx, ref.tenant_id, { type: 'prop_approval_needed', key: `done:${ref.work_order_id}`, path: `/maintenance/${ref.work_order_id}`, what: 'A vendor marked a job done. Check it and enter the bill' });
+  });
+}
+
+/** The vendor says they are at the property (the arrival time is kept for the job record). */
+export async function vendorArrivedJob(db: Db, token: string) {
+  const ref = await activeJobRef(db, token);
+  if (!ref) throw new OrgError('This link no longer works.', 'not_found');
+  return run(db, ref.tenant_id, async (tx) => {
+    const w = await loadWo(tx, ref.work_order_id, true);
+    const by = await vendorOnJob(tx, w.id);
+    if (w.status === 'completed' || w.status === 'cancelled') throw new OrgError('This job is closed.', 'conflict');
+    await tx.execute(sql`update property.work_orders set vendor_arrived_at = now(), vendor_response = coalesce(vendor_response, 'accepted'), vendor_responded_at = coalesce(vendor_responded_at, now()) where id = ${w.id}`);
+    await event(tx, ref.tenant_id, w.id, 'vendor', 'The vendor arrived at the property', by, true);
   });
 }
 

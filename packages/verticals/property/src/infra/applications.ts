@@ -10,12 +10,13 @@ import { createHash, randomBytes } from 'node:crypto';
 import { sql } from 'drizzle-orm';
 import { z } from 'zod';
 import { customerSchema } from '@rental/core';
-import { addPartyRoleTx, audit, createCustomerTx, getFile, OrgError, readFileBytes, storeFile, type Actor, type Db, type Tx, type UploadedFile } from '@rental/db';
+import { addPartyRoleTx, audit, createCustomerTx, decryptSecret, encryptSecret, getFile, OrgError, readFileBytes, storeFile, type Actor, type Db, type Tx, type UploadedFile } from '@rental/db';
 import { P } from '../domain/settings';
 import { settingTx } from './config';
 import { appUrl, notifyApproversTx, notifyPartyTx } from './notices';
 import { renderPdf } from './pdf';
 import { eventReviewTx } from './compliance';
+import { marketingBlockTx } from './onboarding';
 import { createLeaseTx, insertChargeTx } from './setup';
 import { run, today } from './run';
 
@@ -139,6 +140,13 @@ export function setListingStatus(db: Db, tenantId: string, actor: Actor, id: str
   return run(db, tenantId, async (tx) => {
     member(actor);
     const s = z.enum(['draft', 'published', 'closed']).parse(status);
+    if (s === 'published') {
+      const [u] = await rows<{ unit_id: string; status: string }>(tx, sql`select unit_id, status from property.listings where id = ${id}`);
+      if (u && u.status !== 'published') {
+        const block = await marketingBlockTx(tx, u.unit_id);
+        if (block) throw new OrgError(block, 'invalid');
+      }
+    }
     const r = await rows<{ id: string; headline: string }>(tx, sql`update property.listings set status = ${s}, updated_at = now(),
       published_at = case when ${s} = 'published' then coalesce(published_at, now()) else published_at end where id = ${id} returning id, headline`);
     if (!r.length) throw new OrgError('Listing not found.', 'not_found');
@@ -261,11 +269,12 @@ export async function submitApplication(db: Db, slug: string, listingSlug: strin
     const [num] = await rows<{ n: string }>(tx, sql`select app_next_number('application', 'APP-', 5) as n`);
     const fee = Number(l.fee);
     const [row] = await rows<{ id: string }>(tx, sql`insert into property.applications (tenant_id, number, listing_id, property_id, party_id, details, move_in_on, monthly_income_minor,
-      disclosures, screening_consent_text, screening_consent_at, ip, fee_minor, fee_status, status_token_hash)
+      disclosures, screening_consent_text, screening_consent_at, ip, fee_minor, fee_status, status_token_hash, decision_due_on)
       values (${tenantId}, ${num!.n}, ${l.id}, ${l.property_id}, ${party.id},
         ${JSON.stringify({ currentAddress: a.currentAddress, employer: a.employer ?? null, occupants: a.occupants, pets: a.pets ?? null, message: a.message ?? null, phone: a.phone, email: a.email })}::jsonb,
         ${a.moveInOn ?? null}, ${a.monthlyIncomeMinor ?? null}, ${JSON.stringify(disclosures)}::jsonb,
-        ${a.screeningConsent ? SCREENING_CONSENT : null}, ${a.screeningConsent ? sql`now()` : null}, ${ip}, ${fee}, ${fee > 0 ? 'due' : 'none'}, ${hash(token)}) returning id`);
+        ${a.screeningConsent ? SCREENING_CONSENT : null}, ${a.screeningConsent ? sql`now()` : null}, ${ip}, ${fee}, ${fee > 0 ? 'due' : 'none'}, ${hash(token)},
+        (current_date + ${await settingTx(tx, P.decisionDays)}::int)) returning id`);
     await audit(tx, tenantId, actor, { type: 'application', id: row!.id }, 'application.submitted', { number: num!.n, listing: l.headline });
     await notifyPartyTx(tx, tenantId, { type: 'prop_application_received', partyId: party.id, key: `application:${row!.id}`, propertyId: l.property_id, portal: null,
       fields: { 'application.number': num!.n, 'listing.headline': l.headline, status_link: `${appUrl()}/apply/status/${token}` } });
@@ -294,9 +303,12 @@ export async function applicationByToken(db: Db, token: string) {
 }
 
 export function listApplications(db: Db, tenantId: string) {
-  return run(db, tenantId, (tx) => rows<{ id: string; number: string; status: string; name: string; headline: string; submitted: string; fee_status: string; screening: string | null; income: string | null; rent: string }>(tx, sql`
+  return run(db, tenantId, (tx) => rows<{ id: string; number: string; status: string; name: string; headline: string; submitted: string; fee_status: string; screening: string | null; income: string | null; rent: string;
+    decisionDue: string | null; decisionLate: boolean; refundDue: string | null; refundLate: boolean; refundedAt: string | null }>(tx, sql`
     select a.id, a.number, a.status, c.display_name as name, l.headline, a.created_at::date::text as submitted, a.fee_status, a.screening_result->>'recommendation' as screening,
-      a.monthly_income_minor::text as income, l.rent_minor::text as rent
+      a.monthly_income_minor::text as income, l.rent_minor::text as rent, a.decision_due_on::text as "decisionDue",
+      (a.status in ('submitted','screening') and a.decision_due_on < current_date) as "decisionLate", a.fee_refund_due_on::text as "refundDue",
+      (a.fee_refund_due_on is not null and a.fee_refunded_at is null and a.fee_refund_due_on < current_date) as "refundLate", a.fee_refunded_at::date::text as "refundedAt"
     from property.applications a join property.listings l on l.id = a.listing_id and l.tenant_id = a.tenant_id
     join public.customers c on c.id = a.party_id and c.tenant_id = a.tenant_id order by (a.status in ('submitted','screening','approved')) desc, a.created_at desc limit 200`));
 }
@@ -454,9 +466,23 @@ export function decideApplication(db: Db, tenantId: string, actor: Actor, id: st
     // The adverse action notice is recorded as sent only when it is really on its way (QA JG-04).
     if (usedReport && !queued) throw new OrgError('The decline notice could not be queued, so nothing was changed. Try again.', 'invalid');
     await tx.execute(sql`update property.applications set status = ${decision}, decision_reason = ${reason || null}, decided_by = ${by}, decided_at = now(),
-      adverse_action_sent_at = ${usedReport ? sql`now()` : null}, updated_at = now() where id = ${id}`);
+      adverse_action_sent_at = ${usedReport ? sql`now()` : null}, updated_at = now(),
+      fee_refund_due_on = case when ${decision === 'denied' && (await settingTx(tx, P.refundFeeWhenDeclined))} and fee_status = 'paid' and fee_minor > 0
+        then current_date + ${await settingTx(tx, P.feeRefundDays)}::int end where id = ${id}`);
     await audit(tx, tenantId, actor, { type: 'application', id }, `application.${decision}`, { adverseAction: !!usedReport });
     return { adverseAction: !!usedReport };
+  });
+}
+
+/** Record that a declined applicant's fee refund was sent. */
+export function markFeeRefunded(db: Db, tenantId: string, actor: Actor, id: string, note: string) {
+  return run(db, tenantId, async (tx) => {
+    member(actor);
+    const n = z.string().trim().min(3, 'Say how it was refunded (check number, card refund).').max(300).parse(note);
+    const r = await rows(tx, sql`update property.applications set fee_refunded_at = now(), fee_refund_note = ${n}, updated_at = now()
+      where id = ${z.uuid().parse(id)} and fee_refund_due_on is not null and fee_refunded_at is null returning id`);
+    if (!r.length) throw new OrgError('No refund is owed on this application.', 'invalid');
+    await audit(tx, tenantId, actor, { type: 'application', id }, 'application.fee_refunded');
   });
 }
 
@@ -644,8 +670,10 @@ async function checklistTx(tx: Tx, tenantId: string, leaseId: string) {
 
 /** The checks made from the records: these cannot be ticked by hand. */
 async function autoChecksTx(tx: Tx, leaseId: string): Promise<Item[]> {
-  const [s] = await rows<{ signed: boolean; disclosures: boolean; deposit: boolean; rent: boolean }>(tx, sql`
-    select exists (select 1 from property.esign_requests where lease_id = ${leaseId} and status = 'signed') as signed,
+  const [s] = await rows<{ signed: boolean; disclosures: boolean; deposit: boolean; rent: boolean; inspected: boolean; keys: boolean }>(tx, sql`
+    select exists (select 1 from property.inspections where lease_id = ${leaseId} and kind = 'move_in' and status = 'final') as inspected,
+      exists (select 1 from property.move_in_checklists where lease_id = ${leaseId} and keys_issued is not null) as keys,
+      exists (select 1 from property.esign_requests where lease_id = ${leaseId} and status = 'signed') as signed,
       exists (select 1 from property.esign_requests where lease_id = ${leaseId} and status = 'signed' and jsonb_array_length(disclosures) >= (select count(*) from property.disclosures where stage = 'lease' and active)) as disclosures,
       not exists (select 1 from property.charges c where c.lease_id = ${leaseId} and c.code = 'deposit'
         and c.amount_minor > coalesce((select sum(a.amount_minor) from property.allocations a where a.charge_id = c.id and a.reversed_at is null), 0)) as deposit,
@@ -655,13 +683,38 @@ async function autoChecksTx(tx: Tx, leaseId: string): Promise<Item[]> {
     { key: 'disclosures', label: 'Lease disclosures acknowledged', auto: true, done: s!.disclosures },
     { key: 'deposit', label: 'Security deposit paid', auto: true, done: s!.deposit },
     { key: 'first_rent', label: 'First rent paid', auto: true, done: s!.rent },
+    { key: 'move_in_inspection', label: 'Move-in inspection finished (condition and photos)', auto: true, done: s!.inspected },
+    { key: 'keys', label: 'Keys and access recorded', auto: true, done: s!.keys },
   ];
 }
 
 export function moveInChecklist(db: Db, tenantId: string, leaseId: string) {
   return run(db, tenantId, async (tx) => {
     const c = await checklistTx(tx, tenantId, leaseId);
-    return { auto: await autoChecksTx(tx, leaseId), items: c.items, completedAt: c.completed_at };
+    const [d] = await rows<{ keys: number | null; codes: string | null; utilities: Utility[] }>(tx, sql`select keys_issued as keys, access_codes_sealed as codes, utilities from property.move_in_checklists where lease_id = ${leaseId}`);
+    let accessCodes: string | null = null;
+    if (d?.codes) { try { accessCodes = decryptSecret(d.codes, undefined, `move-in:${tenantId}:${leaseId}`); } catch { accessCodes = null; } }
+    return { auto: await autoChecksTx(tx, leaseId), items: c.items, completedAt: c.completed_at, keysIssued: d?.keys ?? null, accessCodes, utilities: d?.utilities ?? [] };
+  });
+}
+
+export type Utility = { service: string; provider: string; inTenantName: boolean; account: string | null };
+const moveInDetailsSchema = z.object({
+  keysIssued: z.number().int().min(0).max(100),
+  accessCodes: z.string().trim().max(500).optional(),
+  utilities: z.array(z.object({ service: z.string().trim().min(1).max(40), provider: z.string().trim().max(80), inTenantName: z.boolean(), account: z.string().trim().max(60).nullable() })).max(10).default([]),
+});
+
+/** Keys handed over, door and gate codes (kept encrypted), and who holds each utility. */
+export function saveMoveInDetails(db: Db, tenantId: string, actor: Actor, leaseId: string, input: z.input<typeof moveInDetailsSchema>) {
+  const d = moveInDetailsSchema.parse(input);
+  return run(db, tenantId, async (tx) => {
+    member(actor);
+    const c = await checklistTx(tx, tenantId, leaseId);
+    if (c.completed_at) throw new OrgError('Move-in is already complete.', 'invalid');
+    await tx.execute(sql`update property.move_in_checklists set keys_issued = ${d.keysIssued}, utilities = ${JSON.stringify(d.utilities)}::text::jsonb,
+      access_codes_sealed = ${d.accessCodes ? encryptSecret(d.accessCodes, undefined, `move-in:${tenantId}:${leaseId}`) : null}, updated_at = now() where lease_id = ${leaseId}`);
+    await audit(tx, tenantId, actor, { type: 'lease', id: leaseId }, 'lease.move_in_details', { keys: d.keysIssued, utilities: d.utilities.length });
   });
 }
 

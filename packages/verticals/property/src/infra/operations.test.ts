@@ -7,6 +7,8 @@ import { sql } from 'drizzle-orm';
 import { customerSchema } from '@rental/core';
 import { createCustomer, createDb, schema, setupOrganization, withTenant } from '@rental/db';
 import { createLease, createProperty, setupTrustAccounting } from './setup';
+import { P } from '../domain/settings';
+import { setPropertySetting } from './config';
 import { postCharge, recordManualReceipt } from './rent';
 import { depositCheck, depositState, recordDeposit, setDepositException } from './deposits';
 import { listOwnerLeads, markReferralAsked, moveOwnerLead, createOwnerLead, submitOwnerInquiry } from './owner-leads';
@@ -39,6 +41,7 @@ beforeAll(async () => {
   await owner.db.execute(sql`insert into public.memberships (tenant_id, user_id, role, status) values (${tenantId}, ${broker.userId}, 'admin', 'active') on conflict do nothing`);
   const bank = { institution: 'Test Bank', title: 'M and G', routingNumber: '111000025', accountNumber: '000123456' };
   await setupTrustAccounting(db, tenantId, actor, { trust: bank, operating: bank });
+  await setPropertySetting(db, tenantId, actor, P.requireOnboardingApproval.key, false);
   const o = (await createCustomer(db, tenantId, actor, customerSchema.parse({ firstName: 'Olive', lastName: 'Owner', email: `olive-${run}@example.test`, address: { country: 'US' } }))).id;
   const t = (await createCustomer(db, tenantId, actor, customerSchema.parse({ firstName: 'Terry', lastName: 'Tenant', email: `terry-${run}@example.test`, address: { country: 'US' } }))).id;
   const p = await createProperty(db, tenantId, actor, { code: `O${run.slice(0, 4)}`, name: 'Elm', line1: '1 Elm', city: 'San Antonio', region: 'TX', owners: [{ partyId: o, shareBp: 10_000 }], managementBp: 800, startsOn: '2026-01-01' });
