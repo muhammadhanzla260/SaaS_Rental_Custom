@@ -90,6 +90,21 @@ export async function notifyApproversTx(tx: Tx, tenantId: string, n: { type: 'pr
 }
 
 /** Queue an office alert to particular team members (the person on call, an assignee). */
+/**
+ * Of these approver-alert keys, the ones every current approver has already been sent: a daily job
+ * skips them in one query instead of trying each again (QA AC-G-04).
+ */
+export async function alreadyAlertedTx(tx: Tx, keys: string[]): Promise<Set<string>> {
+  if (!keys.length) return new Set();
+  const people = await tx.execute<{ id: string }>(sql`select m.user_id as id from public.memberships m
+    where m.tenant_id = current_setting('app.tenant_id')::uuid and m.status = 'active' and m.role in ('owner', 'admin')`);
+  if (!people.length) return new Set(keys);
+  const want = keys.flatMap((k) => people.map((p) => `prop:${k}:${p.id}`));
+  const have = new Set((await tx.execute<{ k: string }>(sql`select idempotency_key as k from public.messages
+    where tenant_id = current_setting('app.tenant_id')::uuid and idempotency_key in (select jsonb_array_elements_text(${JSON.stringify(want)}::text::jsonb))`)).map((r) => r.k));
+  return new Set(keys.filter((k) => people.every((p) => have.has(`prop:${k}:${p.id}`))));
+}
+
 export async function notifyUsersTx(tx: Tx, tenantId: string, n: { userIds: string[]; type: 'prop_approval_needed' | 'prop_deadline'; key: string; what: string; path: string }) {
   if (!n.userIds.length || !(await enabled(tx, n.type))) return 0;
   const people = await tx.execute<{ id: string; name: string; email: string }>(sql`

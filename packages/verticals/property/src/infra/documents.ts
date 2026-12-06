@@ -156,6 +156,19 @@ export function listDocuments(db: Db, tenantId: string, filter: { subjectType?: 
     order by d.created_at desc limit 500`)));
 }
 
+/** Titles of the documents on many leases at once, for evidence pickers (one query: QA AC-G-03). */
+export function leaseDocumentChoices(db: Db, tenantId: string, leaseIds: string[]) {
+  return run(db, tenantId, async (tx) => {
+    const out = new Map<string, { id: string; title: string }[]>();
+    if (!leaseIds.length) return out;
+    const list = await tx.execute<{ id: string; title: string; lease: string }>(sql`select d.id, d.title, d.subject_id as lease from property.documents d
+      where d.removed_at is null and d.subject_type = 'lease' and d.subject_id = any(string_to_array(${leaseIds.join(',')}, ',')::uuid[])
+      order by d.created_at desc limit 5000`);
+    for (const d of list) out.set(d.lease, [...(out.get(d.lease) ?? []), { id: d.id, title: d.title }]);
+    return out;
+  });
+}
+
 /** Documents shared with this owner or tenant. Row-level security decides which. */
 export function portalDocuments(db: Db, tenantId: string, kind: PortalKind, partyId: string) {
   return asPortal(db, tenantId, kind, partyId, async (tx) => Array.from(await tx.execute<{ id: string; title: string; kind: DocumentKind; property: string | null; at: string }>(sql`

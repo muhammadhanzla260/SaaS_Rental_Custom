@@ -1,4 +1,4 @@
-import { DEDUCTION_CATEGORIES, DEDUCTION_LABELS, leaseChoices, listDocuments, listMoveOuts } from '@rental/property/server';
+import { DEDUCTION_CATEGORIES, DEDUCTION_LABELS, leaseChoices, leaseDocumentChoices, listMoveOuts } from '@rental/property/server';
 import Link from 'next/link';
 import { Card, EmptyState, Notice, PageTitle, Pill } from '@/components/kit/core';
 import { approveDepositAction, moveOutAction, refundSentAction } from '@/server/actions/property';
@@ -17,7 +17,7 @@ export default async function MoveOutPage({ params }: { params: Promise<{ tenant
   const [leases, moves] = await Promise.all([leaseChoices(db, ctx.tenant.id), listMoveOuts(db, ctx.tenant.id)]);
   const money = ctx.can('property.money');
   const manage = ctx.can('property.manage');
-  const docsByLease = new Map(await Promise.all(moves.filter((m) => m.status !== 'approved').map(async (m) => [m.leaseId, await listDocuments(db, ctx.tenant.id, { subjectType: 'lease', subjectId: m.leaseId })] as const)));
+  const docsByLease = await leaseDocumentChoices(db, ctx.tenant.id, moves.filter((m) => m.status !== 'approved').map((m) => m.leaseId));
   const sel = 'h-9 rounded-md border border-line bg-surface px-2 text-sm';
 
   const record = ctx.can('property.manage') && leases.length > 0 && (

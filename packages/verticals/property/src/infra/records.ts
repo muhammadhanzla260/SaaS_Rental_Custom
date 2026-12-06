@@ -9,7 +9,7 @@ import { z } from 'zod';
 import { audit, OrgError, type Actor, type Db, type Tx } from '@rental/db';
 import { P } from '../domain/settings';
 import { settingTx } from './config';
-import { notifyApproversTx } from './notices';
+import { alreadyAlertedTx, notifyApproversTx } from './notices';
 import { run, today } from './run';
 
 const rows = async <T>(tx: Tx, q: ReturnType<typeof sql>) => Array.from(await tx.execute(q)) as T[];
@@ -400,21 +400,24 @@ export function listDisposals(db: Db, tenantId: string) {
     from property.disposal_log d left join public.users u on u.id = d.disposed_by order by d.disposed_on desc limit 100`));
 }
 
-/** Expiring licenses and late records, for the worker's daily alerts. */
+/** Expiring licenses and late records, for the worker's daily alerts. Records already alerted are skipped in one query. */
 export function recordDeadlines(db: Db, tenantId: string) {
   return run(db, tenantId, async (tx) => {
-    let n = 0;
+    const due: { key: string; path: string; what: string }[] = [];
     for (const l of await rows<{ id: string; kind: string; holder: string; expires: string; expired: boolean }>(tx, sql`select id, kind, holder, expires_on::text as expires, expires_on < current_date as expired
-      from property.license_records where expires_on < current_date + 60`)) {
-      n += await notifyApproversTx(tx, tenantId, { type: 'prop_deadline', key: `license:${l.id}:${l.expires}:${l.expired ? 'late' : 'soon'}`, path: '/records#licenses',
+      from property.license_records where expires_on < current_date + 60 limit 2000`)) {
+      due.push({ key: `license:${l.id}:${l.expires}:${l.expired ? 'late' : 'soon'}`, path: '/records#licenses',
         what: `${LICENSE_LABELS[l.kind as keyof typeof LICENSE_LABELS]} for ${l.holder} ${l.expired ? 'expired' : 'expires'} ${l.expires}` });
     }
-    for (const c of await rows<{ id: string; from_name: string; due: string }>(tx, sql`select id, from_name, response_due_on::text as due from property.complaints where status = 'open' and response_due_on < current_date`)) {
-      n += await notifyApproversTx(tx, tenantId, { type: 'prop_deadline', key: `complaint-late:${c.id}`, path: '/records#complaints', what: `The complaint from ${c.from_name} was due ${c.due}` });
+    for (const c of await rows<{ id: string; from_name: string; due: string }>(tx, sql`select id, from_name, response_due_on::text as due from property.complaints where status = 'open' and response_due_on < current_date limit 2000`)) {
+      due.push({ key: `complaint-late:${c.id}`, path: '/records#complaints', what: `The complaint from ${c.from_name} was due ${c.due}` });
     }
-    for (const a of await rows<{ id: string; number: string; due: string }>(tx, sql`select id, number, decision_due_on::text as due from property.applications where status in ('submitted','screening') and decision_due_on < current_date`)) {
-      n += await notifyApproversTx(tx, tenantId, { type: 'prop_deadline', key: `decision-late:${a.id}`, path: `/leasing/applications/${a.id}`, what: `Application ${a.number} needed a decision by ${a.due}` });
+    for (const a of await rows<{ id: string; number: string; due: string }>(tx, sql`select id, number, decision_due_on::text as due from property.applications where status in ('submitted','screening') and decision_due_on < current_date limit 2000`)) {
+      due.push({ key: `decision-late:${a.id}`, path: `/leasing/applications/${a.id}`, what: `Application ${a.number} needed a decision by ${a.due}` });
     }
+    const sent = await alreadyAlertedTx(tx, due.map((d) => d.key));
+    let n = 0;
+    for (const d of due) if (!sent.has(d.key)) n += await notifyApproversTx(tx, tenantId, { type: 'prop_deadline', ...d });
     return n;
   });
 }
@@ -429,5 +432,5 @@ export function teamMembers(db: Db, tenantId: string) {
 export function partiesForRecords(db: Db, tenantId: string) {
   return run(db, tenantId, (tx) => rows<{ id: string; name: string; roles: string }>(tx, sql`select c.id, c.display_name as name, string_agg(distinct r.role, ', ' order by r.role) as roles
     from public.customers c join platform.party_roles r on r.party_id = c.id and r.tenant_id = c.tenant_id and r.role in ('owner','tenant','applicant') and r.until is null
-    group by c.id, c.display_name order by c.display_name limit 500`));
+    group by c.id, c.display_name order by c.display_name limit 3000`));
 }

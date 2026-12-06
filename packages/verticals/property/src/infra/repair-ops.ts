@@ -134,44 +134,60 @@ export async function ownerReplyDueTx(tx: Tx, workOrderId: string, propertyId: s
 
 /**
  * Hourly from the worker: jobs nobody acknowledged in time, owners who did not answer, vendors who did
- * not accept. Each alert goes once per job and cause.
+ * not accept. Each alert goes once per job and cause. Each job is handled in its own short transaction,
+ * re-checked under a row lock it skips if someone is working on the job (QA AC-G-05), so a backlog
+ * clears in one run and an acknowledgement is never held up.
  */
-export function escalateRepairs(db: Db, tenantId: string) {
-  return run(db, tenantId, async (tx) => {
-    let alerts = 0;
-    const oncall = await onCallTx(tx);
-    const late = await rows<{ id: string; number: string; title: string; priority: string }>(tx, sql`select id, number, title, priority from property.work_orders
-      where acknowledged_at is null and escalated_at is null and ack_due_at < now() and status not in ('completed','cancelled') limit 100`);
-    for (const w of late) {
+export async function escalateRepairs(db: Db, tenantId: string) {
+  const ACK = sql`w.acknowledged_at is null and w.escalated_at is null and w.ack_due_at < now() and w.status not in ('completed','cancelled')`;
+  const OWNER = sql`w.owner_reply_due_at < now() and w.owner_escalated_at is null and w.status not in ('completed','cancelled')
+    and exists (select 1 from property.spend_approvals a where a.subject_type = 'work_order' and a.subject_id = w.id and a.level = 'owner' and a.status = 'pending')`;
+  const vendorLate = (hours: number) => sql`w.status = 'assigned' and w.vendor_response is null and w.vendor_arrived_at is null and w.vendor_escalated_at is null
+    and (select max(e.created_at) from property.work_order_events e where e.work_order_id = w.id and e.kind = 'assigned')
+        < now() - make_interval(mins => (case when w.priority = 'emergency' then ${hours * 15} else ${hours * 60} end)::int)`;
+  const plan = await run(db, tenantId, async (tx) => {
+    const hours = await settingTx(tx, P.vendorReplyHours);
+    const ids = async (cond: ReturnType<typeof sql>) => (await rows<{ id: string }>(tx, sql`select w.id from property.work_orders w where ${cond} limit 1000`)).map((r) => r.id);
+    return { hours, ack: await ids(ACK), owner: await ids(OWNER), vendor: await ids(vendorLate(hours)) };
+  });
+  const one = (id: string, cond: ReturnType<typeof sql>, fn: (tx: Tx, w: { id: string; number: string; title: string; priority: string; backup: boolean }) => Promise<number>) =>
+    run(db, tenantId, async (tx) => {
+      const [w] = await rows<{ id: string; number: string; title: string; priority: string; backup: boolean }>(tx, sql`select w.id, w.number, w.title, w.priority,
+        w.backup_vendor_party_id is not null as backup from property.work_orders w where w.id = ${id} and ${cond} for update skip locked`);
+      return w ? fn(tx, w) : 0;
+    });
+  let alerts = 0;
+  for (const id of plan.ack) {
+    alerts += await one(id, ACK, async (tx, w) => {
+      const oncall = await onCallTx(tx);
       const what = `${w.priority === 'emergency' ? 'Emergency' : 'Repair'} ${w.number} (${w.title}) was not acknowledged in time`;
       // The person on call gets one alert even when they are also an approver (QA JG-G-13).
-      alerts += await notifyApproversTx(tx, tenantId, { type: 'prop_deadline', key: `ack-late:${w.id}`, path: `/maintenance/${w.id}`, what, skipUser: oncall?.userId ?? null });
-      if (oncall) alerts += await notifyUsersTx(tx, tenantId, { userIds: [oncall.userId], type: 'prop_deadline', key: `ack-late-oncall:${w.id}`, path: `/maintenance/${w.id}`, what });
+      let n = await notifyApproversTx(tx, tenantId, { type: 'prop_deadline', key: `ack-late:${w.id}`, path: `/maintenance/${w.id}`, what, skipUser: oncall?.userId ?? null });
+      if (oncall) n += await notifyUsersTx(tx, tenantId, { userIds: [oncall.userId], type: 'prop_deadline', key: `ack-late-oncall:${w.id}`, path: `/maintenance/${w.id}`, what });
       await tx.execute(sql`update property.work_orders set escalated_at = now() where id = ${w.id}`);
       await eventTx(tx, tenantId, w.id, 'status', 'Not acknowledged in time: the approvers and the person on call were alerted', 'system');
-    }
-    const owners = await rows<{ id: string; number: string; title: string; priority: string }>(tx, sql`select w.id, w.number, w.title, w.priority from property.work_orders w
-      where w.owner_reply_due_at < now() and w.owner_escalated_at is null and w.status not in ('completed','cancelled')
-        and exists (select 1 from property.spend_approvals a where a.subject_type = 'work_order' and a.subject_id = w.id and a.level = 'owner' and a.status = 'pending') limit 100`);
-    for (const w of owners) {
+      return n;
+    });
+  }
+  for (const id of plan.owner) {
+    alerts += await one(id, OWNER, async (tx, w) => {
       const skip = w.priority === 'emergency' ? ' If it cannot wait, the emergency rule in Property settings lets you go ahead and tell the owner.' : '';
-      alerts += await notifyApproversTx(tx, tenantId, { type: 'prop_deadline', key: `owner-late:${w.id}`, path: `/maintenance/${w.id}`, what: `The owner has not answered the spending request for ${w.number} (${w.title}). Call them and record their answer.${skip}` });
+      const n = await notifyApproversTx(tx, tenantId, { type: 'prop_deadline', key: `owner-late:${w.id}`, path: `/maintenance/${w.id}`, what: `The owner has not answered the spending request for ${w.number} (${w.title}). Call them and record their answer.${skip}` });
       await tx.execute(sql`update property.work_orders set owner_escalated_at = now() where id = ${w.id}`);
       await eventTx(tx, tenantId, w.id, 'status', 'The owner did not answer in time: the office was asked to call', 'system');
-    }
-    const hours = await settingTx(tx, P.vendorReplyHours);
-    const vendors = await rows<{ id: string; number: string; title: string; backup: boolean }>(tx, sql`select w.id, w.number, w.title, w.backup_vendor_party_id is not null as backup from property.work_orders w
-      where w.status = 'assigned' and w.vendor_response is null and w.vendor_arrived_at is null and w.vendor_escalated_at is null
-        and (select max(e.created_at) from property.work_order_events e where e.work_order_id = w.id and e.kind = 'assigned')
-            < now() - make_interval(mins => (case when w.priority = 'emergency' then ${hours * 15} else ${hours * 60} end)::int) limit 100`);
-    for (const w of vendors) {
+      return n;
+    });
+  }
+  for (const id of plan.vendor) {
+    alerts += await one(id, vendorLate(plan.hours), async (tx, w) => {
       // Once per send: a new send to a vendor clears vendor_escalated_at (QA JG-G-13).
-      alerts += await notifyApproversTx(tx, tenantId, { type: 'prop_deadline', key: `vendor-late:${w.id}:${Date.now()}`, path: `/maintenance/${w.id}`,
+      const n = await notifyApproversTx(tx, tenantId, { type: 'prop_deadline', key: `vendor-late:${w.id}:${Date.now()}`, path: `/maintenance/${w.id}`,
         what: `The vendor has not accepted ${w.number} (${w.title}).${w.backup ? ' Send it to the backup vendor.' : ' Call them or send it to another vendor.'}` });
       await tx.execute(sql`update property.work_orders set vendor_escalated_at = now() where id = ${w.id}`);
-    }
-    return alerts;
-  });
+      return n;
+    });
+  }
+  return alerts;
 }
 
 // ---------------------------------------------------------------- backup vendor

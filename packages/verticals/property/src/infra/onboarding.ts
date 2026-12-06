@@ -297,96 +297,137 @@ export function startOwnerOnboarding(db: Db, tenantId: string, actor: Actor, pro
   });
 }
 
-async function propertyOfTx(tx: Tx, c: { subject_type: string; subject_id: string }) {
-  if (c.subject_type === 'property') return c.subject_id;
-  return (await rows<{ p: string }>(tx, sql`select property_id as p from property.units where id = ${c.subject_id}`))[0]?.p ?? null;
-}
+type Lead = { id: string; recommended: string | null; proposal_at: string | null; iabs: string | null };
+/** What the automatic items read, gathered for many checklists in a fixed number of queries (QA AC-G-01). */
+type Facts = {
+  lead?: Lead; agreementBp?: number; reserveTarget: number; reserveHeld: number; onboardingInspection?: string;
+  disposition?: { lease_id: string; keys: number | null; possession: string | null }; moveOutInspection?: string; openJobs: number;
+};
 
-/** The signed lead for this property's owners (newest), for the lead-based items. */
-async function leadForPropertyTx(tx: Tx, propertyId: string) {
-  return (await rows<{ id: string; recommended: string | null; proposal_at: string | null; iabs: string | null }>(tx, sql`
-    select o.id, o.recommended_rent_minor::text as recommended, o.proposal_at::text, o.iabs_given_at::text as iabs from property.owner_leads o
-    where o.owner_party_id in (select s.owner_party_id from property.ownership_shares s join property.ownership_sets os on os.id = s.ownership_set_id and os.tenant_id = s.tenant_id
-                               where os.property_id = ${propertyId} and os.effective @> current_date)
-    order by o.signed_at desc nulls last, o.created_at desc limit 1`))[0];
+async function factsTx(tx: Tx, cs: Row[]): Promise<Map<string, Facts>> {
+  const out = new Map<string, Facts>(cs.map((c) => [c.id, { reserveTarget: 0, reserveHeld: 0, openJobs: 0 }]));
+  if (!cs.length) return out;
+  const props = [...new Set(cs.map((c) => c.property_id).filter(Boolean))];
+  const open = cs.filter((c) => c.status === 'open');
+  const openProps = [...new Set(open.map((c) => c.property_id).filter(Boolean))];
+  const units = [...new Set(open.filter((c) => c.subject_type === 'unit').map((c) => c.subject_id))];
+  const arr = (a: string[]) => sql`string_to_array(${a.join(',') || ''}, ',')::uuid[]`;
+  const leads = props.length ? await rows<Lead & { property_id: string }>(tx, sql`
+    select distinct on (os.property_id) os.property_id, o.id, o.recommended_rent_minor::text as recommended, o.proposal_at::text, o.iabs_given_at::text as iabs
+    from property.ownership_sets os join property.ownership_shares s on s.ownership_set_id = os.id and s.tenant_id = os.tenant_id
+    join property.owner_leads o on o.owner_party_id = s.owner_party_id and o.tenant_id = s.tenant_id
+    where os.property_id = any(${arr(props)}) and os.effective @> current_date
+    order by os.property_id, o.signed_at desc nulls last, o.created_at desc`) : [];
+  const agreements = openProps.length ? await rows<{ property_id: string; bp: number; target: string }>(tx, sql`
+    select distinct on (property_id) property_id, management_bp as bp, coalesce(reserve_target_minor, 0)::text as target from property.management_agreements
+    where property_id = any(${arr(openProps)}) and status = 'active' and term @> current_date order by property_id`) : [];
+  const held = openProps.length ? await rows<{ property_id: string; held: string }>(tx, sql`
+    select j.subject_id as property_id, sum(j.credit_minor - j.debit_minor)::text as held from platform.journal_lines j
+    join platform.ledger_accounts a on a.tenant_id = j.tenant_id and a.id = j.account_id and a.code = '2000'
+    where j.subject_type = 'property' and j.subject_id = any(${arr(openProps)}) group by j.subject_id`) : [];
+  const inspections = openProps.length ? await rows<{ property_id: string; on: string }>(tx, sql`
+    select distinct on (property_id) property_id, inspected_on::text as on from property.inspections
+    where property_id = any(${arr(openProps)}) and kind = 'onboarding' and status = 'final' order by property_id, inspected_on desc`) : [];
+  const dispositions = units.length ? await rows<{ unit_id: string; lease_id: string; keys: number | null; possession: string | null; mo: string | null }>(tx, sql`
+    select distinct on (l.unit_id) l.unit_id, d.lease_id, d.keys_returned as keys, d.possession_confirmed_at::text as possession,
+      (select i.inspected_on::text from property.inspections i where i.lease_id = d.lease_id and i.kind = 'move_out' and i.status = 'final' limit 1) as mo
+    from property.deposit_dispositions d join property.leases l on l.id = d.lease_id and l.tenant_id = d.tenant_id
+    where l.unit_id = any(${arr(units)}) order by l.unit_id, d.surrendered_on desc`) : [];
+  const turnovers = open.filter((c) => c.kind === 'turnover');
+  const jobs = turnovers.length ? await rows<{ id: string; n: number }>(tx, sql`
+    select c.id, (select count(*)::int from property.work_orders w where w.property_id = c.property_id and w.status not in ('completed','cancelled') and w.created_at >= c.created_at) as n
+    from (select unnest(${arr(turnovers.map((c) => c.id))}) as id, unnest(${arr(turnovers.map((c) => c.property_id))}) as property_id,
+                 unnest(string_to_array(${turnovers.map((c) => c.created_at).join('|')}, '|')::timestamptz[]) as created_at) c`) : [];
+  const by = <T extends Record<string, unknown>>(list: T[], k: keyof T) => new Map(list.map((r) => [r[k] as string, r]));
+  const L = by(leads, 'property_id'), A = by(agreements, 'property_id'), H = by(held, 'property_id'), I = by(inspections, 'property_id'), D = by(dispositions, 'unit_id'), J = by(jobs, 'id');
+  for (const c of cs) {
+    const f = out.get(c.id)!;
+    f.lead = L.get(c.property_id);
+    const a = A.get(c.property_id);
+    if (a) { f.agreementBp = a.bp; f.reserveTarget = Number(a.target); }
+    f.reserveHeld = Number(H.get(c.property_id)?.held ?? 0);
+    f.onboardingInspection = I.get(c.property_id)?.on;
+    const d = c.subject_type === 'unit' ? D.get(c.subject_id) : undefined;
+    if (d) { f.disposition = { lease_id: d.lease_id, keys: d.keys, possession: d.possession }; f.moveOutInspection = d.mo ?? undefined; }
+    f.openJobs = J.get(c.id)?.n ?? 0;
+  }
+  return out;
 }
 
 /** Live state of the automatic items, worded for the person reading the checklist. */
-async function autoStateTx(tx: Tx, c: Row, key: AutoKey): Promise<{ done: boolean; detail: string }> {
-  const propertyId = c.property_id;
+function autoState(f: Facts, key: AutoKey): { done: boolean; detail: string } {
   switch (key) {
     case 'lead_comps': case 'lead_proposal': case 'lead_iabs': {
-      const l = await leadForPropertyTx(tx, propertyId);
+      const l = f.lead;
       if (!l) return { done: false, detail: 'No signed owner lead for this property: record it on the lead, or mark not needed with a reason.' };
       if (key === 'lead_comps') return l.recommended ? { done: true, detail: `Recommended ${usdText(l.recommended)}` } : { done: false, detail: 'Add comparable homes on the owner lead.' };
       if (key === 'lead_proposal') return l.proposal_at ? { done: true, detail: `Sent ${l.proposal_at.slice(0, 10)}` } : { done: false, detail: 'Issue and send the proposal from the owner lead.' };
       return l.iabs ? { done: true, detail: `Given ${l.iabs.slice(0, 10)}` } : { done: false, detail: 'Record the IABS notice on the owner lead.' };
     }
-    case 'agreement': {
-      const [a] = await rows<{ bp: number }>(tx, sql`select management_bp as bp from property.management_agreements where property_id = ${propertyId} and status = 'active' and term @> current_date limit 1`);
-      return a ? { done: true, detail: `Active, ${pctText(a.bp)} fee` } : { done: false, detail: 'Add the management agreement on the property.' };
-    }
+    case 'agreement':
+      return f.agreementBp !== undefined ? { done: true, detail: `Active, ${pctText(f.agreementBp)} fee` } : { done: false, detail: 'Add the management agreement on the property.' };
     case 'reserve': {
-      const [r] = await rows<{ target: string; held: string }>(tx, sql`select coalesce((select reserve_target_minor from property.management_agreements where property_id = ${propertyId} and status = 'active' and term @> current_date limit 1), 0)::text as target,
-        coalesce((select sum(j.credit_minor - j.debit_minor) from platform.journal_lines j join platform.ledger_accounts a on a.tenant_id = j.tenant_id and a.id = j.account_id and a.code = '2000'
-                  where j.subject_type = 'property' and j.subject_id = ${propertyId}), 0)::text as held`);
-      const target = Number(r!.target), held = Number(r!.held);
+      const target = f.reserveTarget, held = f.reserveHeld;
       if (!target) return { done: true, detail: 'No reserve required by the agreement' };
       return held >= target ? { done: true, detail: `${usdText(held)} held, target ${usdText(target)}` } : { done: false, detail: `${usdText(held)} held of ${usdText(target)}: ask the owner for a contribution (Maintenance > Owner money).` };
     }
-    case 'inspection_onboarding': {
-      const [i] = await rows<{ on: string }>(tx, sql`select inspected_on::text as on from property.inspections where property_id = ${propertyId} and kind = 'onboarding' and status = 'final' order by inspected_on desc limit 1`);
-      return i ? { done: true, detail: `Finished ${i.on}` } : { done: false, detail: 'Do the onboarding inspection and mark it final.' };
-    }
-    case 'inspection_move_out': case 'keys_back': case 'repairs_closed': {
-      const [d] = await rows<{ lease_id: string; keys: number | null; possession: string | null }>(tx, sql`select d.lease_id, d.keys_returned as keys, d.possession_confirmed_at::text as possession
-        from property.deposit_dispositions d join property.leases l on l.id = d.lease_id and l.tenant_id = d.tenant_id where l.unit_id = ${c.subject_id} order by d.surrendered_on desc limit 1`);
-      if (key === 'keys_back') return d?.possession ? { done: true, detail: `${d.keys ?? 0} key(s) back; possession confirmed` } : { done: false, detail: 'Record the keys and possession on Move-out.' };
-      if (key === 'inspection_move_out') {
-        const [i] = d ? await rows<{ on: string }>(tx, sql`select inspected_on::text as on from property.inspections where lease_id = ${d.lease_id} and kind = 'move_out' and status = 'final' limit 1`) : [];
-        return i ? { done: true, detail: `Finished ${i.on}` } : { done: false, detail: 'Do the move-out inspection and mark it final.' };
-      }
-      const [w] = await rows<{ n: number }>(tx, sql`select count(*)::int as n from property.work_orders where property_id = ${propertyId} and status not in ('completed','cancelled') and created_at >= ${c.created_at}::timestamptz`);
-      return w!.n ? { done: false, detail: `${w!.n} repair job(s) still open` } : { done: true, detail: 'No open repair jobs since the turnover started' };
-    }
+    case 'inspection_onboarding':
+      return f.onboardingInspection ? { done: true, detail: `Finished ${f.onboardingInspection}` } : { done: false, detail: 'Do the onboarding inspection and mark it final.' };
+    case 'keys_back':
+      return f.disposition?.possession ? { done: true, detail: `${f.disposition.keys ?? 0} key(s) back; possession confirmed` } : { done: false, detail: 'Record the keys and possession on Move-out.' };
+    case 'inspection_move_out':
+      return f.moveOutInspection ? { done: true, detail: `Finished ${f.moveOutInspection}` } : { done: false, detail: 'Do the move-out inspection and mark it final.' };
+    case 'repairs_closed':
+      return f.openJobs ? { done: false, detail: `${f.openJobs} repair job(s) still open` } : { done: true, detail: 'No open repair jobs since the turnover started' };
   }
 }
 
 export type ChecklistView = Omit<Row, 'items'> & { items: (CheckItem & { detail?: string })[]; ready: boolean; subject: string; leadId: string | null };
 
+/** Checklists with their property and subject name in one query. */
+const base = sql`select c.id, c.kind, c.subject_type, c.subject_id, c.title, c.items, c.status, c.approved_by, c.approved_at::text, c.created_by, c.created_at::text,
+    coalesce(p.id, up.id) as property_id, coalesce(p.name, up.name || ' · ' || u.label, '') as subject
+  from property.checklists c
+  left join property.properties p on c.subject_type = 'property' and p.id = c.subject_id and p.tenant_id = c.tenant_id
+  left join property.units u on c.subject_type = 'unit' and u.id = c.subject_id and u.tenant_id = c.tenant_id
+  left join property.properties up on up.id = u.property_id and up.tenant_id = u.tenant_id`;
+
 async function loadTx(tx: Tx, id: string, lock = false) {
-  const [c] = await rows<Omit<Row, 'property_id'>>(tx, sql`select id, kind, subject_type, subject_id, title, items, status, approved_by, approved_at::text, created_by, created_at::text
-    from property.checklists where id = ${z.uuid().parse(id)} ${lock ? sql`for update` : sql``}`);
+  const [c] = await rows<Row & { subject: string }>(tx, sql`${base} where c.id = ${z.uuid().parse(id)} ${lock ? sql`for update of c` : sql``}`);
   if (!c) throw new OrgError('Checklist not found.', 'not_found');
-  const propertyId = await propertyOfTx(tx, c);
-  return { ...c, property_id: propertyId! } as Row;
+  return c;
 }
 
-async function viewTx(tx: Tx, c: Row): Promise<ChecklistView> {
-  const items = [];
-  for (const i of c.items) {
-    if (i.auto && !i.na && c.status === 'open') {
-      const s = await autoStateTx(tx, c, i.auto);
-      items.push({ ...i, done: s.done, detail: s.detail });
-    } else items.push(i);
-  }
-  const [s] = await rows<{ name: string }>(tx, c.subject_type === 'property'
-    ? sql`select name from property.properties where id = ${c.subject_id}`
-    : sql`select p.name || ' · ' || u.label as name from property.units u join property.properties p on p.id = u.property_id and p.tenant_id = u.tenant_id where u.id = ${c.subject_id}`);
-  const lead = c.kind === 'owner_onboarding' ? await leadForPropertyTx(tx, c.property_id) : undefined;
-  return { ...c, items, ready: items.every((i) => i.done || i.na), subject: s?.name ?? '', leadId: lead?.id ?? null };
+function view(c: Row & { subject: string }, f: Facts): ChecklistView {
+  const items = c.items.map((i) => {
+    if (!(i.auto && !i.na && c.status === 'open')) return i;
+    const s = autoState(f, i.auto);
+    return { ...i, done: s.done, detail: s.detail };
+  });
+  return { ...c, items, ready: items.every((i) => i.done || i.na), leadId: c.kind === 'owner_onboarding' ? f.lead?.id ?? null : null };
+}
+
+async function viewTx(tx: Tx, c: Row & { subject: string }): Promise<ChecklistView> {
+  return view(c, (await factsTx(tx, [c])).get(c.id)!);
 }
 
 export function getChecklist(db: Db, tenantId: string, id: string) {
   return run(db, tenantId, async (tx) => viewTx(tx, await loadTx(tx, id)));
 }
 
-export function listChecklists(db: Db, tenantId: string, kind?: ChecklistKind) {
+/**
+ * Every open checklist, and the most recent approved ones (approvedTotal says how many there are in all),
+ * in a fixed number of queries however many there are.
+ */
+export function listChecklists(db: Db, tenantId: string, kind?: ChecklistKind, approvedLimit = 100) {
   return run(db, tenantId, async (tx) => {
-    const list = await rows<{ id: string }>(tx, sql`select id from property.checklists ${kind ? sql`where kind = ${kind}` : sql``} order by (status = 'approved'), created_at desc limit 200`);
-    const out: ChecklistView[] = [];
-    for (const r of list) out.push(await viewTx(tx, await loadTx(tx, r.id)));
-    return out;
+    const k = kind ? sql`and c.kind = ${kind}` : sql``;
+    const open = await rows<Row & { subject: string }>(tx, sql`${base} where c.status = 'open' ${k} order by c.created_at desc limit 2000`);
+    const approved = await rows<Row & { subject: string }>(tx, sql`${base} where c.status = 'approved' ${k} order by c.approved_at desc limit ${approvedLimit}`);
+    const [n] = await rows<{ n: number }>(tx, sql`select count(*)::int as n from property.checklists c where c.status = 'approved' ${k}`);
+    const all = [...open, ...approved];
+    const facts = await factsTx(tx, all);
+    return { rows: all.map((c) => view(c, facts.get(c.id)!)), approvedTotal: n!.n, approvedShown: approved.length };
   });
 }
 
@@ -467,6 +508,6 @@ export function recordLeadIabs(db: Db, tenantId: string, actor: Actor, leadId: s
 /** Properties with no onboarding at all yet, to start one. */
 export function propertiesWithoutOnboarding(db: Db, tenantId: string) {
   return run(db, tenantId, (tx) => rows<{ id: string; name: string }>(tx, sql`select p.id, p.name from property.properties p
-    where not exists (select 1 from property.checklists c where c.kind = 'owner_onboarding' and c.subject_id = p.id) order by p.name limit 200`));
+    where not exists (select 1 from property.checklists c where c.kind = 'owner_onboarding' and c.subject_id = p.id) order by p.name limit 5000`));
 }
 

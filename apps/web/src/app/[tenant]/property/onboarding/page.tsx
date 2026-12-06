@@ -12,7 +12,7 @@ export const metadata = { title: 'Onboarding and turnover' };
 export default async function OnboardingPage({ params }: { params: Promise<{ tenant: string }> }) {
   const { tenant: slug } = await params;
   const ctx = await pageContext(slug, 'property.view');
-  const [lists, fresh] = await Promise.all([listChecklists(db, ctx.tenant.id), propertiesWithoutOnboarding(db, ctx.tenant.id)]);
+  const [{ rows: lists, approvedTotal, approvedShown }, fresh] = await Promise.all([listChecklists(db, ctx.tenant.id), propertiesWithoutOnboarding(db, ctx.tenant.id)]);
   const manage = ctx.can('property.manage');
   const onboarding = lists.filter((c) => c.kind === 'owner_onboarding');
   const turnover = lists.filter((c) => c.kind === 'turnover');
@@ -52,6 +52,7 @@ export default async function OnboardingPage({ params }: { params: Promise<{ ten
         <CardHeader title={`Turnover (${turnover.length})`} sub="Starts by itself when a tenant moves out. The home cannot be re-listed until it is approved." />
         {turnover.length === 0 ? <EmptyState title="No homes in turnover" /> : <ul className="mt-2">{turnover.map((c) => <Row key={c.id} c={c} />)}</ul>}
       </Card>
+      {approvedTotal > approvedShown && <p className="text-sm text-fg-3">Showing every checklist still open and the latest {approvedShown} of {approvedTotal} approved ones.</p>}
       <p className="text-sm text-fg-3">Condition reports with photos are on <Link href={`/${slug}/property/inspections`} className="text-accent-text hover:underline">Inspections</Link>.</p>
     </Page>
   );
