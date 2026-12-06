@@ -107,6 +107,7 @@ await step('trust accounting', () => S.setupTrustAccounting(db, T, jordan, {
   operating: { institution: 'Frost Bank', title: 'M&G Operating', routingNumber: '111000025', accountNumber: '000654321' },
 }));
 await step('application fee $60 (Mark, 6 Dec)', () => S.setPropertySetting(db, T, jordan, P.applicationFeeMinor.key, 6_000));
+await step('online payment fee paid by the tenant (Mark, 6 Dec; online payments stay off until a processor is chosen)', () => S.setPropertySetting(db, T, jordan, P.onlineFeePayer.key, 'tenant'));
 await step('payout by check', () => S.setPropertySetting(db, T, jordan, P.payoutMethod.key, 'check'));
 
 const vendors: Record<string, string> = {};

@@ -163,6 +163,25 @@ export default async function PropertySettingsPage({ params }: { params: Promise
           <Check name="vendorSeesTenant" label="Vendors see the tenant's name and phone" hint="So they can arrange access directly." on={s[P.vendorSeesTenant.key] as boolean} />
         </Section>
 
+        <Section title="Service targets" sub="How fast repairs are answered. Late ones alert the person on call and the approvers (Maintenance shows the queue and the on-call rota).">
+          <Text label="Office opens at (hour, 0-23)" name="hoursStart" inputMode="numeric" defaultValue={(s[P.businessHours.key] as { start: number }).start} />
+          <Text label="Office closes at (hour, 1-24)" name="hoursEnd" inputMode="numeric" hint="Outside these hours a job is after-hours" defaultValue={(s[P.businessHours.key] as { end: number }).end} />
+          <Text label="Acknowledge an emergency within (minutes)" name="emergencyAckMinutes" inputMode="numeric" hint="Around the clock" defaultValue={num(P.emergencyAckMinutes.key)} />
+          <Text label="Acknowledge a routine job within (business days)" name="routineAckBusinessDays" inputMode="numeric" defaultValue={num(P.routineAckBusinessDays.key)} />
+          <Text label="Owner answers a repair approval within (hours)" name="ownerReplyHours" inputMode="numeric" hint="A quarter of this for an emergency; each property can differ" defaultValue={num(P.ownerReplyHours.key)} />
+          <Text label="Vendor accepts or declines within (hours)" name="vendorReplyHours" inputMode="numeric" hint="Then the backup vendor is suggested" defaultValue={num(P.vendorReplyHours.key)} />
+        </Section>
+
+        <Section title="Onboarding and records deadlines" sub="Brokerage rules you can tune. Deadlines appear on Brokerage records and alert the approvers.">
+          <Check name="requireOnboardingApproval" label="A property is approved before it is marketed" hint="A listing goes live only after the onboarding checklist (or a turnover) is approved by a second person." on={s[P.requireOnboardingApproval.key] as boolean} />
+          <Text label="Decide an application within (days)" name="decisionDays" inputMode="numeric" defaultValue={num(P.decisionDays.key)} />
+          <Check name="refundFeeWhenDeclined" label="Refund the application fee when an application is declined" hint="Your written criteria must say so." on={s[P.refundFeeWhenDeclined.key] as boolean} />
+          <Text label="Refund a declined applicant's fee within (days)" name="feeRefundDays" inputMode="numeric" defaultValue={num(P.feeRefundDays.key)} />
+          <Text label="Answer an accommodation request within (days)" name="accommodationDays" inputMode="numeric" defaultValue={num(P.accommodationDays.key)} />
+          <Text label="Answer a dispute within (days)" name="disputeDays" inputMode="numeric" defaultValue={num(P.disputeDays.key)} />
+          <Text label="Answer a complaint within (days)" name="complaintDays" inputMode="numeric" defaultValue={num(P.complaintDays.key)} />
+        </Section>
+
         <Section title="Vendors and documents" sub="Rules for the people who do the work, and for uploads.">
           <Check name="vendorInsurance" label="Vendors need current insurance to be given a job" hint="A vendor with expired or missing insurance cannot get a work order." on={s[P.vendorInsuranceRequired.key] as boolean} />
           <Check name="vendorW9" label="A W-9 is needed before paying a vendor" hint="Needed for the 1099s at year end." on={s[P.vendorW9Required.key] as boolean} />

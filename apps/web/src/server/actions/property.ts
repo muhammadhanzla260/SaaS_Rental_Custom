@@ -280,6 +280,18 @@ export async function saveSettingsAction(slug: string, _: unknown, f: FormData) 
       [P.statementDueDay.key, whole('statementDueDay')],
       [P.servicingCostMinor.key, cents(f, 'servicingCost')],
       [P.moveInItems.key, text(f, 'moveInItems').split(/\r?\n/).map((s) => s.trim()).filter(Boolean)],
+      [P.requireOnboardingApproval.key, f.get('requireOnboardingApproval') === 'on'],
+      [P.businessHours.key, { start: whole('hoursStart'), end: whole('hoursEnd') }],
+      [P.emergencyAckMinutes.key, whole('emergencyAckMinutes')],
+      [P.routineAckBusinessDays.key, whole('routineAckBusinessDays')],
+      [P.ownerReplyHours.key, whole('ownerReplyHours')],
+      [P.vendorReplyHours.key, whole('vendorReplyHours')],
+      [P.decisionDays.key, whole('decisionDays')],
+      [P.refundFeeWhenDeclined.key, f.get('refundFeeWhenDeclined') === 'on'],
+      [P.feeRefundDays.key, whole('feeRefundDays')],
+      [P.accommodationDays.key, whole('accommodationDays')],
+      [P.disputeDays.key, whole('disputeDays')],
+      [P.complaintDays.key, whole('complaintDays')],
     ];
     // Check every value before saving any, so a mistake changes nothing.
     for (const [key, value] of values) {
