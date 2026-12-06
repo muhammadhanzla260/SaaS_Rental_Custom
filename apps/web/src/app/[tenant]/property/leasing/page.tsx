@@ -4,6 +4,7 @@ import { Card, CardHeader, EmptyState, PageTitle, Pill } from '@/components/kit/
 import {
   listingPhotoAction, listingStatusAction, removeListingPhotoAction, saveDisclosureAction, saveListingAction,
 } from '@/server/actions/property';
+import { feeRefundedAction } from '@/server/actions/operations';
 import { db } from '@/server/db';
 import { pageContext } from '@/server/guards';
 import { ActionForm } from '../action-form';
@@ -75,7 +76,15 @@ export default async function LeasingPage({ params }: { params: Promise<{ tenant
                 <td className="whitespace-nowrap">{a.income ? <>{usd(Number(a.income))}<span className="block text-xs text-fg-3">{(Number(a.income) / Number(a.rent)).toFixed(1)}× rent</span></> : '–'}</td>
                 <td>{a.fee_status === 'due' ? <Pill tone="warning">Due</Pill> : a.fee_status === 'none' ? '–' : a.fee_status === 'paid' ? 'Paid' : 'Waived'}</td>
                 <td>{a.screening ? SCREEN[a.screening] : '–'}</td>
-                <td><Pill tone={APP_STATUS[a.status]![0]}>{APP_STATUS[a.status]![1]}</Pill></td>
+                <td><span className="flex flex-col items-start gap-1"><Pill tone={APP_STATUS[a.status]![0]}>{APP_STATUS[a.status]![1]}</Pill>
+                  {['submitted', 'screening'].includes(a.status) && a.decisionDue && <span className={`text-xs ${a.decisionLate ? 'font-semibold text-danger' : 'text-fg-3'}`} data-testid="decision-due">{a.decisionLate ? 'Decision late, was due' : 'Decide by'} {a.decisionDue}</span>}
+                  {a.refundDue && !a.refundedAt && <span className={`text-xs ${a.refundLate ? 'font-semibold text-danger' : 'text-fg-3'}`}>Refund the fee by {a.refundDue}</span>}
+                  {a.refundedAt && <span className="text-xs text-fg-3">Fee refunded {a.refundedAt}</span>}
+                  {a.refundDue && !a.refundedAt && ctx.can('property.money') && (
+                    <Panel label="Fee refunded" title={`Fee refunded: ${a.name}`} sub="Record how and when the application fee went back." action={feeRefundedAction.bind(null, slug)} submit="Save" hidden={{ id: a.id }} variant="secondary" plus={false}>
+                      <Text label="How" name="note" placeholder="Zelle on 12 Dec, ref 4471" />
+                    </Panel>
+                  )}</span></td>
               </tr>
             ))}
           </Table>

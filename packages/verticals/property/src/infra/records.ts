@@ -418,3 +418,16 @@ export function recordDeadlines(db: Db, tenantId: string) {
     return n;
   });
 }
+
+/** Active team members, for pickers (on call, supervision, assignee). */
+export function teamMembers(db: Db, tenantId: string) {
+  return run(db, tenantId, (tx) => rows<{ id: string; name: string; role: string }>(tx, sql`select u.id, u.name, m.role from public.memberships m join public.users u on u.id = m.user_id
+    where m.tenant_id = ${tenantId} and m.status = 'active' order by u.name`));
+}
+
+/** Owners and tenants, for pickers on disputes and accommodation requests. */
+export function partiesForRecords(db: Db, tenantId: string) {
+  return run(db, tenantId, (tx) => rows<{ id: string; name: string; roles: string }>(tx, sql`select c.id, c.display_name as name, string_agg(distinct r.role, ', ' order by r.role) as roles
+    from public.customers c join platform.party_roles r on r.party_id = c.id and r.tenant_id = c.tenant_id and r.role in ('owner','tenant','applicant') and r.until is null
+    group by c.id, c.display_name order by c.display_name limit 500`));
+}

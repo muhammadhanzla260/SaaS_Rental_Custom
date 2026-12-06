@@ -171,3 +171,14 @@ export function compareInspections(db: Db, tenantId: string, leaseId: string) {
     return { moveIn: mi ? { id: mi.id, on: mi.on, status: mi.status } : null, moveOut: mo ? { id: mo.id, on: mo.on, status: mo.status } : null, rows: rowsOut };
   });
 }
+
+/** Homes and leases to start an inspection on. */
+export function inspectionTargets(db: Db, tenantId: string) {
+  return run(db, tenantId, async (tx) => ({
+    units: await rows<{ propertyId: string; unitId: string; name: string }>(tx, sql`select p.id as "propertyId", u.id as "unitId", p.name || ' · ' || u.label as name
+      from property.units u join property.properties p on p.id = u.property_id and p.tenant_id = u.tenant_id order by p.name, u.label limit 500`),
+    leases: await rows<{ id: string; name: string; status: string }>(tx, sql`select l.id, l.number || ' · ' || p.name || ' · ' || c.display_name as name, l.status
+      from property.leases l join property.properties p on p.id = l.property_id and p.tenant_id = l.tenant_id join public.customers c on c.id = l.tenant_party_id
+      where l.status in ('active','ended') order by (l.status = 'active') desc, l.created_at desc limit 300`),
+  }));
+}

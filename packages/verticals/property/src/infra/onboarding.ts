@@ -6,7 +6,8 @@
  */
 import { sql } from 'drizzle-orm';
 import { z } from 'zod';
-import { audit, OrgError, storeFile, type Actor, type Db, type Tx } from '@rental/db';
+import { audit, getFile, OrgError, readFileBytes, storeFile, type Actor, type Db, type Tx } from '@rental/db';
+import { money, toMajorString } from '@rental/kernel';
 import { P } from '../domain/settings';
 import { settingTx } from './config';
 import { dateText, usdText } from './notices';
@@ -18,7 +19,8 @@ const member = (actor: Actor) => {
   if (actor.type !== 'user' || !actor.userId) throw new OrgError('A team member must do this.', 'forbidden');
   return actor.userId;
 };
-const pctText = (bp: number) => `${(bp / 100).toFixed(bp % 100 ? 2 : 0)}%`;
+/** Basis points as a percentage (800 -> "8%", 850 -> "8.5%"); basis points share the cent's exponent. */
+const pctText = (bp: number) => `${toMajorString(money(bp, 'USD')).replace(/\.?0+$/, '')}%`;
 
 // ---------------------------------------------------------------- comps, recommendation, make-ready
 
@@ -223,6 +225,14 @@ export function issueProposal(db: Db, tenantId: string, actor: Actor, leadId: st
 /** The stored proposal PDF, for download by the office. */
 export function proposalFileId(db: Db, tenantId: string, leadId: string) {
   return run(db, tenantId, async (tx) => (await rows<{ f: string | null }>(tx, sql`select proposal_file_id as f from property.owner_leads where id = ${z.uuid().parse(leadId)}`))[0]?.f ?? null);
+}
+
+/** The proposal PDF's bytes for the download route. */
+export async function proposalFile(db: Db, tenantId: string, leadId: string) {
+  const id = await proposalFileId(db, tenantId, leadId);
+  const f = id ? await getFile(db, tenantId, id) : null;
+  const bytes = f ? await readFileBytes(f) : null;
+  return f && bytes ? { filename: f.filename, mime: f.mime, bytes } : null;
 }
 
 // ---------------------------------------------------------------- checklists

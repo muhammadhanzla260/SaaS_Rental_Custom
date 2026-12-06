@@ -1,8 +1,9 @@
 import Link from 'next/link';
-import { feedStatementLines, listOwnerStatements, reconciliationOverview } from '@rental/property/server';
+import { feedStatementLines, listMonthReopens, listOwnerStatements, reconciliationOverview } from '@rental/property/server';
 import { Card, CardHeader, EmptyState, PageTitle, Pill } from '@/components/kit/core';
 import { approveReconciliationAction, importStatementAction, issueStatementsAction, matchAction, minimumFeesAction, prepareReconciliationAction } from '@/server/actions/property';
 import { importFeedStatementAction } from '@/server/actions/bank-feed';
+import { decideReopenAction, requestReopenAction } from '@/server/actions/operations';
 import { db } from '@/server/db';
 import { pageContext } from '@/server/guards';
 import { ActionForm } from '../action-form';
@@ -17,7 +18,8 @@ const lastMonth = (day: string) => new Date(Date.UTC(Number(day.slice(0, 4)), Nu
 export default async function MonthEndPage({ params }: { params: Promise<{ tenant: string }> }) {
   const { tenant: slug } = await params;
   const ctx = await pageContext(slug, 'property.view');
-  const [{ months, openBank, openCash }, statements] = await Promise.all([reconciliationOverview(db, ctx.tenant.id), listOwnerStatements(db, ctx.tenant.id)]);
+  const [{ months, openBank, openCash }, statements, reopens] = await Promise.all([reconciliationOverview(db, ctx.tenant.id), listOwnerStatements(db, ctx.tenant.id), listMonthReopens(db, ctx.tenant.id)]);
+  const pendingReopen = new Set(reopens.filter((r) => r.status === 'requested').map((r) => r.reconciliationId));
   const money = ctx.can('property.money');
   const approver = ctx.can('property.approve');
   const last = lastMonth(today(ctx.tenant.timezone));
@@ -81,6 +83,28 @@ export default async function MonthEndPage({ params }: { params: Promise<{ tenan
         </Card>
       )}
 
+      {reopens.length > 0 && (
+        <Card className="p-5" data-testid="reopens">
+          <CardHeader title="Requests to reopen a closed month" />
+          <ul className="mt-3 flex flex-col divide-y divide-subtle text-sm">
+            {reopens.map((r) => (
+              <li key={r.id} className="flex flex-wrap items-center justify-between gap-2 py-2">
+                <span><span className="mono">{r.period}</span> · {r.reason} <span className="text-xs text-fg-3">· asked by {r.requestedByName} {r.requestedAt}</span></span>
+                <span className="flex items-center gap-2">
+                  <Pill tone={r.status === 'requested' ? 'warning' : r.status === 'approved' ? 'success' : 'neutral'}>{r.status === 'requested' ? 'Waiting' : r.status === 'approved' ? `Reopened ${r.approvedAt ?? ''}` : 'Refused'}</Pill>
+                  {r.status === 'requested' && approver && r.requestedBy !== ctx.user.id && (
+                    <>
+                      <ActionForm action={decideReopenAction.bind(null, slug)} submit="Reopen" hidden={{ id: r.id, decision: 'approve' }} confirm={`Reopen ${r.period}? It must be prepared and approved again.`} />
+                      <ActionForm action={decideReopenAction.bind(null, slug)} submit="Refuse" variant="secondary" hidden={{ id: r.id, decision: 'refuse' }} />
+                    </>
+                  )}
+                </span>
+              </li>
+            ))}
+          </ul>
+        </Card>
+      )}
+
       <Card className="p-0">
         <div className="p-5 pb-2"><CardHeader title="Months" /></div>
         {months.length === 0 ? <EmptyState title="No months yet" sub="Import a bank statement to start." /> : (
@@ -104,6 +128,11 @@ export default async function MonthEndPage({ params }: { params: Promise<{ tenan
                       <ActionForm action={approveReconciliationAction.bind(null, slug)} submit="Approve month" hidden={{ id: m.id! }} confirm={`Approve ${m.period}? The month is then closed for good.`} />
                     )}
                     {m.status === 'prepared' && m.preparedBy === ctx.user.id && <span className="text-xs text-fg-2">A second person approves</span>}
+                    {m.status === 'approved' && money && m.id && !pendingReopen.has(m.id) && (
+                      <Panel label="Reopen" title={`Reopen ${m.period}`} sub="Only for a real mistake. A second person approves; a later closed month must be reopened first. Statements already sent stay; the correction shows on the next one." action={requestReopenAction.bind(null, slug)} submit="Ask to reopen" hidden={{ id: m.id }} variant="secondary" plus={false} testId="request-reopen">
+                        <Text label="What is wrong" name="reason" />
+                      </Panel>
+                    )}
                     {m.status === 'approved' && money && <ActionForm action={issueStatementsAction.bind(null, slug)} submit="Issue owner statements" variant="secondary" hidden={{ period: m.period }} />}
                   </div>
                 </td>

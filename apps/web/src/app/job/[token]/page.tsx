@@ -6,7 +6,7 @@ import { db } from '@/server/db';
 import { ActionForm } from '../../[tenant]/property/action-form';
 import { Text, usd, dollars } from '../../[tenant]/property/ui';
 import {
-  vendorAcceptAction, vendorCompleteAction, vendorDeclineAction, vendorEstimateAction, vendorInvoiceAction, vendorPhotoAction, vendorScheduleAction,
+  vendorAcceptAction, vendorArrivedAction, vendorCompleteAction, vendorDeclineAction, vendorEstimateAction, vendorInvoiceAction, vendorPhotoAction, vendorScheduleAction,
 } from './actions';
 
 export const metadata = { title: 'Job', robots: { index: false, follow: false } };
@@ -104,6 +104,13 @@ export default async function JobPage({ params }: { params: Promise<{ token: str
               <input id="job-photo" type="file" name="file" accept="image/*" capture="environment" required className="min-h-12 py-2 text-base font-normal" />
             </label>
           </ActionForm>
+        </Card>
+      )}
+
+      {!done && !declined && answered && (
+        <Card className="p-4" data-testid="vendor-arrived-card">
+          <CardHeader title="At the property?" sub={job.vendor_arrived_at ? `You checked in at ${job.vendor_arrived_at}.` : 'Tap when you get there, so the office and the tenant know.'} />
+          {!job.vendor_arrived_at && <ActionForm action={vendorArrivedAction.bind(null, token)} submit="I've arrived" size="lg" className={`mt-3 ${form}`} testId="vendor-arrived" />}
         </Card>
       )}
 

@@ -23,7 +23,7 @@ function LeadCard({ slug, l, manage }: { slug: string; l: OwnerLead; manage: boo
   return (
     <div className="flex flex-col gap-2 rounded-md border border-line p-3 text-sm" data-testid="lead">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <span className="font-medium">{l.name}</span>
+        <Link href={`/${slug}/property/owner-leads/${l.id}`} className="font-medium text-accent-text hover:underline">{l.name}</Link>
         <Pill tone="neutral">{LEAD_SOURCE_LABELS[l.source as keyof typeof LEAD_SOURCE_LABELS] ?? l.source}</Pill>
       </div>
       <p className="text-fg-3">

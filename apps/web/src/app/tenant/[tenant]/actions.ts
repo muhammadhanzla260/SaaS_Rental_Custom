@@ -4,7 +4,7 @@ import { revalidatePath } from 'next/cache';
 import { redirect } from 'next/navigation';
 import { z } from 'zod';
 import { parseMajor } from '@rental/kernel';
-import { cancelAutopay, portalFor, tenantCancelPayment, tenantEnrollAutopay, tenantRequestRepair, tenantStartPayment, tenantSubmitTestCheckout, WO_CATEGORIES } from '@rental/property/server';
+import { cancelAutopay, portalFor, tenantConfirmRepair, tenantCancelPayment, tenantEnrollAutopay, tenantRequestRepair, tenantStartPayment, tenantSubmitTestCheckout, WO_CATEGORIES } from '@rental/property/server';
 import type { ActionResult } from '@/lib/result';
 import { db } from '@/server/db';
 import { readUpload, run } from '@/server/actions/run';
@@ -94,5 +94,14 @@ export async function requestRepairAction(slug: string, _: unknown, f: FormData)
       urgent: f.get('urgent') === 'on', permissionToEnter: f.get('enter') === 'on', entryNote: text(f, 'entryNote') || null,
     }, photos);
     return `Sent as ${wo.number}. The office will be in touch.`;
+  });
+}
+
+/** The tenant answers "Is it fixed?" for a finished repair. "Not fixed" opens the job again. */
+export async function confirmRepairAction(slug: string, _: unknown, f: FormData): Promise<ActionResult> {
+  return act(slug, async (who) => {
+    const fixed = text(f, 'fixed') === 'yes';
+    await tenantConfirmRepair(db, who.tenant_id, who.party_id, z.uuid().parse(text(f, 'id')), { fixed, feedback: text(f, 'feedback') || undefined });
+    return fixed ? 'Thank you. The job is closed.' : 'Thank you. The office will send someone back.';
   });
 }

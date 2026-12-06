@@ -1,11 +1,12 @@
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
-import { listBills, listDocuments, listVendors, workOrderDetail, WO_CATEGORY_LABELS } from '@rental/property/server';
+import { listBills, listDocuments, listVendors, repairOps, workOrderDetail, WO_CATEGORY_LABELS } from '@rental/property/server';
 import { Card, CardHeader, EmptyState, PageTitle, Pill } from '@/components/kit/core';
 import {
   acceptBillAction, addBillAction, assignVendorAction, cancelWorkOrderAction, completeWorkOrderAction, requestContributionAction, scheduleWorkOrderAction,
   setEstimateAction, voidBillAction, workOrderNoteAction,
 } from '@/server/actions/property';
+import { acknowledgeAction, backupVendorAction, sendToBackupAction, tenantConfirmationAction } from '@/server/actions/operations';
 import { db } from '@/server/db';
 import { pageContext } from '@/server/guards';
 import { ActionForm } from '../../action-form';
@@ -23,7 +24,7 @@ export default async function WorkOrderPage({ params }: { params: Promise<{ tena
   if (!/^[0-9a-f-]{36}$/i.test(id)) notFound();
   const w = await workOrderDetail(db, ctx.tenant.id, id);
   if (!w) notFound();
-  const [vendors, bills, docs] = await Promise.all([listVendors(db, ctx.tenant.id), listBills(db, ctx.tenant.id, { workOrderId: id }), listDocuments(db, ctx.tenant.id, { subjectType: 'work_order', subjectId: id })]);
+  const [vendors, bills, docs, ops] = await Promise.all([listVendors(db, ctx.tenant.id), listBills(db, ctx.tenant.id, { workOrderId: id }), listDocuments(db, ctx.tenant.id, { subjectType: 'work_order', subjectId: id }), repairOps(db, ctx.tenant.id, id)]);
   const manage = ctx.can('property.manage');
   const money = ctx.can('property.money');
   const open = w.status !== 'completed' && w.status !== 'cancelled';
@@ -71,6 +72,38 @@ export default async function WorkOrderPage({ params }: { params: Promise<{ tena
             {w.hasLink && <p className="mt-3 text-xs text-fg-3">The vendor has a job link until {w.linkExpires?.slice(0, 10)}. Sending again makes a new link and the old one stops working.</p>}
             {manage && w.jobLink && <div className="mt-3"><CopyLink url={w.jobLink} label="Vendor's job link (private: share only with the vendor)" testId="job-link" /></div>}
           </Card>
+
+          {ops && (
+            <Card className="flex flex-col gap-3 p-5" data-testid="repair-ops">
+              <CardHeader title="Service targets" sub="Acknowledged, vendor on site, work done, then the tenant confirms it is fixed." />
+              <ul className="grid gap-2 text-sm sm:grid-cols-2">
+                <li><span className="text-fg-3">Acknowledged: </span>{ops.acknowledgedAt ? `${ops.acknowledgedAt} by ${ops.acknowledgedBy}` : <>{ops.ackLate ? <Pill tone="danger">Late</Pill> : 'Not yet'}{ops.ackDueAt && ` · due ${ops.ackDueAt}`}</>}</li>
+                <li><span className="text-fg-3">After hours: </span>{ops.afterHours ? 'Yes' : 'No'}{ops.escalatedAt && ` · escalated ${ops.escalatedAt}`}</li>
+                <li><span className="text-fg-3">Vendor on site: </span>{ops.vendorArrivedAt ?? '-'}</li>
+                <li><span className="text-fg-3">Work done: </span>{ops.workDoneAt ?? '-'}{ops.workDoneNote ? ` · ${ops.workDoneNote}` : ''}</li>
+                <li><span className="text-fg-3">Tenant says: </span>{ops.tenantConfirmation ? <Pill tone={ops.tenantConfirmation === 'fixed' ? 'success' : 'danger'}>{ops.tenantConfirmation === 'fixed' ? 'Fixed' : 'Not fixed'}</Pill> : '-'}{ops.tenantFeedback ? ` · ${ops.tenantFeedback}` : ''}</li>
+                <li><span className="text-fg-3">Backup vendor: </span>{ops.backupVendor ?? '-'}{ops.reopenedCount > 0 && ` · reopened ${ops.reopenedCount}×`}</li>
+                {ops.ownerReplyDueAt && <li><span className="text-fg-3">Owner to answer by: </span>{ops.ownerReplyDueAt}</li>}
+              </ul>
+              {manage && (
+                <div className="flex flex-wrap gap-2">
+                  {open && !ops.acknowledgedAt && <ActionForm action={acknowledgeAction.bind(null, slug)} submit="Acknowledge" hidden={{ id }} testId="acknowledge" />}
+                  {open && ready.length > 0 && (
+                    <Panel label="Backup vendor" title="Backup vendor" sub="Ready to send if the first vendor turns it down or does not answer." action={backupVendorAction.bind(null, slug)} submit="Save" hidden={{ id }} variant="secondary" plus={false}>
+                      <Choose label="Vendor" name="vendorPartyId" defaultValue={ops.backupVendorPartyId ?? ''}><option value="">None</option>{ready.filter((v) => v.partyId !== w.vendorPartyId).map((v) => <option key={v.partyId} value={v.partyId}>{v.name} ({v.trade})</option>)}</Choose>
+                    </Panel>
+                  )}
+                  {open && ops.backupVendorPartyId && <ActionForm action={sendToBackupAction.bind(null, slug)} submit={`Send to ${ops.backupVendor}`} variant="secondary" hidden={{ id }} confirm="Send the job to the backup vendor? The first vendor's link stops working." />}
+                  {w.status === 'completed' && !ops.tenantConfirmation && (
+                    <Panel label="Record tenant's answer" title="Did the tenant say it is fixed?" sub="If they told you by phone. Not fixed reopens the job." action={tenantConfirmationAction.bind(null, slug)} submit="Save" hidden={{ id }} variant="secondary" plus={false}>
+                      <Choose label="Answer" name="fixed" defaultValue="yes"><option value="yes">Fixed</option><option value="no">Not fixed</option></Choose>
+                      <Text label="What they said" name="feedback" required={false} />
+                    </Panel>
+                  )}
+                </div>
+              )}
+            </Card>
+          )}
 
           {w.approvals.length > 0 && (
             <Card className="p-5">

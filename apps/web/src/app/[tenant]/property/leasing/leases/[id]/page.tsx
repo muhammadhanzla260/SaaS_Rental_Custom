@@ -1,9 +1,10 @@
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import { OrgError } from '@rental/db';
-import { leaseSigning, leasingLease, listDocuments, moveInChecklist } from '@rental/property/server';
+import { leaseSigning, leasingLease, listDocuments, listInspections, moveInChecklist } from '@rental/property/server';
 import { Card, CardHeader, Notice, PageTitle, Pill } from '@/components/kit/core';
 import { completeMoveInAction, moveInItemAction, paperSignatureAction, sendForSignatureAction } from '@/server/actions/property';
+import { moveInDetailsAction } from '@/server/actions/operations';
 import { db } from '@/server/db';
 import { pageContext } from '@/server/guards';
 import { ActionForm } from '../../../action-form';
@@ -20,8 +21,8 @@ export default async function LeasingLeasePage({ params }: { params: Promise<{ t
   const ctx = await pageContext(slug, 'property.view');
   if (!/^[0-9a-f-]{36}$/i.test(id)) notFound();
   const lease = await leasingLease(db, ctx.tenant.id, id).catch((e) => { if (e instanceof OrgError) notFound(); throw e; });
-  const [signing, docs, checklist] = await Promise.all([
-    leaseSigning(db, ctx.tenant.id, id), listDocuments(db, ctx.tenant.id, { subjectType: 'lease', subjectId: id }), moveInChecklist(db, ctx.tenant.id, id),
+  const [signing, docs, checklist, inspections] = await Promise.all([
+    leaseSigning(db, ctx.tenant.id, id), listDocuments(db, ctx.tenant.id, { subjectType: 'lease', subjectId: id }), moveInChecklist(db, ctx.tenant.id, id), listInspections(db, ctx.tenant.id, { leaseId: id }),
   ]);
   const manage = ctx.can('property.manage');
   const signed = signing.some((s) => s.status === 'signed');
@@ -93,6 +94,32 @@ export default async function LeasingLeasePage({ params }: { params: Promise<{ t
           <div className="mt-4">
             <ActionForm action={completeMoveInAction.bind(null, slug)} submit="Complete move-in" variant={allDone ? 'primary' : 'secondary'} hidden={{ leaseId: id }} testId="complete-move-in" />
           </div>
+        )}
+      </Card>
+      <Card className="flex flex-col gap-3 p-5" data-testid="move-in-details">
+        <CardHeader title="Keys, codes and utilities" sub="What the tenant was given at move-in. Codes are stored encrypted and shown only to managers." />
+        <p className="text-sm">Keys and remotes issued: <strong>{checklist.keysIssued ?? 'not recorded'}</strong>
+          {manage && checklist.accessCodes && <> · Codes: <span className="mono">{checklist.accessCodes}</span></>}</p>
+        {checklist.utilities.length > 0 && <ul className="text-sm">{checklist.utilities.map((u, i) => <li key={i}>{u.service}: {u.provider}{u.inTenantName ? ' (in tenant name)' : ' (stays with owner)'}{u.account ? ` · acct ${u.account}` : ''}</li>)}</ul>}
+        <p className="text-sm">Inspections: {inspections.length === 0 ? 'none yet' : inspections.map((i, n) => <span key={i.id}>{n > 0 && ', '}<Link href={`/${slug}/property/inspections/${i.id}`} className="text-accent-text hover:underline">{i.kind.replace('_', '-')} {i.inspectedOn}{i.status === 'draft' ? ' (draft)' : ''}</Link></span>)}
+          {manage && <> · <Link href={`/${slug}/property/inspections`} className="text-accent-text hover:underline">start one</Link></>}</p>
+        {manage && !done && (
+          <Panel label="Record keys, codes and utilities" title="Keys, codes and utilities" action={moveInDetailsAction.bind(null, slug)} submit="Save" hidden={{ leaseId: id }} variant="secondary" plus={false} testId="move-in-details-form">
+            <Text label="Keys and remotes issued" name="keys" inputMode="numeric" defaultValue={String(checklist.keysIssued ?? 0)} />
+            <Text label="Gate, garage or lockbox codes" name="codes" required={false} defaultValue={manage ? checklist.accessCodes ?? '' : ''} />
+            {[0, 1, 2, 3].map((i) => {
+              const u = checklist.utilities[i];
+              return (
+                <fieldset key={i} className="flex flex-wrap items-end gap-2 rounded-md border border-subtle p-2 text-sm">
+                  <legend className="px-1 text-xs text-fg-3">Utility {i + 1}</legend>
+                  <input name={`service_${i}`} placeholder={['Electric', 'Water', 'Gas', 'Trash'][i]} defaultValue={u?.service ?? ''} aria-label={`Utility ${i + 1} service`} className="h-9 w-28 rounded-md border border-line px-2" />
+                  <input name={`provider_${i}`} placeholder={['CPS Energy', 'SAWS', 'CPS Energy', 'City'][i]} defaultValue={u?.provider ?? ''} aria-label={`Utility ${i + 1} provider`} className="h-9 w-32 rounded-md border border-line px-2" />
+                  <input name={`account_${i}`} placeholder="Account" defaultValue={u?.account ?? ''} aria-label={`Utility ${i + 1} account`} className="h-9 w-28 rounded-md border border-line px-2" />
+                  <label className="flex items-center gap-1 text-xs"><input type="checkbox" name={`tenantName_${i}`} defaultChecked={u?.inTenantName ?? true} /> In tenant name</label>
+                </fieldset>
+              );
+            })}
+          </Panel>
         )}
       </Card>
       <p className="text-sm"><Link href={`/${slug}/property/leases`} className="text-accent-text hover:underline">Charges, payments and documents for this lease are on the Leases page.</Link></p>

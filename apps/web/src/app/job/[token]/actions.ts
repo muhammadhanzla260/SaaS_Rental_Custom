@@ -3,7 +3,7 @@
 import { revalidatePath } from 'next/cache';
 import { z } from 'zod';
 import { parseMajor } from '@rental/kernel';
-import { vendorAddPhoto, vendorCompleteJob, vendorRespondJob, vendorScheduleJob, vendorSendEstimate, vendorSubmitInvoice } from '@rental/property/server';
+import { vendorAddPhoto, vendorArrivedJob, vendorCompleteJob, vendorRespondJob, vendorScheduleJob, vendorSendEstimate, vendorSubmitInvoice } from '@rental/property/server';
 import type { ActionResult } from '@/lib/result';
 import { db } from '@/server/db';
 import { readUpload, run } from '@/server/actions/run';
@@ -66,4 +66,8 @@ export async function vendorInvoiceAction(token: string, _: unknown, f: FormData
     await vendorSubmitInvoice(db, token, { amountMinor: parseMajor(v, 'USD').amount, invoiceNumber: text(f, 'invoiceNumber'), note: text(f, 'note') }, await readUpload(f.get('file')));
     return 'Invoice sent. The office checks it and pays it.';
   });
+}
+
+export async function vendorArrivedAction(token: string) {
+  return act(token, async () => { await vendorArrivedJob(db, token); return 'Arrival recorded. Thank you.'; });
 }

@@ -1,8 +1,8 @@
 import { notFound } from 'next/navigation';
-import { portalDocuments, portalFor, tenantOverview, tenantPayState, tenantRepairs, WO_CATEGORIES, WO_CATEGORY_LABELS } from '@rental/property/server';
+import { portalDocuments, portalFor, tenantOverview, tenantPayState, tenantRepairs, tenantRepairsToConfirm, WO_CATEGORIES, WO_CATEGORY_LABELS } from '@rental/property/server';
 import { ActionForm } from '../../[tenant]/property/action-form';
 import { Panel } from '../../[tenant]/property/panel';
-import { cancelMyAutopayAction, enrollAutopayAction, requestRepairAction, startPaymentAction } from './actions';
+import { cancelMyAutopayAction, confirmRepairAction, enrollAutopayAction, requestRepairAction, startPaymentAction } from './actions';
 import { PortalDocuments } from '../../[tenant]/property/portal-documents';
 import { Card, CardHeader, EmptyState, Kpi, Notice, PageTitle, Pill } from '@/components/kit/core';
 import { requireUser } from '@/server/context';
@@ -23,6 +23,7 @@ export default async function TenantPage({ params }: { params: Promise<{ tenant:
   const docs = await portalDocuments(db, me.tenant_id, 'tenant', me.party_id);
   const pay = await tenantPayState(db, me.tenant_id, me.party_id);
   const repairs = leases.length ? await tenantRepairs(db, me.tenant_id, me.party_id) : [];
+  const toConfirm = leases.length ? await tenantRepairsToConfirm(db, me.tenant_id, me.party_id) : [];
   const sum = (k: 'owed' | 'deposit') => leases.reduce((s, l) => s + Number(l[k]), 0);
 
   return (
@@ -92,6 +93,17 @@ export default async function TenantPage({ params }: { params: Promise<{ tenant:
           </Table>
         )}
       </Card>
+      {toConfirm.map((r) => (
+        <Card key={r.id} className="flex flex-col gap-3 p-4" data-testid="confirm-repair">
+          <CardHeader title={`Is it fixed? ${r.title}`} sub={`The vendor marked this done on ${r.completed}${r.note ? `: ${r.note}` : ''}.`} />
+          <div className="flex flex-wrap gap-2">
+            <ActionForm action={confirmRepairAction.bind(null, slug)} submit="Yes, it's fixed" size="lg" hidden={{ id: r.id, fixed: 'yes' }} testId="repair-fixed" />
+            <Panel label="No, still a problem" title="Still not fixed" sub="Tell us what is still wrong. We will send someone back." action={confirmRepairAction.bind(null, slug)} submit="Send" hidden={{ id: r.id, fixed: 'no' }} variant="secondary" plus={false} testId="repair-not-fixed">
+              <Text label="What is still wrong?" name="feedback" />
+            </Panel>
+          </div>
+        </Card>
+      ))}
       {leases.length > 0 && (
         <Card className="flex flex-col gap-3 p-4" data-testid="repairs">
           <div className="flex flex-wrap items-center justify-between gap-2">

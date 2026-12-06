@@ -382,11 +382,11 @@ export async function jobForVendor(db: Db, token: string) {
     const [j] = await tx.execute<{ id: string; number: string; title: string; description: string | null; category: string; priority: string; status: string;
       scheduled_on: string | null; entry_note: string | null; address: string; property: string; property_id: string; tenant: string | null; tenant_phone: string | null;
       business: string; business_phone: string | null; vendor: string; vendor_party_id: string;
-      vendor_response: 'accepted' | 'declined' | null; vendor_decline_reason: string | null; vendor_estimate: string | null; vendor_estimate_note: string | null }>(sql`
+      vendor_response: 'accepted' | 'declined' | null; vendor_decline_reason: string | null; vendor_estimate: string | null; vendor_estimate_note: string | null; vendor_arrived_at: string | null }>(sql`
       select w.id, w.number, w.title, w.description, w.category, w.priority, w.status, w.scheduled_on::text, w.entry_note,
         p.line1 || ', ' || p.city as address, p.name as property, p.id as property_id, t.display_name as tenant, t.phone as tenant_phone,
         tn.name as business, tn.phone as business_phone, v.display_name as vendor, w.vendor_party_id,
-        w.vendor_response, w.vendor_decline_reason, w.vendor_estimate_minor::text as vendor_estimate, w.vendor_estimate_note
+        w.vendor_response, w.vendor_decline_reason, w.vendor_estimate_minor::text as vendor_estimate, w.vendor_estimate_note, to_char(w.vendor_arrived_at, 'YYYY-MM-DD HH24:MI') as vendor_arrived_at
       from property.work_orders w join property.properties p on p.id = w.property_id and p.tenant_id = w.tenant_id
       join public.tenants tn on tn.id = w.tenant_id
       join public.customers v on v.id = w.vendor_party_id and v.tenant_id = w.tenant_id

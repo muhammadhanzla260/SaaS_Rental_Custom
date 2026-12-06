@@ -1,13 +1,14 @@
 import Link from 'next/link';
-import { listProperties, listWorkOrders, pendingApprovals, WO_CATEGORIES, WO_CATEGORY_LABELS, WO_PRIORITIES } from '@rental/property/server';
+import { listOnCall, listProperties, listWorkOrders, pendingApprovals, repairQueue, teamMembers, WO_CATEGORIES, WO_CATEGORY_LABELS, WO_PRIORITIES } from '@rental/property/server';
 import { Card, CardHeader, EmptyState, PageTitle, Pill } from '@/components/kit/core';
 import { createWorkOrderAction, recordOwnerApprovalAction, staffApprovalAction } from '@/server/actions/property';
+import { acknowledgeAction, addOnCallAction, removeOnCallAction } from '@/server/actions/operations';
 import { db } from '@/server/db';
 import { pageContext } from '@/server/guards';
 import { ActionForm } from '../action-form';
 import { Panel } from '../panel';
 import { APPROVAL, PRIORITY, STATUS } from '../maintenance-labels';
-import { Choose, Page, Table, Text, usd } from '../ui';
+import { Choose, Page, Table, Text, today, usd } from '../ui';
 
 export const metadata = { title: 'Maintenance' };
 
@@ -16,7 +17,8 @@ export default async function MaintenancePage({ params, searchParams }: { params
   const { tenant: slug } = await params;
   const all = (await searchParams).show === 'all';
   const ctx = await pageContext(slug, 'property.view');
-  const [jobs, approvals, properties] = await Promise.all([listWorkOrders(db, ctx.tenant.id, { open: !all }), pendingApprovals(db, ctx.tenant.id), listProperties(db, ctx.tenant.id)]);
+  const [jobs, approvals, properties, queue, shifts, team] = await Promise.all([listWorkOrders(db, ctx.tenant.id, { open: !all }), pendingApprovals(db, ctx.tenant.id), listProperties(db, ctx.tenant.id),
+    repairQueue(db, ctx.tenant.id), listOnCall(db, ctx.tenant.id), teamMembers(db, ctx.tenant.id)]);
   const manage = ctx.can('property.manage');
   const approve = ctx.can('property.approve');
   const base = `/${slug}/property/maintenance`;
@@ -36,6 +38,54 @@ export default async function MaintenancePage({ params, searchParams }: { params
             <Text label="Access for the vendor" name="entryNote" required={false} hint="Lockbox code, pets, best times" />
           </Panel>
         )}
+      </div>
+
+      <div className="grid gap-5 md:grid-cols-2">
+        <Card className="p-5" data-testid="ack-queue">
+          <CardHeader title={`Waiting to be acknowledged (${queue.unacknowledged.length})`} sub="Emergencies within the minutes in Settings, around the clock; routine jobs within business days. Late ones alert the office." />
+          {queue.unacknowledged.length === 0 ? <p className="mt-3 text-sm text-fg-3">Every open job has been acknowledged.</p> : (
+            <ul className="mt-3 flex flex-col divide-y divide-subtle text-sm">
+              {queue.unacknowledged.map((q) => (
+                <li key={q.id} className="flex flex-wrap items-center justify-between gap-2 py-2" data-testid="ack-row">
+                  <span><Link href={`${base}/${q.id}`} className="font-semibold text-accent-text hover:underline">{q.number} {q.title}</Link>
+                    <span className="block text-xs text-fg-3">{q.property}{q.afterHours ? ' · after hours' : ''} · due {q.due}</span></span>
+                  <span className="flex items-center gap-2">{q.late && <Pill tone="danger">Late</Pill>}{q.priority === 'emergency' && <Pill tone="danger">Emergency</Pill>}
+                    {manage && <ActionForm action={acknowledgeAction.bind(null, slug)} submit="Acknowledge" variant="secondary" hidden={{ id: q.id }} />}</span>
+                </li>
+              ))}
+            </ul>
+          )}
+          {queue.awaitingTenant.length > 0 && (
+            <>
+              <p className="mt-4 text-sm font-semibold">Done, waiting for the tenant to confirm ({queue.awaitingTenant.length})</p>
+              <ul className="mt-1 flex flex-col text-sm">{queue.awaitingTenant.map((q) => <li key={q.id}><Link href={`${base}/${q.id}`} className="text-accent-text hover:underline">{q.number} {q.title}</Link> <span className="text-xs text-fg-3">· {q.property} · done {q.completed}</span></li>)}</ul>
+            </>
+          )}
+        </Card>
+        <Card className="p-5" data-testid="on-call">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <CardHeader title="On call" sub={queue.oncall ? `Now: ${queue.oncall.name}${queue.oncall.phone ? ` · ${queue.oncall.phone}` : ''}. Emergencies alert them first.` : 'Nobody is on call now: emergencies alert every approver.'} />
+            {manage && team.length > 0 && (
+              <Panel label="Add shift" title="Add an on-call shift" action={addOnCallAction.bind(null, slug)} submit="Add" variant="secondary" testId="add-on-call">
+                <Choose label="Who" name="userId">{team.map((u) => <option key={u.id} value={u.id}>{u.name}</option>)}</Choose>
+                <Text label="From" name="startsOn" type="date" defaultValue={today(ctx.tenant.timezone)} />
+                <Text label="To" name="endsOn" type="date" defaultValue={today(ctx.tenant.timezone)} />
+                <Text label="Phone" name="phone" type="tel" required={false} />
+                <Text label="Note" name="note" required={false} />
+              </Panel>
+            )}
+          </div>
+          {shifts.length === 0 ? <p className="mt-3 text-sm text-fg-3">No shifts planned.</p> : (
+            <ul className="mt-3 flex flex-col divide-y divide-subtle text-sm">
+              {shifts.map((s) => (
+                <li key={s.id} className="flex flex-wrap items-center justify-between gap-2 py-2">
+                  <span>{s.name} · <span className="mono">{s.startsOn} to {s.endsOn}</span>{s.phone ? ` · ${s.phone}` : ''}{s.now && <Pill tone="success">Now</Pill>}</span>
+                  {manage && <ActionForm action={removeOnCallAction.bind(null, slug)} submit="Remove" variant="ghost" hidden={{ id: s.id }} />}
+                </li>
+              ))}
+            </ul>
+          )}
+        </Card>
       </div>
 
       {approvals.length > 0 && (
