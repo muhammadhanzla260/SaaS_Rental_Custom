@@ -281,6 +281,7 @@ export async function saveSettingsAction(slug: string, _: unknown, f: FormData) 
       [P.servicingCostMinor.key, cents(f, 'servicingCost')],
       [P.moveInItems.key, text(f, 'moveInItems').split(/\r?\n/).map((s) => s.trim()).filter(Boolean)],
       [P.requireOnboardingApproval.key, f.get('requireOnboardingApproval') === 'on'],
+      [P.requireTurnoverApproval.key, f.get('requireTurnoverApproval') === 'on'],
       [P.businessHours.key, { start: whole('hoursStart'), end: whole('hoursEnd') }],
       [P.emergencyAckMinutes.key, whole('emergencyAckMinutes')],
       [P.routineAckBusinessDays.key, whole('routineAckBusinessDays')],

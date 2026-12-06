@@ -113,7 +113,7 @@ export function updateDocument(db: Db, tenantId: string, actor: Actor, id: strin
 async function holdCheckTx(tx: Tx, id: string, what: 'changed' | 'removed') {
   const [hold] = await tx.execute<{ held: boolean }>(sql`select property.document_held(d.tenant_id, d.subject_type, d.subject_id, d.property_id) as held
     from property.documents d where d.id = ${id} and d.removed_at is null`);
-  if (hold?.held) throw new OrgError(`LEGAL_HOLD: this document is under a legal hold and cannot be ${what} until the hold is released.`, 'conflict');
+  if (hold?.held) throw new OrgError(`This document is under a legal hold and cannot be ${what} until the hold is released.`, 'conflict');
 }
 
 /** Hide a document everywhere. The record and the file are kept. */
@@ -124,6 +124,13 @@ export function removeDocument(db: Db, tenantId: string, actor: Actor, id: strin
     const [insp] = await tx.execute(sql`select 1 from property.inspections i, jsonb_array_elements(i.areas) a
       where i.status = 'final' and a->'photoIds' ? ${id} limit 1`);
     if (insp) throw new OrgError('This photo is part of a final inspection and cannot be removed.', 'conflict');
+    // Evidence for an approved checklist step, or for a deposit deduction, stays with that record (QA AM-G-09).
+    const [proof] = await tx.execute(sql`select 1 from property.checklists c, jsonb_array_elements(c.items) i
+      where c.status = 'approved' and i->>'documentId' = ${id} limit 1`);
+    if (proof) throw new OrgError('This document proves a step on an approved checklist and cannot be removed.', 'conflict');
+    const [deduction] = await tx.execute(sql`select 1 from property.deposit_dispositions d, jsonb_array_elements(d.lines) l
+      where d.status in ('prepared','approved') and l->>'documentId' = ${id} limit 1`);
+    if (deduction) throw new OrgError('This document is the evidence for a deposit deduction and cannot be removed.', 'conflict');
     const rows = await tx.execute(sql`update property.documents set removed_at = now(), removed_by = ${who(actor)} where id = ${id} and removed_at is null returning id`);
     if (!rows[0]) throw new OrgError('Document not found.', 'not_found');
     await audit(tx, tenantId, actor, { type: 'property_document', id }, 'document.removed', {});

@@ -320,7 +320,7 @@ if (elm && elmLease && terry) {
   });
   await step('repair done by the vendor, waiting for Terry to confirm', async () => {
     const { id } = await S.createWorkOrder(db, T, jordan, { propertyId: elm.propertyId, leaseId: elmLease!, title: 'Bathroom fan is noisy', category: 'electrical', estimateMinor: 18_000 });
-    await S.assignVendor(db, T, jordan, id, { vendorPartyId: vendors['vendor-handyman']!, scheduledOn: day(-2) });
+    await S.assignVendor(db, T, jordan, id, { vendorPartyId: vendors['vendor-handyman']!, scheduledOn: day(0) });
     await S.completeWorkOrder(db, T, jordan, id, 'Replaced the fan motor');
   });
   await step('repair the tenant said was not fixed (reopened)', async () => {

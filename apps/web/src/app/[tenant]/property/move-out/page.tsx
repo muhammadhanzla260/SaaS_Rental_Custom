@@ -7,7 +7,7 @@ import { db } from '@/server/db';
 import { pageContext } from '@/server/guards';
 import { ActionForm } from '../action-form';
 import { Panel } from '../panel';
-import { Choose, Page, Text, today, usd } from '../ui';
+import { Choose, dollars, Page, Text, today, usd } from '../ui';
 
 export const metadata = { title: 'Move-out' };
 
@@ -72,22 +72,22 @@ export default async function MoveOutPage({ params }: { params: Promise<{ tenant
                   </Panel>
                 )}
                 {m.status !== 'approved' && money && (
-                  <Panel label={m.status === 'open' ? 'Prepare refund' : 'Change deductions'} title="Deductions from the deposit" sub={`Deposit held: ${usd(m.heldNow)}. Leave all rows empty to refund everything. Damage and cleaning must be beyond normal wear; damage, cleaning and rekey need a photo or invoice on the lease.`} action={prepareDeductionsAction.bind(null, slug)} submit="Prepare" hidden={{ id: m.id }} variant="secondary" plus={false} testId="deductions-form">
-                    {Array.from({ length: 6 }, (_, i) => (
+                  <Panel label={m.status === 'open' ? 'Prepare refund' : 'Change deductions'} title="Deductions from the deposit" sub={`Deposit held: ${usd(m.heldNow)}. Leave all rows empty to refund everything. Damage and cleaning must be beyond normal wear. Every deduction except unpaid rent needs a photo or invoice on the lease (upload it on the lease page first).`} action={prepareDeductionsAction.bind(null, slug)} submit="Prepare" hidden={{ id: m.id }} variant="secondary" plus={false} testId="deductions-form">
+                    {Array.from({ length: Math.max(6, m.lines.length + 1) }, (_, i) => { const cur = m.lines[i]; return (
                       <fieldset key={i} className="flex flex-col gap-2 rounded-md border border-subtle p-2 text-sm">
                         <legend className="px-1 text-xs text-fg-3">Deduction {i + 1}</legend>
                         <div className="flex flex-wrap gap-2">
-                          <input name={`desc_${i}`} placeholder="What for" aria-label={`Deduction ${i + 1} description`} className={`${sel} flex-1`} />
-                          <input name={`amount_${i}`} placeholder="$" inputMode="decimal" aria-label={`Deduction ${i + 1} amount`} className={`${sel} w-24`} />
+                          <input name={`desc_${i}`} defaultValue={cur?.description} placeholder="What for" aria-label={`Deduction ${i + 1} description`} className={`${sel} flex-1`} />
+                          <input name={`amount_${i}`} defaultValue={cur ? dollars(cur.amountMinor) : undefined} placeholder="$" inputMode="decimal" aria-label={`Deduction ${i + 1} amount`} className={`${sel} w-24`} />
                         </div>
                         <div className="flex flex-wrap items-center gap-2">
-                          <select name={`cat_${i}`} defaultValue="damage" aria-label={`Deduction ${i + 1} kind`} className={sel}>{DEDUCTION_CATEGORIES.map((c) => <option key={c} value={c}>{DEDUCTION_LABELS[c]}</option>)}</select>
-                          <input name={`area_${i}`} placeholder="Area (e.g. Kitchen)" aria-label={`Deduction ${i + 1} area`} className={`${sel} w-40`} />
-                          <select name={`doc_${i}`} defaultValue="" aria-label={`Deduction ${i + 1} evidence`} className={`${sel} max-w-48`}><option value="">No evidence</option>{(docsByLease.get(m.leaseId) ?? []).map((d) => <option key={d.id} value={d.id}>{d.title}</option>)}</select>
-                          <label className="flex items-center gap-1 text-xs"><input type="checkbox" name={`wear_${i}`} /> Beyond normal wear</label>
+                          <select name={`cat_${i}`} defaultValue={cur?.category ?? 'damage'} aria-label={`Deduction ${i + 1} kind`} className={sel}>{DEDUCTION_CATEGORIES.map((c) => <option key={c} value={c}>{DEDUCTION_LABELS[c]}</option>)}</select>
+                          <input name={`area_${i}`} defaultValue={cur?.area ?? undefined} placeholder="Area (e.g. Kitchen)" aria-label={`Deduction ${i + 1} area`} className={`${sel} w-40`} />
+                          <select name={`doc_${i}`} defaultValue={cur?.documentId ?? ''} aria-label={`Deduction ${i + 1} evidence`} className={`${sel} max-w-48`}><option value="">No evidence</option>{(docsByLease.get(m.leaseId) ?? []).map((d) => <option key={d.id} value={d.id}>{d.title}</option>)}</select>
+                          <label className="flex items-center gap-1 text-xs"><input type="checkbox" name={`wear_${i}`} defaultChecked={!!cur?.beyondWear} /> Beyond normal wear</label>
                         </div>
                       </fieldset>
-                    ))}
+                    ); })}
                   </Panel>
                 )}
                 {m.status === 'prepared' && ctx.can('property.approve') && m.preparedBy !== ctx.user.id && m.possession && (

@@ -205,7 +205,7 @@ describe('brokerage records', () => {
     expect(await recordDeadlines(db, tenantId)).toBeGreaterThan(0);
     const doc = await uploadDocument(db, tenantId, actor, { subjectType: 'property', subjectId: propertyId, kind: 'other', title: 'Old notice' }, pdf('old.pdf'));
     const hold = await placeLegalHold(db, tenantId, actor, { subjectType: 'property', subjectId: propertyId, reason: 'Owner dispute may go to court' });
-    await expect(removeDocument(db, tenantId, actor, doc)).rejects.toThrow(/LEGAL_HOLD/);
+    await expect(removeDocument(db, tenantId, actor, doc)).rejects.toThrow(/legal hold/);
     await expect(logDisposal(db, tenantId, actor, { what: 'Paper files 2019', method: 'shredded', disposedOn: await daysAgo(0) })).rejects.toThrow(/legal hold/);
     await expect(releaseLegalHold(db, tenantId, broker, hold, 'Settled')).rejects.toThrow(/business owner/);
     await releaseLegalHold(db, tenantId, actor, hold, 'Settled in writing');

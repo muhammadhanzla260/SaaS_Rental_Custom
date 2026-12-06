@@ -373,7 +373,7 @@ export function listLegalHolds(db: Db, tenantId: string) {
 const disposalSchema = z.object({
   what: z.string().trim().min(3, 'Describe the records.').max(500), recordsFrom: z.iso.date().nullish(), recordsTo: z.iso.date().nullish(),
   method: z.enum(['shredded', 'deleted', 'returned', 'other']), disposedOn: day('Enter the date.'), witness: opt(120),
-});
+}).refine((d) => !d.recordsFrom || !d.recordsTo || d.recordsFrom <= d.recordsTo, { message: 'The records "from" date is after the "to" date.', path: ['recordsTo'] });
 
 /** Log a disposal of old records. Refused while the workspace is under a hold, or for records under four years old. */
 export function logDisposal(db: Db, tenantId: string, actor: Actor, input: z.input<typeof disposalSchema>) {

@@ -71,7 +71,7 @@ export default async function TenantPage({ params }: { params: Promise<{ tenant:
         <Card key={i} className="p-4">
           <CardHeader title="Your deposit after moving out" sub={`Moved out ${d.movedOut}`} />
           {d.lines.map((l, j) => <p key={j} className="text-sm">{l.description}: <span className="mono">{usd(l.amountMinor)}</span></p>)}
-          <p className="mt-1 text-sm font-semibold">Held {usd(d.held)} · kept {usd(d.applied)} · refunded to you {usd(d.refund)}</p>
+          <p className="mt-1 text-sm font-semibold">Held {usd(d.held)} · kept {usd(d.applied)} · {d.sentOn ? `refund of ${usd(d.refund)} sent ${d.sentOn}` : `refund of ${usd(d.refund)} approved, being sent`}</p>
         </Card>
       ))}
       <Card className="p-4">

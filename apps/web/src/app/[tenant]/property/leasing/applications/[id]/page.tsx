@@ -86,7 +86,7 @@ export default async function ApplicationPage({ params }: { params: Promise<{ te
         )}
         {Number(a.fee) > 0 && (
           <div className="mt-3 flex flex-wrap items-center gap-2">
-            <Pill tone={a.fee_status === 'due' ? 'warning' : 'success'}>{a.fee_status === 'due' ? 'Not paid' : a.fee_status === 'paid' ? 'Paid' : 'Waived'}</Pill>
+            <Pill tone={a.fee_status === 'due' ? 'warning' : a.refunded_at ? 'neutral' : 'success'}>{a.fee_status === 'due' ? 'Not paid' : a.refunded_at ? 'Paid, then refunded' : a.fee_status === 'paid' ? 'Paid' : 'Waived'}</Pill>
             {manage && a.fee_status === 'due' && open && (
               <>
                 <ActionForm action={applicationFeeAction.bind(null, slug)} submit="Mark paid" hidden={{ ...id1, status: 'paid' }} testId="fee-paid" />

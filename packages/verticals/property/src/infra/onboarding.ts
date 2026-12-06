@@ -53,7 +53,7 @@ const compSchema = z.object({
   rentMinor: z.number().int().positive('Enter the rent.'),
   status: z.enum(['leased', 'listed']).default('leased'),
   source: z.string().trim().max(120).optional(),
-  seenOn: z.iso.date().optional(),
+  seenOn: z.iso.date().refine((d) => d <= new Date(Date.now() + 86_400_000).toISOString().slice(0, 10), 'The date seen cannot be in the future.').optional(),
 });
 
 export function addRentComp(db: Db, tenantId: string, actor: Actor, leadId: string, input: z.input<typeof compSchema>) {
@@ -210,7 +210,7 @@ export function issueProposal(db: Db, tenantId: string, actor: Actor, leadId: st
       { kind: 'text', lines: ['Fees and terms are confirmed in the written management agreement. Rent figures are estimates, not a guarantee.', 'Client funds are held in a separate trust account and reconciled every month before owners are paid.'], size: 9 },
     );
     const bytes = renderPdf({ title: 'Property management proposal', subtitle: [`For ${l.name}${l.address ? ` · ${l.address}` : ''}`, `${biz?.name ?? ''} · ${dateText(day)}`, [biz?.phone, biz?.email].filter(Boolean).join(' · ')], blocks, footer: `${biz?.name ?? ''} · Proposal` });
-    const fileId = await storeFile(tx, tenantId, by, { filename: `proposal-${l.name.replace(/[^a-z0-9]+/gi, '-').toLowerCase()}-${day}.pdf`, mime: 'application/pdf', bytes }, 'owner_proposal', false);
+    const fileId = await storeFile(tx, tenantId, by, { filename: `proposal-${l.name.normalize('NFD').replace(/[^a-z0-9]+/gi, '-').toLowerCase()}-${day}.pdf`, mime: 'application/pdf', bytes }, 'owner_proposal', false);
     await tx.execute(sql`update property.owner_leads set proposal = ${JSON.stringify(proposal)}::text::jsonb, proposal_file_id = ${fileId}, updated_at = now(),
       rent_estimate_minor = coalesce(${rent}::bigint, rent_estimate_minor),
       stage = case when ${!!p.sentVia} and stage in ('inquiry','consultation') then 'proposal' else stage end,

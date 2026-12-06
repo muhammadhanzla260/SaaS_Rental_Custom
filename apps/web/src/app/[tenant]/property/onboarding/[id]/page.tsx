@@ -1,6 +1,7 @@
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
-import { getChecklist, listDocuments } from '@rental/property/server';
+import { P } from '@rental/property';
+import { getChecklist, listDocuments, workspaceSettings } from '@rental/property/server';
 import { Card, CardHeader, PageTitle, Pill } from '@/components/kit/core';
 import { approveChecklistAction, tickChecklistAction } from '@/server/actions/operations';
 import { db } from '@/server/db';
@@ -18,10 +19,12 @@ export default async function ChecklistPage({ params }: { params: Promise<{ tena
   if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id)) notFound();
   const c = await getChecklist(db, ctx.tenant.id, id).catch(() => null);
   if (!c) notFound();
-  const docs = await listDocuments(db, ctx.tenant.id, { propertyId: c.property_id });
+  const [docs, settings] = await Promise.all([listDocuments(db, ctx.tenant.id, { propertyId: c.property_id }), workspaceSettings(db, ctx.tenant.id)]);
   const manage = ctx.can('property.manage') && c.status === 'open';
   const approve = ctx.can('property.approve') && c.status === 'open';
   const turnover = c.kind === 'turnover';
+  // QA AM-G-23: say plainly when this person cannot approve, and why, instead of showing a button that refuses.
+  const workedOnIt = settings[P.complianceSecondPerson.key] !== false && (c.created_by === ctx.user.id || c.items.some((i) => i.by === ctx.user.id));
   const docTitle = (docId: string | null | undefined) => docs.find((d) => d.id === docId)?.title ?? (docId ? 'Document' : null);
 
   return (
@@ -78,7 +81,9 @@ export default async function ChecklistPage({ params }: { params: Promise<{ tena
       {approve && (
         <Card className="flex flex-wrap items-center justify-between gap-3 p-5" data-testid="checklist-approve">
           <CardHeader title={turnover ? 'Approve to re-list' : 'Approve for marketing'} sub="Someone other than the person who did the checklist. Once approved it cannot change." />
-          {c.ready
+          {c.ready && workedOnIt
+            ? <p className="max-w-md text-sm font-semibold text-fg-2" data-testid="approve-someone-else">You started this checklist or ticked a step, so someone else approves it. A small team can turn off "A different person approves" in Property settings.</p>
+            : c.ready
             ? <ActionForm action={approveChecklistAction.bind(null, slug)} submit="Approve" hidden={{ id }} testId="approve-checklist" />
             : <p className="text-sm font-semibold text-fg-2">{c.items.filter((i) => !i.done && !i.na).length} step(s) left before it can be approved.</p>}
         </Card>

@@ -110,9 +110,10 @@ export function tenantOverview(db: Db, tenantId: string, partyId: string) {
         coalesce((select sum(b.balance_minor) from platform.ledger_balances b
           where b.account_id in (select id from platform.ledger_accounts where code = '2100') and split_part(b.dim_key, ':', 4) = l.id::text), 0)::text as deposit
       from property.leases l join property.properties p on p.id = l.property_id where l.status = 'active' order by l.number`),
-    deposits: await rows<{ movedOut: string; held: string; applied: string; refund: string; lines: { description: string; amountMinor: number }[] }>(tx, sql`
-      select surrendered_on::text as "movedOut", held_minor::text as held, applied_minor::text as applied, refund_minor::text as refund, lines
-      from property.deposit_dispositions order by surrendered_on desc limit 10`),
+    // Only once approved: a draft can still change. "Sent" only once the office marks it sent (QA AM-G-12).
+    deposits: await rows<{ movedOut: string; held: string; applied: string; refund: string; sentOn: string | null; lines: { description: string; amountMinor: number }[] }>(tx, sql`
+      select surrendered_on::text as "movedOut", held_minor::text as held, applied_minor::text as applied, refund_minor::text as refund, sent_at::date::text as "sentOn", lines
+      from property.deposit_dispositions where status = 'approved' order by surrendered_on desc limit 10`),
     charges: await rows<{ due: string; code: string; amount: string; paid: string }>(tx, sql`
       select c.due_on::text as due, c.code, c.amount_minor::text as amount,
         coalesce((select sum(a.amount_minor) from property.allocations a where a.charge_id = c.id and a.reversed_at is null), 0)::text as paid

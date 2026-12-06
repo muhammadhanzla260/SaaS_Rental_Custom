@@ -30,7 +30,7 @@ const shiftSchema = z.object({
   userId: z.string().min(1).max(100),
   startsOn: z.iso.date('Enter the first day.'),
   endsOn: z.iso.date('Enter the last day.'),
-  phone: z.string().trim().max(40).optional(),
+  phone: z.string().trim().max(40).refine((p) => !p || p.replace(/\D/g, '').length >= 7, 'Enter a phone number with at least 7 digits.').optional(),
   note: z.string().trim().max(300).optional(),
 }).refine((s) => s.endsOn >= s.startsOn, { message: 'The last day is before the first day.', path: ['endsOn'] });
 
@@ -40,6 +40,10 @@ export function addOnCallShift(db: Db, tenantId: string, actor: Actor, input: z.
     const by = member(actor);
     const [m] = await rows<{ id: string }>(tx, sql`select user_id as id from public.memberships where tenant_id = ${tenantId} and user_id = ${s.userId} and status = 'active'`);
     if (!m) throw new OrgError('Pick a member of your team.', 'invalid');
+    // QA AM-G-10: one person, one shift at a time.
+    const [clash] = await rows<{ s: string; e: string }>(tx, sql`select starts_on::text as s, ends_on::text as e from property.on_call_shifts
+      where user_id = ${s.userId} and starts_on <= ${s.endsOn}::date and ends_on >= ${s.startsOn}::date limit 1`);
+    if (clash) throw new OrgError(`They already have a shift from ${clash.s} to ${clash.e}.`, 'conflict');
     const [r] = await rows<{ id: string }>(tx, sql`insert into property.on_call_shifts (tenant_id, user_id, starts_on, ends_on, phone, note, created_by)
       values (${tenantId}, ${s.userId}, ${s.startsOn}, ${s.endsOn}, ${s.phone || null}, ${s.note || null}, ${by}) returning id`);
     await audit(tx, tenantId, actor, { type: 'on_call', id: r!.id }, 'on_call.added', { userId: s.userId, startsOn: s.startsOn, endsOn: s.endsOn });

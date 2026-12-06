@@ -135,7 +135,7 @@ export default async function RecordsPage({ params }: { params: Promise<{ tenant
                       <Area label="Corrective action (if any)" name="correctiveAction" required={false} />
                     </Panel>
                   )}
-                  {approve && c.status === 'responded' && <Panel label="Close" title="Close the complaint" sub="Someone other than the person who responded." action={closeComplaintAction.bind(null, slug)} submit="Close" hidden={{ id: c.id }} variant="secondary" plus={false}><p className="text-sm">The response and any corrective action are kept with it.</p></Panel>}
+                  {approve && c.status === 'responded' && <Panel label="Close" title="Close the complaint" sub="Someone other than the person who logged it." action={closeComplaintAction.bind(null, slug)} submit="Close" hidden={{ id: c.id }} variant="secondary" plus={false}><p className="text-sm">The response and any corrective action are kept with it.</p></Panel>}
                 </td>
               </tr>
             ))}

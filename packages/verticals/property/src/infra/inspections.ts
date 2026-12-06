@@ -45,6 +45,7 @@ export function startInspection(db: Db, tenantId: string, actor: Actor, input: z
   const s = startSchema.parse(input);
   return run(db, tenantId, async (tx) => {
     const by = member(actor);
+    await checkDateTx(tx, s.inspectedOn);
     let { propertyId, unitId } = s;
     if (s.kind === 'move_in' || s.kind === 'move_out') {
       if (!s.leaseId) throw new OrgError('Pick the lease for a move-in or move-out inspection.', 'invalid');
@@ -85,6 +86,14 @@ const saveSchema = z.object({
   addArea: z.string().trim().max(80).optional(),
 });
 
+/** An inspection happened today or in the last year, not in the future (QA AM-G-14). */
+async function checkDateTx(tx: Tx, day: string | undefined) {
+  if (!day) return;
+  const [d] = await rows<{ future: boolean; old: boolean }>(tx, sql`select ${day}::date > current_date as future, ${day}::date < current_date - 365 as old`);
+  if (d!.future) throw new OrgError('The inspection date is in the future: enter the day it was done.', 'invalid');
+  if (d!.old) throw new OrgError('The inspection date is more than a year ago.', 'invalid');
+}
+
 async function draftTx(tx: Tx, id: string) {
   const [i] = await rows<{ status: string; areas: Area[]; safety: SafetyItem[] }>(tx, sql`select status, areas, safety from property.inspections where id = ${z.uuid().parse(id)} for update`);
   if (!i) throw new OrgError('Inspection not found.', 'not_found');
@@ -98,6 +107,7 @@ export function saveInspection(db: Db, tenantId: string, actor: Actor, id: strin
   return run(db, tenantId, async (tx) => {
     member(actor);
     const cur = await draftTx(tx, id);
+    await checkDateTx(tx, s.inspectedOn);
     let areas = cur.areas;
     if (s.areas) areas = s.areas.map((a) => ({ ...a, photoIds: cur.areas.find((c) => c.area === a.area)?.photoIds ?? [] }));
     if (s.addArea && !areas.some((a) => a.area === s.addArea)) areas = [...areas, { area: s.addArea, condition: null, note: null, photoIds: [] }];
@@ -119,7 +129,8 @@ export function addInspectionPhoto(db: Db, tenantId: string, actor: Actor, id: s
     if (!a) throw new OrgError('Area not found.', 'not_found');
     if (a.photoIds.length >= 6) throw new OrgError('Up to 6 photos per area.', 'invalid');
     const [i] = await rows<{ property_id: string; kind: string; lease_id: string | null }>(tx, sql`select property_id, kind, lease_id from property.inspections where id = ${id}`);
-    const docId = await uploadDocumentTx(tx, tenantId, actor, { subjectType: i!.lease_id ? 'lease' : 'property', subjectId: i!.lease_id ?? i!.property_id, kind: 'inspection', title: `${INSPECTION_KIND_LABELS[i!.kind as InspectionKind]}: ${area}`, shareOwner: true, shareTenant: !!i!.lease_id }, file);
+    // Kept private while the inspection is a draft; shared with the owner (and tenant) when it is final (QA AM-G-02).
+    const docId = await uploadDocumentTx(tx, tenantId, actor, { subjectType: i!.lease_id ? 'lease' : 'property', subjectId: i!.lease_id ?? i!.property_id, kind: 'inspection', title: `${INSPECTION_KIND_LABELS[i!.kind as InspectionKind]}: ${area}`, shareOwner: false, shareTenant: false }, file);
     const areas = cur.areas.map((x) => (x.area === area ? { ...x, photoIds: [...x.photoIds, docId] } : x));
     await tx.execute(sql`update property.inspections set areas = ${JSON.stringify(areas)}::text::jsonb, updated_at = now() where id = ${id}`);
     return docId;
@@ -133,11 +144,21 @@ export function finalizeInspection(db: Db, tenantId: string, actor: Actor, id: s
     const cur = await draftTx(tx, id);
     const blank = cur.areas.filter((a) => !a.condition);
     if (blank.length) throw new OrgError(`Give a condition for: ${blank.map((a) => a.area).slice(0, 4).join(', ')}${blank.length > 4 ? '…' : ''}.`, 'invalid');
+    // QA AM-G-01: what the page asks for, the server requires: damaged or poor needs a note.
+    const bare = cur.areas.filter((a) => (a.condition === 'damaged' || a.condition === 'poor') && !a.note);
+    if (bare.length) throw new OrgError(`Say what is wrong with: ${bare.map((a) => a.area).slice(0, 4).join(', ')}${bare.length > 4 ? '…' : ''}.`, 'invalid');
     const unanswered = cur.safety.filter((x) => x.ok === null);
     if (unanswered.length) throw new OrgError(`Answer the safety items: ${unanswered.map((x) => x.item).slice(0, 3).join('; ')}.`, 'invalid');
     const failed = cur.safety.filter((x) => x.ok === false && !x.note);
     if (failed.length) throw new OrgError(`Say what will be done about: ${failed.map((x) => x.item).slice(0, 3).join('; ')}.`, 'invalid');
     await tx.execute(sql`update property.inspections set status = 'final', finalized_at = now(), updated_at = now() where id = ${id}`);
+    const photos = cur.areas.flatMap((a) => a.photoIds);
+    if (photos.length) {
+      // A photo already under a legal hold keeps its sharing as it is (the hold freezes it).
+      await tx.execute(sql`update property.documents d set share_owner = true, share_tenant = (i.lease_id is not null)
+        from property.inspections i where i.id = ${id} and d.id = any(string_to_array(${photos.join(',')}, ',')::uuid[]) and d.removed_at is null
+          and not property.document_held(d.tenant_id, d.subject_type, d.subject_id, d.property_id)`);
+    }
     await audit(tx, tenantId, actor, { type: 'inspection', id }, 'inspection.final');
   });
 }

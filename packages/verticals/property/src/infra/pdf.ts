@@ -27,11 +27,21 @@ const WIDTHS = [
 /** Characters outside plain ASCII that Windows-1252 (the PDF's encoding) has. */
 const WIN: Record<string, number> = { '€': 0x80, '‘': 0x91, '’': 0x92, '“': 0x93, '”': 0x94, '•': 0x95, '–': 0x96, '—': 0x97, '…': 0x85, '·': 0xb7, '©': 0xa9, '§': 0xa7, '°': 0xb0, '½': 0xbd, 'é': 0xe9, 'ñ': 0xf1, 'á': 0xe1, 'ó': 0xf3, 'í': 0xed, 'ú': 0xfa };
 
+/**
+ * Text in Windows-1252: Latin-1 letters (José, Peña, Étoile) as they are; other accented letters as
+ * their base letter; emoji and other symbols the font cannot draw are left out (QA AM-G-04).
+ */
 function encode(s: string): string {
   let out = '';
-  for (const ch of s) {
+  for (const ch of s.normalize('NFC')) {
     const c = ch.codePointAt(0)!;
-    const b = c >= 32 && c < 127 ? c : WIN[ch] ?? (ch === '\t' ? 32 : 63);
+    let b = c >= 32 && c < 127 ? c : c >= 0xa0 && c <= 0xff ? c : WIN[ch] ?? (ch === '\t' ? 32 : undefined);
+    if (b === undefined) {
+      const base = ch.normalize('NFD').codePointAt(0)!;
+      if (base >= 32 && base < 127) b = base;
+      else if (c > 0xffff || /\p{Extended_Pictographic}|\p{M}|[‍️]/u.test(ch)) continue;
+      else b = 63;
+    }
     const x = String.fromCharCode(b);
     out += x === '(' || x === ')' || x === '\\' ? '\\' + x : x;
   }

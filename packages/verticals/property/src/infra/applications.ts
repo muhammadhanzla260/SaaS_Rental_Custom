@@ -787,7 +787,7 @@ export function leasingUnits(db: Db, tenantId: string) {
 export function leasingLease(db: Db, tenantId: string, leaseId: string) {
   return run(db, tenantId, async (tx) => {
     const [l] = await rows<{ id: string; number: string; tenant: string; property: string; unit: string; starts: string; ends: string | null; rent: string; status: string }>(tx, sql`
-      select l.id, l.number, c.display_name as tenant, p.name as property, u.label as unit, lower(l.occupancy)::text as starts, case when upper_inf(l.occupancy) then null else (upper(l.occupancy) - 1)::text end as ends, l.rent_minor::text as rent, l.status
+      select l.id, l.number, c.display_name as tenant, p.name as property, u.label as unit, lower(l.occupancy)::text as starts, coalesce(l.term_ends_on, case when upper_inf(l.occupancy) then null else upper(l.occupancy) - 1 end)::text as ends, l.rent_minor::text as rent, l.status
       from property.leases l join property.properties p on p.id = l.property_id and p.tenant_id = l.tenant_id join property.units u on u.id = l.unit_id and u.tenant_id = l.tenant_id
       join public.customers c on c.id = l.tenant_party_id and c.tenant_id = l.tenant_id where l.id = ${leaseId}`);
     if (!l) throw new OrgError('Lease not found.', 'not_found');

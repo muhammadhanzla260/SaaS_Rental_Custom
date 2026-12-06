@@ -218,7 +218,8 @@ export function assignVendor(db: Db, tenantId: string, actor: Actor, id: string,
     if (block) throw new OrgError(block, 'invalid');
     const token = randomBytes(24).toString('base64url');
     const days = await settingTx(tx, P.jobLinkDays);
-    const scheduled = input.scheduledOn || null;
+    const scheduled = input.scheduledOn ? z.iso.date().parse(input.scheduledOn) : null;
+    if (scheduled) await notPastTx(tx, scheduled);
     // A new send starts a fresh answer and estimate from the vendor.
     await tx.execute(sql`update property.work_orders set vendor_party_id = ${input.vendorPartyId}, status = ${scheduled ? 'scheduled' : 'assigned'}, scheduled_on = ${scheduled},
       job_token_hash = ${hash(token)}, job_token_sealed = ${encryptSecret(token, undefined, sealContext(tenantId, id))}, job_token_expires = now() + make_interval(days => ${days}::int),
@@ -242,10 +243,17 @@ async function tellTenantTx(tx: Tx, tenantId: string, w: Wo, status: string, key
     fields: { 'job.title': w.title, 'job.status': status, 'property.name': w.property, 'job.number': w.number } });
 }
 
+/** A visit is booked for today or later (QA AM-G-08). */
+async function notPastTx(tx: Tx, day: string) {
+  const [p] = await tx.execute<{ past: boolean }>(sql`select ${day}::date < current_date as past`);
+  if (p!.past) throw new OrgError('That date has passed: pick today or a later day.', 'invalid');
+}
+
 async function scheduleTx(tx: Tx, tenantId: string, id: string, day: string, by: string) {
   const w = await loadWo(tx, id, true);
   if (!w.vendor_party_id || !['assigned', 'scheduled'].includes(w.status)) throw new OrgError('Send the job to a vendor first.', 'conflict');
   const d = z.iso.date().parse(day);
+  await notPastTx(tx, d);
   await tx.execute(sql`update property.work_orders set status = 'scheduled', scheduled_on = ${d} where id = ${id}`);
   await event(tx, tenantId, id, 'status', `Scheduled for ${dateText(d)}`, by, true);
   await tellTenantTx(tx, tenantId, w, `is scheduled for ${dateText(d)}`, `scheduled:${d}`);

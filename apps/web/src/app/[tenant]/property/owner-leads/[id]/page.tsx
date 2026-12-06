@@ -32,7 +32,7 @@ export default async function OwnerLeadPage({ params }: { params: Promise<{ tena
 
       <Card className="flex flex-col gap-3 p-5" data-testid="lead-details">
         <CardHeader title="The home" sub="Size drives the rent recommendation; the make-ready estimate goes on the proposal." />
-        <p className="text-sm">{[l.beds && `${l.beds} bed`, l.baths && `${l.baths} bath`, l.sqft && `${l.sqft} sq ft`].filter(Boolean).join(' · ') || 'Size not recorded'}
+        <p className="text-sm">{[l.beds && `${Number(l.beds)} bed`, l.baths && `${Number(l.baths)} bath`, l.sqft && `${l.sqft} sq ft`].filter(Boolean).join(' · ') || 'Size not recorded'}
           {l.makeReady !== null && ` · make-ready about ${usd(l.makeReady)}`}{l.makeReadyDays !== null && ` over ${l.makeReadyDays} days`}{l.makeReadyNote && ` · ${l.makeReadyNote}`}</p>
         {manage && (
           <ActionForm action={saveLeadDetailsAction.bind(null, slug)} submit="Save" variant="secondary" hidden={hidden} className="flex flex-wrap items-end gap-3" testId="save-lead-details">
@@ -67,7 +67,7 @@ export default async function OwnerLeadPage({ params }: { params: Promise<{ tena
             {l.comps.map((c) => (
               <tr key={c.id}>
                 <td>{c.address}</td>
-                <td>{[c.beds && `${c.beds}bd`, c.baths && `${c.baths}ba`, c.sqft && `${c.sqft} ft²`].filter(Boolean).join(' · ') || '-'}</td>
+                <td>{[c.beds && `${Number(c.beds)} bd`, c.baths && `${Number(c.baths)} ba`, c.sqft && `${c.sqft} ft²`].filter(Boolean).join(' · ') || '-'}</td>
                 <td className="mono">{usd(c.rent)}</td>
                 <td>{c.status === 'leased' ? 'Leased' : 'Listed'}</td>
                 <td>{c.source ?? '-'} · {c.seenOn}</td>

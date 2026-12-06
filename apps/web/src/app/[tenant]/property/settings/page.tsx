@@ -173,7 +173,8 @@ export default async function PropertySettingsPage({ params }: { params: Promise
         </Section>
 
         <Section title="Onboarding and records deadlines" sub="Brokerage rules you can tune. Deadlines appear on Brokerage records and alert the approvers.">
-          <Check name="requireOnboardingApproval" label="A property is approved before it is marketed" hint="A listing goes live only after the onboarding checklist (or a turnover) is approved by a second person." on={s[P.requireOnboardingApproval.key] as boolean} />
+          <Check name="requireOnboardingApproval" label="A new property is approved before it is marketed" hint="A listing goes live only after the owner onboarding checklist is approved by a second person." on={s[P.requireOnboardingApproval.key] as boolean} />
+          <Check name="requireTurnoverApproval" label="A home between tenants is approved before it is re-listed" hint="While a turnover checklist is open (keys back, rekey, smoke alarms, repairs), the home cannot be listed again." on={s[P.requireTurnoverApproval.key] as boolean} />
           <Text label="Decide an application within (days)" name="decisionDays" inputMode="numeric" defaultValue={num(P.decisionDays.key)} />
           <Check name="refundFeeWhenDeclined" label="Refund the application fee when an application is declined" hint="Your written criteria must say so." on={s[P.refundFeeWhenDeclined.key] as boolean} />
           <Text label="Refund a declined applicant's fee within (days)" name="feeRefundDays" inputMode="numeric" defaultValue={num(P.feeRefundDays.key)} />
