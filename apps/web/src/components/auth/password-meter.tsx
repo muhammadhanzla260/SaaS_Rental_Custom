@@ -1,4 +1,4 @@
-import { passwordScore } from '@rental/core';
+import { passwordScore } from '@rental/kernel';
 
 const COLORS = ['#C2272D', '#A85A00', '#2C4FE0', '#0B7A55'];
 

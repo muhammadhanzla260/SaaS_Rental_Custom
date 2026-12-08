@@ -25,6 +25,8 @@ export type ProxyConfig = {
   signInPath?: string;
   /** The link text on the 404 page (it links to /). */
   homeLabel?: string;
+  /** The app's auth cookie prefix (the same as its createAuth cookiePrefix); unset = better-auth's default. */
+  cookiePrefix?: string;
 };
 
 /**
@@ -76,6 +78,7 @@ export function createProxy(config: ProxyConfig) {
   const customerLinks = new Set(config.customerLinks ?? []);
   const signInPath = config.signInPath ?? '/sign-in';
   const html = notFoundHtml(config.homeLabel ?? 'Go to my organizations');
+  const cookieOptions = config.cookiePrefix ? { cookiePrefix: config.cookiePrefix } : undefined;
   const limiter = new RateLimiter();
   const dev = process.env.NODE_ENV !== 'production';
 
@@ -116,7 +119,7 @@ export function createProxy(config: ProxyConfig) {
       if (!q.ok) return tooMany(q.retryAfterSec);
     }
 
-    const session = getSessionCookie(request);
+    const session = getSessionCookie(request, cookieOptions);
     if (!READS.has(request.method)) {
       const auth = pathname.startsWith('/api/auth/');
       if (auth && length > EDGE_LIMITS.maxSmallBodyBytes) return tooLarge();

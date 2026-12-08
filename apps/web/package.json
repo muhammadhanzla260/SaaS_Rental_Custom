@@ -11,6 +11,7 @@
     "test": "vitest run"
   },
   "dependencies": {
+    "@rental/auth": "workspace:*",
     "@rental/cars": "workspace:*",
     "@rental/core": "workspace:*",
     "@rental/db": "workspace:*",

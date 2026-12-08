@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   accentTokens, checkAccent, contrastRatio, initials, SURFACES, THEME_PRESETS, themeCss,
   slugify, slugSchema, normalizePhone, formatPhone, parsePreferences,
-  isValidTimezone, timezoneOptions, registerSchema, passwordScore, profileStepSchema, brandStepSchema,
+  isValidTimezone, timezoneOptions, profileStepSchema, brandStepSchema,
   warehouseStepSchema, documentNumberingSchema, exampleNumber, renderPrefix, sequenceScope, parseZipList,
   onboardingPercent, can,
 } from './index';
@@ -88,21 +88,6 @@ describe('regional', () => {
 });
 
 describe('registration and onboarding steps', () => {
-  const reg = {
-    businessName: 'Lakeside Party Rentals', slug: 'lakeside', ownerName: 'Jordan Reyes', country: 'US',
-    email: 'jordan@example.com', password: 'Lakeside-2026', acceptTerms: true,
-  };
-  it('registers a workspace and requires the terms', () => {
-    expect(registerSchema.safeParse(reg).success).toBe(true);
-    expect(registerSchema.safeParse({ ...reg, acceptTerms: false }).success).toBe(false);
-    expect(registerSchema.safeParse({ ...reg, password: 'short' }).success).toBe(false);
-    expect(registerSchema.safeParse({ ...reg, slug: 'console' }).success).toBe(false);
-  });
-  it('scores passwords on the 4-segment meter', () => {
-    expect(passwordScore('')).toBe(0);
-    expect(passwordScore('abcdefgh')).toBe(1);
-    expect(passwordScore('Abcdefg1!')).toBe(4);
-  });
   it('step 1 needs the business phone and a real time zone', () => {
     const ok = profileStepSchema.safeParse({
       profile: { name: 'Lakeside Party Rentals', phone: '512-555-0100', address: { country: 'US' } },

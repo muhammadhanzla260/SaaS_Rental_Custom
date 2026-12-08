@@ -89,32 +89,7 @@ export const SIGNUP_COUNTRIES = [
   { code: 'OM', name: 'Oman' },
 ] as const;
 
-export const PASSWORD_MIN = 8;
 
-export const registerSchema = z.object({
-  businessName: trimmed(120).min(2, 'Enter your business name.'),
-  slug: slugSchema,
-  ownerName: trimmed(120).min(2, 'Enter your name.'),
-  country: z.enum(SIGNUP_COUNTRIES.map((c) => c.code) as [string, ...string[]]),
-  email: z.email('Enter a valid work email.'),
-  password: z.string().min(PASSWORD_MIN, `Use at least ${PASSWORD_MIN} characters.`).max(128),
-  acceptTerms: z.literal(true, { error: 'Please agree to the Terms and Privacy Policy.' }),
-  /** The browser's time zone: used until the first location's map pin sets it. */
-  deviceTimezone: z.string().optional(),
-  /** What the business rents: a car rental workspace starts with its country's car setup. */
-  rents: z.enum(['events', 'cars']).default('events'),
-});
-export type RegisterInput = z.infer<typeof registerSchema>;
-
-/** Password strength for the meter under the field (design: 4 segments). */
-export function passwordScore(pw: string): 0 | 1 | 2 | 3 | 4 {
-  if (!pw) return 0;
-  return ((pw.length >= PASSWORD_MIN ? 1 : 0) +
-    (/[A-Z]/.test(pw) ? 1 : 0) +
-    (/[0-9]/.test(pw) ? 1 : 0) +
-    (/[^A-Za-z0-9]/.test(pw) || pw.length >= 14 ? 1 : 0)) as 0 | 1 | 2 | 3 | 4;
-}
-export const PASSWORD_LABELS = ['Too short', 'Weak', 'Okay', 'Good', 'Strong'] as const;
 
 // --- business profile (onboarding 1 / Workspace · Business profile) ------------------
 

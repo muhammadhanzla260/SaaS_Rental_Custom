@@ -42,6 +42,16 @@ describe('createProxy', () => {
     }
   });
 
+  it("reads the session from the app's own cookie prefix only", () => {
+    const signedIn = (cookie: string) => req('/console', { headers: { cookie } });
+    const events = createProxy({ routes });
+    const property = createProxy({ routes, cookiePrefix: 'rh-property' });
+    expect(events(signedIn('better-auth.session_token=abc.def')).status).toBe(200);
+    expect(property(signedIn('better-auth.session_token=abc.def')).status).toBe(307);
+    expect(property(signedIn('rh-property.session_token=abc.def')).status).toBe(200);
+    expect(events(signedIn('rh-property.session_token=abc.def')).status).toBe(307);
+  });
+
   it('lets public pages through with a nonce CSP and a request id', () => {
     const res = createProxy({ routes })(req('/sign-in'));
     expect(res.status).toBe(200);

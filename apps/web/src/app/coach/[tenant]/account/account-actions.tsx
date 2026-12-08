@@ -1,9 +1,8 @@
 'use client';
-
 import { KeyRound, LogOut } from 'lucide-react';
 import { useRouter } from 'next/navigation';
 import { useState } from 'react';
-import { PASSWORD_MIN } from '@rental/core';
+import { PASSWORD_MIN } from '@rental/kernel';
 import { PasswordMeter } from '@/components/auth/password-meter';
 import { Button, Card, Input, useToast } from '@/components/kit';
 import { authClient } from '@/lib/auth-client';

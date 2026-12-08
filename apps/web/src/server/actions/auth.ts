@@ -1,9 +1,9 @@
 'use server';
-
 import { startCarRental } from '@rental/cars/server';
 import { headers } from 'next/headers';
 import { z } from 'zod';
-import { locationSchema, normalizePhone, PASSWORD_MIN, SIGNUP_COUNTRIES, slugify, slugSchema } from '@rental/core';
+import { locationSchema, normalizePhone, SIGNUP_COUNTRIES, slugify, slugSchema } from '@rental/core';
+import { PASSWORD_MIN } from '@rental/kernel';
 import { createLocation, createWorkspace, freeSlugFor, isSlugAvailable, setWorkspacePhone } from '@rental/db';
 import { OrgError, THROTTLE, throttleHit } from '@rental/platform';
 import { invalid, type ActionResult } from '@/lib/result';
