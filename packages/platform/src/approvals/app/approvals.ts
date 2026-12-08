@@ -105,8 +105,9 @@ export function decideApproval(db: Db, tenantId: string, decider: Decider, id: s
       throw new OrgError('This request has expired.', 'conflict');
     }
     if (!decider.mayDecide) throw new OrgError('You cannot decide approval requests.', 'forbidden');
-    const need = ROLE_RANK[row.requiredRole ?? 'manager'] ?? 1;
-    if ((ROLE_RANK[decider.role] ?? 0) < need) throw new OrgError(`This request needs a ${row.requiredRole} or above.`, 'forbidden');
+    const required = row.requiredRole ?? 'manager';
+    const need = ROLE_RANK[required] ?? 1;
+    if ((ROLE_RANK[decider.role] ?? 0) < need) throw new OrgError(`This request needs ${/^[aeiou]/.test(required) ? 'an' : 'a'} ${required} or above.`, 'forbidden');
     const by = row.requestedBy as { kind: string; id: string | null };
     if (by.kind === 'user' && by.id === decider.userId) throw new OrgError('You cannot approve your own request.', 'forbidden');
     if (decision === 'rejected' && !note?.trim()) throw new OrgError('Say why the request is rejected.', 'invalid');

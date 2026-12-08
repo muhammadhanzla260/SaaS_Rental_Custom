@@ -223,7 +223,7 @@ describe('approvals inbox', () => {
     const { approval } = await withTenant(db, tenantId, (tx) =>
       requestApproval(tx, tenantId, { type: 'system' }, { kind: 'agent_action', subject: { type: 'refund', id: 'p-9' }, title: 'Refund AED 900', reason: 'Agent asked', requestedBy: { kind: 'agent', id: 'agent-1', onBehalfOf: null }, requiredRole: 'owner' }),
     );
-    await expect(decideApproval(db, tenantId, { userId: 'mgr2', role: 'manager', mayDecide: can('manager', 'approvals.decide') }, approval.id, 'approved')).rejects.toThrow(/owner or above/);
+    await expect(decideApproval(db, tenantId, { userId: 'mgr2', role: 'manager', mayDecide: can('manager', 'approvals.decide') }, approval.id, 'approved')).rejects.toThrow(/needs an owner or above/);
     await cancelApproval(db, tenantId, { type: 'system' }, approval.id);
     const { approval: exp } = await withTenant(db, tenantId, (tx) =>
       requestApproval(tx, tenantId, { type: 'system' }, { kind: 'override', subject: { type: 'x', id: 'y' }, title: 'old', reason: 'r', requestedBy: { kind: 'system', id: null }, expiresAt: new Date(Date.now() - 1000) }),

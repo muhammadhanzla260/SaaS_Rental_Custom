@@ -92,7 +92,7 @@ export function ApprovalsView({ slug, show, rows, canDecide, timezone }: { slug:
                 <p className="text-[13px] text-fg-2">
                   Asked by {r.requestedBy}
                   {r.requestedByAgent && ' (acting under its job charter)'}
-                  {r.requiredRole && ` · needs a ${r.requiredRole} or above`}
+                  {r.requiredRole && ` · needs ${/^[aeiou]/.test(r.requiredRole) ? 'an' : 'a'} ${r.requiredRole} or above`}
                 </p>
                 {r.evidence.length > 0 && (
                   <dl className="grid gap-x-4 gap-y-1 text-[13px] sm:grid-cols-[max-content_1fr]">
