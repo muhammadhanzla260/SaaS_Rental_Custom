@@ -124,3 +124,7 @@ Per phase: build → typecheck + unit + DB tests → browser e2e (puppeteer, des
 ## 10. Environments and secrets
 
 `.env` at the repo root (never committed). Production secrets live in Vercel / Railway / Neon dashboards. Only `pk.` Mapbox tokens reach the browser. SMTP passwords, SMS keys and gateway keys are encrypted at rest (AES-256-GCM with a key from `APP_ENCRYPTION_KEY`) and never sent back to the browser after saving.
+
+## 11. Three apps
+
+From 8 Dec 2026 Rent Hatch is becoming three products, Events, Cars and Property management, each with its own app and its own database, plus one marketing site. The decisions (A1–A9), the import rules, where the build departs from the plan and the task list are in [three-apps/plan.md](three-apps/plan.md). Sections 2 and 3 above describe the events app as it is today; they change as the plan's tasks land.

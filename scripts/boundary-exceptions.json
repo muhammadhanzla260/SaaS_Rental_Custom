@@ -1,0 +1,179 @@
+{
+  "$comment": "Known cross-product imports that exist today. Each entry ends with the plan task named in ends (docs/three-apps/plan.md). Only shrink this list.",
+  "links": [
+    {
+      "from": "apps/site",
+      "to": "@rental/core",
+      "ends": "none",
+      "reason": "the events price demo on the marketing site runs the real events pricing engine",
+      "files": [
+        "apps/site/src/lib/price-demo.test.ts",
+        "apps/site/src/lib/price-demo.ts"
+      ]
+    },
+    {
+      "from": "apps/web",
+      "to": "@rental/cars",
+      "ends": "S5-01",
+      "reason": "events app still serves car pages until every car workspace moves to apps/cars",
+      "files": [
+        "apps/web/scripts/apply-car-preset.ts",
+        "apps/web/scripts/seed-c1-cars.ts",
+        "apps/web/scripts/seed-c3-onboarding.ts",
+        "apps/web/src/app/[tenant]/car-home.tsx",
+        "apps/web/src/app/[tenant]/documents/page.tsx",
+        "apps/web/src/app/[tenant]/fleet/calendar/page.tsx",
+        "apps/web/src/app/[tenant]/fleet/classes/[id]/page.tsx",
+        "apps/web/src/app/[tenant]/fleet/page.tsx",
+        "apps/web/src/app/[tenant]/fleet/rates/page.tsx",
+        "apps/web/src/app/[tenant]/fleet/vehicle-form.tsx",
+        "apps/web/src/app/[tenant]/fleet/vehicles/[id]/page.tsx",
+        "apps/web/src/app/[tenant]/reservations/[id]/drivers-kyc.tsx",
+        "apps/web/src/app/[tenant]/reservations/[id]/handover/page.tsx",
+        "apps/web/src/app/[tenant]/reservations/[id]/page.tsx",
+        "apps/web/src/app/[tenant]/reservations/[id]/return/page.tsx",
+        "apps/web/src/app/[tenant]/reservations/new/page.tsx",
+        "apps/web/src/app/[tenant]/reservations/page.tsx",
+        "apps/web/src/app/[tenant]/settings/cars/page.tsx",
+        "apps/web/src/app/[tenant]/settings/cars/test-bench/page.tsx",
+        "apps/web/src/app/api/kyc/[tenant]/[docId]/[side]/route.ts",
+        "apps/web/src/app/book/[tenant]/page.tsx",
+        "apps/web/src/app/onboarding/[tenant]/car-quick-start.tsx",
+        "apps/web/src/app/onboarding/[tenant]/page.tsx",
+        "apps/web/src/app/q/[token]/booking/booking-portal.tsx",
+        "apps/web/src/app/q/[token]/booking/page.tsx",
+        "apps/web/src/app/q/[token]/page.tsx",
+        "apps/web/src/components/car-art.tsx",
+        "apps/web/src/server/actions/approvals.ts",
+        "apps/web/src/server/actions/auth.ts",
+        "apps/web/src/server/actions/booking-money.ts",
+        "apps/web/src/server/actions/car-portal.ts",
+        "apps/web/src/server/actions/cars.ts",
+        "apps/web/src/server/actions/handover.ts",
+        "apps/web/src/server/actions/kyc.ts",
+        "apps/web/src/server/actions/messaging.ts",
+        "apps/web/src/server/actions/onboarding.ts",
+        "apps/web/src/server/actions/online-booking.ts"
+      ]
+    },
+    {
+      "from": "apps/worker",
+      "to": "@rental/cars",
+      "ends": "S4-01",
+      "reason": "cars_expire_holds runs in the events worker until cars-worker exists",
+      "files": [
+        "apps/worker/src/index.ts"
+      ]
+    },
+    {
+      "from": "packages/messaging",
+      "to": "@rental/core",
+      "ends": "S1-08",
+      "reason": "messaging takes database and tenant lookups as slots",
+      "files": [
+        "packages/messaging/src/dispatch.ts",
+        "packages/messaging/src/fields.ts",
+        "packages/messaging/src/messaging.test.ts"
+      ]
+    },
+    {
+      "from": "packages/messaging",
+      "to": "@rental/db",
+      "ends": "S1-08",
+      "reason": "messaging takes database and tenant lookups as slots",
+      "files": [
+        "packages/messaging/src/dispatch.ts",
+        "packages/messaging/src/fields.ts",
+        "packages/messaging/src/messaging.test.ts"
+      ]
+    },
+    {
+      "from": "packages/payments",
+      "to": "@rental/db",
+      "ends": "S1-08",
+      "reason": "payments takes database and tenant lookups as slots",
+      "files": [
+        "packages/payments/scripts/e2e-fixture-qbo.ts",
+        "packages/payments/src/connect.test.ts",
+        "packages/payments/src/flows.ts",
+        "packages/payments/src/order-payments.ts",
+        "packages/payments/src/payments.test.ts",
+        "packages/payments/src/quickbooks-map.ts",
+        "packages/payments/src/quickbooks-setup.ts",
+        "packages/payments/src/quickbooks-sync.ts",
+        "packages/payments/src/quickbooks.test.ts",
+        "packages/payments/src/stripe-events.test.ts",
+        "packages/payments/src/stripe-events.ts",
+        "packages/payments/src/test-gateway.ts"
+      ]
+    },
+    {
+      "from": "packages/payments",
+      "to": "@rental/core",
+      "ends": "S1-08",
+      "reason": "payments takes database and tenant lookups as slots",
+      "files": [
+        "packages/payments/src/flows.ts",
+        "packages/payments/src/quickbooks.test.ts",
+        "packages/payments/src/stripe-events.test.ts"
+      ]
+    },
+    {
+      "from": "packages/verticals/cars",
+      "to": "@rental/core",
+      "ends": "S1-09",
+      "reason": "cars uses events helpers in @rental/core until it is split into kernel, platform and verticals/events",
+      "files": [
+        "packages/verticals/cars/src/infra/agreement.test.ts",
+        "packages/verticals/cars/src/infra/agreement.ts",
+        "packages/verticals/cars/src/infra/billing.test.ts",
+        "packages/verticals/cars/src/infra/dashboard.ts",
+        "packages/verticals/cars/src/infra/handover.test.ts",
+        "packages/verticals/cars/src/infra/kyc.test.ts",
+        "packages/verticals/cars/src/infra/kyc.ts",
+        "packages/verticals/cars/src/infra/messages.test.ts",
+        "packages/verticals/cars/src/infra/messages.ts",
+        "packages/verticals/cars/src/infra/modify.test.ts",
+        "packages/verticals/cars/src/infra/online.ts",
+        "packages/verticals/cars/src/infra/portal.ts",
+        "packages/verticals/cars/src/infra/reservations.test.ts",
+        "packages/verticals/cars/src/infra/return.test.ts",
+        "packages/verticals/cars/src/infra/return.ts"
+      ]
+    },
+    {
+      "from": "packages/verticals/cars",
+      "to": "@rental/db",
+      "ends": "S1-04",
+      "reason": "cars uses platform services that still live in events packages",
+      "files": [
+        "packages/verticals/cars/src/infra/agreement.test.ts",
+        "packages/verticals/cars/src/infra/agreement.ts",
+        "packages/verticals/cars/src/infra/billing.test.ts",
+        "packages/verticals/cars/src/infra/billing.ts",
+        "packages/verticals/cars/src/infra/catalog-us.test.ts",
+        "packages/verticals/cars/src/infra/dashboard.ts",
+        "packages/verticals/cars/src/infra/fleet.test.ts",
+        "packages/verticals/cars/src/infra/fleet.ts",
+        "packages/verticals/cars/src/infra/handover.test.ts",
+        "packages/verticals/cars/src/infra/handover.ts",
+        "packages/verticals/cars/src/infra/kyc.test.ts",
+        "packages/verticals/cars/src/infra/kyc.ts",
+        "packages/verticals/cars/src/infra/messages.test.ts",
+        "packages/verticals/cars/src/infra/messages.ts",
+        "packages/verticals/cars/src/infra/modify.test.ts",
+        "packages/verticals/cars/src/infra/modify.ts",
+        "packages/verticals/cars/src/infra/onboarding.test.ts",
+        "packages/verticals/cars/src/infra/online.test.ts",
+        "packages/verticals/cars/src/infra/online.ts",
+        "packages/verticals/cars/src/infra/photos.test.ts",
+        "packages/verticals/cars/src/infra/photos.ts",
+        "packages/verticals/cars/src/infra/portal.ts",
+        "packages/verticals/cars/src/infra/reservations.test.ts",
+        "packages/verticals/cars/src/infra/reservations.ts",
+        "packages/verticals/cars/src/infra/return.test.ts",
+        "packages/verticals/cars/src/infra/return.ts"
+      ]
+    }
+  ]
+}

@@ -131,9 +131,88 @@ for (const f of walk(join(root, 'packages'))) {
   });
 }
 
+// 6. Three apps (docs/three-apps/plan.md §3.3): which package may import which.
+//    apps/<x>         → shared packages + its own vertical only
+//    verticals/<x>    → kernel, platform, platform-db, messaging, payments only (never another vertical)
+//    shared packages  → never a vertical or an app
+//    no relative import may leave its package (everything goes through the package name)
+//    outside a context, only its contract/ may be imported
+//  Links that exist today and are being removed are listed in scripts/boundary-exceptions.json, per file,
+//  with the task that ends them. A file not on that list may not add such a link.
+{
+  const pkgs = []; // { dir, name, role, product }
+  const roleOf = (dir) => {
+    const [top, a, b] = dir.split('/');
+    if (top === 'apps') {
+      if (a === 'site') return { role: 'site' };
+      const product = a === 'web' || a === 'worker' ? 'events' : a.replace(/-worker$/, '');
+      return { role: 'app', product };
+    }
+    if (a === 'verticals') return { role: 'vertical', product: b };
+    // packages/core and packages/db still hold events code until S1-09 moves it into packages/verticals/events.
+    if (a === 'core' || a === 'db') return { role: 'vertical', product: 'events' };
+    return { role: 'shared' };
+  };
+  for (const parent of ['apps', 'packages', 'packages/verticals']) {
+    let entries = [];
+    try { entries = readdirSync(join(root, parent)); } catch { continue; }
+    for (const e of entries) {
+      const dir = `${parent}/${e}`;
+      try {
+        const pj = JSON.parse(readFileSync(join(root, dir, 'package.json'), 'utf8'));
+        pkgs.push({ dir, name: pj.name, ...roleOf(dir) });
+      } catch { /* not a package */ }
+    }
+  }
+  const byName = new Map(pkgs.map((p) => [p.name, p]));
+  const verticalDeps = new Set(['kernel', 'platform', 'platform-db', 'messaging', 'payments']);
+  const exceptionsFile = join(root, 'scripts/boundary-exceptions.json');
+  const exceptions = JSON.parse(readFileSync(exceptionsFile, 'utf8')).links;
+  const allowed = new Set(exceptions.flatMap((x) => x.files.map((f) => `${f}→${x.to}`)));
+  const used = new Set();
+  const specRe = /(?:from\s+|import\s*\(\s*|require\s*\(\s*|^\s*import\s+)['"]([^'"]+)['"]/g;
+
+  for (const p of pkgs) {
+    for (const f of walk(join(root, p.dir))) {
+      const r = rel(f);
+      eachLine(f, (line, n) => {
+        for (const m of line.matchAll(specRe)) {
+          const spec = m[1];
+          if (spec.startsWith('.')) {
+            const target = rel(join(f, '..', spec));
+            if (!target.startsWith(`${p.dir}/`)) report(f, n, 'package-escape', `relative import ${spec} leaves ${p.dir}; import the package by name`);
+            continue;
+          }
+          const mm = /^(@rental\/[^/]+)(\/.*)?$/.exec(spec);
+          if (!mm) continue;
+          const target = byName.get(mm[1]);
+          if (!target || target === p) continue;
+          const tShort = target.dir.split('/').pop();
+          let why = null;
+          if (target.role === 'app') why = `${p.dir} imports the app ${target.name}`;
+          else if (p.role === 'shared' && target.role === 'vertical') why = `shared package ${p.name} imports the ${target.product} vertical (${target.name}); use a slot the app fills`;
+          else if (p.role === 'vertical' && target.role === 'vertical' && target.product !== p.product) why = `the ${p.product} vertical imports the ${target.product} vertical`;
+          else if (p.role === 'vertical' && target.role === 'shared' && !verticalDeps.has(tShort)) why = `vertical ${p.name} imports ${target.name} (verticals use kernel, platform, platform-db, messaging, payments only)`;
+          else if ((p.role === 'app' || p.role === 'site') && target.role === 'vertical' && target.product !== p.product) why = `${p.dir} imports the ${target.product} vertical`;
+          // Outside a context only its contract/ is public: @rental/platform/<ctx>/(domain|app|infra)/…
+          if (!why && mm[2] && /^\/[^/]+\/(domain|app|infra)(\/|$)/.test(mm[2]) && byName.get(mm[1])?.role !== 'vertical') why = `${spec} reaches inside a context; import its contract/`;
+          if (!why) continue;
+          const key = `${r}→${mm[1]}`;
+          if (allowed.has(key)) { used.add(key); continue; }
+          report(f, n, 'app-boundary', `${why} → ${mm[1]}`);
+        }
+      });
+    }
+  }
+  // An exception that no longer matches anything is stale: delete it so the link cannot come back.
+  for (const x of exceptions) for (const file of x.files) {
+    if (!used.has(`${file}→${x.to}`)) problems.push(`scripts/boundary-exceptions.json  [stale-exception] ${file} no longer imports ${x.to}; remove it from the list`);
+  }
+}
+
 if (problems.length) {
   console.error(problems.join('\n'));
   console.error(`\n${problems.length} architecture rule violation(s).`);
   process.exit(1);
 }
-console.log('✓ architecture rules: kernel pure, verticals isolated, no vertical branching, no ad-hoc money maths, no console.log in packages');
+console.log('✓ architecture rules: kernel pure, verticals isolated, no vertical branching, no ad-hoc money maths, no console.log in packages, three-app import boundaries');

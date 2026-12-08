@@ -35,8 +35,8 @@ jobs:
           node-version: 24
           cache: pnpm
       - run: pnpm install --frozen-lockfile
-      - name: Architecture rules (kernel pure, verticals isolated, no vertical branching, no ad-hoc money maths)
-        run: node scripts/lint-boundaries.mjs
+      - name: Architecture rules (kernel pure, verticals isolated, no vertical branching, no ad-hoc money maths, three-app import boundaries)
+        run: pnpm deps:check
       - name: Migration rules (breakpoints, safe NOT NULL, expand/contract, RLS on new tables)
         run: pnpm --filter @rental/db lint:migrations
       - name: Migrate
