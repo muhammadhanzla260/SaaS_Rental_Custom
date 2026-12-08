@@ -20,7 +20,7 @@ export default async function RegisterPage({ searchParams }: { searchParams: Pro
   return (
     <AuthSplit lang={lang} hero={<AuthHero vertical={vertical} lang={lang} />}>
       {session?.user.emailVerified ? (
-        <BusinessForm copy={copy} domain={domain} vertical={vertical} signedIn={{ name: session.user.name, email: session.user.email }} />
+        <BusinessForm copy={copy} domain={domain} vertical={vertical} chooseVertical={carsEnabled()} signedIn={{ name: session.user.name, email: session.user.email }} />
       ) : (
         <StartForm copy={copy} vertical={vertical} email={sp.email ?? ''} chooseVertical={carsEnabled()} />
       )}

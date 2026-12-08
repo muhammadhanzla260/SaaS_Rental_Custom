@@ -100,7 +100,7 @@ export function StartForm({ copy, vertical, email: initialEmail, chooseVertical 
         {copy.continue} <ArrowRight className="size-4 rtl:rotate-180" />
       </Button>
       <p className="mt-6 text-center text-[15px] text-fg-2">
-        {copy.haveAccount} <Link href={`/sign-in${rents === 'events' ? '?vertical=events' : ''}`} className="inline-block py-2 font-semibold text-accent-text underline underline-offset-2">{copy.signIn}</Link>
+        {copy.haveAccount} <Link href={`/sign-in?vertical=${rents}`} className="inline-block py-2 font-semibold text-accent-text underline underline-offset-2">{copy.signIn}</Link>
       </p>
     </form>
   );

@@ -9,4 +9,4 @@ export const carsEnabled = () => process.env.CARS_ENABLED !== 'false';
 
 /** Which kind of business a sign-up/sign-in page is for: events always; cars unless car rental is switched off. */
 export const pickVertical = (asked: string | undefined | null): 'events' | 'cars' =>
-  carsEnabled() ? (asked === 'events' ? 'events' : 'cars') : 'events';
+  carsEnabled() && asked === 'cars' ? 'cars' : 'events';

@@ -137,7 +137,7 @@ export function SignInForm({ copy, next, email: initialEmail, linkError, expired
     <div className="anim-rise">
       {step === 'email' && (
         <form onSubmit={toPassword} noValidate>
-          <AuthTabs current="sign-in" vertical={vertical === 'events' ? 'events' : null} labels={copy} />
+          <AuthTabs current="sign-in" vertical={vertical} labels={copy} />
           <h1 className={title}>{copy.signInTitle}</h1>
           <p className="mt-2 text-base text-fg-2">{copy.signInSub}</p>
           {expired && !error && <Notice kind="info" className="mt-5">{copy.expired}</Notice>}
@@ -150,7 +150,7 @@ export function SignInForm({ copy, next, email: initialEmail, linkError, expired
           </Button>
           <p className="mt-8 text-[15px] text-fg">
             {copy.newBusiness}{' '}
-            <Link href={`/register${vertical === 'events' ? '?vertical=events' : ''}`} className="inline-block py-2 font-semibold text-accent-text underline underline-offset-2">
+            <Link href={`/register?vertical=${vertical}`} className="inline-block py-2 font-semibold text-accent-text underline underline-offset-2">
               {copy.startTrial}
             </Link>
           </p>

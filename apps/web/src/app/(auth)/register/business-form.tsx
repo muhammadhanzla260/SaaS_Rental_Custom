@@ -16,10 +16,18 @@ const TZ_COUNTRY: Record<string, string> = {
 };
 
 /** Sign-up screen 3: the business. The web address is made from the name; "Change" opens it (DR-02, DR-11). */
-export function BusinessForm({ copy, domain, vertical, signedIn }: { copy: AuthCopy; domain: string; vertical: 'cars' | 'events'; signedIn: { name: string; email: string } }) {
+export function BusinessForm({ copy, domain, vertical: initial, signedIn, chooseVertical = false }: { copy: AuthCopy; domain: string; vertical: 'cars' | 'events'; signedIn: { name: string; email: string }; chooseVertical?: boolean }) {
   const router = useRouter();
+  // The kind of business is chosen here too, so a new workspace never becomes a car business by default
+  // (a "Create another workspace" link, or a sign-up resumed later, carries no choice).
+  const [vertical, setVertical] = useState<'cars' | 'events'>(initial);
   const countries = vertical === 'cars' ? SIGNUP_COUNTRIES.filter((c) => CAR_COUNTRIES.includes(c.code)) : SIGNUP_COUNTRIES;
-  const [v, setV] = useState({ businessName: '', ownerName: signedIn.name.includes('@') || /^[a-z0-9._-]+$/.test(signedIn.name) ? '' : signedIn.name, phone: '', country: vertical === 'cars' ? 'AE' : 'US', slug: '', city: '' });
+  const [v, setV] = useState({ businessName: '', ownerName: signedIn.name.includes('@') || /^[a-z0-9._-]+$/.test(signedIn.name) ? '' : signedIn.name, phone: '', country: initial === 'cars' ? 'AE' : 'US', slug: '', city: '' });
+  const pickVertical = (next: 'cars' | 'events') => {
+    setVertical(next);
+    // A car business is set up for the UAE, Qatar, Oman or the US: move off a country it does not cover.
+    if (next === 'cars' && !CAR_COUNTRIES.includes(v.country)) set('country', 'US');
+  };
   const [editSlug, setEditSlug] = useState(false);
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [error, setError] = useState<string | null>(null);
@@ -65,6 +73,21 @@ export function BusinessForm({ copy, domain, vertical, signedIn }: { copy: AuthC
         <button type="button" onClick={switchAccount} className="inline-block py-2 font-semibold text-accent-text underline-offset-2 hover:underline" data-testid="switch-account">{copy.useAnother}</button>
       </p>
       {error && <Notice kind="danger" className="mt-5">{error}</Notice>}
+
+      {chooseVertical && (
+        <fieldset className="mt-6" data-testid="business-rents">
+          <legend className="mb-2 text-sm font-semibold text-fg">{copy.whatRent}</legend>
+          <div className="grid grid-cols-2 gap-2">
+            {([['events', copy.rentsEvents, copy.rentsEventsSub], ['cars', copy.rentsCars, copy.rentsCarsSub]] as const).map(([id, label, sub]) => (
+              <label key={id} className={`flex min-h-11 cursor-pointer flex-col rounded-xl border-[1.5px] px-4 py-3 transition-colors has-[:focus-visible]:outline has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-accent ${vertical === id ? 'border-fg bg-surface-2' : 'border-line'}`}>
+                <input type="radio" name="rents" value={id} checked={vertical === id} onChange={() => pickVertical(id)} className="sr-only" />
+                <span className="font-semibold text-fg">{label}</span>
+                <span className="text-sm text-fg-2">{sub}</span>
+              </label>
+            ))}
+          </div>
+        </fieldset>
+      )}
 
       <div className="mt-6 flex flex-col gap-5">
         <Field label={copy.businessName} htmlFor="b-name" error={errors.businessName}>

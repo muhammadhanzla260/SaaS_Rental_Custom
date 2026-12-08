@@ -12,7 +12,7 @@ export default async function VerifyEmailPage({ searchParams }: { searchParams: 
   const sp = await searchParams;
   const vertical = pickVertical(sp.rents);
   const session = await getSession();
-  if (session?.user.emailVerified) redirect(`/register${vertical === 'events' ? '?vertical=events' : ''}`);
+  if (session?.user.emailVerified) redirect(`/register?vertical=${vertical}`);
   const email = (sp.email ?? '').trim().toLowerCase();
   if (!/^\S+@\S+\.\S+$/.test(email)) redirect('/register');
   const { lang, copy } = await authLang();

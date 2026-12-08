@@ -35,7 +35,7 @@ export function VerifyForm({ copy, email, vertical }: { copy: AuthCopy; email: s
         setError(r.error.status === 429 || /attempt/i.test(r.error.message ?? '') ? copy.tooManyCodes : copy.badCode);
         return;
       }
-      router.push(`/register${vertical === 'events' ? '?vertical=events' : ''}`);
+      router.push(`/register?vertical=${vertical}`);
       router.refresh();
     });
 
@@ -87,7 +87,7 @@ export function VerifyForm({ copy, email, vertical }: { copy: AuthCopy; email: s
         <Button type="button" variant="secondary" onClick={resend} disabled={wait > 0 || pending}>
           {wait > 0 ? fill(copy.resendIn, { s: wait }) : copy.resend}
         </Button>
-        <Link href={`/register?email=${encodeURIComponent(email)}${vertical === 'events' ? '&vertical=events' : ''}`} className="inline-block py-2 text-sm font-semibold text-accent-text hover:underline">{copy.wrongEmail}</Link>
+        <Link href={`/register?email=${encodeURIComponent(email)}&vertical=${vertical}`} className="inline-block py-2 text-sm font-semibold text-accent-text hover:underline">{copy.wrongEmail}</Link>
       </div>
       <p className="mt-6 text-sm text-fg-2">{copy.alreadyHave} <Link href={`/sign-in?email=${encodeURIComponent(email)}`} className="font-semibold text-accent-text underline">{copy.signIn}</Link></p>
     </form>
