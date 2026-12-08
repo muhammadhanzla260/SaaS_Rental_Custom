@@ -1,6 +1,11 @@
 # Build pack: property management (current priority)
 
 **Property management is the top priority; car rental is paused** (owner decision, 4 Dec 2026).
+
+> **Three apps (draft, 8 Dec 2026):** property becomes its own app (`apps/property`,
+> property.renthatch.org) with its own database. Do phases S0, S1-01…S1-06 and S2 of
+> [../../three-apps/implementation-plan.md](../../three-apps/implementation-plan.md) before the
+> PM tasks. Read `packages/property` below as `packages/verticals/property`.
 This file gives the order of work. Task details are in:
 - [../dev-plan.md](../dev-plan.md): the PM tasks;
 - [../../car-rental/build/](../../car-rental/build/README.md): the platform tasks reused from

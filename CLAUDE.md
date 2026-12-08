@@ -6,6 +6,10 @@ Multi-tenant rental SaaS. Events rental is live.
 `docs/property/build/README.md`; it gives the order of work and points to the task details.
 Read `docs/property/dev-plan.md` §2 before any property or ledger task.
 
+**Three apps (draft, 8 Dec 2026):** Events, Cars and Property become separate apps with separate
+databases. See `docs/three-apps/implementation-plan.md`; its phases S0, S1-01…S1-06 and S2 come
+before the property PM tasks.
+
 Car rental is **paused**. Its build pack in `docs/car-rental/build/` is kept; some of its
 platform tasks (C0, C3, C4) are reused by property as listed in the property build README.
 

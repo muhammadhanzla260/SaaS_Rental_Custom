@@ -10,6 +10,8 @@ Car rental vertical (US + GCC), consolidated A–Z architecture and plan: https:
 
 **Current priority: property management** (Texas; Broker, Owner and Tenant interfaces): [architecture](docs/property/architecture.md), [money flow](docs/property/money-flow.md), [data model](docs/property/data-model.md), [dev plan](docs/property/dev-plan.md), [website](docs/property/website.md).
 
+**Three apps (draft):** Events, Cars and Property as separate apps and databases behind one marketing site: [implementation plan](docs/three-apps/implementation-plan.md).
+
 **To start building:** read [CLAUDE.md](CLAUDE.md), then [docs/property/build/README.md](docs/property/build/README.md), and begin with PF-00 and C0-01.
 
 Car rental is paused; its plan and build pack stay in `docs/car-rental/`.
