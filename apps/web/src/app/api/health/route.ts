@@ -1,4 +1,4 @@
-import { databaseHealth } from '@rental/db';
+import { databaseHealth } from '@rental/platform';
 import { db } from '@/server/db';
 
 export const dynamic = 'force-dynamic';

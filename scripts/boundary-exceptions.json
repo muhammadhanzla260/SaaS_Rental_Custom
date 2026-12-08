@@ -104,8 +104,7 @@
         "packages/payments/src/quickbooks-sync.ts",
         "packages/payments/src/quickbooks.test.ts",
         "packages/payments/src/stripe-events.test.ts",
-        "packages/payments/src/stripe-events.ts",
-        "packages/payments/src/test-gateway.ts"
+        "packages/payments/src/stripe-events.ts"
       ]
     },
     {
@@ -145,8 +144,8 @@
     {
       "from": "packages/verticals/cars",
       "to": "@rental/db",
-      "ends": "S1-04",
-      "reason": "cars uses platform services that still live in events packages",
+      "ends": "S4-01",
+      "reason": "cars uses events-database services (customers, locations, orders, organizations) until it has its own app and database",
       "files": [
         "packages/verticals/cars/src/infra/agreement.test.ts",
         "packages/verticals/cars/src/infra/agreement.ts",

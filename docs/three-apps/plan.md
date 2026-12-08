@@ -34,6 +34,8 @@ later, property Supabase + Vercel projects, DNS for property.renthatch.org.
 | S1-02 | (not in the plan) | Removed drizzle-kit, `drizzle.config.ts` and the stale snapshots | Migrations after 0043 are hand-written; the generator was unused and would have produced wrong diffs. |
 | S1-03 | Events folder becomes the product folder | Same, plus `legacyThrough: 0070`: on a fresh events database 0000–0070 run, then the baseline is checked and recorded, never run | 0000–0070 also create the platform tables, so running the baseline first would collide. Production keeps its drizzle journal (`drizzle.__drizzle_migrations`) as the events journal, so nothing re-runs. |
 | S1-03 | Schema diff with pg_dump | `mark-baseline` compares catalogs (`packages/platform-db/src/snapshot.ts`) with a saved snapshot of the baseline | Runs anywhere with only the owner URL; pg_dump is only needed to regenerate the baseline (`PG_BIN=… pnpm --filter @rental/db baseline:build`). |
+| S1-04 | `@rental/db` re-exports the moved services | Every caller (web, worker, cars, payments, db) was pointed at `@rental/platform` in the same change; no re-export | Owner rule: nothing duplicated, nothing kept that is not needed. |
+| S1-04 | (not in the plan) | `decideApproval` takes `mayDecide` from the app; outbox subscribers pass `settings` instead of `verticals` | The platform may not know an app's permission matrix or the events/cars order scope. |
 
 ## Import rules (enforced by `pnpm deps:check`)
 
@@ -56,7 +58,7 @@ Until S1-09, `packages/core` and `packages/db` count as the events vertical.
 - [x] S1-01 `packages/platform-db`: runtime (createDb/withTenant generic over the schema, crypto, env)
 - [x] S1-02 Platform schema split (`@rental/platform-db/schema`; events-only parts in `packages/platform-db/LEGACY.md`)
 - [x] S1-03 Platform migration baseline + two-folder migrator + mark-baseline (local). **Owner:** run `pnpm --filter @rental/db mark-baseline` with `MARK_BASELINE_URL` on a restored production backup, then staging, then production, before the first deploy with this migrator
-- [ ] S1-04 `packages/platform`: services
+- [x] S1-04 `packages/platform`: services (ledger, outbox, approvals, settings, jobs, webhooks, identity, documents, audit, throttle, health, errors; every caller imports `@rental/platform` directly, no re-export left in `@rental/db`)
 - [ ] S1-05 `packages/edge`
 - [ ] S1-06 `packages/auth`
 - [ ] S1-07 `packages/ui`

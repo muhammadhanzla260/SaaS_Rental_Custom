@@ -8,7 +8,8 @@
 import { and, eq, sql } from 'drizzle-orm';
 import { z } from 'zod';
 import { customerSchema } from '@rental/core';
-import { createCustomer, loadSettingLayers, OrgError, schema, withTenant, type Actor, type Db } from '@rental/db';
+import { createCustomer, schema, withTenant, type Db } from '@rental/db';
+import { loadSettingLayers, OrgError, type Actor } from '@rental/platform';
 import { periodProblem } from '../domain/period';
 import { carsSettings, countryLayer } from '../domain/settings';
 import { listClasses, quoteFromStore, workspaceCars } from './fleet';

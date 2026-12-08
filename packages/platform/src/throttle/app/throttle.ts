@@ -1,5 +1,5 @@
 import { sql } from 'drizzle-orm';
-import type { Db } from '../client';
+import type { AnyDb as Db } from '@rental/platform-db';
 
 /**
  * Shared throttle (migration 0058), counted in the database so every server instance sees the same

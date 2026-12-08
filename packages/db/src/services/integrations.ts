@@ -4,7 +4,7 @@ import type { MailAccountInput, PaymentAccountInput, SmsAccountInput } from '@re
 import { withTenant, type Db, type Tx } from '../client';
 import { decryptSecret, encryptSecret } from '@rental/platform-db';
 import { mailAccounts, paymentAccounts, smsAccounts } from '../schema';
-import { audit, type Actor } from './audit';
+import { audit, type Actor } from '@rental/platform';
 
 export type MailAccount = typeof mailAccounts.$inferSelect;
 

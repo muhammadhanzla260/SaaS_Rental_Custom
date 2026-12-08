@@ -24,7 +24,7 @@ const securityHeaders = [
 // frame-ancestors one above still covers static files the proxy skips.
 
 const nextConfig: NextConfig = {
-  transpilePackages: ['@rental/kernel', '@rental/cars', '@rental/core', '@rental/db', '@rental/messaging', '@rental/payments'],
+  transpilePackages: ['@rental/kernel', '@rental/cars', '@rental/core', '@rental/db', '@rental/platform', '@rental/platform-db', '@rental/messaging', '@rental/payments'],
   serverExternalPackages: ['postgres'],
   poweredByHeader: false,
   experimental: {

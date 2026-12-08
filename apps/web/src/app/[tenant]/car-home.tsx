@@ -5,7 +5,8 @@ import { carsDashboard, onlineBranches, type DashboardMove } from '@rental/cars/
 import { format, money } from '@rental/kernel';
 import { Card, CardHeader, Kpi, LinkButton, Pill } from '@/components/kit';
 import { PageBody, Topbar } from '@/components/shell/app-shell';
-import { getIntegrations, listTeam, twoFactorEnabledFor } from '@rental/db';
+import { getIntegrations, listTeam } from '@rental/db';
+import { twoFactorEnabledFor } from '@rental/platform';
 import { db } from '@/server/db';
 import type { getTenantContext } from '@/server/context';
 import { SetupItem } from './home-client';

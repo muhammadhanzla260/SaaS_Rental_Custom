@@ -1,7 +1,8 @@
 import type { Metadata } from 'next';
 import { redirect } from 'next/navigation';
 import { can, createTranslator, FIELD_ROLES, mfaMode, mfaRequirement, ROLE_LABELS, SHELL_MESSAGES, textDirection, themeCss, type Corners } from '@rental/core';
-import { listUserTenants, twoFactorEnabledFor } from '@rental/db';
+import { listUserTenants } from '@rental/db';
+import { twoFactorEnabledFor } from '@rental/platform';
 import { AppShell } from '@/components/shell/app-shell';
 import { LiveRefresh } from '@/components/shell/live-refresh';
 import { ORG_NAV, type NavGroup } from '@/components/shell/nav';

@@ -13,6 +13,7 @@
   "dependencies": {
     "@rental/core": "workspace:*",
     "@rental/db": "workspace:*",
+    "@rental/platform": "workspace:*",
     "drizzle-orm": "0.45.4",
     "stripe": "23.0.1"
   },

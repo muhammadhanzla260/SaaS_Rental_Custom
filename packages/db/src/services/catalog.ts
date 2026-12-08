@@ -2,8 +2,7 @@ import { and, asc, eq, gte, inArray, ne, sql, type SQL } from 'drizzle-orm';
 import { slugify, toCents, type ProductInput, type ProductPricing, type ServiceMode, type UnitInput, type UnitStatus } from '@rental/core';
 import { withTenant, type Db, type Tx } from '../client';
 import { inventoryPools, inventoryUnits, orders, productCategories, productLocationPrices, products, reservations } from '../schema';
-import { audit, type Actor } from './audit';
-import { OrgError } from './errors';
+import { type Actor, audit, OrgError } from '@rental/platform';
 
 export type Product = typeof products.$inferSelect;
 export type Category = typeof productCategories.$inferSelect;

@@ -9,7 +9,8 @@
  */
 import { and, asc, eq, inArray, isNull, or, sql } from 'drizzle-orm';
 import { utcToWallTime } from '@rental/core';
-import { audit, decryptSecret, encryptSecret, getFile, OrgError, readFileBytes, schema, storeFile, withTenant, type Actor, type Db, type Tx, type UploadedFile } from '@rental/db';
+import { decryptSecret, encryptSecret, getFile, readFileBytes, schema, storeFile, withTenant, type Db, type Tx, type UploadedFile } from '@rental/db';
+import { audit, OrgError, type Actor } from '@rental/platform';
 import { z } from 'zod';
 import { ageOn, DOC_LABELS, DOC_KINDS, requirementState, TWO_SIDED, type DocKind, type HeldDoc, type RequirementState } from '../domain/kyc';
 import { priceInTx } from './fleet';

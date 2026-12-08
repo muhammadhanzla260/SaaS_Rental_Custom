@@ -6,7 +6,8 @@
  */
 import { config } from 'dotenv';
 import { resolve } from 'node:path';
-import { createDb, requestApproval, withTenant } from '@rental/db';
+import { createDb, withTenant } from '@rental/db';
+import { requestApproval } from '@rental/platform';
 
 config({ path: resolve(import.meta.dirname, '../../../.env'), quiet: true });
 const owner = createDb(process.env.DATABASE_URL_OWNER!, { max: 1 });

@@ -8,7 +8,7 @@
 import { revalidatePath } from 'next/cache';
 import { STEP_UP_MAX_AGE_SECONDS } from '@rental/core';
 import { bookingMoney, creditBookingInvoice, issueBookingInvoice, keepFromDeposit, payBooking, payFromDeposit, refundBookingPayment, releaseDeposit, secureDeposit } from '@rental/cars/server';
-import { credentialPasswordHash, markStepUp, stepUpAgeSeconds } from '@rental/db';
+import { credentialPasswordHash, markStepUp, stepUpAgeSeconds } from '@rental/platform';
 import { parseMajor } from '@rental/kernel';
 import { abandonPayment, finishTestThreeDs } from '@rental/payments';
 import type { ActionResult } from '@/lib/result';

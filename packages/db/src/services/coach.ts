@@ -17,8 +17,7 @@ import { withTenant, type Db, type Tx } from '../client';
 import {
   auditLog, coachChecklists, coachGpsPings, coachPhotos, customers, files, locations, memberships, orderLines, orders, orderStaff, signatures, users,
 } from '../schema';
-import { audit, type Actor } from './audit';
-import { OrgError } from './errors';
+import { type Actor, audit, OrgError } from '@rental/platform';
 import { enqueueOfficeAlert, enqueueOrderMessage, ensureOrderToken, quoteUrl } from './messaging';
 import { storeFile, type UploadedFile } from './organizations';
 

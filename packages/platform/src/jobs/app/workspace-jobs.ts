@@ -5,7 +5,7 @@
  * without holding up the others.
  */
 import { sql } from 'drizzle-orm';
-import type { Db } from '../client';
+import type { AnyDb as Db } from '@rental/platform-db';
 
 export type DueJob = { tenantId: string; job: string; everySeconds: number; failures: number };
 

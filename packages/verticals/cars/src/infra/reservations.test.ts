@@ -7,8 +7,9 @@ import { resolve } from 'node:path';
 import { config } from 'dotenv';
 import { sql } from 'drizzle-orm';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { customerSchema } from '@rental/core';
-import { createCustomer, createDb, decideApproval, listLocations, listOrders, schema, setupOrganization, withTenant } from '@rental/db';
+import { customerSchema, can } from '@rental/core';
+import { createCustomer, createDb, listLocations, listOrders, schema, setupOrganization, withTenant } from '@rental/db';
+import { decideApproval } from '@rental/platform';
 import { applyPreset, createModel, createVehicle, listClasses } from './fleet';
 import { cancelReservation, completeApprovedConfirm, confirmReservation, expireStaleHolds, holdReservation, listReservations, SoldOutError } from './reservations';
 
@@ -159,7 +160,7 @@ describe('Gate B · Confirm', () => {
     // An agent cannot push it through either.
     const viaAgent = await confirmReservation(db, tenantId, { type: 'ai', userId: null }, r.id).catch((e: Error) => e);
     expect(viaAgent instanceof Error || (viaAgent as { status: string }).status === 'pending_approval').toBe(true);
-    await decideApproval(db, tenantId, { userId: managerId, role: 'manager' }, first.approvalId, 'approved', 'Known customer');
+    await decideApproval(db, tenantId, { userId: managerId, role: 'manager', mayDecide: can('manager', 'approvals.decide') }, first.approvalId, 'approved', 'Known customer');
     const done = await completeApprovedConfirm(db, tenantId, { type: 'user', userId: managerId }, r.id);
     expect(done.status).toBe('confirmed');
     await cancelReservation(db, tenantId, ownerActor, r.id, 'cleanup');

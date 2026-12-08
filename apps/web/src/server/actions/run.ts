@@ -2,7 +2,7 @@ import 'server-only';
 import { headers } from 'next/headers';
 import { unstable_rethrow } from 'next/navigation';
 import { scrub } from '@rental/core';
-import { OrgError } from '@rental/db';
+import { OrgError } from '@rental/platform';
 import type { ActionResult } from '@/lib/result';
 import { actionNameFor, cleanPath, sessionKeyOf, track } from '../activity';
 import { ActionError, getSession } from '../context';

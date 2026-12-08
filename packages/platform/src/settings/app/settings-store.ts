@@ -5,10 +5,12 @@
  */
 import { and, asc, eq, inArray, isNull, lte, sql } from 'drizzle-orm';
 import { parseRules, ruleSchema, type LayerValue, type Rule, type SettingLevel, type SettingsRegistry } from '@rental/kernel';
-import { withTenant, type Db, type Tx } from '../client';
-import { ruleVersions, settingValues } from '../schema';
-import { audit, type Actor } from './audit';
-import { OrgError } from './errors';
+import { withTenant, type AnyDb, type TxOf } from '@rental/platform-db';
+type Db = AnyDb;
+type Tx = TxOf<AnyDb>;
+import { ruleVersions, settingValues } from '@rental/platform-db/schema';
+import { audit, type Actor } from '../../audit/contract';
+import { OrgError } from '../../errors/contract';
 
 type StoredLevel = Exclude<SettingLevel, 'platform' | 'country'>;
 

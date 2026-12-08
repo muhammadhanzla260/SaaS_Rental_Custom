@@ -2,9 +2,8 @@ import { and, asc, desc, eq, ilike, inArray, isNull, ne, or, sql, type SQL } fro
 import { CREDIT_KINDS, customerSchema, type CreditInput, type CustomerAddressInput, type CustomerInput } from '@rental/core';
 import { withTenant, type Db, type Tx, type VerticalScope } from '../client';
 import { creditApplications, credits, customerAddresses, customers, orders } from '../schema';
-import { audit, diff, type Actor } from './audit';
+import { type Actor, audit, diff, OrgError } from '@rental/platform';
 import { localToday } from './clock';
-import { OrgError } from './errors';
 
 export type Customer = typeof customers.$inferSelect;
 export type CustomerAddress = typeof customerAddresses.$inferSelect;

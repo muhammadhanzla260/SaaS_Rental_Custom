@@ -3,8 +3,7 @@ import { and, desc, eq, inArray, isNull, sql } from 'drizzle-orm';
 import { GRANTABLE, LOCATION_SCOPED_ROLES, type Role } from '@rental/core';
 import { withTenant, type Db, type Tx } from '../client';
 import { invitations, locations, membershipLocations, memberships, users } from '../schema';
-import { audit, type Actor } from './audit';
-import { OrgError } from './errors';
+import { type Actor, audit, OrgError } from '@rental/platform';
 import { hashToken } from './organizations';
 
 const INVITE_DAYS = 7;

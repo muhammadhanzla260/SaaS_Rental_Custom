@@ -158,6 +158,9 @@ importers:
       '@rental/payments':
         specifier: workspace:*
         version: link:../../packages/payments
+      '@rental/platform':
+        specifier: workspace:*
+        version: link:../../packages/platform
       '@stripe/react-stripe-js':
         specifier: 7.0.0
         version: 7.0.0(@stripe/stripe-js@10.1.0)(react-dom@19.3.0(react@19.3.0))(react@19.3.0)
@@ -246,6 +249,9 @@ importers:
       '@rental/payments':
         specifier: workspace:*
         version: link:../../packages/payments
+      '@rental/platform':
+        specifier: workspace:*
+        version: link:../../packages/platform
       dotenv:
         specifier: 18.0.6
         version: 18.0.6
@@ -302,6 +308,9 @@ importers:
       '@rental/kernel':
         specifier: workspace:*
         version: link:../kernel
+      '@rental/platform':
+        specifier: workspace:*
+        version: link:../platform
       '@rental/platform-db':
         specifier: workspace:*
         version: link:../platform-db
@@ -392,12 +401,40 @@ importers:
       '@rental/db':
         specifier: workspace:*
         version: link:../db
+      '@rental/platform':
+        specifier: workspace:*
+        version: link:../platform
       drizzle-orm:
         specifier: 0.45.4
         version: 0.45.4(@types/pg@8.23.1)(kysely@0.29.7)(pg@8.23.1)(postgres@3.4.9)
       stripe:
         specifier: 23.0.1
         version: 23.0.1(@types/node@24.19.2)
+    devDependencies:
+      '@types/node':
+        specifier: 24.19.2
+        version: 24.19.2
+      typescript:
+        specifier: 5.9.3
+        version: 5.9.3
+      vitest:
+        specifier: 5.0.3
+        version: 5.0.3(@types/node@24.19.2)(vite@8.3.5(@types/node@24.19.2)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15))
+
+  packages/platform:
+    dependencies:
+      '@rental/kernel':
+        specifier: workspace:*
+        version: link:../kernel
+      '@rental/platform-db':
+        specifier: workspace:*
+        version: link:../platform-db
+      drizzle-orm:
+        specifier: 0.45.4
+        version: 0.45.4(@types/pg@8.23.1)(kysely@0.29.7)(pg@8.23.1)(postgres@3.4.9)
+      zod:
+        specifier: 4.6.7
+        version: 4.6.7
     devDependencies:
       '@types/node':
         specifier: 24.19.2
@@ -448,6 +485,9 @@ importers:
       '@rental/payments':
         specifier: workspace:*
         version: link:../../payments
+      '@rental/platform':
+        specifier: workspace:*
+        version: link:../../platform
       drizzle-orm:
         specifier: 0.45.4
         version: 0.45.4(@types/pg@8.23.1)(kysely@0.29.7)(pg@8.23.1)(postgres@3.4.9)

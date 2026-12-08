@@ -8,11 +8,12 @@
  */
 import { and, asc, eq, sql } from 'drizzle-orm';
 import { canonicalJson, money, sha256Hex, taxOf } from '@rental/kernel';
-import type { Tx } from '../client';
-import { issuedDocuments, tenants, type DocumentLine, type DocumentParty, type IssuedDocumentKind, type LedgerAccount } from '../schema';
-import { audit, type Actor } from './audit';
-import { OrgError } from './errors';
-import { postLedger } from './ledger';
+import type { AnyDb, TxOf } from '@rental/platform-db';
+type Tx = TxOf<AnyDb>;
+import { issuedDocuments, tenants, type DocumentLine, type DocumentParty, type IssuedDocumentKind, type LedgerAccount } from '@rental/platform-db/schema';
+import { audit, type Actor } from '../../audit/contract';
+import { OrgError } from '../../errors/contract';
+import { postLedger } from '../../ledger/contract';
 
 export type IssuedDocument = typeof issuedDocuments.$inferSelect;
 

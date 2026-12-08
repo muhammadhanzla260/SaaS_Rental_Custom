@@ -1,4 +1,4 @@
-import { OrgError } from '@rental/db';
+import { OrgError } from '@rental/platform';
 /**
  * Test gateway: a deterministic simulator behind the gateway port, for test mode, local work and the
  * automated tests. Tokens decide the outcome, like real gateways' test cards:

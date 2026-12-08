@@ -21,6 +21,7 @@
   "dependencies": {
     "@rental/core": "workspace:*",
     "@rental/kernel": "workspace:*",
+    "@rental/platform": "workspace:*",
     "@rental/platform-db": "workspace:*",
     "aws4fetch": "1.0.20",
     "drizzle-orm": "0.45.4",

@@ -1,7 +1,8 @@
 'use server';
 
 import { onlineBook, onlineSearch, type OnlineBooking, type OnlineOffer } from '@rental/cars/server';
-import { getTenantBySlug, OrgError, THROTTLE, throttleHit } from '@rental/db';
+import { getTenantBySlug } from '@rental/db';
+import { OrgError, THROTTLE, throttleHit } from '@rental/platform';
 import { z } from 'zod';
 import type { ActionResult } from '@/lib/result';
 import { carsEnabled } from '@/lib/features';

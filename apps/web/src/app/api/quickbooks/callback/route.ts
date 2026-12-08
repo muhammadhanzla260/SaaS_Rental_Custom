@@ -1,5 +1,6 @@
 import { after, NextResponse, type NextRequest } from 'next/server';
-import { queueActiveProducts, recordWebhook, saveAccountingConnection } from '@rental/db';
+import { queueActiveProducts, saveAccountingConnection } from '@rental/db';
+import { recordWebhook } from '@rental/platform';
 import { exchangeQboCode, qboClient, quickbooksConfigured, quickbooksEnvironment, readQboState, syncQuickBooks } from '@rental/payments';
 import { track } from '@/server/activity';
 import { requireSettingsAccess } from '@/server/context';

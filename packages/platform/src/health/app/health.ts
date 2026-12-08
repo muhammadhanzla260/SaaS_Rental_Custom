@@ -1,5 +1,5 @@
 import { sql } from 'drizzle-orm';
-import type { Db } from '../client';
+import type { AnyDb as Db } from '@rental/platform-db';
 
 /** Liveness of the database for uptime checks: one trivial query and its latency. No tenant data. */
 export async function databaseHealth(db: Db): Promise<{ ok: boolean; latencyMs: number; error?: string }> {

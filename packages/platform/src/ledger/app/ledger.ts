@@ -13,9 +13,10 @@
  * A card hold moves no money, so it posts nothing until it is captured.
  */
 import { and, asc, eq, inArray, sql } from 'drizzle-orm';
-import type { Tx } from '../client';
-import { gatewayPayments, issuedDocuments, ledgerEntries, LEDGER_ACCOUNTS, type LedgerAccount } from '../schema';
-import { OrgError } from './errors';
+import type { AnyDb, TxOf } from '@rental/platform-db';
+type Tx = TxOf<AnyDb>;
+import { gatewayPayments, issuedDocuments, ledgerEntries, LEDGER_ACCOUNTS, type LedgerAccount } from '@rental/platform-db/schema';
+import { OrgError } from '../../errors/contract';
 
 export type Posting = { account: LedgerAccount; debit?: number; credit?: number };
 

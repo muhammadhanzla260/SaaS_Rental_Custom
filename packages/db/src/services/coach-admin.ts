@@ -13,9 +13,8 @@ import {
   auditLog, coachChecklists, coachPhotos, customers, inventoryPools, inventoryUnits, invitations, locations, maintenanceTickets, memberships, orderLines,
   orders, orderStaff, products, signatures, users,
 } from '../schema';
-import { audit, type Actor } from './audit';
+import { type Actor, audit, OrgError } from '@rental/platform';
 import { coachStateOf } from './coach';
-import { OrgError } from './errors';
 
 const DAY = 86_400_000;
 export type Stage = 'pre_departure' | 'en_route' | 'event' | 'completed';

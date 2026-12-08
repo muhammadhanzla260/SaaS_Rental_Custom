@@ -9,8 +9,7 @@ import { and, desc, eq, sql } from 'drizzle-orm';
 import { giftCardSchema, toCents, utcToWallTime, type GiftCardInput, type TenantPreferences } from '@rental/core';
 import { withTenant, type Db, type Tx } from '../client';
 import { giftCardRedemptions, giftCards, locations, orders, type GiftCardRow } from '../schema';
-import { audit, type Actor } from './audit';
-import { OrgError } from './errors';
+import { type Actor, audit, OrgError } from '@rental/platform';
 import { recordPaymentInTx } from './orders';
 
 // No 0/O or 1/I: codes are read out over the phone.

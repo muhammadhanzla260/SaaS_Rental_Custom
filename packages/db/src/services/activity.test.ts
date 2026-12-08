@@ -7,7 +7,7 @@ import { sql } from 'drizzle-orm';
 import '@rental/platform-db/env';
 import { createDb, withTenant } from '../client';
 import { users } from '../schema';
-import { audit } from './audit';
+import { audit } from '@rental/platform';
 import { listPlatformActivity, logActivity, platformActivityIssues, platformActivityOrgs, platformActivityPeople } from './activity';
 import { createWorkspace, type Tenant } from './organizations';
 

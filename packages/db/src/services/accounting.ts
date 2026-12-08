@@ -14,8 +14,7 @@ import {
   giftCards, locations, orderLines, orders, payments, productCategories, products, refunds, tenants,
 } from '../schema';
 import { logActivity } from './activity';
-import { audit, type Actor } from './audit';
-import { OrgError } from './errors';
+import { type Actor, audit, OrgError } from '@rental/platform';
 
 const accountId = z.string().max(40).optional();
 

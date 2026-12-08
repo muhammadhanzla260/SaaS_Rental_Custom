@@ -1,5 +1,6 @@
-import type { Tx } from '../client';
-import { auditLog } from '../schema';
+import type { AnyDb, TxOf } from '@rental/platform-db';
+type Tx = TxOf<AnyDb>;
+import { auditLog } from '@rental/platform-db/schema';
 
 export type Actor = { type: 'user' | 'system' | 'customer' | 'api' | 'ai' | 'platform'; userId?: string | null; ip?: string | null };
 

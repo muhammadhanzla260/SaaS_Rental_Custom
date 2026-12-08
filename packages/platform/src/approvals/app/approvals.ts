@@ -5,13 +5,16 @@
  * for the same subject returns the open request instead of a duplicate.
  */
 import { and, desc, eq, sql } from 'drizzle-orm';
-import { can, type Role } from '@rental/core';
-import { withTenant, type Db, type Tx } from '../client';
-import { approvals } from '../schema';
-import { audit, type Actor } from './audit';
-import { OrgError } from './errors';
+import { withTenant, type AnyDb, type TxOf } from '@rental/platform-db';
+type Db = AnyDb;
+type Tx = TxOf<AnyDb>;
+import { approvals } from '@rental/platform-db/schema';
+import { audit, type Actor } from '../../audit/contract';
+import { OrgError } from '../../errors/contract';
 
 export type ApprovalKind = 'rule' | 'agent_action' | 'override' | 'setting_publish' | 'rule_publish';
+/** Roles that can be required to decide; every product's staff roles include these three. */
+export type ApprovalRole = 'owner' | 'admin' | 'manager';
 export type ApprovalStatus = 'pending' | 'approved' | 'rejected' | 'expired' | 'cancelled';
 export type Approval = typeof approvals.$inferSelect;
 
@@ -27,11 +30,11 @@ export type ApprovalRequest = {
   /** Who asked: a person, or an agent acting on someone's behalf. */
   requestedBy: { kind: 'user' | 'agent' | 'system'; id: string | null; onBehalfOf?: string | null; name?: string };
   /** The lowest role that may decide; anyone with approvals.decide at or above it. Defaults to manager. */
-  requiredRole?: Role;
+  requiredRole?: ApprovalRole;
   expiresAt?: Date | null;
 };
 
-const ROLE_RANK: Partial<Record<Role, number>> = { owner: 3, admin: 2, manager: 1 };
+const ROLE_RANK: Record<string, number> = { owner: 3, admin: 2, manager: 1 };
 
 /** Open (or return the already-open) request, inside the caller's transaction. */
 export async function requestApproval(tx: Tx, tenantId: string, actor: Actor, r: ApprovalRequest): Promise<{ approval: Approval; created: boolean }> {
@@ -81,7 +84,11 @@ export function countPendingApprovals(db: Db, tenantId: string) {
   });
 }
 
-export type Decider = { userId: string; role: Role; permissions?: readonly string[] };
+/**
+ * Who decides. `mayDecide` is the app's answer to "may this person decide approval requests?" (its own
+ * permission rules); the platform then also requires the request's role or above.
+ */
+export type Decider = { userId: string; role: string; mayDecide: boolean };
 
 /**
  * Approve or reject. Checks the decider may decide this request (permission and rank), refuses a person
@@ -97,8 +104,8 @@ export function decideApproval(db: Db, tenantId: string, decider: Decider, id: s
       await tx.update(approvals).set({ status: 'expired' }).where(eq(approvals.id, id));
       throw new OrgError('This request has expired.', 'conflict');
     }
-    if (!can(decider.role, 'approvals.decide', decider.permissions ?? [])) throw new OrgError('You cannot decide approval requests.', 'forbidden');
-    const need = ROLE_RANK[(row.requiredRole as Role) ?? 'manager'] ?? 1;
+    if (!decider.mayDecide) throw new OrgError('You cannot decide approval requests.', 'forbidden');
+    const need = ROLE_RANK[row.requiredRole ?? 'manager'] ?? 1;
     if ((ROLE_RANK[decider.role] ?? 0) < need) throw new OrgError(`This request needs a ${row.requiredRole} or above.`, 'forbidden');
     const by = row.requestedBy as { kind: string; id: string | null };
     if (by.kind === 'user' && by.id === decider.userId) throw new OrgError('You cannot approve your own request.', 'forbidden');

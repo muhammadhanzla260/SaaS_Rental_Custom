@@ -5,7 +5,8 @@
  */
 import { eq, sql } from 'drizzle-orm';
 import { utcToWallTime } from '@rental/core';
-import { ensureOrderToken, OrgError, quoteUrl, schema, withTenant, type Actor, type Db, type UploadedFile } from '@rental/db';
+import { ensureOrderToken, quoteUrl, schema, withTenant, type Db, type UploadedFile } from '@rental/db';
+import { OrgError, type Actor } from '@rental/platform';
 import { format, money } from '@rental/kernel';
 import { DOC_LABELS, TWO_SIDED, type DocKind } from '../domain/kyc';
 import { agreementInTx, signAgreement } from './agreement';

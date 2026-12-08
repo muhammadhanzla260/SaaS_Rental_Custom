@@ -9,7 +9,7 @@ import {
   applyPreset, cancelReservation, modifyReservation, previewSettingImpact, updateVehicle, confirmReservation, createModel, createVehicle, holdReservation, quoteFromStore, setVehicleStatus, upsertExtra, upsertProtection, upsertRatePlan,
 } from '@rental/cars/server';
 import { format, money, parseMajor, percentLabel } from '@rental/kernel';
-import { publishSettingDrafts, saveSettingDraft } from '@rental/db';
+import { publishSettingDrafts, saveSettingDraft } from '@rental/platform';
 import type { ActionResult } from '@/lib/result';
 import { requirePermission, requireView } from '../context';
 import { db } from '../db';

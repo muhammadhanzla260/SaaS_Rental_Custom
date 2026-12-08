@@ -4,8 +4,7 @@ import { withTenant, type Db } from '../client';
 import { sha256Hex } from '@rental/platform-db';
 import { files, tenants } from '../schema';
 import { objectStore } from '../storage';
-import { audit, diff, type Actor } from './audit';
-import { OrgError } from './errors';
+import { type Actor, audit, diff, OrgError } from '@rental/platform';
 import { createWorkspace, type Tenant } from './organizations';
 import { createInvitationTx } from './team';
 

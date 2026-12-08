@@ -3,8 +3,8 @@
  * Login tables are global (not tenant data), read through the app role like better-auth does.
  */
 import { and, eq, sql } from 'drizzle-orm';
-import type { Db } from '../client';
-import { accounts, sessions, users } from '../schema';
+import type { AnyDb as Db } from '@rental/platform-db';
+import { accounts, sessions, users } from '@rental/platform-db/schema';
 
 export async function twoFactorEnabledFor(db: Db, by: { userId: string } | { email: string }): Promise<boolean> {
   const where = 'userId' in by ? eq(users.id, by.userId) : sql`${users.email} = ${by.email.trim().toLowerCase()}`;

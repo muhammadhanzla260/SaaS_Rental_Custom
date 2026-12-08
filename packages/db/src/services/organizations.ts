@@ -8,7 +8,7 @@ import {
 import { withTenant, type Db, type Tx } from '../client';
 import { objectKey, objectStore } from '../storage';
 import { files, locations, memberships, tenants } from '../schema';
-import { audit, diff, type Actor } from './audit';
+import { type Actor, audit, diff, OrgError } from '@rental/platform';
 import { createLocation, updateLocation } from './locations';
 
 export type Tenant = typeof tenants.$inferSelect;
@@ -19,8 +19,7 @@ export type UploadedFile = { bytes: Buffer; mime: string; filename: string };
 export const LOGO_MIME = ['image/png', 'image/jpeg', 'image/webp', 'image/svg+xml'] as const;
 export const LOGO_MAX_BYTES = 2 * 1024 * 1024;
 
-export { OrgError } from './errors';
-import { OrgError } from './errors';
+export { OrgError } from '@rental/platform';
 
 const addressColumns = (a: BusinessProfile['address']) => ({
   line1: a.line1 ?? null,

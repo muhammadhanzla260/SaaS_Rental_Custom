@@ -6,7 +6,8 @@
  */
 import { and, desc, eq, sql } from 'drizzle-orm';
 import { addDays, utcToWallTime } from '@rental/core';
-import { appendEvent, audit, issueDocument, OrgError, schema, storeFile, withTenant, type Actor, type Db, type Tx, type UploadedFile, type PricedLine } from '@rental/db';
+import { schema, storeFile, withTenant, type Db, type Tx, type UploadedFile } from '@rental/db';
+import { appendEvent, audit, issueDocument, OrgError, type Actor, type PricedLine } from '@rental/platform';
 import { format, money } from '@rental/kernel';
 import { z } from 'zod';
 import { ReservationReturned } from '../contract/events';

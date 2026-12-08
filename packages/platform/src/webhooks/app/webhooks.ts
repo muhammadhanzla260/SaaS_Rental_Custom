@@ -4,7 +4,7 @@
  * the payment's gateway reference says which workspace they belong to.
  */
 import { sql } from 'drizzle-orm';
-import type { Db } from '../client';
+import type { AnyDb as Db } from '@rental/platform-db';
 
 /** true when this is the first time we see the event. */
 export async function recordWebhook(db: Db, provider: string, eventId: string, payload: unknown): Promise<boolean> {
