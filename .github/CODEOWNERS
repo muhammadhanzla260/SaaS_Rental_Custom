@@ -1,14 +1,15 @@
 # Three apps (docs/three-apps/plan.md, task S0-03): code that mixes events and cars, or decides which
 # product a workspace sees, is frozen. Changes need the platform owner's review until S5 removes it.
-/apps/web/src/app/[tenant]/home-switch.tsx        @muhammadhanzla260
-/apps/web/src/app/[tenant]/car-home.tsx           @muhammadhanzla260
-/apps/web/src/app/[tenant]/layout.tsx             @muhammadhanzla260
-/apps/web/src/app/[tenant]/page.tsx               @muhammadhanzla260
-/apps/web/src/app/[tenant]/customers/             @muhammadhanzla260
-/apps/web/src/app/[tenant]/documents/             @muhammadhanzla260
-/apps/web/src/app/[tenant]/fleet/                 @muhammadhanzla260
-/apps/web/src/app/[tenant]/reservations/          @muhammadhanzla260
-/apps/web/src/app/[tenant]/settings/cars/         @muhammadhanzla260
+# GitHub patterns do not support [ ] ranges, so the [tenant] folder is written as *.
+/apps/web/src/app/*/home-switch.tsx        @muhammadhanzla260
+/apps/web/src/app/*/car-home.tsx           @muhammadhanzla260
+/apps/web/src/app/*/layout.tsx             @muhammadhanzla260
+/apps/web/src/app/*/page.tsx               @muhammadhanzla260
+/apps/web/src/app/*/customers/             @muhammadhanzla260
+/apps/web/src/app/*/documents/             @muhammadhanzla260
+/apps/web/src/app/*/fleet/                 @muhammadhanzla260
+/apps/web/src/app/*/reservations/          @muhammadhanzla260
+/apps/web/src/app/*/settings/cars/         @muhammadhanzla260
 /apps/web/src/app/book/                           @muhammadhanzla260
 /apps/web/src/app/onboarding/                     @muhammadhanzla260
 /apps/web/src/app/orgs/                           @muhammadhanzla260

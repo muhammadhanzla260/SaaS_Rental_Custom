@@ -170,14 +170,31 @@ for (const f of walk(join(root, 'packages'))) {
   const exceptions = JSON.parse(readFileSync(exceptionsFile, 'utf8')).links;
   const allowed = new Set(exceptions.flatMap((x) => x.files.map((f) => `${f}→${x.to}`)));
   const used = new Set();
-  const specRe = /(?:from\s+|import\s*\(\s*|require\s*\(\s*|^\s*import\s+)['"]([^'"]+)['"]/g;
+  // TypeScript's own scanner finds every import form (multi-line, after comments, export-from, import(),
+  // require(), type-only), so formatting cannot hide an import.
+  const { default: ts } = await import('typescript');
+  const sourceRe = /\.(ts|tsx|mts|cts|js|jsx|mjs|cjs|astro)$/;
+  const walkAll = (dir, out = []) => {
+    let entries = [];
+    try { entries = readdirSync(dir); } catch { return out; }
+    for (const e of entries) {
+      if (e === 'node_modules' || e === 'dist' || e.startsWith('.')) continue;
+      const p = join(dir, e);
+      if (statSync(p).isDirectory()) walkAll(p, out);
+      else if (sourceRe.test(e)) out.push(p);
+    }
+    return out;
+  };
 
   for (const p of pkgs) {
-    for (const f of walk(join(root, p.dir))) {
+    for (const f of walkAll(join(root, p.dir))) {
       const r = rel(f);
-      eachLine(f, (line, n) => {
-        for (const m of line.matchAll(specRe)) {
-          const spec = m[1];
+      const text = readFileSync(f, 'utf8');
+      const lineAt = (pos) => text.slice(0, pos).split('\n').length;
+      {
+        for (const imp of ts.preProcessFile(text, true, true).importedFiles) {
+          const spec = imp.fileName;
+          const n = lineAt(imp.pos);
           if (spec.startsWith('.')) {
             const target = rel(join(f, '..', spec));
             if (!target.startsWith(`${p.dir}/`)) report(f, n, 'package-escape', `relative import ${spec} leaves ${p.dir}; import the package by name`);
@@ -201,7 +218,7 @@ for (const f of walk(join(root, 'packages'))) {
           if (allowed.has(key)) { used.add(key); continue; }
           report(f, n, 'app-boundary', `${why} → ${mm[1]}`);
         }
-      });
+      }
     }
   }
   // An exception that no longer matches anything is stale: delete it so the link cannot come back.

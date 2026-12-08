@@ -8,7 +8,8 @@
       "reason": "the events price demo on the marketing site runs the real events pricing engine",
       "files": [
         "apps/site/src/lib/price-demo.test.ts",
-        "apps/site/src/lib/price-demo.ts"
+        "apps/site/src/lib/price-demo.ts",
+        "apps/site/src/pages/events/how-it-works.astro"
       ]
     },
     {
