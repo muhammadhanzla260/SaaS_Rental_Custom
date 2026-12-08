@@ -7,7 +7,7 @@ import { emailOTP } from 'better-auth/plugins/email-otp';
 import { magicLink } from 'better-auth/plugins/magic-link';
 import { twoFactor } from 'better-auth/plugins/two-factor';
 import { PASSWORD_MIN } from '@rental/core';
-import { clientAddress } from '@rental/core/edge';
+import { clientAddress } from '@rental/edge';
 import { schema } from '@rental/db';
 import { THROTTLE, throttleClear, throttleHit, twoFactorEnabledFor } from '@rental/platform';
 import { logAuthEvent } from './auth-activity';

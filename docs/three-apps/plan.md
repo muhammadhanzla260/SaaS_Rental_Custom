@@ -36,6 +36,8 @@ later, property Supabase + Vercel projects, DNS for property.renthatch.org.
 | S1-03 | Schema diff with pg_dump | `mark-baseline` compares catalogs (`packages/platform-db/src/snapshot.ts`) with a saved snapshot of the baseline | Runs anywhere with only the owner URL; pg_dump is only needed to regenerate the baseline (`PG_BIN=… pnpm --filter @rental/db baseline:build`). |
 | S1-04 | `@rental/db` re-exports the moved services | Every caller (web, worker, cars, payments, db) was pointed at `@rental/platform` in the same change; no re-export | Owner rule: nothing duplicated, nothing kept that is not needed. |
 | S1-04 | (not in the plan) | `decideApproval` takes `mayDecide` from the app; outbox subscribers pass `settings` instead of `verticals` | The platform may not know an app's permission matrix or the events/cars order scope. |
+| S1-05 | (not in the plan) | `SLUG_RE` and `RESERVED_SLUGS` moved to `@rental/kernel` | Core (slug validation), edge (path classes) and every app need the same rule; edge may not import an events package. |
+| S1-05 | (not in the plan) | The "app route can never be a workspace address" test became `checkRoutes`, run when `createProxy` is created | It now covers every app's route list, and a bad list fails the build. |
 
 ## Import rules (enforced by `pnpm deps:check`)
 
@@ -59,7 +61,7 @@ Until S1-09, `packages/core` and `packages/db` count as the events vertical.
 - [x] S1-02 Platform schema split (`@rental/platform-db/schema`; events-only parts in `packages/platform-db/LEGACY.md`)
 - [x] S1-03 Platform migration baseline + two-folder migrator + mark-baseline (local). **Owner:** run `pnpm --filter @rental/db mark-baseline` with `MARK_BASELINE_URL` on a restored production backup, then staging, then production, before the first deploy with this migrator
 - [x] S1-04 `packages/platform`: services (ledger, outbox, approvals, settings, jobs, webhooks, identity, documents, audit, throttle, health, errors; every caller imports `@rental/platform` directly, no re-export left in `@rental/db`)
-- [ ] S1-05 `packages/edge`
+- [x] S1-05 `packages/edge`: the guard (path classes, rate limits, CSP, client address) and `createProxy(routes)`; each app passes its own routes, workspace-address rules in `@rental/kernel`
 - [ ] S1-06 `packages/auth`
 - [ ] S1-07 `packages/ui`
 - [ ] S1-08 Messaging and payments take slots; Stripe ignores unknown Connect accounts

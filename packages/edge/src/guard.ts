@@ -1,31 +1,18 @@
 /**
  * Edge guard: the cheap checks that run in `proxy.ts` before any page renders or any database call.
- * Pure and dependency-free (it is bundled into the proxy), so it is unit-tested here.
+ * Pure (it is bundled into every app's proxy; its only import is the kernel's workspace-address rule).
  *
  *  - classifyPath: is this a known route, a workspace address, or something that cannot exist?
  *  - RateLimiter: sliding-window counters per key, with a block list for repeat offenders.
  *  - buildCsp: the Content-Security-Policy with a per-request nonce.
  */
 
-// --- workspace addresses ------------------------------------------------------------------
+import { RESERVED_SLUGS, SLUG_RE } from '@rental/kernel';
 
-export const SLUG_RE = /^[a-z0-9](?:[a-z0-9-]{1,38}[a-z0-9])$/;
-export const RESERVED_SLUGS = new Set([
-  'api', 'app', 'admin', 'auth', 'invite', 'onboarding', 'sign-in', 'sign-up', 'register', 'settings', 'www',
-  'help', 'support', 'status', 'billing', 'static', 'assets', 'files', 'l', 'crew', 'coach', 'public', 'docs',
-  'console', 'platform', 'orgs', 'mail', 'blog', 'pricing', 'terms', 'privacy', 'quote', 'pay', 'q', 'print',
-  'access', 'account', 'login', 'logout', 'verify-email', 'reset-password', 'book', 'signin', 'signup', 'wp-admin', 'wp-login.php', 'xmlrpc.php', 'phpmyadmin',
-]);
+// --- paths --------------------------------------------------------------------------------
 
-/** First path segments the app serves itself (everything else must be a workspace address). */
-export const APP_ROUTES = new Set([
-  'sign-in', 'sign-up', 'register', 'reset-password', 'verify-email', 'book', 'api', 'account', 'coach', 'console', 'invite', 'onboarding', 'orgs',
-  'print', 'privacy', 'q', 'terms', '_next', 'icon.svg', 'favicon.ico', 'robots.txt', 'sitemap.xml',
-  'manifest.webmanifest', '.well-known',
-]);
-
-/** Routes that need no session (public pages and the auth API). */
-const PUBLIC_ROUTES = new Set(['', 'sign-in', 'sign-up', 'register', 'reset-password', 'verify-email', 'book', 'invite', 'privacy', 'terms', 'q', 'api', '_next', 'icon.svg', 'favicon.ico', 'robots.txt', 'sitemap.xml', 'manifest.webmanifest', '.well-known']);
+/** The first path segments an app serves itself, and which of them work without signing in. */
+export type EdgeRoutes = { app: ReadonlySet<string>; public: ReadonlySet<string> };
 
 export type PathClass =
   /** A route the app serves; `public` means it works without signing in. */
@@ -37,12 +24,12 @@ export type PathClass =
 
 const SAFE_PATH = /^[A-Za-z0-9\-._~!$&'()*+,;=:@%/]*$/;
 
-export function classifyPath(pathname: string): PathClass {
+export function classifyPath(pathname: string, routes: EdgeRoutes): PathClass {
   if (pathname.length > 2048) return { kind: 'not_found', reason: 'too_long' };
   if (!SAFE_PATH.test(pathname)) return { kind: 'not_found', reason: 'bad_chars' };
   const first = pathname.split('/')[1] ?? '';
-  if (first === '') return { kind: 'app', segment: '', public: true };
-  if (APP_ROUTES.has(first)) return { kind: 'app', segment: first, public: PUBLIC_ROUTES.has(first) };
+  if (first === '') return { kind: 'app', segment: '', public: routes.public.has('') };
+  if (routes.app.has(first)) return { kind: 'app', segment: first, public: routes.public.has(first) };
   if (RESERVED_SLUGS.has(first)) return { kind: 'not_found', reason: 'reserved' };
   if (!SLUG_RE.test(first)) return { kind: 'not_found', reason: 'bad_segment' };
   return { kind: 'workspace', slug: first };

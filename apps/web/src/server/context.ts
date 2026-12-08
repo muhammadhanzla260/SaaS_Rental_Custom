@@ -1,5 +1,5 @@
 import 'server-only';
-import { clientAddress, clientIpOf } from '@rental/core/edge';
+import { clientAddress, clientIpOf } from '@rental/edge';
 import { headers } from 'next/headers';
 import { notFound, redirect } from 'next/navigation';
 import { cache } from 'react';

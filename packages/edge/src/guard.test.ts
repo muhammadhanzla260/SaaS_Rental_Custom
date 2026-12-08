@@ -1,32 +1,34 @@
 import { describe, expect, it } from 'vitest';
-import { addressTrustFromEnv, buildCsp, classifyPath, clientAddress, clientIpOf, EDGE_LIMITS, makeNonce, RateLimiter } from './edge';
-import { slugSchema } from './settings';
+import { addressTrustFromEnv, buildCsp, classifyPath, clientAddress, clientIpOf, EDGE_LIMITS, makeNonce, RateLimiter } from './guard';
+
+// A route set like an app's: a few app routes, some public.
+const routes = {
+  app: new Set(['sign-in', 'q', 'console', 'coach', 'api']),
+  public: new Set(['', 'sign-in', 'q', 'api']),
+};
 
 describe('classifyPath', () => {
   it('knows app routes and which are public', () => {
-    expect(classifyPath('/')).toEqual({ kind: 'app', segment: '', public: true });
-    expect(classifyPath('/sign-in')).toMatchObject({ kind: 'app', public: true });
-    expect(classifyPath('/q/abc')).toMatchObject({ kind: 'app', public: true });
-    expect(classifyPath('/console')).toMatchObject({ kind: 'app', public: false });
-    expect(classifyPath('/coach/acme')).toMatchObject({ kind: 'app', public: false });
+    expect(classifyPath('/', routes)).toEqual({ kind: 'app', segment: '', public: true });
+    expect(classifyPath('/sign-in', routes)).toMatchObject({ kind: 'app', public: true });
+    expect(classifyPath('/q/abc', routes)).toMatchObject({ kind: 'app', public: true });
+    expect(classifyPath('/console', routes)).toMatchObject({ kind: 'app', public: false });
+    expect(classifyPath('/coach/acme', routes)).toMatchObject({ kind: 'app', public: false });
   });
 
   it('treats slug-shaped paths as workspaces', () => {
-    expect(classifyPath('/acme-rentals/orders')).toEqual({ kind: 'workspace', slug: 'acme-rentals' });
+    expect(classifyPath('/acme-rentals/orders', routes)).toEqual({ kind: 'workspace', slug: 'acme-rentals' });
   });
 
   it('answers 404 for paths that cannot exist, including the /access flood case', () => {
-    expect(classifyPath('/access')).toMatchObject({ kind: 'not_found', reason: 'reserved' });
-    expect(classifyPath('/wp-login.php')).toMatchObject({ kind: 'not_found' });
-    expect(classifyPath('/.env')).toMatchObject({ kind: 'not_found', reason: 'bad_segment' });
-    expect(classifyPath('/A')).toMatchObject({ kind: 'not_found' });
-    expect(classifyPath('/x"><script>')).toMatchObject({ kind: 'not_found', reason: 'bad_chars' });
-    expect(classifyPath(`/${'a'.repeat(3000)}`)).toMatchObject({ kind: 'not_found', reason: 'too_long' });
+    expect(classifyPath('/access', routes)).toMatchObject({ kind: 'not_found', reason: 'reserved' });
+    expect(classifyPath('/wp-login.php', routes)).toMatchObject({ kind: 'not_found' });
+    expect(classifyPath('/.env', routes)).toMatchObject({ kind: 'not_found', reason: 'bad_segment' });
+    expect(classifyPath('/A', routes)).toMatchObject({ kind: 'not_found' });
+    expect(classifyPath('/x"><script>', routes)).toMatchObject({ kind: 'not_found', reason: 'bad_chars' });
+    expect(classifyPath(`/${'a'.repeat(3000)}`, routes)).toMatchObject({ kind: 'not_found', reason: 'too_long' });
   });
 
-  it('workspace addresses can never collide with app routes', () => {
-    for (const r of ['api', 'coach', 'console', 'orgs', 'print', 'q', 'access']) expect(slugSchema.safeParse(r).success).toBe(false);
-  });
 });
 
 describe('RateLimiter', () => {
@@ -107,14 +109,3 @@ describe('buildCsp', () => {
   });
 });
 
-describe('mfa policy', async () => {
-  const { mfaRequirement, mfaMode } = await import('./security-policy');
-  it('requires owners and admins in production, suggests in development', () => {
-    expect(mfaMode({ NODE_ENV: 'production' })).toBe('on');
-    expect(mfaMode({ NODE_ENV: 'development' })).toBe('warn');
-    expect(mfaMode({ NODE_ENV: 'production', MFA_ENFORCE: 'off' })).toBe('off');
-    expect(mfaRequirement(['owner'], 'on')).toBe('required');
-    expect(mfaRequirement(['sales', 'admin'], 'warn')).toBe('suggested');
-    expect(mfaRequirement(['sales', 'viewer'], 'on')).toBe('none');
-  });
-});

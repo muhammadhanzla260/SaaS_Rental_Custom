@@ -13,6 +13,7 @@
     "@rental/cars": "workspace:*",
     "@rental/core": "workspace:*",
     "@rental/db": "workspace:*",
+    "@rental/edge": "workspace:*",
     "@rental/kernel": "workspace:*",
     "@rental/messaging": "workspace:*",
     "@rental/payments": "workspace:*",

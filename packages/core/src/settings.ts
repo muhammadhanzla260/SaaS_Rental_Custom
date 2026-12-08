@@ -27,9 +27,8 @@ const optionalUrl = z
 
 // --- workspace address (slug) ---------------------------------------------------
 
-import { RESERVED_SLUGS, SLUG_RE } from './edge';
+import { RESERVED_SLUGS, SLUG_RE } from '@rental/kernel';
 
-export { RESERVED_SLUGS, SLUG_RE };
 
 export function slugify(name: string): string {
   return name

@@ -28,7 +28,7 @@ This folder holds the per-phase notes. Work stays local (branch per phase, `cars
 | 4 | Rules evaluator (rules as data, deterministic conflicts) | done | `packages/kernel/src/rules.ts` |
 | 5 | Settings registry, six levels, country bounds (stricter only), provenance | done | `packages/kernel/src/settings.ts` |
 | 6 | Policy snapshot hash (stable canonical JSON + SHA-256) | done | `packages/kernel/src/snapshot.ts` |
-| 7 | Security baseline in `proxy.ts`: edge rate limits, early 404, nonce CSP, HSTS | done | `apps/web/src/proxy.ts`, `packages/core/src/edge.ts` |
+| 7 | Security baseline in `proxy.ts`: edge rate limits, early 404, nonce CSP, HSTS | done | `apps/web/src/proxy.ts`, `packages/edge/src/guard.ts`, `packages/edge/src/proxy.ts` |
 | 8 | Database timeouts for the app role (15 s statement, 5 s lock, 30 s idle-in-tx) | done | `0044_platform_foundations.sql` |
 | 9 | Currency stored on every money row (trigger fills from the workspace) | done | `0044` |
 | 10 | Shared order header: `vertical` (immutable), payer kind, bill-to, `(tenant_id, id, vertical)` key | done | `0044` |
@@ -211,7 +211,7 @@ Built behind replaceable ports with test implementations, so nothing waits on th
 | Live updates at scale (Postgres channel today; Redis per region later) | Postgres LISTEN/NOTIFY | `apps/web/src/server/live.ts` |
 | Delete the old local WIN1252 database copy `rental_win1252` | kept | local only |
 | Captcha on sign-up, sign-in after failures, reset and /book (Cloudflare Turnstile recommended; Vercel BotID, hCaptcha) (QA AC-02). Owner: decide at launch (22 Nov 2026) | honeypot field + 5 sign-ups per address per hour + 5 codes per mailbox per hour | `registerStartAction` |
-| Hosting is Vercel (owner, 22 Nov 2026). Vercel Firewall rules + a shared rate-limit store (Upstash Redis recommended) (QA AC-01). Owner: set up at launch | per-process limits in `proxy.ts` + database throttle for auth; client address from `CLIENT_IP_HEADER` / `TRUSTED_PROXY_HOPS` (x-real-ip on Vercel) | `proxy.ts`, `@rental/core/edge` |
+| Hosting is Vercel (owner, 22 Nov 2026). Vercel Firewall rules + a shared rate-limit store (Upstash Redis recommended) (QA AC-01). Owner: set up at launch | per-process limits in `proxy.ts` + database throttle for auth; client address from `CLIENT_IP_HEADER` / `TRUSTED_PROXY_HOPS` (x-real-ip on Vercel) | `proxy.ts`, `@rental/edge` |
 | Car reports (revenue per class, utilisation, deposits) for workspaces running cars | car invoices & receipts list; event reports exclude car-only customers | `/documents` |
 
 ## C5 checklist
