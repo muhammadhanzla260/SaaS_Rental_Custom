@@ -10,3 +10,11 @@ export const carsEnabled = () => process.env.CARS_ENABLED !== 'false';
 /** Which kind of business a sign-up/sign-in page is for: events always; cars unless car rental is switched off. */
 export const pickVertical = (asked: string | undefined | null): 'events' | 'cars' =>
   carsEnabled() && asked === 'cars' ? 'cars' : 'events';
+
+/**
+ * What the person explicitly chose to rent out, or null when nothing was chosen. Never guessed: it decides
+ * which app their workspace becomes, so sign-up asks until they pick. With car rental off, only events exist.
+ */
+export type Vertical = 'events' | 'cars';
+export const chosenVertical = (asked: string | undefined | null): Vertical | null =>
+  !carsEnabled() ? 'events' : asked === 'events' || asked === 'cars' ? asked : null;

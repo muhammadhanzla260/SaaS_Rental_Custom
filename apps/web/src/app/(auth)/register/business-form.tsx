@@ -4,7 +4,7 @@ import { useRouter } from 'next/navigation';
 import { ArrowRight } from 'lucide-react';
 import { useEffect, useState, useTransition, type FormEvent } from 'react';
 import { SIGNUP_COUNTRIES, slugify } from '@rental/core';
-import { AffixInput, Button, Field, Input, Notice, Select } from '@/components/kit';
+import { AffixInput, Button, cx, Field, Input, Notice, Select } from '@/components/kit';
 import { fill, type AuthCopy } from '@/lib/auth-copy';
 import { authClient } from '@/lib/auth-client';
 import { registerBusinessAction } from '@/server/actions/auth';
@@ -16,15 +16,16 @@ const TZ_COUNTRY: Record<string, string> = {
 };
 
 /** Sign-up screen 3: the business. The web address is made from the name; "Change" opens it (DR-02, DR-11). */
-export function BusinessForm({ copy, domain, vertical: initial, signedIn, chooseVertical = false }: { copy: AuthCopy; domain: string; vertical: 'cars' | 'events'; signedIn: { name: string; email: string }; chooseVertical?: boolean }) {
+export function BusinessForm({ copy, domain, vertical: initial, signedIn, chooseVertical = false }: { copy: AuthCopy; domain: string; vertical: 'cars' | 'events' | null; signedIn: { name: string; email: string }; chooseVertical?: boolean }) {
   const router = useRouter();
-  // The kind of business is chosen here too, so a new workspace never becomes a car business by default
-  // (a "Create another workspace" link, or a sign-up resumed later, carries no choice).
-  const [vertical, setVertical] = useState<'cars' | 'events'>(initial);
+  // What they rent decides which app the workspace becomes, so it is always asked here and never guessed.
+  // It is preselected only when the person already chose it on the first screen (carried in the link).
+  const [vertical, setVertical] = useState<'cars' | 'events' | null>(initial);
   const countries = vertical === 'cars' ? SIGNUP_COUNTRIES.filter((c) => CAR_COUNTRIES.includes(c.code)) : SIGNUP_COUNTRIES;
   const [v, setV] = useState({ businessName: '', ownerName: signedIn.name.includes('@') || /^[a-z0-9._-]+$/.test(signedIn.name) ? '' : signedIn.name, phone: '', country: initial === 'cars' ? 'AE' : 'US', slug: '', city: '' });
   const pickVertical = (next: 'cars' | 'events') => {
     setVertical(next);
+    setErrors(({ rents: _r, ...rest }) => rest);
     // A car business is set up for the UAE, Qatar, Oman or the US: move off a country it does not cover.
     if (next === 'cars' && !CAR_COUNTRIES.includes(v.country)) set('country', 'US');
   };
@@ -43,6 +44,12 @@ export function BusinessForm({ copy, domain, vertical: initial, signedIn, choose
 
   const submit = (e: FormEvent) => {
     e.preventDefault();
+    if (!vertical) {
+      setErrors({ rents: copy.chooseRent });
+      setError(null);
+      requestAnimationFrame(() => document.querySelector<HTMLElement>('[aria-invalid="true"]')?.focus());
+      return;
+    }
     start(async () => {
       setError(null);
       const r = await registerBusinessAction({ ...v, slug: editSlug ? v.slug : '', rents: vertical, deviceTimezone: Intl.DateTimeFormat().resolvedOptions().timeZone });
@@ -75,17 +82,18 @@ export function BusinessForm({ copy, domain, vertical: initial, signedIn, choose
       {error && <Notice kind="danger" className="mt-5">{error}</Notice>}
 
       {chooseVertical && (
-        <fieldset className="mt-6" data-testid="business-rents">
+        <fieldset className="mt-6" data-testid="business-rents" aria-describedby={errors.rents ? 'business-rents-error' : undefined}>
           <legend className="mb-2 text-sm font-semibold text-fg">{copy.whatRent}</legend>
           <div className="grid grid-cols-2 gap-2">
-            {([['events', copy.rentsEvents, copy.rentsEventsSub], ['cars', copy.rentsCars, copy.rentsCarsSub]] as const).map(([id, label, sub]) => (
-              <label key={id} className={`flex min-h-11 cursor-pointer flex-col rounded-xl border-[1.5px] px-4 py-3 transition-colors has-[:focus-visible]:outline has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-accent ${vertical === id ? 'border-fg bg-surface-2' : 'border-line'}`}>
-                <input type="radio" name="rents" value={id} checked={vertical === id} onChange={() => pickVertical(id)} className="sr-only" />
+            {([['events', copy.rentsEvents, copy.rentsEventsSub], ['cars', copy.rentsCars, copy.rentsCarsSub]] as const).map(([id, label, sub], i) => (
+              <label key={id} className={cx('flex min-h-11 cursor-pointer flex-col rounded-xl border-[1.5px] px-4 py-3 transition-colors has-[:focus-visible]:outline has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-accent', vertical === id ? 'border-fg bg-surface-2' : errors.rents ? 'border-danger' : 'border-line')}>
+                <input type="radio" name="rents" value={id} checked={vertical === id} onChange={() => pickVertical(id)} required aria-invalid={i === 0 && !!errors.rents} className="sr-only" />
                 <span className="font-semibold text-fg">{label}</span>
                 <span className="text-sm text-fg-2">{sub}</span>
               </label>
             ))}
           </div>
+          {errors.rents && <p id="business-rents-error" className="mt-1.5 text-xs font-medium text-danger" role="alert">{errors.rents}</p>}
         </fieldset>
       )}
 
