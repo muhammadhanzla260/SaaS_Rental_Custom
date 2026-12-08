@@ -76,9 +76,9 @@ Until S1-09, `packages/core` and `packages/db` count as the events vertical.
 - [ ] S1-12 Per-app scripts and local databases
 
 ### S6 · Operations (local parts)
-- [ ] S6-01 CI per app
+- [x] S6-01 CI per app: `.github/workflows/ci.yml` jobs `changes` (`scripts/ci-affected.mjs`: Turborepo affected packages; files outside packages run everything), `rules` (always), `platform` (platform migrations against every product folder), `events` + `events-browser`, `site`; property jobs arrive with S2. **Owner:** branch protection must require the new job names (`rules`, `events`, `events-browser`, `platform`, `site`) instead of `check` and `browser`; a skipped job counts as passed
 - [ ] S6-02 Hosting (**owner**)
-- [ ] S6-03 Secrets per app (local `.env` layout; hosted values **owner**)
+- [ ] S6-03 Secrets per app (local `.env` layout; hosted values **owner**): done with S2-01, when the property app has its own `.env.property`
 - [ ] S6-04 Domains and DNS (**owner**)
 
 ### S2 · Property app and database
