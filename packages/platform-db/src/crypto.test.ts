@@ -60,7 +60,10 @@ describe('secret format v2', () => {
     process.env.APP_ENCRYPTION_KEYS = `k1:${k()}`;
     const s = encryptSecret('x');
     const parts = s.split('.');
-    parts[4] = Buffer.from('y').toString('base64url');
+    // Flip one bit of the ciphertext (replacing it with a fixed byte was a no-op 1 time in 256).
+    const body = Buffer.from(parts[4]!, 'base64url');
+    body[0] = body[0]! ^ 1;
+    parts[4] = body.toString('base64url');
     expect(() => decryptSecret(parts.join('.'))).toThrow();
     process.env.APP_ENCRYPTION_KEYS = 'K1:abc';
     expect(() => encryptSecret('x')).toThrow(/look like/);

@@ -16,6 +16,8 @@ export function createDb<S extends Record<string, unknown>>(url: string, schema:
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const SETTING_RE = /^app\.[a-z_]+$/;
+/** Set by withTenant itself; a product setting may never replace them (tenant isolation). */
+const RESERVED = new Set(['app.tenant_id', 'app.location_ids']);
 
 /**
  * Run `fn` in a transaction scoped to one tenant. Row-level security reads app.tenant_id, so every query
@@ -34,7 +36,7 @@ export async function withTenant<D extends AnyDb, T>(
   if (!UUID_RE.test(tenantId)) throw new Error('Invalid tenant id');
   const locations = scopeOf()?.filter((id) => UUID_RE.test(id)) ?? null;
   const extra = Object.entries(opts.settings ?? {});
-  for (const [name] of extra) if (!SETTING_RE.test(name)) throw new Error(`Invalid setting name ${name}`);
+  for (const [name] of extra) if (!SETTING_RE.test(name) || RESERVED.has(name)) throw new Error(`Invalid setting name ${name}`);
   return db.transaction(async (tx) => {
     const parts = [
       sql`set_config('app.tenant_id', ${tenantId}, true)`,
