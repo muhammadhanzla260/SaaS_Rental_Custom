@@ -18,7 +18,7 @@ import { appendFileSync, readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { parse } from 'dotenv';
 import postgres from 'postgres';
-import { decryptSecret, encryptSecret } from '../src/crypto';
+import { decryptSecret, encryptSecret } from '@rental/platform-db';
 import { repoRoot, requireEnv } from './env';
 
 const arg = (name: string) => { const i = process.argv.indexOf(`--${name}`); return i > 0 ? process.argv[i + 1] : undefined; };

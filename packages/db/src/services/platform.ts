@@ -1,7 +1,7 @@
 import { and, eq, inArray, isNotNull, lt, sql } from 'drizzle-orm';
 import { onboardingPercent, onboardingProgressSchema } from '@rental/core';
 import { withTenant, type Db } from '../client';
-import { sha256Hex } from '../crypto';
+import { sha256Hex } from '@rental/platform-db';
 import { files, tenants } from '../schema';
 import { objectStore } from '../storage';
 import { audit, diff, type Actor } from './audit';

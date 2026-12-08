@@ -6,7 +6,7 @@
  *   npx tsx scripts/rotate-secrets.ts --apply    rewrites, in batches, one row at a time
  */
 import postgres from 'postgres';
-import { currentKeyId, needsRotation, rotateSecret } from '../src/crypto';
+import { currentKeyId, needsRotation, rotateSecret } from '@rental/platform-db';
 import { requireEnv } from './env';
 
 /** Every encrypted column. A new one must be added here (the check below fails if one is missing). */

@@ -5,7 +5,7 @@ import {
   utcToWallTime, type Channel, type MessageType, type TemplateInput, type TenantPreferences,
 } from '@rental/core';
 import { withTenant, type Db, type Tx } from '../client';
-import { decryptSecret, encryptSecret, sha256Hex } from '../crypto';
+import { decryptSecret, encryptSecret, sha256Hex } from '@rental/platform-db';
 import { customers, locations, messages, messageTemplates, orders, payments, signatures, tenants, users } from '../schema';
 import { audit, type Actor } from './audit';
 import { OrgError } from './errors';

@@ -11,7 +11,7 @@ export * from './services/payment-options';
 export * from './services/gift-cards';
 export * from './services/accounting';
 export * from './services/numbering';
-export { encryptSecret, decryptSecret, sha256Hex } from './crypto';
+export { encryptSecret, decryptSecret, sha256Hex } from '@rental/platform-db';
 export { objectKey, objectStore, readFileBytes, setObjectStore, type ObjectStore } from './storage';
 export * from './services/catalog';
 export * from './services/customers';
