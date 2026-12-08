@@ -169,24 +169,6 @@ export const membershipLocations = pgTable(
   ],
 );
 
-export const taxRates = pgTable(
-  'tax_rates',
-  {
-    tenantId: tenantId().references(() => tenants.id, { onDelete: 'cascade' }),
-    id: id(),
-    locationId: uuid('location_id'),
-    name: text('name').notNull(),
-    rate: numeric('rate', { precision: 7, scale: 4 }).notNull(),
-    isDefault: boolean('is_default').notNull().default(false),
-    createdAt: createdAt(),
-  },
-  (t) => [
-    primaryKey({ columns: [t.tenantId, t.id] }),
-    foreignKey({ columns: [t.tenantId, t.locationId], foreignColumns: [locations.tenantId, locations.id] }).onDelete('cascade'),
-    check('tax_rates_rate', sql`${t.rate} >= 0 and ${t.rate} <= 100`),
-  ],
-);
-
 /** Human document numbers: Q-01042, INV-00001. Incremented with UPDATE ... RETURNING. */
 export const numberSequences = pgTable(
   'number_sequences',

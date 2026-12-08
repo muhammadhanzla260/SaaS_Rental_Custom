@@ -1,7 +1,6 @@
 import { bigint, date, foreignKey, pgTable, primaryKey, text, timestamp, unique, uuid } from 'drizzle-orm/pg-core';
-import { createdAt, id, tenantId } from './columns';
+import { createdAt, id, tenantId, tenants } from '@rental/platform-db/schema';
 import { orders } from './commerce';
-import { tenants } from './org';
 
 /** Gift cards (payment plan, release 4): a code with a balance; redeeming records a "Gift card" payment. */
 export const giftCards = pgTable(

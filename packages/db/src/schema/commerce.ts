@@ -3,8 +3,7 @@ import {
   bigint, boolean, check, date, doublePrecision, foreignKey, index, integer, jsonb, numeric, pgTable, primaryKey, text,
   timestamp, unique, uniqueIndex, uuid,
 } from 'drizzle-orm/pg-core';
-import { citext, createdAt, id, tenantId, updatedAt } from './columns';
-import { locations, tenants } from './org';
+import { citext, createdAt, id, locations, tenantId, tenants, updatedAt } from '@rental/platform-db/schema';
 
 // --- catalog ---------------------------------------------------------------------------
 

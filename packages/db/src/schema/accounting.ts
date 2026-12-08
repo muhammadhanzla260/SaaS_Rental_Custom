@@ -1,6 +1,5 @@
 import { boolean, index, integer, jsonb, pgTable, primaryKey, text, timestamp, uniqueIndex } from 'drizzle-orm/pg-core';
-import { createdAt, id, tenantId } from './columns';
-import { tenants } from './org';
+import { createdAt, id, tenantId, tenants } from '@rental/platform-db/schema';
 
 /** One QuickBooks company per workspace (tokens encrypted; the owner's account choices in settings). */
 export const accountingConnections = pgTable(

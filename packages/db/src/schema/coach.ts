@@ -2,10 +2,8 @@ import { sql } from 'drizzle-orm';
 import {
   boolean, check, doublePrecision, foreignKey, index, integer, jsonb, pgTable, primaryKey, text, timestamp, uniqueIndex, uuid,
 } from 'drizzle-orm/pg-core';
-import { users } from './auth';
-import { createdAt, id, tenantId, updatedAt } from './columns';
+import { createdAt, files, id, tenantId, tenants, updatedAt, users } from '@rental/platform-db/schema';
 import { orders } from './commerce';
-import { files, tenants } from './org';
 
 /**
  * Coaches and crew on an order (Odoo coach_ids + coach_id). Coaches see the order in the coach

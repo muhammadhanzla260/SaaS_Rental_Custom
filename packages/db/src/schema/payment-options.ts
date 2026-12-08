@@ -1,8 +1,7 @@
 import { sql } from 'drizzle-orm';
 import { bigint, boolean, check, foreignKey, integer, pgTable, primaryKey, text, timestamp, uniqueIndex, uuid } from 'drizzle-orm/pg-core';
-import { createdAt, id, tenantId, updatedAt } from './columns';
+import { createdAt, id, locations, tenantId, tenants, updatedAt } from '@rental/platform-db/schema';
 import { orders } from './commerce';
-import { locations, tenants } from './org';
 
 /** The ways an owner lets customers pay (Zelle, cash, pay the driver...), per workspace or per location. */
 export const paymentOptions = pgTable(
