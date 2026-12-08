@@ -7,7 +7,7 @@ import { SignInForm } from './sign-in-form';
 
 export const metadata = { title: 'Sign in' };
 
-import { pickVertical } from '@/lib/features';
+import { chosenVertical, pickVertical } from '@/lib/features';
 
 export default async function SignInPage({ searchParams }: { searchParams: Promise<{ next?: string; email?: string; error?: string; vertical?: string; reason?: string }> }) {
   const sp = await searchParams;
@@ -17,7 +17,7 @@ export default async function SignInPage({ searchParams }: { searchParams: Promi
   const vertical = pickVertical(sp.vertical);
   return (
     <AuthSplit lang={lang} hero={<AuthHero vertical={vertical} lang={lang} />}>
-      <SignInForm copy={copy} next={sp.next ?? null} email={sp.email ?? ''} linkError={sp.error ?? null} expired={sp.reason === 'expired' || !!sp.next} vertical={vertical} />
+      <SignInForm copy={copy} next={sp.next ?? null} email={sp.email ?? ''} linkError={sp.error ?? null} expired={sp.reason === 'expired' || !!sp.next} vertical={chosenVertical(sp.vertical)} />
     </AuthSplit>
   );
 }
