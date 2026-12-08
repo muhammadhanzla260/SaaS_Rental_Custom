@@ -16,6 +16,7 @@ import { db } from '../db';
 import { sendInviteEmail } from '../invite-mail';
 import { checkStripeKeys } from '../stripe-check';
 import { readUpload, run } from './run';
+import { carsEnabled } from '@/lib/features';
 
 const done = (slug: string) => revalidatePath(`/onboarding/${slug}`);
 
@@ -138,6 +139,7 @@ export async function chooseRentalTypeAction(slug: string, rents: 'events' | 'ca
   return run(async () => {
     const ctx = await requirePermission(slug, 'settings.manage');
     if (rents !== 'cars') return { ok: true, data: { preset: null } };
+    if (!carsEnabled()) return { ok: false, error: 'Car rental is not available.' };
     const r = await startCarRental(db, ctx.tenant.id, { ...ctx.actor, role: ctx.role });
     revalidatePath(`/${slug}`, 'layout');
     done(slug);
@@ -162,6 +164,7 @@ const quickStart = z.object({
 export async function carQuickStartAction(slug: string, input: unknown): Promise<ActionResult<{ href: string }>> {
   return run<{ href: string }>(async () => {
     const ctx = await requirePermission(slug, 'settings.manage');
+    if (!carsEnabled() || !ctx.tenant.verticals.includes('cars')) return { ok: false, error: 'Car rental is not set up for this workspace.' };
     const parsed = quickStart.safeParse(input);
     if (!parsed.success) return invalid(parsed.error);
     const { car, pay } = parsed.data;

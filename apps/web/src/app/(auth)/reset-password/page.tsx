@@ -17,7 +17,7 @@ export default async function ResetPasswordPage({ searchParams }: { searchParams
   const { lang, copy } = await authLang();
   const ok = !error && (await tokenValid(token));
   return (
-    <AuthSplit lang={lang} hero={<AuthHero vertical="cars" lang={lang} />}>
+    <AuthSplit lang={lang} hero={<AuthHero vertical="events" lang={lang} />}>
       <ResetForm token={ok ? token! : null} invalid={!ok} copy={copy} />
     </AuthSplit>
   );
