@@ -9,7 +9,7 @@ import { sql } from 'drizzle-orm';
 import { z } from 'zod';
 import { customerSchema, orderSchema, parsePreferences, productSchema } from '@rental/core';
 import { defineEvent, evaluateRules, resolveSetting, SettingsRegistry, type Rule } from '@rental/kernel';
-import '../../scripts/env';
+import '@rental/platform-db/env';
 import { createDb, withTenant } from '../client';
 import { tenants, users } from '../schema';
 import { cancelApproval, countPendingApprovals, decideApproval, listApprovals, requestApproval } from './approvals';

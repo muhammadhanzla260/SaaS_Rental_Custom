@@ -19,7 +19,7 @@ import { resolve } from 'node:path';
 import { parse } from 'dotenv';
 import postgres from 'postgres';
 import { decryptSecret, encryptSecret } from '@rental/platform-db';
-import { repoRoot, requireEnv } from './env';
+import { repoRoot, requireEnv } from '@rental/platform-db/env';
 
 const arg = (name: string) => { const i = process.argv.indexOf(`--${name}`); return i > 0 ? process.argv[i + 1] : undefined; };
 const slug = arg('slug');

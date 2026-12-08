@@ -37,9 +37,11 @@ jobs:
       - run: pnpm install --frozen-lockfile
       - name: Architecture rules (kernel pure, verticals isolated, no vertical branching, no ad-hoc money maths, three-app import boundaries)
         run: pnpm deps:check
-      - name: Migration rules (breakpoints, safe NOT NULL, expand/contract, RLS on new tables)
-        run: pnpm --filter @rental/db lint:migrations
-      - name: Migrate
+      - name: Migration rules (breakpoints, safe NOT NULL, expand/contract, RLS on new tables), platform and events folders
+        run: |
+          pnpm --filter @rental/platform-db lint:migrations
+          pnpm --filter @rental/db lint:migrations
+      - name: Migrate (platform folder, then events folder)
         run: pnpm db:migrate
       - name: Every table declares row-level security
         run: pnpm --filter @rental/db check:policies

@@ -29,6 +29,11 @@ later, property Supabase + Vercel projects, DNS for property.renthatch.org.
 | S0-02 | Add dependency-cruiser | The rules of §3.3 were added to the existing `scripts/lint-boundaries.mjs` (rule 6), run by `pnpm deps:check` | The repo already had a boundary checker running in CI; a second tool would check the same imports twice. |
 | S0-02 | Verticals import kernel, platform and platform-db only | Verticals may also import `messaging` and `payments` | Cars and property send messages and take payments; after S1-08 both packages are product-free slots. |
 | S0-02 | One exception: apps/web → verticals/cars | Every link that exists today is listed per file in `scripts/boundary-exceptions.json` with the task that ends it | A file not on the list cannot add a link, and a listed file that stops importing fails the check until it is removed, so the list only shrinks. |
+| S1-01 | Move role switching and test-database helpers | Not moved | Neither exists as code on main; test helpers arrive with `packages/testing`. |
+| S1-02 | Events-only columns removed later by an events migration | They stay in the platform baseline and are dropped later by a platform migration | Keeping them makes the live events schema match the baseline exactly; product code other than events must not use them (LEGACY.md). Constraints and policies that point at events tables are left out of the baseline instead. |
+| S1-02 | (not in the plan) | Removed drizzle-kit, `drizzle.config.ts` and the stale snapshots | Migrations after 0043 are hand-written; the generator was unused and would have produced wrong diffs. |
+| S1-03 | Events folder becomes the product folder | Same, plus `legacyThrough: 0070`: on a fresh events database 0000–0070 run, then the baseline is checked and recorded, never run | 0000–0070 also create the platform tables, so running the baseline first would collide. Production keeps its drizzle journal (`drizzle.__drizzle_migrations`) as the events journal, so nothing re-runs. |
+| S1-03 | Schema diff with pg_dump | `mark-baseline` compares catalogs (`packages/platform-db/src/snapshot.ts`) with a saved snapshot of the baseline | Runs anywhere with only the owner URL; pg_dump is only needed to regenerate the baseline (`PG_BIN=… pnpm --filter @rental/db baseline:build`). |
 
 ## Import rules (enforced by `pnpm deps:check`)
 
@@ -48,9 +53,9 @@ Until S1-09, `packages/core` and `packages/db` count as the events vertical.
 - [x] S0-03 Freeze cross-product code (`.github/CODEOWNERS`)
 
 ### S1 · Shared packages
-- [ ] S1-01 `packages/platform-db`: runtime
-- [ ] S1-02 Platform schema split
-- [ ] S1-03 Platform migration baseline + two-folder migrator + mark-baseline
+- [x] S1-01 `packages/platform-db`: runtime (createDb/withTenant generic over the schema, crypto, env)
+- [x] S1-02 Platform schema split (`@rental/platform-db/schema`; events-only parts in `packages/platform-db/LEGACY.md`)
+- [x] S1-03 Platform migration baseline + two-folder migrator + mark-baseline (local). **Owner:** run `pnpm --filter @rental/db mark-baseline` with `MARK_BASELINE_URL` on a restored production backup, then staging, then production, before the first deploy with this migrator
 - [ ] S1-04 `packages/platform`: services
 - [ ] S1-05 `packages/edge`
 - [ ] S1-06 `packages/auth`

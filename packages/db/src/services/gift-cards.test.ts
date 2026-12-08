@@ -7,7 +7,7 @@ import { randomUUID } from 'node:crypto';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { sql } from 'drizzle-orm';
 import { customerSchema, orderSchema, parsePreferences, productSchema } from '@rental/core';
-import '../../scripts/env';
+import '@rental/platform-db/env';
 import { createDb } from '../client';
 import { tenants, users } from '../schema';
 import { createProduct } from './catalog';

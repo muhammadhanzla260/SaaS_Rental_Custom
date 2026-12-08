@@ -38,3 +38,9 @@ live events database does not change.
 | gateway_payments.gateway_payments_order_scope | RLS policy (calls `app_order_visible`) |
 | issued_documents.issued_documents_order_scope | RLS policy (calls `app_order_visible`) |
 | ledger_entries.ledger_entries_order_scope | RLS policy (calls `app_order_visible`) |
+
+## Platform tables events still owns in practice
+
+`gateway_payments.order_id` and `issued_documents.order_id` are `NOT NULL`, so another product cannot write
+rows to these two tables until the order link is generalised (after S1-09). Property keeps its own payment
+and trust tables in its own schema until then.

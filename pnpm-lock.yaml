@@ -411,6 +411,9 @@ importers:
 
   packages/platform-db:
     dependencies:
+      dotenv:
+        specifier: 18.0.6
+        version: 18.0.6
       drizzle-orm:
         specifier: 0.45.4
         version: 0.45.4(@types/pg@8.23.1)(kysely@0.29.7)(pg@8.23.1)(postgres@3.4.9)
@@ -421,9 +424,6 @@ importers:
       '@types/node':
         specifier: 24.19.2
         version: 24.19.2
-      dotenv:
-        specifier: 18.0.6
-        version: 18.0.6
       tsx:
         specifier: 4.23.15
         version: 4.23.15

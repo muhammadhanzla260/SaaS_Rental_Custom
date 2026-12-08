@@ -8,7 +8,7 @@ import { sql, eq } from 'drizzle-orm';
 import {
   brandStepSchema, bookingDefaultsSchema, connectStepSchema, profileStepSchema, warehouseStepSchema, parsePreferences,
 } from '@rental/core';
-import '../../scripts/env';
+import '@rental/platform-db/env';
 import { createDb, withTenant } from '../client';
 import { auditLog, locations, mailAccounts, memberships, tenants, users } from '../schema';
 import {
