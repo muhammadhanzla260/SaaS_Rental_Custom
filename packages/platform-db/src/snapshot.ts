@@ -6,10 +6,19 @@
  * belongs to, so the comparison can tell "an object the product owns" (a table that is not in the
  * baseline, with everything on it) from "something added to a platform table" (not allowed unless listed).
  *
- * Left out on purpose: owners, column order, comments, statistics, partitions (audit_log gets a new one
- * every month), objects that belong to an extension, and privileges of roles other than rental_app and
- * PUBLIC (a hosted database adds its own API roles). Line endings are normalised (\r\n -> \n) because the
- * migration files are checked out with different line endings on different machines.
+ * Owners are recorded relative to the role taking the snapshot (the migrating owner): `self`, `rental_app` or
+ * `other`, because the owner's name differs between hosts. Partitions are not entries of their own (audit_log
+ * gets a new one every month): each partitioned table has one `partitions:` entry with the distinct settings
+ * of its partitions (RLS, logging, triggers, grants, owner).
+ *
+ * Left out on purpose: column order, comments, statistics, objects that belong to an extension, and
+ * privileges of roles other than rental_app and PUBLIC (a hosted database adds its own API roles). Line
+ * endings are normalised (\r\n -> \n) because the migration files are checked out with different line endings
+ * on different machines.
+ *
+ * The whole snapshot runs in one read-only transaction with a fixed search_path (pg_catalog, public, then the
+ * schemas holding extensions), so type and default expressions print the same whatever the role's or the
+ * pooler's search_path is.
  */
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
@@ -23,7 +32,18 @@ export type Extra = string;
 const norm = (s: string | null | undefined) => (s ?? '').replace(/\r\n/g, '\n').replace(/[ \t]+\n/g, '\n').trim();
 const APP_ROLE = 'rental_app';
 
-export async function snapshot(sql: Sql, schemas: string[] = ['public']): Promise<Snapshot> {
+export async function snapshot(db: Sql, schemas: string[] = ['public']): Promise<Snapshot> {
+  return db.begin('read only', async (sql) => {
+    const extSchemas = (await sql`select distinct n.nspname from pg_extension x join pg_namespace n on n.oid = x.extnamespace where n.nspname not in ('pg_catalog', 'public') order by 1`).map((r) => r.nspname as string);
+    await sql`select set_config('search_path', ${['pg_catalog', 'public', ...extSchemas].map((s) => `"${s.replace(/"/g, '""')}"`).join(', ')}, true)`;
+    return take(sql as unknown as Sql, schemas);
+  });
+}
+
+/** Owner of an object, relative to the role taking the snapshot. */
+const OWNER = (col: string) => `case when ${col} = (select oid from pg_roles where rolname = current_user) then 'self' when ${col} = (select oid from pg_roles where rolname = '${APP_ROLE}') then '${APP_ROLE}' else 'other' end`;
+
+async function take(sql: Sql, schemas: string[]): Promise<Snapshot> {
   const e: Record<string, string> = {};
   const put = (k: string, v: string) => {
     if (k in e) throw new Error(`snapshot: duplicate key ${k}`);
@@ -45,15 +65,35 @@ export async function snapshot(sql: Sql, schemas: string[] = ['public']): Promis
     group by 1, 2`) {
     put(`schemagrant:${g.nspname}:${g.grantee}`, g.privs);
   }
-  for (const x of await sql`select extname from pg_extension where extname <> 'plpgsql'`) put(`extension:${x.extname}`, 'exists');
-  for (const r of await sql`select rolname from pg_roles where rolname = ${APP_ROLE}`) put(`role:${r.rolname}`, 'exists');
+  for (const x of await sql`select x.extname, x.extnamespace::regnamespace::text as nsp from pg_extension x where x.extname <> 'plpgsql'`) put(`extension:${x.extname}`, `schema=${x.nsp}`);
+  // The runtime role: whether it can log in differs per host (NOLOGIN until setAppPassword); what it may bypass may not.
+  for (const r of await sql`
+    select r.rolname, r.rolsuper, r.rolbypassrls, r.rolcreaterole, r.rolcreatedb, r.rolreplication,
+           (select string_agg(b.rolname, ',' order by b.rolname) from pg_auth_members m join pg_roles b on b.oid = m.roleid where m.member = r.oid) as member_of
+    from pg_roles r where r.rolname = ${APP_ROLE}`) {
+    put(`role:${r.rolname}`, `super=${r.rolsuper} bypassrls=${r.rolbypassrls} createrole=${r.rolcreaterole} createdb=${r.rolcreatedb} replication=${r.rolreplication} member_of=${r.member_of ?? ''}`);
+  }
 
   // Tables
   for (const t of await sql`
-    select r.name, r.relkind, c.relrowsecurity, c.relforcerowsecurity, c.reloptions,
-           case when r.relkind = 'p' then pg_get_partkeydef(r.oid) end as partkey
+    select r.name, r.relkind, c.relrowsecurity, c.relforcerowsecurity, c.reloptions, c.relpersistence,
+           case when r.relkind = 'p' then pg_get_partkeydef(r.oid) end as partkey, ${sql.unsafe(OWNER('c.relowner'))} as owner
     from (${rel}) r join pg_class c on c.oid = r.oid where r.relkind in ('r', 'p')`) {
-    put(`table:${t.name}`, `kind=${t.relkind} rls=${t.relrowsecurity} force=${t.relforcerowsecurity} options=${t.reloptions ?? ''} partition=${t.partkey ?? ''}`);
+    put(`table:${t.name}`, `kind=${t.relkind} rls=${t.relrowsecurity} force=${t.relforcerowsecurity} persistence=${t.relpersistence} options=${t.reloptions ?? ''} partition=${t.partkey ?? ''} owner=${t.owner}`);
+  }
+  // Partitions: the distinct settings of a partitioned table's partitions (one line per distinct kind).
+  for (const p of await sql`
+    select pr.name, string_agg(distinct s.settings, E'\n' order by s.settings) as kinds
+    from (${rel}) pr join pg_inherits i on i.inhparent = pr.oid join pg_class c on c.oid = i.inhrelid,
+    lateral (select 'rls=' || c.relrowsecurity || ' force=' || c.relforcerowsecurity || ' persistence=' || c.relpersistence::text
+                    || ' options=' || coalesce(array_to_string(c.reloptions, ','), '') || ' owner=' || ${sql.unsafe(OWNER('c.relowner'))}
+                    || ' triggers=' || coalesce((select string_agg(g.tgname || (case when g.tgenabled = 'D' then '(disabled)' else '' end), ',' order by g.tgname) from pg_trigger g where g.tgrelid = c.oid and not g.tgisinternal and g.tgparentid = 0), '')
+                    || ' grants=' || coalesce((select string_agg((case when x.grantee = 0 then 'PUBLIC' else x.grantee::regrole::text end) || ':' || x.privilege_type, ',' order by 1)
+                         from aclexplode(coalesce(c.relacl, acldefault('r'::"char", c.relowner))) x
+                         where x.grantee = 0 or x.grantee = (select oid from pg_roles where rolname = ${APP_ROLE})), '') as settings) s
+    where pr.relkind = 'p'
+    group by pr.name`) {
+    put(`partitions:${p.name}`, p.kinds);
   }
   // Columns
   for (const c of await sql`
@@ -125,14 +165,14 @@ export async function snapshot(sql: Sql, schemas: string[] = ['public']): Promis
   // Functions and procedures, with who may execute them
   for (const f of await sql`
     select n.nspname || '.' || p.oid::regprocedure::text as name,
-           case when p.prokind in ('f', 'p', 'w') then pg_get_functiondef(p.oid) else p.prokind::text end as def,
+           case when p.prokind in ('f', 'p', 'w') then pg_get_functiondef(p.oid) else p.prokind::text end as def, ${sql.unsafe(OWNER('p.proowner'))} as owner,
            (select string_agg(case when x.grantee = 0 then 'PUBLIC' else x.grantee::regrole::text end, ',' order by 1)
               from aclexplode(coalesce(p.proacl, acldefault('f'::"char", p.proowner))) x
              where x.privilege_type = 'EXECUTE' and (x.grantee = 0 or x.grantee = (select oid from pg_roles where rolname = ${APP_ROLE}))) as exec
     from pg_proc p join pg_namespace n on n.oid = p.pronamespace
     where n.nspname = any(${schemas})
       and not exists (select 1 from pg_depend d where d.objid = p.oid and d.classid = 'pg_proc'::regclass and d.deptype = 'e')`) {
-    put(`function:${f.name}`, `${f.def}\n-- execute: ${f.exec ?? ''}`);
+    put(`function:${f.name}`, `${f.def}\n-- execute: ${f.exec ?? ''}\n-- owner: ${f.owner}`);
   }
   // Enum, domain and stand-alone composite types
   for (const t of await sql`
@@ -175,6 +215,7 @@ function ownerOf(key: string): string {
     case 'trigger':
     case 'policy':
     case 'columngrant':
+    case 'partitions':
       return `rel:${relOf(rest)}`;
     case 'grant':
       return `rel:${rest.slice(0, rest.lastIndexOf(':'))}`;

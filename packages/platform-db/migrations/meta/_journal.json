@@ -8,6 +8,13 @@
       "when": 1796751094929,
       "tag": "0000_platform_baseline",
       "breakpoints": true
+    },
+    {
+      "idx": 1,
+      "version": "7",
+      "when": 1796753764372,
+      "tag": "0001_audit_partition_lockdown",
+      "breakpoints": true
     }
   ]
 }
