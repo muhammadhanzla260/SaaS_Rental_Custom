@@ -12,4 +12,4 @@ const APP_ROUTES = new Set([
 
 const PUBLIC_ROUTES = new Set(['', 'sign-in', 'sign-up', 'register', 'reset-password', 'verify-email', 'book', 'invite', 'privacy', 'terms', 'q', 'api', '_next', 'icon.svg', 'favicon.ico', 'robots.txt', 'sitemap.xml', 'manifest.webmanifest', '.well-known']);
 
-export const eventsProxyConfig: ProxyConfig = { routes: { app: APP_ROUTES, public: PUBLIC_ROUTES }, customerLinks: ['q'] };
+export const eventsProxyConfig: ProxyConfig = { routes: { app: APP_ROUTES, public: PUBLIC_ROUTES }, customerLinks: ['q'], cookiePrefix: 'better-auth' };

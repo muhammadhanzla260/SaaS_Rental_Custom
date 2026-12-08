@@ -19,13 +19,13 @@ const run = randomUUID().slice(0, 8);
 const PASSWORD = 'Correct-horse-9!';
 const made: string[] = [];
 
-function makeApp(name: string, cookiePrefix?: string) {
+function makeApp(name: string, cookiePrefix = 'better-auth', secret: string | undefined = `test-secret-${name}-0123456789abcdef0123456789`) {
   const mail: AuthMail[] = [];
   const events: AuthEvent[] = [];
   const auth = createAuth({
     product: name,
     baseURL: 'http://localhost:3999',
-    secret: `test-secret-${name}-0123456789abcdef0123456789`,
+    secret,
     cookiePrefix,
     db: app.db,
     mail: { render: (o) => ({ html: `<p>${o.title}</p>`, text: o.title }), send: async (m) => void mail.push(m) },
@@ -61,8 +61,23 @@ afterAll(async () => {
 });
 
 describe('createAuth', () => {
-  it('refuses a cookie prefix that is not a plain name', () => {
+  it('refuses a cookie prefix that is not a plain name, or none', () => {
     expect(() => makeApp('X', 'Bad Prefix;')).toThrow(/Invalid cookie prefix/);
+    expect(() => makeApp('X', '')).toThrow(/Invalid cookie prefix/);
+  });
+
+  it('refuses a missing or short secret, never falling back to BETTER_AUTH_SECRET from the environment', () => {
+    const saved = process.env.BETTER_AUTH_SECRET;
+    process.env.BETTER_AUTH_SECRET = 'an-environment-secret-another-app-set-0123456789';
+    try {
+      const base = { product: 'X', baseURL: 'http://localhost:3999', cookiePrefix: 'rh-x', db: app.db, mail: { render: () => ({ html: '', text: '' }), send: async () => {} } };
+      expect(() => createAuth({ ...base, secret: undefined })).toThrow(/secret is missing/);
+      expect(() => createAuth({ ...base, secret: '' })).toThrow(/secret is missing/);
+      expect(() => makeApp('X', 'rh-x', 'short')).toThrow(/secret is missing or shorter than 32/);
+    } finally {
+      if (saved === undefined) delete process.env.BETTER_AUTH_SECRET;
+      else process.env.BETTER_AUTH_SECRET = saved;
+    }
   });
 
   it('keeps better-auth cookie names for the events app and uses its own prefix elsewhere', async () => {

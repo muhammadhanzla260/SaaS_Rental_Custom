@@ -33,13 +33,17 @@ export type AuthConfig = {
   product: string;
   /** The app's own origin (BETTER_AUTH_URL of that app): links in emails point here. */
   baseURL: string | undefined;
-  /** The app's own auth secret: never shared between apps. */
+  /**
+   * The app's own auth secret (at least 32 characters), never shared between apps. Required: better-auth
+   * would otherwise fall back to BETTER_AUTH_SECRET from the environment, which another app may have set.
+   */
   secret: string | undefined;
   /**
-   * The app's cookie prefix. Leave unset for the events app (better-auth's default, so signed-in users
-   * stay signed in); every other app sets its own, e.g. "rh-property". The app's proxy must use the same.
+   * The app's cookie prefix, required so no two apps share cookie names. The events app passes
+   * "better-auth" (better-auth's default, so people signed in before the split stay signed in); every other
+   * app its own, e.g. "rh-property". The app's proxy must use the same.
    */
-  cookiePrefix?: string;
+  cookiePrefix: string;
   /** The app's database (any schema that includes the platform's login tables). */
   db: AnyDb;
   /** Renders a platform email (the app's branding) and sends it. */
@@ -61,7 +65,8 @@ const COOKIE_PREFIX_RE = /^[a-z][a-z0-9-]{1,30}$/;
 
 export function createAuth(config: AuthConfig) {
   const { db, product, mail } = config;
-  if (config.cookiePrefix !== undefined && !COOKIE_PREFIX_RE.test(config.cookiePrefix)) throw new Error(`Invalid cookie prefix "${config.cookiePrefix}"`);
+  if (!COOKIE_PREFIX_RE.test(config.cookiePrefix ?? '')) throw new Error(`Invalid cookie prefix "${config.cookiePrefix}"`);
+  if (!config.secret || config.secret.length < 32) throw new Error(`${product}: the auth secret is missing or shorter than 32 characters.`);
   const origin = (config.baseURL ?? '').replace(/\/$/, '');
 
   /** Codes and links mailed to one address are capped, so an app cannot be used to spam a mailbox (QA AC-02). */
@@ -131,7 +136,7 @@ export function createAuth(config: AuthConfig) {
     advanced: {
       // The proxy writes the real client address here (only the hop our proxy appended; QA JG-05).
       ipAddress: { ipAddressHeaders: ['x-rh-client-ip'] },
-      ...(config.cookiePrefix ? { cookiePrefix: config.cookiePrefix } : {}),
+      cookiePrefix: config.cookiePrefix,
     },
     hooks: {
       before: createAuthMiddleware(async (ctx) => {

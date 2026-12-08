@@ -25,8 +25,8 @@ export type ProxyConfig = {
   signInPath?: string;
   /** The link text on the 404 page (it links to /). */
   homeLabel?: string;
-  /** The app's auth cookie prefix (the same as its createAuth cookiePrefix); unset = better-auth's default. */
-  cookiePrefix?: string;
+  /** The app's auth cookie prefix, the same as its createAuth cookiePrefix ("better-auth" for events). */
+  cookiePrefix: string;
 };
 
 /**
@@ -74,11 +74,12 @@ function tooLarge(): NextResponse {
 
 export function createProxy(config: ProxyConfig) {
   checkRoutes(config);
+  if (!/^[a-z][a-z0-9-]{1,30}$/.test(config.cookiePrefix ?? '')) throw new Error(`Invalid cookie prefix "${config.cookiePrefix}"`);
   const { routes } = config;
   const customerLinks = new Set(config.customerLinks ?? []);
   const signInPath = config.signInPath ?? '/sign-in';
   const html = notFoundHtml(config.homeLabel ?? 'Go to my organizations');
-  const cookieOptions = config.cookiePrefix ? { cookiePrefix: config.cookiePrefix } : undefined;
+  const cookieOptions = { cookiePrefix: config.cookiePrefix };
   const limiter = new RateLimiter();
   const dev = process.env.NODE_ENV !== 'production';
 
