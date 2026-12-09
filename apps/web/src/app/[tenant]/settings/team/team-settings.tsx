@@ -4,8 +4,8 @@ import { useRouter } from 'next/navigation';
 import { Check, Copy, Minus, MoreHorizontal, Plus } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { GRANTABLE, INVITABLE_ROLES, LOCATION_SCOPED_ROLES, PERMISSION_MATRIX, PERMISSIONS, ROLE_LABELS, ROLE_TONE } from '@rental/core';
-import { ROLES, type Role } from '@rental/kernel';
+import { GRANTABLE, INVITABLE_ROLES, PERMISSION_MATRIX, PERMISSIONS, ROLE_LABELS, ROLE_TONE } from '@rental/core';
+import { LOCATION_SCOPED_ROLES, type Role, ROLES } from '@rental/kernel';
 import {
   AffixInput, Avatar, Button, Card, Checkbox, cx, Drawer, Field, FilterChips, Input, Notice, PageTitle, Pill, Select, Tag, useToast,
 } from '@rental/ui';

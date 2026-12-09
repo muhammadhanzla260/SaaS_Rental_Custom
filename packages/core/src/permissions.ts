@@ -99,4 +99,3 @@ export const INVITABLE_ROLES: readonly Role[] = ['admin', 'manager', 'sales', 'c
 export const ONBOARDING_INVITE_ROLES: readonly Role[] = ['manager', 'sales', 'crew', 'accountant', 'viewer'];
 export const SETTINGS_ROLES: readonly Role[] = MATRIX['settings.manage'];
 /** Roles whose access can be limited to some locations. */
-export const LOCATION_SCOPED_ROLES: readonly Role[] = ['manager', 'sales', 'coach', 'crew'];

@@ -291,10 +291,6 @@ export async function getFile(db: Db, tenantId: string, fileId: string) {
   });
 }
 
-export { hashToken };
-function hashToken(token: string) {
-  return createHash('sha256').update(token).digest('hex');
-}
 
 /** Recent audit entries for the tenant, newest first, with the actor's name. */
 export function listActivity(db: Db, tenantId: string, limit = 100) {

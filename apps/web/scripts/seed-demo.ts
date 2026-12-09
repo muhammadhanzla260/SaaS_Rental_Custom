@@ -15,11 +15,8 @@ import {
   addDays, bookingDefaultsSchema, brandSettingsSchema, creditSchema, customerSchema, locationSchema, messagingSettingsSchema, orderSchema, parsePreferences, productSchema,
   wallTimeToUtc,
 } from '@rental/core';
-import {
-  acceptInvitation, addUnit, createCategory, createCredit, createCustomer, createDb, createInvitation, createLocation, createOrder, createProduct,
-  createWorkspace, launchWorkspace, listLocations, markOnboarding, platformCloseOrg, platformSetStatus, saveConnectStep, saveCustomerAddress,
-  saveTemplate, setProductStatus, setUnitStatus, setupOrganization, transitionOrder, updateBrand, updateMember, updatePreferences, listTeam,
-} from '@rental/db';
+import { addUnit, createCategory, createCredit, createCustomer, createDb, createLocation, createOrder, createProduct, createWorkspace, launchWorkspace, listLocations, markOnboarding, platformCloseOrg, platformSetStatus, saveConnectStep, saveCustomerAddress, saveTemplate, setProductStatus, setUnitStatus, setupOrganization, transitionOrder, updateBrand, updatePreferences } from '@rental/db';
+import { acceptInvitation, createInvitation, updateMember, listTeam } from '@rental/platform';
 import { FREEDOM_FUN_AGREEMENT } from './freedomfun-agreement';
 import { freedomFunEmailTemplates } from './freedomfun-emails';
 

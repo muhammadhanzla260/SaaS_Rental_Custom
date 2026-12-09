@@ -4,9 +4,8 @@ import { withTenant, type Db } from '../client';
 import { sha256Hex } from '@rental/platform-db';
 import { files, tenants } from '../schema';
 import { objectStore } from '../storage';
-import { type Actor, audit, diff, isPlatformAdmin, OrgError, type Tenant } from '@rental/platform';
+import { type Actor, audit, createInvitationTx, diff, isPlatformAdmin, OrgError, type Tenant } from '@rental/platform';
 import { createWorkspace } from './organizations';
-import { createInvitationTx } from './team';
 
 /**
  * Platform console (super admin). Every function takes the admin's user id;

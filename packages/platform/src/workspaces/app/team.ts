@@ -1,11 +1,18 @@
+/**
+ * The team of a workspace: invitations, members, roles and location limits. Platform tables only, so every
+ * app uses it (moved from @rental/db, plan task S2-02). Which extra permissions can be granted is the app's
+ * own list: pass it as `grantable`; without it no extra permission is stored.
+ */
 import { randomBytes } from 'node:crypto';
 import { and, desc, eq, inArray, isNull, sql } from 'drizzle-orm';
-import { GRANTABLE, LOCATION_SCOPED_ROLES } from '@rental/core';
-import { withTenant, type Db, type Tx } from '../client';
-import { invitations, locations, membershipLocations, memberships, users } from '../schema';
-import { type Actor, audit, OrgError } from '@rental/platform';
-import type { Role } from '@rental/kernel';
-import { hashToken } from './organizations';
+import { LOCATION_SCOPED_ROLES, type Role } from '@rental/kernel';
+import { sha256Hex, withTenant, type AnyDb, type TxOf } from '@rental/platform-db';
+import { invitations, locations, membershipLocations, memberships, users } from '@rental/platform-db/schema';
+import { audit, type Actor } from '../../audit/contract';
+import { OrgError } from '../../errors/contract';
+
+type Db = AnyDb;
+type Tx = TxOf<AnyDb>;
 
 const INVITE_DAYS = 7;
 
@@ -19,7 +26,7 @@ export type MemberDetails = {
   permissions?: string[];
 };
 
-const cleanPermissions = (p: string[] | undefined) => (p ?? []).filter((x) => (GRANTABLE as readonly string[]).includes(x));
+const cleanPermissions = (p: string[] | undefined, grantable: readonly string[]) => (p ?? []).filter((x) => grantable.includes(x));
 const commission = (role: Role, pct: number | null | undefined) => (role === 'sales' && pct != null ? String(pct) : null);
 
 export function listTeam(db: Db, tenantId: string) {
@@ -75,6 +82,7 @@ export async function createInvitationTx(
   tenantId: string,
   actor: Actor,
   input: { email: string; role: Role; name?: string | null } & MemberDetails,
+  grantable: readonly string[] = [],
 ) {
   const email = input.email.trim();
   const already = await tx
@@ -102,8 +110,8 @@ export async function createInvitationTx(
       locationIds: scoped,
       commissionRate: commission(input.role, input.commissionPct),
       vehicle: ['coach', 'crew'].includes(input.role) ? input.vehicle?.trim() || null : null,
-      permissions: cleanPermissions(input.permissions),
-      tokenSha256: hashToken(token),
+      permissions: cleanPermissions(input.permissions, grantable),
+      tokenSha256: sha256Hex(token),
       invitedByUserId: actor.userId ?? null,
       expiresAt: new Date(Date.now() + INVITE_DAYS * 86_400_000),
     })
@@ -112,8 +120,8 @@ export async function createInvitationTx(
   return { invitation: inv!, token };
 }
 
-export function createInvitation(db: Db, tenantId: string, actor: Actor, input: { email: string; role: Exclude<Role, 'owner'>; name?: string | null } & MemberDetails) {
-  return withTenant(db, tenantId, (tx) => createInvitationTx(tx, tenantId, actor, input));
+export function createInvitation(db: Db, tenantId: string, actor: Actor, input: { email: string; role: Exclude<Role, 'owner'>; name?: string | null } & MemberDetails, grantable: readonly string[] = []) {
+  return withTenant(db, tenantId, (tx) => createInvitationTx(tx, tenantId, actor, input, grantable));
 }
 
 /** Several invitations at once (onboarding step 5). All or nothing. */
@@ -133,7 +141,7 @@ export function resendInvitation(db: Db, tenantId: string, actor: Actor, id: str
     const token = randomBytes(24).toString('base64url');
     const [after] = await tx
       .update(invitations)
-      .set({ tokenSha256: hashToken(token), expiresAt: new Date(Date.now() + INVITE_DAYS * 86_400_000) })
+      .set({ tokenSha256: sha256Hex(token), expiresAt: new Date(Date.now() + INVITE_DAYS * 86_400_000) })
       .where(eq(invitations.id, id))
       .returning();
     await audit(tx, tenantId, actor, { type: 'invitation', id }, 'team.invite_resent', { email: inv.email });
@@ -178,6 +186,7 @@ export function updateMember(
   actor: Actor & { role: Role },
   membershipId: string,
   change: { role?: Role; status?: 'active' | 'disabled' } & MemberDetails,
+  grantable: readonly string[] = [],
 ) {
   return withTenant(db, tenantId, async (tx) => {
     const [m] = await tx.select().from(memberships).where(eq(memberships.id, membershipId)).limit(1);
@@ -197,7 +206,7 @@ export function updateMember(
     if (change.status) values.status = change.status;
     if (change.commissionPct !== undefined || change.role) values.commissionRate = commission(role, change.commissionPct ?? (m.commissionRate == null ? null : Number(m.commissionRate)));
     if (change.vehicle !== undefined) values.vehicle = ['coach', 'crew'].includes(role) ? change.vehicle?.trim() || null : null;
-    if (change.permissions !== undefined) values.permissions = cleanPermissions(change.permissions);
+    if (change.permissions !== undefined) values.permissions = cleanPermissions(change.permissions, grantable);
     const [after] = Object.keys(values).length
       ? await tx.update(memberships).set(values).where(eq(memberships.id, membershipId)).returning()
       : [m];
@@ -225,7 +234,7 @@ export async function findInvitation(db: Db, token: string): Promise<InvitationP
   const rows = await db.execute<{
     tenant_id: string; invitation_id: string; email: string; name: string | null; role: Role; expires_at: string;
     accepted_at: string | null; revoked_at: string | null; tenant_name: string; tenant_slug: string; tenant_status: string;
-  }>(sql`select * from app_find_invitation(${hashToken(token)})`);
+  }>(sql`select * from app_find_invitation(${sha256Hex(token)})`);
   const r = rows[0];
   if (!r) return null;
   return {
