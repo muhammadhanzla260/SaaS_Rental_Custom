@@ -9,7 +9,8 @@
     "./client": "./src/client.ts",
     "./events": "./src/events.ts",
     "./ui": "./src/ui/index.ts",
-    "./ui/server": "./src/ui/lang.ts"
+    "./ui/server": "./src/ui/lang.ts",
+    "./context": "./src/context.ts"
   },
   "scripts": {
     "typecheck": "tsc --noEmit",
