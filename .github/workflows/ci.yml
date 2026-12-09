@@ -173,6 +173,9 @@ jobs:
       BETTER_AUTH_URL: http://localhost:3000
       MESSAGING_DELIVERY: outbox
       MFA_ENFORCE: warn
+      # Card flows (c3-money, c4-change-approval, c5-handover) use the test gateway, refused in a production
+      # build unless this is set (QA JG-16).
+      PAYMENTS_TEST_MODE: '1'
       WEBHOOK_SECRET_TEST: whsec_ci_only
     steps:
       - uses: actions/checkout@v4
