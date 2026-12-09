@@ -80,6 +80,15 @@ describe('createAuth', () => {
     }
   });
 
+  it('refuses to start when BETTER_AUTH_SECRETS is set, which would replace the app secret (QA JG-S106-01)', () => {
+    process.env.BETTER_AUTH_SECRETS = '1:shared-rotation-secret-0123456789abcdef0123456789';
+    try {
+      expect(() => makeApp('Y', 'rh-y')).toThrow(/BETTER_AUTH_SECRETS is set/);
+    } finally {
+      delete process.env.BETTER_AUTH_SECRETS;
+    }
+  });
+
   it('keeps better-auth cookie names for the events app and uses its own prefix elsewhere', async () => {
     const events = makeApp('Events');
     const property = makeApp('Property', 'rh-property');

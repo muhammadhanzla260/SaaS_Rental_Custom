@@ -21,7 +21,10 @@ export async function throttlePrune(db: Db): Promise<number> {
 
 /** The limits, in one place. */
 export const THROTTLE = {
-  /** Password attempts on one account: 5 per 15 minutes, then 15 minutes locked. */
+  /**
+   * Password attempts on one account: the 5th attempt within 15 minutes is refused (a limit counts the hit
+   * that reaches it), so 4 tries, then 15 minutes locked, even with the right password (QA JG-S106-04).
+   */
   loginAccount: { limit: 5, windowSec: 900, blockSec: 900 },
   /** Password attempts from one address, any account. */
   loginAddress: { limit: 30, windowSec: 900, blockSec: 900 },

@@ -67,6 +67,11 @@ export function createAuth(config: AuthConfig) {
   const { db, product, mail } = config;
   if (!COOKIE_PREFIX_RE.test(config.cookiePrefix ?? '')) throw new Error(`Invalid cookie prefix "${config.cookiePrefix}"`);
   if (!config.secret || config.secret.length < 32) throw new Error(`${product}: the auth secret is missing or shorter than 32 characters.`);
+  // better-auth signs with BETTER_AUTH_SECRETS (its key-rotation variable) when that is set, ignoring the
+  // secret given here, so two apps on one host would share a key (QA JG-S106-01). Rotation is not used:
+  // refuse to start rather than sign with a key this app did not choose. (Passing `secrets` instead would
+  // switch better-auth to its versioned key format and break existing sessions and two-step secrets.)
+  if (process.env.BETTER_AUTH_SECRETS) throw new Error(`${product}: BETTER_AUTH_SECRETS is set; it would replace this app's own auth secret. Remove it.`);
   const origin = (config.baseURL ?? '').replace(/\/$/, '');
 
   /** Codes and links mailed to one address are capped, so an app cannot be used to spam a mailbox (QA AC-02). */
