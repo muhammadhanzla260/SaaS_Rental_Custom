@@ -7,3 +7,4 @@ export * from './integrations';
 export * from './messaging';
 export * from './foundations';
 export * from './money';
+export * from './parties';

@@ -10,8 +10,10 @@ import { config } from 'dotenv';
 import { randomUUID } from 'node:crypto';
 import { resolve } from 'node:path';
 import { hashPassword } from 'better-auth/crypto';
-import { addDays, customerSchema, orderSchema, parsePreferences, productSchema, utcToWallTime, wallTimeToUtc } from '@rental/core';
-import { createCustomer, createDb, createOrder, createProduct, listLocations, setOrderStaff, setupOrganization, transitionOrder } from '@rental/db';
+import { addDays, orderSchema, parsePreferences, productSchema, utcToWallTime, wallTimeToUtc } from '@rental/core';
+import { customerSchema } from '@rental/kernel';
+import { createDb, createOrder, createProduct, listLocations, setOrderStaff, setupOrganization, transitionOrder } from '@rental/db';
+import { createCustomer } from '@rental/platform';
 
 config({ path: resolve(import.meta.dirname, '../../../.env'), quiet: true });
 const { db, client: app } = createDb(process.env.DATABASE_URL!, { max: 2 });

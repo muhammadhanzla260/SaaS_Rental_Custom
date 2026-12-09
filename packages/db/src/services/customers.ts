@@ -1,37 +1,12 @@
 import { and, asc, desc, eq, ilike, inArray, isNull, ne, or, sql, type SQL } from 'drizzle-orm';
-import { CREDIT_KINDS, customerSchema, type CreditInput, type CustomerAddressInput, type CustomerInput } from '@rental/core';
+import { CREDIT_KINDS, type CreditInput, type CustomerAddressInput } from '@rental/core';
+import { customerSchema, type CustomerInput } from '@rental/kernel';
 import { withTenant, type Db, type Tx, type VerticalScope } from '../client';
 import { creditApplications, credits, customerAddresses, customers, orders } from '../schema';
-import { type Actor, audit, diff, OrgError } from '@rental/platform';
+import { type Actor, audit, checkCustomerReferrer, customerValues, diff, OrgError } from '@rental/platform';
 import { localToday } from './clock';
 
-export type Customer = typeof customers.$inferSelect;
 export type CustomerAddress = typeof customerAddresses.$inferSelect;
-
-const values = (c: CustomerInput) => ({
-  kind: c.kind,
-  firstName: c.firstName ?? null,
-  lastName: c.lastName ?? null,
-  companyName: c.companyName ?? null,
-  email: c.email ?? null,
-  phone: c.phone ?? null,
-  phoneSecondary: c.phoneSecondary ?? null,
-  line1: c.address.line1 ?? null,
-  line2: c.address.line2 ?? null,
-  city: c.address.city ?? null,
-  region: c.address.region ?? null,
-  postalCode: c.address.postalCode ?? null,
-  country: c.address.country,
-  lat: c.address.lat ?? null,
-  lng: c.address.lng ?? null,
-  source: c.source ?? null,
-  referredByCustomerId: c.referredByCustomerId ?? null,
-  notes: c.notes ?? null,
-  tags: [...new Set(c.tags)],
-  smsOptIn: c.smsOptIn,
-  marketingOptIn: c.marketingOptIn,
-  taxExempt: c.taxExempt,
-});
 
 // Per-customer order figures, computed in SQL within the same tenant.
 const stat = {
@@ -193,34 +168,12 @@ export function findDuplicateCustomers(db: Db, tenantId: string, email?: string,
   });
 }
 
-async function checkReferrer(tx: Tx, tenantId: string, input: CustomerInput, selfId?: string) {
-  if (!input.referredByCustomerId) return;
-  if (input.referredByCustomerId === selfId) throw new OrgError('A customer cannot refer themselves.', 'invalid');
-  const [r] = await tx
-    .select({ id: customers.id })
-    .from(customers)
-    .where(and(eq(customers.tenantId, tenantId), eq(customers.id, input.referredByCustomerId)))
-    .limit(1);
-  if (!r) throw new OrgError('The referring customer was not found.', 'invalid');
-}
-
-export function createCustomer(db: Db, tenantId: string, actor: Actor, input: CustomerInput) {
-  return withTenant(db, tenantId, async (tx) => createCustomerTx(tx, tenantId, actor, input));
-}
-
-export async function createCustomerTx(tx: Tx, tenantId: string, actor: Actor, input: CustomerInput) {
-  await checkReferrer(tx, tenantId, input);
-  const [c] = await tx.insert(customers).values({ tenantId, ...values(input) }).returning();
-  await audit(tx, tenantId, actor, { type: 'customer', id: c!.id }, 'customer.created', { name: c!.displayName });
-  return c!;
-}
-
 export function updateCustomer(db: Db, tenantId: string, actor: Actor, id: string, input: CustomerInput) {
   return withTenant(db, tenantId, async (tx) => {
     const [before] = await tx.select().from(customers).where(and(eq(customers.tenantId, tenantId), eq(customers.id, id))).limit(1);
     if (!before) throw new OrgError('Customer not found.', 'not_found');
-    await checkReferrer(tx, tenantId, input, id);
-    const [after] = await tx.update(customers).set(values(input)).where(and(eq(customers.tenantId, tenantId), eq(customers.id, id))).returning();
+    await checkCustomerReferrer(tx, tenantId, input, id);
+    const [after] = await tx.update(customers).set(customerValues(input)).where(and(eq(customers.tenantId, tenantId), eq(customers.id, id))).returning();
     const changes = diff(before as unknown as Record<string, unknown>, after as unknown as Record<string, unknown>);
     delete changes.updatedAt;
     delete changes.displayName;
@@ -354,7 +307,7 @@ export function importCustomers(db: Db, tenantId: string, actor: Actor, rows: Re
         skipped.push({ row: i + 2, reason: `Already a customer (${dupe.name})` });
         continue;
       }
-      await tx.insert(customers).values({ tenantId, ...values(input) });
+      await tx.insert(customers).values({ tenantId, ...customerValues(input) });
       if (email) seenEmail.add(email);
       if (input.phone) seenPhone.add(input.phone);
       created++;

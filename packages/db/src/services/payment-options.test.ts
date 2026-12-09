@@ -6,12 +6,13 @@
 import { randomUUID } from 'node:crypto';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { sql } from 'drizzle-orm';
-import { customerSchema, orderSchema, parsePreferences, productSchema } from '@rental/core';
+import { orderSchema, parsePreferences, productSchema } from '@rental/core';
+import { customerSchema } from '@rental/kernel';
 import '@rental/platform-db/env';
 import { createDb } from '../client';
 import { tenants, users } from '../schema';
 import { createProduct } from './catalog';
-import { createCustomer } from './customers';
+import { createCustomer } from '@rental/platform';
 import { listLocations } from './locations';
 import { createOrder, getOrder, recordPayment, transitionOrder } from './orders';
 import { setupOrganization } from './organizations';

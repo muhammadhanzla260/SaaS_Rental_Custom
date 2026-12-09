@@ -3,9 +3,8 @@
 import Link from 'next/link';
 import { FileText, Lock, MapPin, Minus, Plus, Sparkles, Trash2, Upload } from 'lucide-react';
 import { useMemo, useRef, useState } from 'react';
-import {
-  addDays, EVENT_TYPES, extraRateOf, formatMoney, formatPhone, HOW_HEARD, SERVICE_MODES, type QuotedLine, type ServiceMode,
-} from '@rental/core';
+import { addDays, EVENT_TYPES, extraRateOf, formatMoney, HOW_HEARD, SERVICE_MODES, type QuotedLine, type ServiceMode } from '@rental/core';
+import { formatPhone } from '@rental/kernel';
 import type { Availability } from '@rental/db';
 import { CustomerSearch } from '@/components/customers/customer-form';
 import { initialsOf } from '@/components/customers/customer-profile';

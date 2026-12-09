@@ -48,8 +48,8 @@ export function lintMigrations(dir: string, opts: LintOptions): { files: number;
     const chunks = text.split('--> statement-breakpoint').map((c) => stripComments(c).trim()).filter(Boolean);
 
     for (const c of chunks) {
-      // More than one top-level statement in a chunk (ignoring ; inside $$ bodies).
-      const outside = c.replace(/\$\$[\s\S]*?\$\$/g, '$$$$');
+      // More than one top-level statement in a chunk (ignoring ; inside $ bodies and quoted strings).
+      const outside = c.replace(/\$\$[\s\S]*?\$\$/g, '$$').replace(/'(?:[^']|'')*'/g, "''");
       const statements = outside.split(';').map((s) => s.trim()).filter(Boolean);
       if (statements.length > 1) problems.push(`${f}: two statements without a breakpoint: "${statements[1]!.slice(0, 60)}…"`);
     }

@@ -6,7 +6,8 @@
 import { randomUUID } from 'node:crypto';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { and, eq, sql } from 'drizzle-orm';
-import { addDays, customerSchema, orderSchema, parsePreferences, productSchema, utcToWallTime, wallTimeToUtc, type OrderInput } from '@rental/core';
+import { addDays, orderSchema, parsePreferences, productSchema, utcToWallTime, wallTimeToUtc, type OrderInput } from '@rental/core';
+import { customerSchema } from '@rental/kernel';
 import '@rental/platform-db/env';
 import { createDb } from '../client';
 import { memberships, messages, tenants, users } from '../schema';
@@ -16,7 +17,7 @@ import {
   type EtaFn,
 } from './coach';
 import { adminChecklist, closeMaintenanceTicket, coachBoard, createMaintenanceTicket, reopenCoachPhase } from './coach-admin';
-import { createCustomer } from './customers';
+import { createCustomer } from '@rental/platform';
 import { listLocations } from './locations';
 import { createOrder, transitionOrder } from './orders';
 import { setupOrganization } from './organizations';

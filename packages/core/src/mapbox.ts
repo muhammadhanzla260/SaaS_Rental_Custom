@@ -2,7 +2,7 @@
  * Mapbox Search Box / Geocoding v6 responses -> our Address shape.
  * Pure functions (no fetch) so they are unit-tested and shared by browser and server.
  */
-import type { Address } from './settings';
+import type { Address } from '@rental/kernel';
 
 type Named = { name?: string };
 export type MapboxContext = {

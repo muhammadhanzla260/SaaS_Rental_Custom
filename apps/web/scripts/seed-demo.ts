@@ -11,12 +11,10 @@ import { randomUUID } from 'node:crypto';
 import { config } from 'dotenv';
 import { resolve } from 'node:path';
 import { hashPassword } from 'better-auth/crypto';
-import {
-  addDays, bookingDefaultsSchema, brandSettingsSchema, creditSchema, customerSchema, locationSchema, messagingSettingsSchema, orderSchema, parsePreferences, productSchema,
-  wallTimeToUtc,
-} from '@rental/core';
-import { addUnit, createCategory, createCredit, createCustomer, createDb, createLocation, createOrder, createProduct, createWorkspace, launchWorkspace, listLocations, markOnboarding, platformCloseOrg, platformSetStatus, saveConnectStep, saveCustomerAddress, saveTemplate, setProductStatus, setUnitStatus, setupOrganization, transitionOrder, updateBrand, updatePreferences } from '@rental/db';
-import { acceptInvitation, createInvitation, updateMember, listTeam } from '@rental/platform';
+import { addDays, bookingDefaultsSchema, brandSettingsSchema, creditSchema, locationSchema, messagingSettingsSchema, orderSchema, parsePreferences, productSchema, wallTimeToUtc } from '@rental/core';
+import { customerSchema } from '@rental/kernel';
+import { addUnit, createCategory, createCredit, createDb, createLocation, createOrder, createProduct, createWorkspace, launchWorkspace, listLocations, markOnboarding, platformCloseOrg, platformSetStatus, saveConnectStep, saveCustomerAddress, saveTemplate, setProductStatus, setUnitStatus, setupOrganization, transitionOrder, updateBrand, updatePreferences } from '@rental/db';
+import { acceptInvitation, createCustomer, createInvitation, listTeam, updateMember } from '@rental/platform';
 import { FREEDOM_FUN_AGREEMENT } from './freedomfun-agreement';
 import { freedomFunEmailTemplates } from './freedomfun-emails';
 

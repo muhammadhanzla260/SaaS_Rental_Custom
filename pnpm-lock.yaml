@@ -417,9 +417,6 @@ importers:
       '@rental/kernel':
         specifier: workspace:*
         version: link:../kernel
-      libphonenumber-js:
-        specifier: 1.13.15
-        version: 1.13.15
       zod:
         specifier: 4.6.7
         version: 4.6.7
@@ -510,6 +507,9 @@ importers:
 
   packages/kernel:
     dependencies:
+      libphonenumber-js:
+        specifier: 1.13.15
+        version: 1.13.15
       zod:
         specifier: 4.6.7
         version: 4.6.7
@@ -545,6 +545,9 @@ importers:
         specifier: 0.0.1
         version: 0.0.1
     devDependencies:
+      '@rental/platform':
+        specifier: workspace:*
+        version: link:../platform
       '@types/node':
         specifier: 24.19.2
         version: 24.19.2
@@ -569,6 +572,9 @@ importers:
       '@rental/db':
         specifier: workspace:*
         version: link:../db
+      '@rental/kernel':
+        specifier: workspace:*
+        version: link:../kernel
       '@rental/platform':
         specifier: workspace:*
         version: link:../platform

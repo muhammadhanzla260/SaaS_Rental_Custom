@@ -1,11 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { checkAccent } from '@rental/kernel';
-import {
-  slugify, slugSchema, normalizePhone, formatPhone, parsePreferences,
-  isValidTimezone, timezoneOptions, profileStepSchema, brandStepSchema,
-  warehouseStepSchema, documentNumberingSchema, exampleNumber, renderPrefix, sequenceScope, parseZipList,
-  onboardingPercent, can,
-} from './index';
+import { checkAccent, formatPhone, normalizePhone } from '@rental/kernel';
+import { slugify, slugSchema, parsePreferences, isValidTimezone, timezoneOptions, profileStepSchema, brandStepSchema, warehouseStepSchema, documentNumberingSchema, exampleNumber, renderPrefix, sequenceScope, parseZipList, onboardingPercent, can } from './index';
 
 describe('slugs', () => {
   it('turns business names into web addresses', () => {

@@ -1,7 +1,8 @@
 'use client';
 
 import { useEffect, useRef, useState } from 'react';
-import { CUSTOMER_TAGS, formatPhone, HOW_HEARD, type CustomerFormValues } from '@rental/core';
+import { CUSTOMER_TAGS, HOW_HEARD } from '@rental/core';
+import { formatPhone, type CustomerFormValues } from '@rental/kernel';
 import { AddressBlock } from '@/components/fields/address';
 import { scope } from '@/components/fields/scope';
 import { Button, cx, Drawer, Field, Input, Notice, Segmented, Select, Textarea, Toggle, useToast } from '@rental/ui';

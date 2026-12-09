@@ -1,4 +1,4 @@
-import { formatPhone } from '@rental/core';
+import { formatPhone } from '@rental/kernel';
 import { quoteContext, resolveOrderToken } from '@rental/db';
 import { db } from '@/server/db';
 

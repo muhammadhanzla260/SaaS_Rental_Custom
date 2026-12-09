@@ -4,7 +4,7 @@ import { messagingSettingsSchema } from './messaging';
 import { z } from 'zod';
 import { CORNERS, DEFAULT_LOGO_ADJUST, HEX_RE, checkAccent, logoAdjustSchema } from '@rental/kernel';
 import { isValidTimezone } from './regional';
-import { normalizePhone } from './phone';
+import { addressSchema, normalizePhone, zOptionalText as optionalText } from '@rental/kernel';
 import { DEFAULT_PRICING_FORMULA, DEFAULT_SETUP_SURFACES } from './pricing';
 
 /**
@@ -15,10 +15,6 @@ import { DEFAULT_PRICING_FORMULA, DEFAULT_SETUP_SURFACES } from './pricing';
  */
 
 const trimmed = (max: number) => z.string().trim().max(max);
-const optionalText = (max: number) =>
-  trimmed(max)
-    .transform((v) => (v ? v : undefined))
-    .optional();
 const optionalEmail = z.union([z.literal(''), z.email('Enter a valid email address.')]).optional().transform((v) => v || undefined);
 const optionalUrl = z
   .union([z.literal(''), z.url('Enter a full web address, like https://example.com')])
@@ -50,18 +46,6 @@ export const slugSchema = z
   .refine((s) => !RESERVED_SLUGS.has(s), 'This address is reserved. Pick another one.');
 
 // --- addresses and phones ----------------------------------------------------------
-
-export const addressSchema = z.object({
-  line1: optionalText(200),
-  line2: optionalText(200),
-  city: optionalText(120),
-  region: optionalText(120),
-  postalCode: optionalText(20),
-  country: z.string().length(2).toUpperCase().default('US'),
-  lat: z.coerce.number().min(-90).max(90).optional(),
-  lng: z.coerce.number().min(-180).max(180).optional(),
-});
-export type Address = z.infer<typeof addressSchema>;
 
 const phoneField = (country: string) =>
   z

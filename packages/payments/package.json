@@ -15,7 +15,8 @@
     "@rental/db": "workspace:*",
     "@rental/platform": "workspace:*",
     "drizzle-orm": "0.45.4",
-    "stripe": "23.0.1"
+    "stripe": "23.0.1",
+    "@rental/kernel": "workspace:*"
   },
   "devDependencies": {
     "@types/node": "24.19.2",

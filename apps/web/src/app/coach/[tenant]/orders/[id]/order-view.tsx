@@ -4,9 +4,8 @@ import { ArrowLeft, Camera, Check, FileSignature, Lock, MapPin, Navigation, Phon
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useRef, useState } from 'react';
-import {
-  coachPhase, formatMoney, formatPhone, phaseItems, type CoachPhaseKey, type CoachPhotoKind, type OrderSummary, type PhaseStatus,
-} from '@rental/core';
+import { coachPhase, formatMoney, phaseItems, type CoachPhaseKey, type CoachPhotoKind, type OrderSummary, type PhaseStatus } from '@rental/core';
+import { formatPhone } from '@rental/kernel';
 import type { coachOrderDetail } from '@rental/db';
 import { Button, Card, cx, Field, Input, Notice, Segmented, Sheet, Textarea, useToast } from '@rental/ui';
 import type { ActionResult } from '@/lib/result';

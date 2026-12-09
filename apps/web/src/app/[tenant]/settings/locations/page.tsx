@@ -1,5 +1,6 @@
 import { getIntegrations, getNextNumbers, listLocations } from '@rental/db';
-import { formatPhone, parseLocationSettings } from '@rental/core';
+import { parseLocationSettings } from '@rental/core';
+import { formatPhone } from '@rental/kernel';
 import { pageContext } from '@/server/guards';
 import { db } from '@/server/db';
 import { LocationsSettings, type LocationRow } from './locations-settings';

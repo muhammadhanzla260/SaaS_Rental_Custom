@@ -7,9 +7,10 @@ import { resolve } from 'node:path';
 import { config } from 'dotenv';
 import { sql } from 'drizzle-orm';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { customerSchema, can } from '@rental/core';
-import { createCustomer, createDb, listLocations, listOrders, schema, setupOrganization, withTenant } from '@rental/db';
-import { decideApproval } from '@rental/platform';
+import { can } from '@rental/core';
+import { customerSchema } from '@rental/kernel';
+import { createDb, listLocations, listOrders, schema, setupOrganization, withTenant } from '@rental/db';
+import { createCustomer, decideApproval } from '@rental/platform';
 import { applyPreset, createModel, createVehicle, listClasses } from './fleet';
 import { cancelReservation, completeApprovedConfirm, confirmReservation, expireStaleHolds, holdReservation, listReservations, SoldOutError } from './reservations';
 

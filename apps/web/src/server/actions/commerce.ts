@@ -3,17 +3,10 @@
 import { revalidatePath } from 'next/cache';
 import { after } from 'next/server';
 import { z } from 'zod';
-import {
-  bookingRequirements, bookingSchema, cancelSchema, categorySchema, creditSchema, customerAddressSchema, customerSchema, orderSchema, productSchema, rescheduleSchema, resolveAgreement,
-  unitSchema, type OrderInput,
-} from '@rental/core';
-import {
-  addUnit, cancelOrder, createCategory, createCredit, createCustomer, createOrder, createProduct, deleteCategory, duplicateOrder, duplicateProduct, findDuplicateCustomers,
-  getCustomer, getOrder, importCustomers, latestSignature, listCustomers, productAvailability, recordPayment, recordTip, removeCustomerAddress, removeUnit, renameCategory,
-  resolveOverpayment, saveCustomerAddress, saveDocument, saveImage, setCustomerMessaging, setProductStatus, setUnitStatus, transitionOrder, updateCustomer,
-  rescheduleOrder, updateOrder, updateProduct, usableCredits, validateCoupon, voidCredit,
-  type Availability, type CustomerCredit, type CustomerProfile, type OrderAction,
-} from '@rental/db';
+import { bookingRequirements, bookingSchema, cancelSchema, categorySchema, creditSchema, customerAddressSchema, orderSchema, productSchema, rescheduleSchema, resolveAgreement, unitSchema, type OrderInput } from '@rental/core';
+import { customerSchema } from '@rental/kernel';
+import { addUnit, cancelOrder, createCategory, createCredit, createOrder, createProduct, deleteCategory, duplicateOrder, duplicateProduct, findDuplicateCustomers, getCustomer, getOrder, importCustomers, latestSignature, listCustomers, productAvailability, recordPayment, recordTip, removeCustomerAddress, removeUnit, renameCategory, resolveOverpayment, saveCustomerAddress, saveDocument, saveImage, setCustomerMessaging, setProductStatus, setUnitStatus, transitionOrder, updateCustomer, rescheduleOrder, updateOrder, updateProduct, usableCredits, validateCoupon, voidCredit, type Availability, type CustomerCredit, type CustomerProfile, type OrderAction } from '@rental/db';
+import { createCustomer } from '@rental/platform';
 import { invalid, type ActionResult } from '@/lib/result';
 import { ActionError, requirePermission, requireView } from '../context';
 import { db } from '../db';
@@ -22,6 +15,7 @@ import { readUpload, run } from './run';
 import { dispatchOrder } from '@rental/messaging';
 import { chargeSavedCardForOrder, finishStaffCardPayment, refundToCards, startStaffCardPayment, type StaffCardResult } from '@rental/payments';
 import { IMAGE_MAX_BYTES, IMAGE_MIME, listMessages } from '@rental/db';
+import { createCustomer } from '@rental/platform';
 
 const refresh = (slug: string) => revalidatePath(`/${slug}`, 'layout');
 const uuid = z.string().uuid();

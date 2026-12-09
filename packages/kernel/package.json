@@ -12,7 +12,8 @@
     "test": "vitest run"
   },
   "dependencies": {
-    "zod": "4.6.7"
+    "zod": "4.6.7",
+    "libphonenumber-js": "1.13.15"
   },
   "devDependencies": {
     "@types/node": "24.19.2",

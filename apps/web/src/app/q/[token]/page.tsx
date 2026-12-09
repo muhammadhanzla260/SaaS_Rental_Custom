@@ -1,7 +1,7 @@
 import { notFound, redirect } from 'next/navigation';
 import { orderVertical } from '@rental/cars/server';
-import { agreementSections, formatMoney, formatPhone, policyText, resolveAgreement, utcToWallTime } from '@rental/core';
-import { checkAccent } from '@rental/kernel';
+import { agreementSections, formatMoney, policyText, resolveAgreement, utcToWallTime } from '@rental/core';
+import { checkAccent, formatPhone } from '@rental/kernel';
 import { customerPaymentOptions, pendingPromise, quoteContext, resolveOrderToken } from '@rental/db';
 import { amountDue, cardGateway } from '@rental/payments';
 import { orderSummaryRows, shortDay } from '@/lib/order-summary';
