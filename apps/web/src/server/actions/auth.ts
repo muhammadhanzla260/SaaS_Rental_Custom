@@ -13,7 +13,7 @@ import { authUserByEmail } from '../auth-users';
 import { clientIp, clientKey, forgetNoAccess, getSession } from '../context';
 import { db } from '../db';
 import { landingFor } from '../landing';
-import { platformEmail, sendPlatformEmail } from '../mailer';
+import { platformEmail, sendPlatformEmail } from '@rental/messaging/platform-mail';
 import { run } from './run';
 
 const CHOOSE_RENT = 'Choose what you rent out to continue.';

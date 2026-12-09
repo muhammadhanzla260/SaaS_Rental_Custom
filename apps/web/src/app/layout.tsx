@@ -2,9 +2,9 @@ import type { Metadata, Viewport } from 'next';
 import { Bricolage_Grotesque, Geist, Geist_Mono } from 'next/font/google';
 import { ToastProvider } from '@rental/ui';
 import { MapboxTokenProvider } from '@/components/mapbox-token';
-import { ZodSetup } from '@/components/zod-setup';
-import { InlineScript } from '@/components/inline-script';
-import { themeScript } from '@/lib/theme-script';
+import { ZodSetup } from '@rental/ui/document';
+import { InlineScript } from '@rental/ui/document';
+import { themeScript } from '@rental/ui/document';
 import './globals.css';
 
 // Self-hosted at build time (no request to Google at runtime), latin subset only.

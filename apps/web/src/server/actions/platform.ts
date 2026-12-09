@@ -8,7 +8,7 @@ import { getTenantBySlug, isSlugAvailable } from '@rental/platform';
 import { invalid, type ActionResult } from '@/lib/result';
 import { getSession, requirePlatformAdmin } from '../context';
 import { db } from '../db';
-import { appUrl, platformEmail, sendPlatformEmailOrLink } from '../mailer';
+import { appUrl, platformEmail, sendPlatformEmailOrLink } from '@rental/messaging/platform-mail';
 import { run } from './run';
 
 const orgFields = {

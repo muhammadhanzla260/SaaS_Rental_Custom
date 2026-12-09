@@ -1,7 +1,7 @@
 import 'server-only';
 import { mkdir, writeFile } from 'node:fs/promises';
 import { resolve } from 'node:path';
-import { withTimeouts } from '@rental/messaging';
+import { withTimeouts } from './transport';
 
 /**
  * Platform email (verification, invitations, owner invites). Org email to

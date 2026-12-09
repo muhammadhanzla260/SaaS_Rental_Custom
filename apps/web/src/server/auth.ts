@@ -4,7 +4,7 @@ import { createSignup } from '@rental/auth/signup';
 import { EVENTS_COOKIE_PREFIX } from '../routes';
 import { cleanPath, sessionKeyOf, track } from './activity';
 import { db } from './db';
-import { platformEmail, sendPlatformEmail } from './mailer';
+import { platformEmail, sendPlatformEmail } from '@rental/messaging/platform-mail';
 
 /**
  * Sign-in for the events app (@rental/auth). Its cookie prefix is better-auth's default, so people signed

@@ -1,7 +1,7 @@
 import 'server-only';
 import { ROLE_LABELS } from '@rental/core';
 import type { Role } from '@rental/kernel';
-import { appUrl, platformEmail, sendPlatformEmailOrLink } from './mailer';
+import { appUrl, platformEmail, sendPlatformEmailOrLink } from '@rental/messaging/platform-mail';
 
 /** Invitation email; returns the link so screens can offer "copy link" when platform email is not set up. */
 export async function sendInviteEmail(opts: { email: string; name?: string | null; role: Role; token: string; orgName: string; inviter: string }) {

@@ -1,4 +1,4 @@
-import './zod-config';
+import '@rental/kernel/zod-config';
 export * from './settings';
 export * from './permissions';
 export * from './regional';
