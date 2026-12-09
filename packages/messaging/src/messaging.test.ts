@@ -11,8 +11,8 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { sql } from 'drizzle-orm';
 import { orderSchema, parsePreferences, productSchema, wallTimeToUtc } from '@rental/core';
 import { customerSchema } from '@rental/kernel';
-import { cancelOrder, claimMessage, createDb, createOrder, createProduct, enqueueMessage, finishMessage, listLocations, listMessages, replanAll, resolveOrderToken, saveMailAccount, schema, recordGatewayPayment, recordPayment, setupOrganization, transitionOrder, updateOrder, updatePreferences, withTenant } from '@rental/db';
-import { createCustomer } from '@rental/platform';
+import { cancelOrder, claimMessage, createDb, createOrder, createProduct, finishMessage, listLocations, listMessages, replanAll, resolveOrderToken, saveMailAccount, schema, recordGatewayPayment, recordPayment, setupOrganization, transitionOrder, updateOrder, updatePreferences, withTenant } from '@rental/db';
+import { createCustomer, enqueueMessage } from '@rental/platform';
 import { dispatchMessage, dispatchOrder } from './dispatch';
 
 config({ path: resolve(import.meta.dirname, '../../../.env'), quiet: true });

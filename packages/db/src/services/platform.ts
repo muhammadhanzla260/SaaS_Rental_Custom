@@ -3,8 +3,7 @@ import { onboardingPercent, onboardingProgressSchema } from '@rental/core';
 import { withTenant, type Db } from '../client';
 import { sha256Hex } from '@rental/platform-db';
 import { files, tenants } from '../schema';
-import { objectStore } from '../storage';
-import { type Actor, audit, createInvitationTx, diff, isPlatformAdmin, OrgError, type Tenant } from '@rental/platform';
+import { type Actor, audit, createInvitationTx, diff, isPlatformAdmin, objectStore, OrgError, type Tenant } from '@rental/platform';
 import { createWorkspace } from './organizations';
 
 /**

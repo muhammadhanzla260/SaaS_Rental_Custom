@@ -12,3 +12,5 @@ export * from './health/contract';
 export * from './errors/contract';
 export * from './workspaces/contract';
 export * from './parties/contract';
+export * from './files/contract';
+export * from './messages/contract';

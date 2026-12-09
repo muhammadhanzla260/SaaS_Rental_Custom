@@ -2,14 +2,11 @@ import { createHash, randomUUID } from 'node:crypto';
 import { and, eq, sql } from 'drizzle-orm';
 import { CURRENCIES, detectRegion, locationSchema, parsePreferences, tenantPreferencesSchema, type BookingDefaults, type BrandStep, type BusinessProfile, type LocationInput, type LocationValues, type OnboardingStepKey, type ProfileStep, type Regional, type TenantPreferences, type WarehouseStep } from '@rental/core';
 import { withTenant, type Db, type Tx } from '../client';
-import { objectKey, objectStore } from '../storage';
 import { files, locations, memberships, tenants } from '../schema';
-import { type Actor, audit, diff, insertWorkspace, OrgError, type Tenant } from '@rental/platform';
+import { type Actor, audit, diff, insertWorkspace, OrgError, storeFile, type Tenant, type UploadedFile } from '@rental/platform';
 import type { Role } from '@rental/kernel';
 import { createLocation, updateLocation } from './locations';
 
-
-export type UploadedFile = { bytes: Buffer; mime: string; filename: string };
 
 export const LOGO_MIME = ['image/png', 'image/jpeg', 'image/webp', 'image/svg+xml'] as const;
 export const LOGO_MAX_BYTES = 2 * 1024 * 1024;
@@ -241,55 +238,12 @@ export async function setupOrganization(
 
 // --- files -------------------------------------------------------------------
 
-export async function storeFile(
-  tx: Tx,
-  tenantId: string,
-  userId: string | null,
-  file: UploadedFile,
-  purpose: string,
-  isPublic: boolean,
-): Promise<string> {
-  const sha256 = createHash('sha256').update(file.bytes).digest('hex');
-  // With object storage configured the bytes go to the bucket first; the row only records where.
-  const id = randomUUID();
-  const store = objectStore();
-  if (store) await store.put(objectKey(tenantId, id), file.bytes, file.mime);
-  const [row] = await tx
-    .insert(files)
-    .values({
-      tenantId,
-      id,
-      storage: store ? 's3' : 'db',
-      storageKey: store ? objectKey(tenantId, id) : null,
-      content: store ? null : file.bytes,
-      filename: file.filename.slice(0, 200),
-      mime: file.mime,
-      sizeBytes: file.bytes.length,
-      sha256,
-      purpose,
-      isPublic,
-      uploadedByUserId: userId,
-    })
-    .returning({ id: files.id });
-  return row!.id;
-}
-
 export async function saveLogo(db: Db, tenantId: string, userId: string, file: UploadedFile) {
   if (!(LOGO_MIME as readonly string[]).includes(file.mime)) throw new OrgError('Upload a PNG, JPG, WebP or SVG image.', 'invalid');
   if (file.bytes.length > LOGO_MAX_BYTES) throw new OrgError('The logo must be 2 MB or smaller.', 'invalid');
   return withTenant(db, tenantId, (tx) => storeFile(tx, tenantId, userId, file, 'logo', true));
 }
 
-export async function getFile(db: Db, tenantId: string, fileId: string) {
-  return withTenant(db, tenantId, async (tx) => {
-    const rows = await tx
-      .select()
-      .from(files)
-      .where(and(eq(files.tenantId, tenantId), eq(files.id, fileId)))
-      .limit(1);
-    return rows[0] ?? null;
-  });
-}
 
 
 /** Recent audit entries for the tenant, newest first, with the actor's name. */

@@ -7,7 +7,7 @@ import {
 import { withTenant, type Db, type Tx } from '../client';
 import { decryptSecret, encryptSecret, sha256Hex } from '@rental/platform-db';
 import { customers, locations, messages, messageTemplates, orders, payments, signatures, tenants, users } from '../schema';
-import { type Actor, audit, OrgError } from '@rental/platform';
+import { type Actor, audit, enqueueMessage, type Enqueue, OrgError } from '@rental/platform';
 
 export type Message = typeof messages.$inferSelect;
 export type MessageStatus = Message['status'];
@@ -146,41 +146,6 @@ export function fieldResolverFor(type: string): FieldResolver | undefined {
 }
 
 // --- queue --------------------------------------------------------------------------------------------
-
-export type Enqueue = {
-  key: string;
-  type: MessageType;
-  channel: Channel;
-  orderId?: string | null;
-  locationId?: string | null;
-  audience?: 'customer' | 'contact' | 'office';
-  toAddress?: string | null;
-  toName?: string | null;
-  scheduledFor?: Date;
-  meta?: Record<string, unknown>;
-  /** Already decided not to send (no address, opted out): logged as skipped with the reason. */
-  skip?: string | null;
-};
-
-/** Add a message unless one with the same key exists. Returns the new row, or null for a duplicate. */
-export async function enqueueMessage(tx: Tx, tenantId: string, m: Enqueue) {
-  const [row] = await tx
-    .insert(messages)
-    .values({
-      tenantId, idempotencyKey: m.key, type: m.type, channel: m.channel, orderId: m.orderId ?? null, locationId: m.locationId ?? null,
-      audience: m.audience ?? 'customer', toAddress: m.toAddress ?? null, toName: m.toName ?? null, scheduledFor: m.scheduledFor ?? new Date(),
-      meta: m.meta ?? {}, status: m.skip ? 'skipped' : 'queued', lastError: m.skip ?? null,
-    })
-    // Same key again: a row cancelled by an earlier re-plan comes back (a rule changed and changed back);
-    // anything queued, sent or skipped is left alone, so a message can never go out twice.
-    .onConflictDoUpdate({
-      target: [messages.tenantId, messages.idempotencyKey],
-      set: { status: m.skip ? 'skipped' : 'queued', lastError: m.skip ?? null, scheduledFor: m.scheduledFor ?? new Date(), updatedAt: new Date() },
-      setWhere: sql`${messages.status} = 'cancelled'`,
-    })
-    .returning();
-  return row ?? null;
-}
 
 async function orderForMessages(tx: Tx, tenantId: string, orderId: string) {
   const [row] = await tx

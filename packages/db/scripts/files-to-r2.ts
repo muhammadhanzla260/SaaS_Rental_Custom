@@ -6,7 +6,7 @@
  *   pnpm --filter @rental/db exec tsx scripts/files-to-r2.ts --dry-run  only count
  */
 import postgres from 'postgres';
-import { objectKey, objectStore } from '../src/storage';
+import { objectKey, objectStore } from '@rental/platform';
 import { requireEnv } from '@rental/platform-db/env';
 
 const dry = process.argv.includes('--dry-run');
