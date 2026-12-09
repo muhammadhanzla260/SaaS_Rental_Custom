@@ -6,9 +6,10 @@
  */
 import postgres from 'postgres';
 import { migrateProduct, setAppPassword } from '@rental/platform-db';
-import { requireEnv } from '@rental/platform-db/env';
+import { assertApp, requireEnv } from '@rental/platform-db/env';
 import { eventsMigrations } from './migrations';
 
+assertApp('events');
 const client = postgres(requireEnv('DATABASE_URL_OWNER'), { max: 1, onnotice: () => {} });
 try {
   await migrateProduct(client, eventsMigrations, { log: (s) => console.log(s) });

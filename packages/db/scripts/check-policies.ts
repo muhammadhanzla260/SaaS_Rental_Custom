@@ -1,8 +1,9 @@
 /** CI gate: every table of the events database declares its row-level security (after migrations, as the owner). */
 import postgres from 'postgres';
 import { checkPolicies, POLICY_EXEMPT } from '@rental/platform-db';
-import { requireEnv } from '@rental/platform-db/env';
+import { assertApp, requireEnv } from '@rental/platform-db/env';
 
+assertApp('events');
 const sql = postgres(requireEnv('DATABASE_URL_OWNER'), { max: 1, onnotice: () => {} });
 try {
   const { tables, problems } = await checkPolicies(sql, ['public', 'cars', 'events']);

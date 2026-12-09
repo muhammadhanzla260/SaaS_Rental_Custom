@@ -21,6 +21,7 @@ jobs:
       events: ${{ steps.affected.outputs.events }}
       site: ${{ steps.affected.outputs.site }}
       platform: ${{ steps.affected.outputs.platform }}
+      property: ${{ steps.affected.outputs.property }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -53,6 +54,7 @@ jobs:
         run: |
           pnpm --filter @rental/platform-db lint:migrations
           pnpm --filter @rental/db lint:migrations
+          pnpm --filter @rental/property lint:migrations
 
   # A platform migration runs in every product database, so it is tried against every product folder here.
   platform:
@@ -88,6 +90,15 @@ jobs:
         run: |
           pnpm db:migrate
           pnpm --filter @rental/db check:policies
+      - name: Property database from zero (platform baseline, then the property folder)
+        env:
+          RH_APP: property
+          DATABASE_URL_OWNER: postgres://postgres:postgres@localhost:5432/rental_property
+          DATABASE_URL: postgres://rental_app:ci_app_password@localhost:5432/rental_property
+        run: |
+          PGPASSWORD=postgres psql -h localhost -U postgres -c 'CREATE DATABASE rental_property'
+          pnpm db:migrate:property
+          pnpm db:check:property
       - name: Platform baseline, mark-baseline and the two-folder migrator
         run: |
           pnpm --filter @rental/platform-db test
@@ -208,6 +219,46 @@ jobs:
           node scripts/e2e-c5-signup.mjs
       - if: failure()
         run: tail -200 web.log
+
+  # The property app (docs/three-apps/plan.md S2): its own database, migrated from zero, then its packages.
+  property:
+    name: Property app (migrations, typecheck, tests)
+    needs: [changes, rules]
+    if: needs.changes.outputs.property == 'true'
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: rental_property
+        ports: ['5432:5432']
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s --health-timeout 5s --health-retries 10
+    env:
+      RH_APP: property
+      DATABASE_URL_OWNER: postgres://postgres:postgres@localhost:5432/rental_property
+      DATABASE_URL: postgres://rental_app:ci_app_password@localhost:5432/rental_property
+      APP_DB_PASSWORD: ci_app_password
+      APP_ENCRYPTION_KEY: AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - name: Migrate (platform folder, then property folder)
+        run: pnpm db:migrate:property
+      - name: Every table declares row-level security
+        run: pnpm db:check:property
+      - name: Typecheck and tests (the property packages and every package they use)
+        run: |
+          pnpm exec turbo run typecheck --filter=@rental/property...
+          pnpm exec turbo run test --concurrency=1 --filter=@rental/property...
 
   site:
     name: Marketing site (typecheck, tests, build)

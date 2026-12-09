@@ -4,7 +4,7 @@
  * Fast, dependency-free, and specific to this codebase (TypeScript strict mode is the general linter).
  *
  *  1. The kernel is pure: no I/O, no Node built-ins except in tests, and it never imports app packages.
- *  2. Verticals never import each other (packages/verticals/events ↔ packages/verticals/cars).
+ *  2. Verticals never import each other (events, cars and property: none imports another).
  *  3. Platform code never branches on the vertical (`vertical ===`): it calls a VerticalAdapter.
  *  4. No ad-hoc money maths (`/ 100`, `* 100`) in new packages: use @rental/kernel money.
  *  5. No `console.log` in packages (use the structured logger); tests and scripts are exempt.
@@ -78,7 +78,8 @@ for (const f of walk(join(root, 'packages/kernel/src'))) {
 }
 
 // 1b. Vertical domain code is pure too (pricing, eligibility, settlement run in the browser).
-for (const v of ['events', 'cars']) {
+const VERTICALS = ['events', 'cars', 'property'];
+for (const v of VERTICALS) {
   for (const f of walk(join(root, `packages/verticals/${v}/src/domain`))) {
     if (isTest(rel(f))) continue;
     eachLine(f, (line, n) => {
@@ -89,7 +90,7 @@ for (const v of ['events', 'cars']) {
 }
 
 // 2. Verticals never import each other
-for (const [a, b] of [['events', 'cars'], ['cars', 'events']]) {
+for (const [a, b] of VERTICALS.flatMap((x) => VERTICALS.filter((y) => y !== x).map((y) => [x, y]))) {
   for (const f of walk(join(root, `packages/verticals/${a}`))) {
     eachLine(f, (line, n) => {
       if (new RegExp(`from\\s+['"](@rental/${b}|[./]+.*verticals/${b})`).test(line)) report(f, n, 'vertical-isolation', `${a} imports the ${b} vertical`);
@@ -104,7 +105,7 @@ for (const d of platformDirs) {
   for (const f of walk(join(root, d))) {
     if (isTest(rel(f)) || allowVerticalBranch.has(rel(f))) continue;
     eachLine(f, (line, n) => {
-      if (/\bvertical\s*[!=]==?\s*['"]/.test(line) || /['"](events|cars)['"]\s*[!=]==?\s*\w*vertical\b/.test(line)) report(f, n, 'no-vertical-branch', 'platform code branches on the vertical; use the VerticalAdapter');
+      if (/\bvertical\s*[!=]==?\s*['"]/.test(line) || /['"](events|cars|property)['"]\s*[!=]==?\s*\w*vertical\b/.test(line)) report(f, n, 'no-vertical-branch', 'platform code branches on the vertical; use the VerticalAdapter');
     });
   }
 }

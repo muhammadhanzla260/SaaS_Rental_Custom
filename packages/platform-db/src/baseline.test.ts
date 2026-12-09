@@ -109,3 +109,23 @@ describe('platform baseline on a new product database', () => {
     });
   });
 });
+
+describe('one product per database (S6-03)', () => {
+  it('refuses another product on this database, before running anything', async () => {
+    const other: ProductMigrations = { name: 'other', dir: productDir, journal: 'drizzle.__migrations_other' };
+    const before = await snapshot(sql);
+    await expect(migrateProduct(sql, other)).rejects.toThrow(/another product's migrations \(drizzle\.__migrations_empty\)/);
+    expect(await sql`select to_regclass('drizzle.__migrations_other') as t`).toEqual([{ t: null }]);
+    expect(await snapshot(sql)).toEqual(before);
+  });
+
+  it('refuses a product on the events database (its journal is drizzle.__drizzle_migrations)', async () => {
+    await sql.unsafe('create table drizzle.__drizzle_migrations (id serial primary key, hash text not null, created_at bigint)');
+    try {
+      await expect(migrateProduct(sql, product)).rejects.toThrow(/drizzle\.__drizzle_migrations/);
+    } finally {
+      await sql.unsafe('drop table drizzle.__drizzle_migrations');
+    }
+    await migrateProduct(sql, product);
+  });
+});

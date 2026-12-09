@@ -137,6 +137,22 @@ export async function markBaseline(sql: Sql, product: ProductMigrations, opts: {
 }
 
 /**
+ * Each product has its own database (plan §3.4). A database that already holds another product's journal
+ * (drizzle.__drizzle_migrations is the events one, drizzle.__migrations_<name> the others) belongs to that
+ * product: running this product's folder there would mix two products in one database, so it is refused
+ * before anything runs (task S6-03: a wrong DATABASE_URL_OWNER cannot migrate the wrong database).
+ */
+export async function assertOwnDatabase(sql: Sql, product: MigrationFolder, platform: MigrationFolder = platformMigrations) {
+  const rows = await sql<{ name: string }[]>`
+    select n.nspname || '.' || c.relname as name from pg_class c join pg_namespace n on n.oid = c.relnamespace
+    where c.relkind in ('r', 'p') and (c.relname = '__drizzle_migrations' or c.relname like '\\_\\_migrations\\_%')`;
+  const others = rows.map((r) => r.name).filter((n) => n !== product.journal && n !== platform.journal).sort();
+  if (others.length) {
+    throw new Error(`This database holds another product's migrations (${others.join(', ')}), not ${product.name}'s; refusing to migrate it. Check DATABASE_URL_OWNER.`);
+  }
+}
+
+/**
  * Brings a product database up to date: platform folder first, then the product folder.
  * A product with a legacy history runs that history (fresh database) and marks the baseline instead of
  * running it. One migrator at a time per database (advisory lock).
@@ -147,6 +163,7 @@ export async function migrateProduct(sql: Sql, product: ProductMigrations, opts:
   if (product.journal === platform.journal) throw new Error('The product journal must differ from the platform journal.');
   await sql`select pg_advisory_lock(hashtext('rental.migrate'))`;
   try {
+    await assertOwnDatabase(sql, product, platform);
     const productAll = readFolder(product.dir);
     const platformAll = readFolder(platform.dir);
     if (product.legacyThrough && (await lastApplied(sql, platform.journal)) === null) {

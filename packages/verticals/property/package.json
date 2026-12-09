@@ -1,0 +1,30 @@
+{
+  "name": "@rental/property",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts",
+    "./migrations": "./src/migrations.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run --passWithNoTests",
+    "migrate": "tsx scripts/migrate.ts",
+    "check:policies": "tsx scripts/check-policies.ts",
+    "lint:migrations": "tsx scripts/lint-migrations.ts"
+  },
+  "dependencies": {
+    "@rental/kernel": "workspace:*",
+    "@rental/platform": "workspace:*",
+    "@rental/platform-db": "workspace:*",
+    "postgres": "3.4.9"
+  },
+  "devDependencies": {
+    "@types/node": "24.19.2",
+    "tsx": "4.23.15",
+    "typescript": "5.9.3",
+    "vitest": "5.0.3"
+  },
+  "sideEffects": false
+}

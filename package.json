@@ -12,6 +12,8 @@
     "test": "turbo run test",
     "db:start": "pnpm --filter @rental/db local:start",
     "db:migrate": "pnpm --filter @rental/db migrate",
+    "db:migrate:property": "pnpm --filter @rental/property migrate",
+    "db:check:property": "pnpm --filter @rental/property check:policies",
     "db:seed": "pnpm --filter @rental/db seed",
     "worker": "pnpm --filter @rental/worker dev",
     "platform:admin": "pnpm --filter @rental/db platform:admin",

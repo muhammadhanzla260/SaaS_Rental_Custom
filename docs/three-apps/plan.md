@@ -43,6 +43,8 @@ later, property Supabase + Vercel projects, DNS for property.renthatch.org.
 | S1-06 | (not in the plan) | `PASSWORD_MIN`, `passwordScore`, `PASSWORD_LABELS` moved to `@rental/kernel` | Auth and the events vertical both need the password rule; a vertical may not import auth. |
 | S1-06 | (not in the plan) | The sign-in step names live in `@rental/auth` (`describeAuthEvent`); the app stores them (`onEvent`) | Every app logs the same steps; where they are stored stays the app's. |
 | S1-06 | (not in the plan) | Deleted `registerSchema` from core | Unused (the register action has its own schema) and it defaulted the product to events, against the rule that the product is never guessed. |
+| S2-01 | Local database `rental_property` | Local database `rental_apps_property` | `rental_property` on the shared local Postgres belongs to the property worktree (~/Rental_property); hosted it is its own Supabase project, unaffected. |
+| S6-03 | Separate secrets per app | Plus two guards: `RH_APP` names the app (each app file sets it; `@rental/platform-db/env` loads `.env` or `.env.<app>`, and `assertApp` refuses a mismatch, also a file that names another app); the migrator refuses a database that holds another product's journal | A wrong env file or DATABASE_URL_OWNER can never migrate or run against another product's database (tested: env.test.ts, baseline.test.ts). |
 
 ## Import rules (enforced by `pnpm deps:check`)
 
@@ -78,11 +80,11 @@ Until S1-09, `packages/core` and `packages/db` count as the events vertical.
 ### S6 · Operations (local parts)
 - [x] S6-01 CI per app: `.github/workflows/ci.yml` jobs `changes` (`scripts/ci-affected.mjs`: Turborepo affected packages; files outside packages run everything), `rules` (always), `platform` (platform migrations against every product folder), `events` + `events-browser`, `site`; property jobs arrive with S2. **Owner:** branch protection must require the new job names (`rules`, `events`, `events-browser`, `platform`, `site`) instead of `check` and `browser`; a skipped job counts as passed
 - [ ] S6-02 Hosting (**owner**)
-- [ ] S6-03 Secrets per app (local `.env` layout; hosted values **owner**): done with S2-01, when the property app has its own `.env.property`
+- [x] S6-03 Secrets per app, local: `.env.property` (own database, auth secret, encryption key) and the RH_APP guards. Hosted values **owner**
 - [ ] S6-04 Domains and DNS (**owner**)
 
 ### S2 · Property app and database
-- [ ] S2-01 Property database (local; Supabase project **owner**)
+- [x] S2-01 Property database, local: `pnpm db:migrate:property` (platform baseline, then `packages/verticals/property/migrations`), `pnpm db:check:property`, CI job `property`. Supabase project **owner**
 - [ ] S2-02 `apps/property`
 - [ ] S2-03 `packages/verticals/property`
 - [ ] S2-04 `apps/property-worker`
