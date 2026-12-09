@@ -1,0 +1,7 @@
+import { portalDocumentResponse } from '@/server/portal-document';
+
+/** A document the owner's property manager shared with them. */
+export async function GET(req: Request, { params }: { params: Promise<{ tenant: string; id: string }> }) {
+  const { tenant, id } = await params;
+  return portalDocumentResponse(req, 'owner', tenant, id);
+}

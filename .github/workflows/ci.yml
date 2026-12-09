@@ -249,6 +249,11 @@ jobs:
       BETTER_AUTH_SECRET: ci-only-property-secret-not-used-anywhere-else-01234
       BETTER_AUTH_URL: http://localhost:3002
       MESSAGING_DELIVERY: outbox
+      # Browser checks run the production build: two-step verification asks instead of blocking, and the
+      # test payment processor (moves no money) may be connected.
+      MFA_ENFORCE: warn
+      PAYMENTS_TEST_MODE: "1"
+      PROPERTY_TEST_PROCESSOR: "on"
     steps:
       - uses: actions/checkout@v4
       - uses: pnpm/action-setup@v4
@@ -265,6 +270,8 @@ jobs:
         run: |
           pnpm exec turbo run typecheck --filter=@rental/property...
           pnpm exec turbo run test --concurrency=1 --filter=@rental/property...
+      - name: Demo workspace for the property flow (jordan prepares, alex approves)
+        run: pnpm seed:property
       - run: pnpm --filter @rental/property-app build
       - name: Start the property app
         run: |
@@ -279,6 +286,7 @@ jobs:
         run: |
           cd apps/property
           node scripts/e2e-p1-signup.mjs
+          node scripts/e2e-property.mjs
       - if: failure()
         run: tail -200 property.log
 

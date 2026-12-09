@@ -10,6 +10,12 @@ type Tx = TxOf<AnyDb>;
 
 export type UploadedFile = { bytes: Buffer; mime: string; filename: string };
 
+/** A form upload as bytes, or null when the field is empty. */
+export async function readUpload(file: { size: number; type: string; name: string; arrayBuffer(): Promise<ArrayBuffer> } | string | null): Promise<UploadedFile | null> {
+  if (!file || typeof file === 'string' || file.size === 0) return null;
+  return { bytes: Buffer.from(await file.arrayBuffer()), mime: file.type, filename: file.name || 'upload' };
+}
+
 export async function storeFile(
   tx: Tx,
   tenantId: string,

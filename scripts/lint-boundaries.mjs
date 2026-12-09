@@ -124,7 +124,8 @@ for (const d of ['packages/kernel/src', 'packages/verticals', 'packages/platform
 // 5. No console.log in packages
 for (const f of walk(join(root, 'packages'))) {
   const r = rel(f);
-  if (isTest(r) || r.includes('/scripts/')) continue;
+  // The structured logger itself writes the JSON lines.
+  if (isTest(r) || r.includes('/scripts/') || r === 'packages/platform/src/errors/app/log.ts') continue;
   eachLine(f, (line, n) => {
     // Ignore text inside string literals (e.g. a "node -e console.log(...)" hint).
     const code = line.replace(/'(?:[^'\\]|\\.)*'|"(?:[^"\\]|\\.)*"|`(?:[^`\\]|\\.)*`/g, "''");

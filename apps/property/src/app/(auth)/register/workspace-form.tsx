@@ -1,7 +1,7 @@
 'use client';
 import { useState, useTransition } from 'react';
 import { Button, Field, Input, Notice, Select } from '@rental/ui';
-import { createWorkspaceAction } from '@/server/actions';
+import { createWorkspaceAction } from '@/server/actions/auth';
 
 /** While typing a dash may end the address; the ends are trimmed when the field is left (and from a business name). */
 const slugTyping = (s: string) => s.toLowerCase().normalize('NFKD').replace(/[^a-z0-9]+/g, '-').replace(/^-+/, '').slice(0, 40);

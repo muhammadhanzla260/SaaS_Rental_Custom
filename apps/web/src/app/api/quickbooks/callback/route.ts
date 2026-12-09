@@ -5,7 +5,7 @@ import { exchangeQboCode, qboClient, quickbooksConfigured, quickbooksEnvironment
 import { track } from '@/server/activity';
 import { requireSettingsAccess } from '@/server/context';
 import { db } from '@/server/db';
-import { reportError } from '@/server/log';
+import { reportError } from '@rental/platform';
 
 export const dynamic = 'force-dynamic';
 // Setting QuickBooks up (accounts, items) and the first send run after the redirect: allow them the time.

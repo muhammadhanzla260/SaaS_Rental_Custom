@@ -5,7 +5,7 @@ import { z } from 'zod';
 import { cancelReservation, completeApprovedChange, completeApprovedConfirm } from '@rental/cars/server';
 import { can } from '@rental/core';
 import { decideApproval } from '@rental/platform';
-import type { ActionResult } from '@/lib/result';
+import type { ActionResult } from '@rental/kernel';
 import { requirePermission } from '../context';
 import { db } from '../db';
 import { run } from './run';

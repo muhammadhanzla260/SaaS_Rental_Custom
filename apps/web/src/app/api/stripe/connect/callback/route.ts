@@ -4,7 +4,7 @@ import { recordWebhook } from '@rental/platform';
 import { connectConfigured, finishConnect, readConnectState } from '@rental/payments';
 import { requireSettingsAccess } from '@/server/context';
 import { db } from '@/server/db';
-import { reportError } from '@/server/log';
+import { reportError } from '@rental/platform';
 
 export const dynamic = 'force-dynamic';
 

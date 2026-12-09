@@ -1,12 +1,11 @@
 import 'server-only';
 import { headers } from 'next/headers';
 import { unstable_rethrow } from 'next/navigation';
-import { scrub } from '@rental/core';
+import { type ActionResult, scrub } from '@rental/kernel';
 import { OrgError } from '@rental/platform';
-import type { ActionResult } from '@/lib/result';
 import { actionNameFor, cleanPath, sessionKeyOf, track } from '../activity';
 import { ActionError, getSession } from '../context';
-import { reportError } from '../log';
+import { reportError } from '@rental/platform';
 import { inActionScope, type Holder } from '../scope';
 
 type Outcome = { outcome: 'ok' | 'fail' | 'error'; message: string | null; reference?: string | null; meta?: Record<string, unknown> };
@@ -76,9 +75,4 @@ async function record(holder: Holder, started: number, o: Outcome) {
   } catch {
     // Logging must never change what the person sees.
   }
-}
-
-export async function readUpload(file: FormDataEntryValue | null) {
-  if (!file || typeof file === 'string' || file.size === 0) return null;
-  return { bytes: Buffer.from(await file.arrayBuffer()), mime: file.type, filename: file.name || 'upload' };
 }

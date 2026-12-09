@@ -8,11 +8,12 @@ import { headers } from 'next/headers';
 import { revalidatePath } from 'next/cache';
 import { bookingLink, orderVertical, signAgreement, signFromPortal, uploadFromPortal, bookingLinkExpired } from '@rental/cars/server';
 import { resolveOrderToken } from '@rental/db';
-import type { ActionResult } from '@/lib/result';
+import type { ActionResult } from '@rental/kernel';
 import { pngFromDataUrl } from '@/lib/png';
 import { requirePermission } from '../context';
 import { db } from '../db';
-import { readUpload, run } from './run';
+import { run } from './run';
+import { readUpload } from '@rental/platform';
 
 async function clientInfo() {
   const h = await headers();

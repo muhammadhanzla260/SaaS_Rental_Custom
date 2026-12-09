@@ -3,16 +3,15 @@
 import { revalidatePath } from 'next/cache';
 import { z } from 'zod';
 import { agreementSchema, bookingDefaultsSchema, brandStepSchema, documentNumberingSaveSchema, GRANTABLE, INVITABLE_ROLES, locationSchema, mailAccountSchema, paymentAccountSchema, profileStepSchema, renderPrefix, type DocumentKind } from '@rental/core';
-import { ROLES, type Role } from '@rental/kernel';
+import { type ActionResult, invalid, type Role, ROLES } from '@rental/kernel';
 import { createLocation, deleteLocation, getNextNumbers, removeLocationMailAccount, removeLocationPaymentAccount, saveLogo, saveMailAccount, savePaymentAccount, saveProfileStep, setNextNumber, setSetupItem, updateBrand, updateLocation, updatePreferences } from '@rental/db';
-import { createInvitation, resendInvitation, revokeInvitation, updateMember } from '@rental/platform';
-import { invalid, type ActionResult } from '@/lib/result';
+import { createInvitation, readUpload, resendInvitation, revokeInvitation, updateMember } from '@rental/platform';
 import { requirePermission, requireSettingsAccess } from '../context';
 import { db } from '../db';
 import { sendInviteEmail } from '../invite-mail';
 import { checkStripeKeys } from '../stripe-check';
 import { quoteTravelFee } from '../travel';
-import { readUpload, run } from './run';
+import { run } from './run';
 
 const refresh = (slug: string) => revalidatePath(`/${slug}`, 'layout');
 

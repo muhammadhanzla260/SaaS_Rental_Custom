@@ -8,12 +8,11 @@ import {
   classFreeCount,
   applyPreset, cancelReservation, modifyReservation, previewSettingImpact, updateVehicle, confirmReservation, createModel, createVehicle, holdReservation, quoteFromStore, setVehicleStatus, upsertExtra, upsertProtection, upsertRatePlan,
 } from '@rental/cars/server';
-import { format, money, parseMajor, percentLabel } from '@rental/kernel';
-import { publishSettingDrafts, saveSettingDraft } from '@rental/platform';
-import type { ActionResult } from '@/lib/result';
+import { type ActionResult, format, money, parseMajor, percentLabel } from '@rental/kernel';
+import { publishSettingDrafts, readUpload, saveSettingDraft } from '@rental/platform';
 import { requirePermission, requireView } from '../context';
 import { db } from '../db';
-import { readUpload, run } from './run';
+import { run } from './run';
 
 /** Major-unit text ("199", "12.500") → minor units in the workspace currency; blank → null. */
 function minor(text: unknown, currency: string): number | null {

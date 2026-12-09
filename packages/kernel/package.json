@@ -5,7 +5,8 @@
   "type": "module",
   "exports": {
     ".": "./src/index.ts",
-    "./zod-config": "./src/zod-config.ts"
+    "./zod-config": "./src/zod-config.ts",
+    "./observability": "./src/observability.ts"
   },
   "scripts": {
     "typecheck": "tsc --noEmit",

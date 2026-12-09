@@ -3,9 +3,8 @@
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useState, useTransition } from 'react';
-import { format, money, toMajorString } from '@rental/kernel';
+import { type ActionResult, format, money, toMajorString } from '@rental/kernel';
 import { AffixInput, Button, Card, CardHeader, Field, Input, Modal, Notice, Pill, Segmented, Select, Textarea, useToast } from '@rental/ui';
-import type { ActionResult } from '@/lib/result';
 import {
   abandonPaymentAction, finishTestThreeDsAction, keepDepositAction, payBookingAction, payFromDepositAction, refundPaymentAction, releaseDepositAction, secureDepositAction, stepUpAction,
 } from '@/server/actions/booking-money';

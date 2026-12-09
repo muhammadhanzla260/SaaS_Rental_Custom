@@ -5,7 +5,7 @@ import { useRouter } from 'next/navigation';
 import { ArrowLeft, ArrowRight, Check, Copy, Plus, Rocket, Trash2 } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState, useTransition, type CSSProperties, type ReactNode } from 'react';
 import { brandStepSchema, connectStepSchema, CURRENCIES, ONBOARDING_INVITE_ROLES, ONBOARDING_STEPS, parseZipList, PAYMENT_PROVIDERS, profileStepSchema, ROLE_LABELS, warehouseStepSchema, type BrandSettings, type OnboardingProgress } from '@rental/core';
-import { checkAccent, type Corners, initials, type Role, themeStyle } from '@rental/kernel';
+import { checkAccent, type Corners, initials, type Role, themeStyle, zodFieldErrors } from '@rental/kernel';
 import {
   AffixInput, Button, cx, Field, Input, Notice, RadioCards, Segmented, Select, Textarea, useToast,
 } from '@rental/ui';
@@ -17,7 +17,6 @@ import { AddressBlock } from '@/components/fields/address';
 import { scope, type Scope } from '@/components/fields/scope';
 import { localTime, TimezoneSelect, zoneLabel } from '@/components/fields/timezone-select';
 import { useForm } from '@/lib/form';
-import { zodFieldErrors } from '@/lib/result';
 import {
   chooseRentalTypeAction, launchAction, saveBrandStepAction, saveConnectStepAction, saveProfileStepAction, saveTeamStepAction, saveWarehouseStepAction, skipStepAction,
 } from '@/server/actions/onboarding';

@@ -9,12 +9,9 @@ import {
   type ProductFormValues, type ProductPricing, type ServiceMode, type UnitStatus,
 } from '@rental/core';
 import { artOf, PRODUCT_ICON_PATHS, ProductArt, tintStyle, type ProductIcon, type Tint } from '@/components/catalog/product-art';
-import {
-  AffixInput, Button, Card, cx, Field, Input, Notice, Pill, SaveBar, Segmented, Select, Tabs, Textarea, Toggle, useToast,
-} from '@rental/ui';
+import { AffixInput, Button, Card, cx, Field, Input, Notice, Pill, SaveBar, Segmented, Select, shrinkImage, Tabs, Textarea, Toggle, UPLOAD_MAX_BYTES, UPLOAD_TOO_BIG, useToast } from '@rental/ui';
 import { PageBody, Topbar } from '@rental/ui/shell';
 import { useForm } from '@/lib/form';
-import { shrinkImage, UPLOAD_MAX_BYTES, UPLOAD_TOO_BIG } from '@/lib/shrink-image';
 import {
   addUnitAction, duplicateProductAction, removeUnitAction, saveProductAction, setProductStatusAction, setUnitStatusAction,
 } from '@/server/actions/commerce';

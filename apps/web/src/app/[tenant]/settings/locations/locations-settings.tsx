@@ -15,7 +15,7 @@ import { localTime, TimezoneSelect, zoneLabel } from '@/components/fields/timezo
 import { PaymentFields } from '@/components/settings/connect-fields';
 import { PageBody, Topbar } from '@rental/ui/shell';
 import { useForm } from '@/lib/form';
-import { zodFieldErrors } from '@/lib/result';
+import { zodFieldErrors } from '@rental/kernel';
 import { deleteLocationAction, saveLocationAction, saveLocationPaymentsAction, saveNumberingAction } from '@/server/actions/settings';
 
 type Tab = 'general' | 'tax' | 'area' | 'payments';

@@ -14,7 +14,7 @@ import { alertPayment, enqueueOfficeAlert, getOrder, orderInputFrom, promisePaym
 import { THROTTLE, throttleHit } from '@rental/platform';
 import { dispatchMessage, dispatchOrder } from '@rental/messaging';
 import { amountDue, finishCardPayment, startCardPayment, stillAvailable } from '@rental/payments';
-import { invalid, type ActionResult } from '@/lib/result';
+import { invalid, type ActionResult } from '@rental/kernel';
 import { clientKey } from '../context';
 import { db } from '../db';
 import { run } from './run';

@@ -4,7 +4,7 @@ import { revalidatePath } from 'next/cache';
 import { PAYMENT_PRESETS, paymentExtrasSchema, paymentOptionSchema, type PaymentPresetKey } from '@rental/core';
 import { applyPaymentPreset, deletePaymentOption, disconnectStripeAccount, getIntegrations, reorderPaymentOptions, savePaymentOption, updatePreferences } from '@rental/db';
 import { connectAuthorizeUrl, connectConfigured, revokeConnect, signConnectState } from '@rental/payments';
-import { invalid, type ActionResult } from '@/lib/result';
+import { invalid, type ActionResult } from '@rental/kernel';
 import { requireSettingsAccess } from '../context';
 import { db } from '../db';
 import { run } from './run';

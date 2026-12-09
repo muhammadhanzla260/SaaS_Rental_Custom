@@ -3,7 +3,7 @@ import { AuthSplit, VerifyForm } from '@rental/auth/ui';
 import { authLang } from '@rental/auth/ui/server';
 import { PropertyHero } from '@/components/hero';
 import { getSession } from '@/server/context';
-import { resendCodeAction } from '@/server/actions';
+import { resendCodeAction } from '@/server/actions/auth';
 
 export const metadata = { title: 'Check your email' };
 

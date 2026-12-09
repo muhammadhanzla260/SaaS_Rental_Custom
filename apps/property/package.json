@@ -18,6 +18,8 @@
     "@rental/platform-db": "workspace:*",
     "@rental/property": "workspace:*",
     "@rental/ui": "workspace:*",
+    "@stripe/react-stripe-js": "7.0.0",
+    "@stripe/stripe-js": "10.1.0",
     "better-auth": "1.7.7",
     "dotenv": "18.0.6",
     "lucide-react": "1.53.0",

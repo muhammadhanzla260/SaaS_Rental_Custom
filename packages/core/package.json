@@ -6,8 +6,7 @@
   "exports": {
     ".": "./src/index.ts",
     "./pricing": "./src/pricing.ts",
-    "./travel": "./src/travel.ts",
-    "./observability": "./src/observability.ts"
+    "./travel": "./src/travel.ts"
   },
   "scripts": {
     "typecheck": "tsc --noEmit",

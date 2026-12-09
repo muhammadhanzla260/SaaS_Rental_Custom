@@ -3,7 +3,7 @@
 import { onlineBook, onlineSearch, type OnlineBooking, type OnlineOffer } from '@rental/cars/server';
 import { getTenantBySlug, OrgError, THROTTLE, throttleHit } from '@rental/platform';
 import { z } from 'zod';
-import type { ActionResult } from '@/lib/result';
+import type { ActionResult } from '@rental/kernel';
 import { carsEnabled } from '@/lib/features';
 import { clientIp, clientKey } from '../context';
 import { db } from '../db';

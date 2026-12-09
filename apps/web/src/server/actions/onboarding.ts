@@ -5,14 +5,14 @@ import { z } from 'zod';
 import { brandStepSchema, connectStepSchema, ONBOARDING_INVITE_ROLES, ONBOARDING_STEPS, profileStepSchema, warehouseStepSchema, type OnboardingStepKey } from '@rental/core';
 import type { Role } from '@rental/kernel';
 import { launchWorkspace, listLocations, markOnboarding, saveBrandStep, saveConnectStep, saveLogo, saveProfileStep, saveWarehouseStep } from '@rental/db';
-import { createInvitations } from '@rental/platform';
+import { createInvitations, readUpload } from '@rental/platform';
 import { createVehicle, startCarRental } from '@rental/cars/server';
-import { invalid, type ActionResult } from '@/lib/result';
+import { invalid, type ActionResult } from '@rental/kernel';
 import { requirePermission } from '../context';
 import { db } from '../db';
 import { sendInviteEmail } from '../invite-mail';
 import { checkStripeKeys } from '../stripe-check';
-import { readUpload, run } from './run';
+import { run } from './run';
 import { carsEnabled } from '@/lib/features';
 
 const done = (slug: string) => revalidatePath(`/onboarding/${slug}`);

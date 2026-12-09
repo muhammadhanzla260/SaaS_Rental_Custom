@@ -21,7 +21,10 @@
     "site": "turbo run dev --filter=@rental/site",
     "site:build": "turbo run build --filter=@rental/site",
     "deps:check": "node scripts/lint-boundaries.mjs",
-    "dev:property": "turbo run dev --filter=@rental/property-app"
+    "dev:property": "turbo run dev --filter=@rental/property-app",
+    "build:property": "turbo run build --filter=@rental/property-app",
+    "seed:property": "pnpm --filter @rental/property seed",
+    "seed:property:flows": "pnpm --filter @rental/property seed:flows"
   },
   "devDependencies": {
     "turbo": "2.11.7",

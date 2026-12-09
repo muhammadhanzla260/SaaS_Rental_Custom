@@ -6,7 +6,7 @@ import { ArrowRight, MapPin, Plus, Trash2 } from 'lucide-react';
 import { useEffect, useMemo, useState, type CSSProperties, type ReactNode } from 'react';
 import { z } from 'zod';
 import { agreementSchema, agreementSections, bookingDefaultsSchema, brandStepSchema, orderSummary, paymentAccountSchema, PRICE_PARTS, CURRENCIES, profileStepSchema, type Agreement, type BookingDefaults, type BrandSettings, type PricePart, type PricingFormula } from '@rental/core';
-import { checkAccent, themeStyle, type Corners } from '@rental/kernel';
+import { checkAccent, type Corners, themeStyle, zodFieldErrors } from '@rental/kernel';
 import {
   AffixInput, Button, Card, cx, Field, Input, Notice, PageTitle, Pill, SaveBar, Segmented, Select, Slider, Tabs, Textarea, Toggle, useToast,
 } from '@rental/ui';
@@ -19,7 +19,6 @@ import { localTime, TimezoneSelect } from '@/components/fields/timezone-select';
 import { PaymentFields, type ConnectDraft } from '@/components/settings/connect-fields';
 import { PageBody, Topbar } from '@rental/ui/shell';
 import { useForm } from '@/lib/form';
-import { zodFieldErrors } from '@/lib/result';
 import { saveAgreementAction, saveBrandAction, saveBusinessProfileAction, savePaymentsAction, saveRentalRulesAction } from '@/server/actions/settings';
 
 type Tab = 'brand' | 'profile' | 'warehouses' | 'payments' | 'rules' | 'agreement';

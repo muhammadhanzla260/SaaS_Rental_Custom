@@ -78,7 +78,7 @@ await page.click('button[type=submit]');
 await page.waitForFunction((s) => location.pathname === `/${s}`, { timeout: 20000 }, slug).catch(() => {});
 check(page.url().endsWith(`/${slug}`), 'lands in the new workspace')
 let t = await text(page);
-check(t.includes(`Homes ${run}`) && /the owner/.test(t) && t.includes(email), 'workspace home: name, owner role, the owner on the team');
+check(t.includes(`Homes ${run}`) && /\bOwner\b/.test(t) && t.includes('Property management'), 'workspace home: the property Overview, with the workspace name and the owner role');
 
 // 4. sign out, sign in again
 const cookies = await page.cookies();

@@ -199,22 +199,27 @@ export function clientAddress(headers: { get(name: string): string | null }, tru
 
 // --- content security policy ------------------------------------------------------------------
 
-export type CspOptions = { nonce: string; dev?: boolean; reportUri?: string; /** Request arrived over https (adds upgrade-insecure-requests). Defaults to !dev. */ https?: boolean };
+export type CspOptions = {
+  nonce: string; dev?: boolean; reportUri?: string; /** Request arrived over https (adds upgrade-insecure-requests). Defaults to !dev. */ https?: boolean;
+  /** Extra sources one app needs on top of the shared policy (the property app: Plaid Link). */
+  extra?: CspExtra;
+};
+export type CspExtra = { script?: string[]; connect?: string[]; frame?: string[] };
 
 /**
  * Strict CSP: scripts only with this request's nonce ('strict-dynamic' lets Stripe.js and Mapbox load
  * what they need). Styles allow inline because React style attributes and the tenant theme are inline;
  * that does not allow script. Frames: Stripe only. Nobody may frame us.
  */
-export function buildCsp({ nonce, dev = false, reportUri, https = !dev }: CspOptions): string {
+export function buildCsp({ nonce, dev = false, reportUri, https = !dev, extra = {} }: CspOptions): string {
   const d: Record<string, string[]> = {
     'default-src': ["'self'"],
-    'script-src': ["'self'", `'nonce-${nonce}'`, "'strict-dynamic'", ...(dev ? ["'unsafe-eval'"] : [])],
+    'script-src': ["'self'", `'nonce-${nonce}'`, "'strict-dynamic'", ...(extra.script ?? []), ...(dev ? ["'unsafe-eval'"] : [])],
     'style-src': ["'self'", "'unsafe-inline'"],
     'img-src': ["'self'", 'data:', 'blob:', 'https://api.mapbox.com', 'https://*.stripe.com'],
     'font-src': ["'self'", 'data:'],
-    'connect-src': ["'self'", 'https://api.stripe.com', 'https://api.mapbox.com', 'https://events.mapbox.com', ...(dev ? ['ws:', 'wss:'] : [])],
-    'frame-src': ['https://js.stripe.com', 'https://hooks.stripe.com'],
+    'connect-src': ["'self'", 'https://api.stripe.com', 'https://api.mapbox.com', 'https://events.mapbox.com', ...(extra.connect ?? []), ...(dev ? ['ws:', 'wss:'] : [])],
+    'frame-src': ['https://js.stripe.com', 'https://hooks.stripe.com', ...(extra.frame ?? [])],
     'worker-src': ["'self'", 'blob:'],
     'child-src': ['blob:'],
     'object-src': ["'none'"],

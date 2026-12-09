@@ -14,3 +14,4 @@ export * from './split';
 export * from './start-form';
 export * from './types';
 export * from './verify-form';
+export * from './security-view';

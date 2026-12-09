@@ -14,7 +14,7 @@
 import { RESERVED_SLUGS, SLUG_RE } from '@rental/kernel';
 import { getSessionCookie } from 'better-auth/cookies';
 import { type NextRequest, NextResponse } from 'next/server';
-import { buildCsp, classifyPath, clientAddress, clientIpOf, EDGE_LIMITS, type EdgeRoutes, makeNonce, RateLimiter } from './guard';
+import { buildCsp, classifyPath, clientAddress, clientIpOf, EDGE_LIMITS, type CspExtra, type EdgeRoutes, makeNonce, RateLimiter } from './guard';
 
 export type ProxyConfig = {
   /** The first path segments the app serves itself, and which of them need no session. */
@@ -27,6 +27,8 @@ export type ProxyConfig = {
   homeLabel?: string;
   /** The app's auth cookie prefix, the same as its createAuth cookiePrefix ("better-auth" for events). */
   cookiePrefix: string;
+  /** Extra content-security-policy sources this app needs (the property app: Plaid Link). */
+  csp?: CspExtra;
 };
 
 /**
@@ -158,7 +160,7 @@ export function createProxy(config: ProxyConfig) {
     const nonce = makeNonce();
     // Behind Vercel the original scheme is in x-forwarded-proto; a plain-http local production run must not upgrade.
     const https = (request.headers.get('x-forwarded-proto') ?? request.nextUrl.protocol.replace(':', '')) === 'https';
-    const csp = buildCsp({ nonce, dev, https });
+    const csp = buildCsp({ nonce, dev, https, extra: config.csp });
     const requestHeaders = new Headers(request.headers);
     // One id per request, in logs and error reports, and returned so support can find a request.
     const requestId = crypto.randomUUID();

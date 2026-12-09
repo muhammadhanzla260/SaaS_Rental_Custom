@@ -1,9 +1,8 @@
 'use server';
 import { headers } from 'next/headers';
 import { z } from 'zod';
-import { PASSWORD_MIN } from '@rental/kernel';
+import { type ActionResult, invalid, PASSWORD_MIN } from '@rental/kernel';
 import { acceptInvitation, findInvitation } from '@rental/platform';
-import { invalid, type ActionResult } from '@/lib/result';
 import { auth } from '../auth';
 import { authUserByEmail } from '../auth-users';
 import { forgetNoAccess, getSession } from '../context';

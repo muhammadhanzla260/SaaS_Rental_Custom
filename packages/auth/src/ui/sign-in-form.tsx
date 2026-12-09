@@ -19,12 +19,16 @@ const RESEND_AFTER = 30;
  * Sign in (DR-06 to DR-10, DR-13): email, then password or a one-time link, then the authenticator code
  * if two-step verification is on. An account whose email was never confirmed goes to the code screen.
  */
-export function SignInForm({ copy, next, email: initialEmail, linkError, expired, query = '', landing }: {
+/** Set when a tenant or owner comes from their portal or invite (QA DR-14): the managing business, no sign-up pitch. */
+export type PortalSignIn = { kind: 'tenant' | 'owner'; business: string };
+
+export function SignInForm({ copy, next, email: initialEmail, linkError, expired, query = '', landing, portal = null }: {
   copy: AuthCopy; next: string | null; email: string; linkError: string | null; expired: boolean;
   /** Carried to the other auth screens (events: vertical=cars). */
   query?: string;
   /** Where a signed-in person goes next (the app's server action). */
   landing: (next: string | null) => Promise<string>;
+  portal?: PortalSignIn | null;
 }) {
   const router = useRouter();
   const [step, setStep] = useState<Step>('email');
@@ -142,9 +146,9 @@ export function SignInForm({ copy, next, email: initialEmail, linkError, expired
     <div className="anim-rise">
       {step === 'email' && (
         <form onSubmit={toPassword} noValidate>
-          <AuthTabs current="sign-in" query={query} labels={copy} />
-          <h1 className={title}>{copy.signInTitle}</h1>
-          <p className="mt-2 text-base text-fg-2">{copy.signInSub}</p>
+          {!portal && <AuthTabs current="sign-in" query={query} labels={copy} />}
+          <h1 className={title} data-testid="sign-in-title">{portal ? (portal.kind === 'tenant' ? 'Tenant sign in' : 'Owner sign in') : copy.signInTitle}</h1>
+          <p className="mt-2 text-base text-fg-2">{portal ? `For your ${portal.kind === 'tenant' ? 'home' : 'properties'} managed by ${portal.business}. Enter your email to continue.` : copy.signInSub}</p>
           {expired && !error && <Notice kind="info" className="mt-5">{copy.expired}</Notice>}
           {error && <Notice kind="danger" className="mt-5">{error}</Notice>}
           <Field label={copy.email} htmlFor="si-email" className="mt-7">
@@ -153,13 +157,19 @@ export function SignInForm({ copy, next, email: initialEmail, linkError, expired
           <Button type="submit" size="lg" className="mt-5 w-full">
             {copy.continue} <ArrowRight className="size-4 rtl:rotate-180" />
           </Button>
-          <p className="mt-8 text-[15px] text-fg">
-            {copy.newBusiness}{' '}
-            <Link href={`/register${query ? `?${query}` : ''}`} className="inline-block py-2 font-semibold text-accent-text underline underline-offset-2">
-              {copy.startTrial}
-            </Link>
-          </p>
-          <p className="mt-2 text-sm text-fg-2">{copy.invited}</p>
+          {portal ? (
+            <p className="mt-8 text-sm text-fg-2" data-testid="portal-help">First time here? Open the invitation email from {portal.business} and use its link to set up your sign in. No account yet, or a problem signing in? Contact {portal.business}.</p>
+          ) : (
+            <>
+              <p className="mt-8 text-[15px] text-fg">
+                {copy.newBusiness}{' '}
+                <Link href={`/register${query ? `?${query}` : ''}`} className="inline-block py-2 font-semibold text-accent-text underline underline-offset-2">
+                  {copy.startTrial}
+                </Link>
+              </p>
+              <p className="mt-2 text-sm text-fg-2">{copy.invited}</p>
+            </>
+          )}
         </form>
       )}
 

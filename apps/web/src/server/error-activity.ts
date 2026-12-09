@@ -1,5 +1,5 @@
 import 'server-only';
-import { scrub } from '@rental/core';
+import { scrub } from '@rental/kernel';
 import { resolveTenantMembership } from '@rental/platform';
 import { cleanPath, sessionKeyOf, track } from './activity';
 import { auth } from './auth';

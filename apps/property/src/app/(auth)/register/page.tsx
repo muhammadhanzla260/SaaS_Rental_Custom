@@ -2,7 +2,7 @@ import { AuthSplit, StartForm } from '@rental/auth/ui';
 import { authLang } from '@rental/auth/ui/server';
 import { PropertyHero } from '@/components/hero';
 import { getSession } from '@/server/context';
-import { registerStartAction } from '@/server/actions';
+import { registerStartAction } from '@/server/actions/auth';
 import { COUNTRIES } from '@/lib/countries';
 import { WorkspaceForm } from './workspace-form';
 

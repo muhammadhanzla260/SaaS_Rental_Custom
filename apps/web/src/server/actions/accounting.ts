@@ -7,7 +7,7 @@ import {
 } from '@rental/db';
 import { qboAuthorizeUrl, qboClient, quickbooksConfigured, refreshQboTokens, revokeQbo, signQboState, syncQuickBooks } from '@rental/payments';
 import { z } from 'zod';
-import { invalid, type ActionResult } from '@/lib/result';
+import { invalid, type ActionResult } from '@rental/kernel';
 import { requireSettingsAccess } from '../context';
 import { db } from '../db';
 import { run } from './run';

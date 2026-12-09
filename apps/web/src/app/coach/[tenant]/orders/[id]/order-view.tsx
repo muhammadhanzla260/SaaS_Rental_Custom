@@ -5,17 +5,15 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useRef, useState } from 'react';
 import { coachPhase, formatMoney, phaseItems, type CoachPhaseKey, type CoachPhotoKind, type OrderSummary, type PhaseStatus } from '@rental/core';
-import { formatPhone } from '@rental/kernel';
+import { type ActionResult, formatPhone } from '@rental/kernel';
 import type { coachOrderDetail } from '@rental/db';
-import { Button, Card, cx, Field, Input, Notice, Segmented, Sheet, Textarea, useToast } from '@rental/ui';
-import type { ActionResult } from '@/lib/result';
+import { Button, Card, cx, Field, Input, Notice, Segmented, Sheet, shrinkImage, Textarea, UPLOAD_MAX_BYTES, UPLOAD_TOO_BIG, useToast } from '@rental/ui';
 import {
   arrivedAction, collectPaymentAction, enRouteAction, eventStartAction, removePhotoAction, savePhaseAction, trackingAction, uploadPhotoAction,
 } from '@/server/actions/coach';
 import { getFix } from '../../gps';
 import { useTracking } from '../../portal-chrome';
 import { fmtTime, fmtWindow, StatusPill } from '../../ui';
-import { shrinkImage, UPLOAD_MAX_BYTES, UPLOAD_TOO_BIG } from '@/lib/shrink-image';
 
 type Jsonify<T> = T extends Date ? string : T extends (infer U)[] ? Jsonify<U>[] : T extends object ? { [K in keyof T]: Jsonify<T[K]> } : T;
 type Detail = Jsonify<Awaited<ReturnType<typeof coachOrderDetail>>>;
