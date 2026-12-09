@@ -4,12 +4,12 @@ import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 import { LifeBuoy, LogOut, ShieldCheck, Menu, Moon, Search, Sun, X } from 'lucide-react';
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { createAppAuthClient } from '@rental/auth/client';
 import { Avatar, BrandMark, cx, PRODUCT_NAME } from '../kit';
 import { ICONS, type ShellNavGroup as NavGroup, type ShellNavItem as NavItem } from './icons';
 import { SupportContact } from '../legal/support';
 
-const authClient = createAppAuthClient();
+/** Signs out through the app's own better-auth endpoint (what its auth client's signOut() sends). */
+const signOutRequest = () => fetch('/api/auth/sign-out', { method: 'POST', headers: { 'content-type': 'application/json' }, body: '{}', credentials: 'same-origin' });
 
 type ShellCtx = { openNav: () => void };
 const ShellContext = createContext<ShellCtx>({ openNav: () => {} });
@@ -68,7 +68,7 @@ function Sidebar({ base, groups, header, user, sidebar = 'dark', product = false
   const s = STYLE[sidebar];
   let n = 0;
   const signOut = async () => {
-    await authClient.signOut();
+    await signOutRequest().catch(() => {});
     router.push('/sign-in');
     router.refresh();
   };

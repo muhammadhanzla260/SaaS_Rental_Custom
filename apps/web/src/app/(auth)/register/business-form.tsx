@@ -5,7 +5,7 @@ import { ArrowRight } from 'lucide-react';
 import { useEffect, useState, useTransition, type FormEvent } from 'react';
 import { SIGNUP_COUNTRIES, slugify } from '@rental/core';
 import { AffixInput, Button, cx, Field, Input, Notice, Select } from '@rental/ui';
-import { fill, type AuthCopy } from '@/lib/auth-copy';
+import { fill, type AuthCopy } from '@rental/auth/ui';
 import { authClient } from '@/lib/auth-client';
 import { registerBusinessAction } from '@/server/actions/auth';
 

@@ -5,13 +5,19 @@ import { useRouter } from 'next/navigation';
 import { ArrowRight, Mail } from 'lucide-react';
 import { useEffect, useRef, useState, useTransition } from 'react';
 import { Button, Field, Input, Notice } from '@rental/ui';
-import { fill, type AuthCopy } from '@/lib/auth-copy';
-import { authClient } from '@/lib/auth-client';
-import { resendCodeAction } from '@/server/actions/auth';
+import { fill, type AuthCopy } from './copy';
+import { authClient } from './client-instance';
+import type { AuthActionResult } from './types';
 
 const RESEND_AFTER = 30;
 
-export function VerifyForm({ copy, email, vertical }: { copy: AuthCopy; email: string; vertical: 'cars' | 'events' | null }) {
+export function VerifyForm({ copy, email, query = '', resendCode }: {
+  copy: AuthCopy; email: string;
+  /** Carried to the other auth screens (events: vertical=cars). */
+  query?: string;
+  /** Mails the code again (the app's server action). */
+  resendCode: (email: string) => Promise<AuthActionResult>;
+}) {
   const router = useRouter();
   const [code, setCode] = useState('');
   const [error, setError] = useState<string | null>(null);
@@ -35,7 +41,7 @@ export function VerifyForm({ copy, email, vertical }: { copy: AuthCopy; email: s
         setError(r.error.status === 429 || /attempt/i.test(r.error.message ?? '') ? copy.tooManyCodes : copy.badCode);
         return;
       }
-      router.push(`/register${vertical ? `?vertical=${vertical}` : ''}`);
+      router.push(`/register${query ? `?${query}` : ''}`);
       router.refresh();
     });
 
@@ -50,7 +56,7 @@ export function VerifyForm({ copy, email, vertical }: { copy: AuthCopy; email: s
   const resend = () =>
     start(async () => {
       setError(null);
-      await resendCodeAction(email);
+      await resendCode(email);
       setInfo(copy.codeSent);
       setCode('');
       tried.current = '';
@@ -87,7 +93,7 @@ export function VerifyForm({ copy, email, vertical }: { copy: AuthCopy; email: s
         <Button type="button" variant="secondary" onClick={resend} disabled={wait > 0 || pending}>
           {wait > 0 ? fill(copy.resendIn, { s: wait }) : copy.resend}
         </Button>
-        <Link href={`/register?email=${encodeURIComponent(email)}${vertical ? `&vertical=${vertical}` : ''}`} className="inline-block py-2 text-sm font-semibold text-accent-text hover:underline">{copy.wrongEmail}</Link>
+        <Link href={`/register?email=${encodeURIComponent(email)}${query ? `&${query}` : ''}`} className="inline-block py-2 text-sm font-semibold text-accent-text hover:underline">{copy.wrongEmail}</Link>
       </div>
       <p className="mt-6 text-sm text-fg-2">{copy.alreadyHave} <Link href={`/sign-in?email=${encodeURIComponent(email)}`} className="font-semibold text-accent-text underline">{copy.signIn}</Link></p>
     </form>

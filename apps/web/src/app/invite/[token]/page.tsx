@@ -1,7 +1,7 @@
 import Link from 'next/link';
 import { ROLE_LABELS } from '@rental/core';
 import { findInvitation, loginExists } from '@rental/db';
-import { AuthSplit, HeroSub, HeroTitle } from '@/components/auth/split';
+import { AuthSplit, HeroSub, HeroTitle } from '@rental/auth/ui';
 import { LinkButton, Notice, Pill } from '@rental/ui';
 import { getSession } from '@/server/context';
 import { db } from '@/server/db';

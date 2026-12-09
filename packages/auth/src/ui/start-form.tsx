@@ -4,18 +4,25 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { ArrowRight } from 'lucide-react';
 import { useState, useTransition, type FormEvent } from 'react';
-import { AuthTabs } from '@/components/auth/auth-tabs';
-import { PasswordField, passwordOk } from '@/components/auth/password-field';
+import { AuthTabs } from './auth-tabs';
+import { PasswordField, passwordOk } from './password-field';
 import { Button, Checkbox, cx, Field, Input, Notice } from '@rental/ui';
-import { fill, type AuthCopy } from '@/lib/auth-copy';
-import { registerStartAction } from '@/server/actions/auth';
+import { fill, type AuthCopy } from './copy';
+import type { AuthActionResult, AuthChoice } from './types';
 
 /** Sign-up screen 1: what you rent, email, password. Nothing technical (DR-02). */
-export function StartForm({ copy, vertical, email: initialEmail, chooseVertical = true }: { copy: AuthCopy; vertical: 'cars' | 'events' | null; email: string; chooseVertical?: boolean }) {
+export function StartForm({ copy, email: initialEmail, choice, register }: {
+  copy: AuthCopy; email: string;
+  /** A required choice the app asks on this screen (events: what the business rents out). None: not asked. */
+  choice?: AuthChoice;
+  /** Creates the login and mails the code (the app's server action); returns where to go next. */
+  register: (input: { email: string; password: string; acceptTerms: boolean; choice?: string; website: string }) => Promise<AuthActionResult<{ href: string }>>;
+}) {
   const router = useRouter();
-  // Nothing is preselected unless the link said so: what they rent decides which app opens (never guessed).
-  const [rents, setRents] = useState<'cars' | 'events' | null>(vertical);
-  const pickRents = (id: 'cars' | 'events') => { setRents(id); setErrors(({ rents: _r, ...rest }) => rest); };
+  // Nothing is preselected unless the link said so: the choice is never guessed.
+  const [picked, setPicked] = useState<string | null>(choice?.initial ?? null);
+  const pick = (id: string) => { setPicked(id); setErrors(({ choice: _c, ...rest }) => rest); };
+  const query = choice && picked ? `${choice.param}=${encodeURIComponent(picked)}` : '';
   const [email, setEmail] = useState(initialEmail);
   const [password, setPassword] = useState('');
   const [acceptTerms, setAcceptTerms] = useState(false);
@@ -27,7 +34,7 @@ export function StartForm({ copy, vertical, email: initialEmail, chooseVertical 
   const submit = (e: FormEvent) => {
     e.preventDefault();
     const local: Record<string, string> = {};
-    if (!rents) local.rents = copy.chooseRent;
+    if (choice && !picked) local.choice = choice.required;
     if (!/^\S+@\S+\.\S+$/.test(email.trim())) local.email = copy.badEmail;
     if (!passwordOk(password)) local.password = `${copy.pwRules}: ${copy.pwLen}, ${copy.pwMix}, ${copy.pwCase}.`;
     if (!acceptTerms) local.acceptTerms = fill(copy.agree, { terms: copy.terms, privacy: copy.privacy });
@@ -39,7 +46,7 @@ export function StartForm({ copy, vertical, email: initialEmail, chooseVertical 
     }
     start(async () => {
       setError(null);
-      const r = await registerStartAction({ email, password, acceptTerms, rents: rents ?? undefined, website });
+      const r = await register({ email, password, acceptTerms, choice: picked ?? undefined, website });
       if (!r.ok) {
         setErrors(r.fieldErrors ?? {});
         setError(r.error);
@@ -55,24 +62,24 @@ export function StartForm({ copy, vertical, email: initialEmail, chooseVertical 
 
   return (
     <form onSubmit={submit} noValidate className="anim-rise">
-      <AuthTabs current="register" vertical={rents} labels={copy} />
+      <AuthTabs current="register" query={query} labels={copy} />
       <h1 className="font-display text-[32px] font-extrabold leading-tight tracking-[-0.02em] text-fg sm:text-[38px]">{copy.trialTitle}</h1>
       <p className="mt-2 text-base text-fg-2">{copy.trialSub}</p>
       {error && <Notice kind="danger" className="mt-5">{error}</Notice>}
 
-      {chooseVertical && (
-        <fieldset className="mt-6" data-testid="register-rents" aria-describedby={errors.rents ? 'register-rents-error' : undefined}>
-          <legend className="mb-2 text-sm font-semibold text-fg">{copy.whatRent}</legend>
+      {choice && (
+        <fieldset className="mt-6" data-testid={`register-${choice.name}`} aria-describedby={errors.choice ? 'register-choice-error' : undefined}>
+          <legend className="mb-2 text-sm font-semibold text-fg">{choice.legend}</legend>
           <div className="grid grid-cols-2 gap-2">
-            {([['events', copy.rentsEvents, copy.rentsEventsSub], ['cars', copy.rentsCars, copy.rentsCarsSub]] as const).map(([id, label, sub], i) => (
-              <label key={id} className={cx('flex min-h-11 cursor-pointer flex-col rounded-xl border-[1.5px] px-4 py-3 transition-colors has-[:focus-visible]:outline has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-accent', rents === id ? 'border-fg bg-surface-2' : errors.rents ? 'border-danger' : 'border-line')}>
-                <input type="radio" name="rents" value={id} checked={rents === id} onChange={() => pickRents(id)} required aria-invalid={i === 0 && !!errors.rents} className="sr-only" />
+            {choice.options.map(({ value: id, label, sub }, i) => (
+              <label key={id} className={cx('flex min-h-11 cursor-pointer flex-col rounded-xl border-[1.5px] px-4 py-3 transition-colors has-[:focus-visible]:outline has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-accent', picked === id ? 'border-fg bg-surface-2' : errors.choice ? 'border-danger' : 'border-line')}>
+                <input type="radio" name={choice.name} value={id} checked={picked === id} onChange={() => pick(id)} required aria-invalid={i === 0 && !!errors.choice} className="sr-only" />
                 <span className="font-semibold text-fg">{label}</span>
                 <span className="text-sm text-fg-2">{sub}</span>
               </label>
             ))}
           </div>
-          {errors.rents && <p id="register-rents-error" className="mt-1.5 text-xs font-medium text-danger" role="alert">{errors.rents}</p>}
+          {errors.choice && <p id="register-choice-error" className="mt-1.5 text-xs font-medium text-danger" role="alert">{errors.choice}</p>}
         </fieldset>
       )}
 
@@ -104,7 +111,7 @@ export function StartForm({ copy, vertical, email: initialEmail, chooseVertical 
         {copy.continue} <ArrowRight className="size-4 rtl:rotate-180" />
       </Button>
       <p className="mt-6 text-center text-[15px] text-fg-2">
-        {copy.haveAccount} <Link href={`/sign-in${rents ? `?vertical=${rents}` : ''}`} className="inline-block py-2 font-semibold text-accent-text underline underline-offset-2">{copy.signIn}</Link>
+        {copy.haveAccount} <Link href={`/sign-in${query ? `?${query}` : ''}`} className="inline-block py-2 font-semibold text-accent-text underline underline-offset-2">{copy.signIn}</Link>
       </p>
     </form>
   );

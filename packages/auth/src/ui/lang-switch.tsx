@@ -2,8 +2,8 @@
 
 import { Languages } from 'lucide-react';
 import { useRouter } from 'next/navigation';
-import type { AuthLang } from '@/lib/auth-copy';
-import { AUTH_COPY } from '@/lib/auth-copy';
+import type { AuthLang } from './copy';
+import { AUTH_COPY } from './copy';
 
 /** English / العربية on the auth screens; remembered for a year. */
 export function LangSwitch({ lang }: { lang: AuthLang }) {

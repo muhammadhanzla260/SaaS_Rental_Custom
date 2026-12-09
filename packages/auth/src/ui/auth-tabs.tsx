@@ -1,19 +1,15 @@
 'use client';
 
 import Link from 'next/link';
-import { useEffect, useState } from 'react';
 import { cx } from '@rental/ui';
 
 /**
  * Sign in / Create account, at the top of both forms, so an existing user never has to scroll past
- * the whole sign-up to find their way in (and a new one sees where to register). Keeps ?vertical=cars
- * from the current address, or from the choice made on the form.
+ * the whole sign-up to find their way in (and a new one sees where to register). `query` is what the app
+ * carries between its auth screens (events: vertical=cars), already encoded.
  */
-export function AuthTabs({ current, vertical, labels }: { current: 'sign-in' | 'register'; vertical?: string | null; labels?: { signIn: string; createAccount: string } }) {
-  const [fromUrl, setFromUrl] = useState<string | null>(null);
-  useEffect(() => { setFromUrl(new URLSearchParams(location.search).get('vertical')); }, []);
-  const v = vertical ?? fromUrl;
-  const q = v === 'events' ? '?vertical=events' : v === 'cars' ? '?vertical=cars' : '';
+export function AuthTabs({ current, query, labels }: { current: 'sign-in' | 'register'; query?: string; labels?: { signIn: string; createAccount: string } }) {
+  const q = query ? `?${query}` : '';
   const tabs = [
     { id: 'sign-in', label: labels?.signIn ?? 'Sign in', href: `/sign-in${q}` },
     { id: 'register', label: labels?.createAccount ?? 'Create account', href: `/register${q}` },

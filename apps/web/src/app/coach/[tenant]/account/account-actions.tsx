@@ -3,7 +3,7 @@ import { KeyRound, LogOut } from 'lucide-react';
 import { useRouter } from 'next/navigation';
 import { useState } from 'react';
 import { PASSWORD_MIN } from '@rental/kernel';
-import { PasswordMeter } from '@/components/auth/password-meter';
+import { PasswordMeter } from '@rental/auth/ui';
 import { Button, Card, Input, useToast } from '@rental/ui';
 import { authClient } from '@/lib/auth-client';
 

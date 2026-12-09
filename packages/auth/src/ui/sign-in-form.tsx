@@ -4,13 +4,12 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { ArrowLeft, ArrowRight, Mail, ShieldCheck } from 'lucide-react';
 import { useEffect, useState, useTransition, type FormEvent } from 'react';
-import { safeNextPath } from '@rental/core';
-import { AuthTabs } from '@/components/auth/auth-tabs';
-import { PasswordField } from '@/components/auth/password-field';
+import { safeNextPath } from '@rental/kernel';
+import { AuthTabs } from './auth-tabs';
+import { PasswordField } from './password-field';
 import { Button, Field, Input, Notice } from '@rental/ui';
-import { fill, type AuthCopy } from '@/lib/auth-copy';
-import { authClient } from '@/lib/auth-client';
-import { landingAction } from '@/server/actions/auth';
+import { fill, type AuthCopy } from './copy';
+import { authClient } from './client-instance';
 
 type Step = 'email' | 'password' | 'code' | 'link-sent' | 'reset-sent';
 const LAST_EMAIL = 'rh:last-email';
@@ -20,7 +19,13 @@ const RESEND_AFTER = 30;
  * Sign in (DR-06 to DR-10, DR-13): email, then password or a one-time link, then the authenticator code
  * if two-step verification is on. An account whose email was never confirmed goes to the code screen.
  */
-export function SignInForm({ copy, next, email: initialEmail, linkError, expired, vertical }: { copy: AuthCopy; next: string | null; email: string; linkError: string | null; expired: boolean; vertical: 'cars' | 'events' | null }) {
+export function SignInForm({ copy, next, email: initialEmail, linkError, expired, query = '', landing }: {
+  copy: AuthCopy; next: string | null; email: string; linkError: string | null; expired: boolean;
+  /** Carried to the other auth screens (events: vertical=cars). */
+  query?: string;
+  /** Where a signed-in person goes next (the app's server action). */
+  landing: (next: string | null) => Promise<string>;
+}) {
   const router = useRouter();
   const [step, setStep] = useState<Step>('email');
   const [email, setEmail] = useState(initialEmail);
@@ -58,7 +63,7 @@ export function SignInForm({ copy, next, email: initialEmail, linkError, expired
     } catch {
       /* private mode */
     }
-    router.push(await landingAction(next));
+    router.push(await landing(next));
     router.refresh();
   };
 
@@ -80,7 +85,7 @@ export function SignInForm({ copy, next, email: initialEmail, linkError, expired
       if (r.error) {
         // Email never confirmed: a fresh code was mailed; finish on the code screen.
         if (r.error.status === 403) {
-          router.push(`/verify-email?email=${encodeURIComponent(email.trim())}${vertical ? `&rents=${vertical}` : ''}`);
+          router.push(`/verify-email?email=${encodeURIComponent(email.trim())}${query ? `&${query}` : ''}`);
           return;
         }
         setError(r.error.status === 429 ? r.error.message || 'Too many attempts. Wait a few minutes and try again.' : copy.wrongPassword);
@@ -137,7 +142,7 @@ export function SignInForm({ copy, next, email: initialEmail, linkError, expired
     <div className="anim-rise">
       {step === 'email' && (
         <form onSubmit={toPassword} noValidate>
-          <AuthTabs current="sign-in" vertical={vertical} labels={copy} />
+          <AuthTabs current="sign-in" query={query} labels={copy} />
           <h1 className={title}>{copy.signInTitle}</h1>
           <p className="mt-2 text-base text-fg-2">{copy.signInSub}</p>
           {expired && !error && <Notice kind="info" className="mt-5">{copy.expired}</Notice>}
@@ -150,7 +155,7 @@ export function SignInForm({ copy, next, email: initialEmail, linkError, expired
           </Button>
           <p className="mt-8 text-[15px] text-fg">
             {copy.newBusiness}{' '}
-            <Link href={`/register${vertical ? `?vertical=${vertical}` : ''}`} className="inline-block py-2 font-semibold text-accent-text underline underline-offset-2">
+            <Link href={`/register${query ? `?${query}` : ''}`} className="inline-block py-2 font-semibold text-accent-text underline underline-offset-2">
               {copy.startTrial}
             </Link>
           </p>

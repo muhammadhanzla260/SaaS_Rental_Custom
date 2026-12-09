@@ -1,6 +1,7 @@
 import Link from 'next/link';
 import { ArrowLeft } from 'lucide-react';
-import { mfaMode, mfaRequirement, safeNextPath, type Role } from '@rental/core';
+import { mfaMode, mfaRequirement, type Role } from '@rental/core';
+import { safeNextPath } from '@rental/kernel';
 import { listUserTenants } from '@rental/db';
 import { twoFactorEnabledFor } from '@rental/platform';
 import { Wordmark } from '@rental/ui';

@@ -1,9 +1,12 @@
-import { AuthHero, AuthSplit } from '@/components/auth/split';
-import { authLang } from '@/components/auth/lang';
+import { AuthSplit } from '@rental/auth/ui';
+import { authLang } from '@rental/auth/ui/server';
+import { AuthHero } from '@/components/auth/hero';
 import { getSession } from '@/server/context';
 import { carsEnabled, chosenVertical, pickVertical } from '@/lib/features';
 import { BusinessForm } from './business-form';
-import { StartForm } from './start-form';
+import { StartForm } from '@rental/auth/ui';
+import { registerStartAction } from '@/server/actions/auth';
+import { rentsChoice } from '@/components/auth/rents-choice';
 
 export const metadata = { title: 'Start your free trial' };
 
@@ -23,7 +26,7 @@ export default async function RegisterPage({ searchParams }: { searchParams: Pro
       {session?.user.emailVerified ? (
         <BusinessForm copy={copy} domain={domain} vertical={chosen} chooseVertical={carsEnabled()} signedIn={{ name: session.user.name, email: session.user.email }} />
       ) : (
-        <StartForm copy={copy} vertical={chosen} email={sp.email ?? ''} chooseVertical={carsEnabled()} />
+        <StartForm copy={copy} email={sp.email ?? ''} choice={rentsChoice(copy, chosen)} register={registerStartAction} />
       )}
     </AuthSplit>
   );
