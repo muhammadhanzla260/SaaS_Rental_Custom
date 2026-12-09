@@ -4,8 +4,8 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { ArrowLeft, ArrowRight, Check, Copy, Plus, Rocket, Trash2 } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState, useTransition, type CSSProperties, type ReactNode } from 'react';
-import { brandStepSchema, connectStepSchema, CURRENCIES, ONBOARDING_INVITE_ROLES, ONBOARDING_STEPS, parseZipList, PAYMENT_PROVIDERS, profileStepSchema, ROLE_LABELS, warehouseStepSchema, type BrandSettings, type OnboardingProgress, type Role } from '@rental/core';
-import { checkAccent, initials, themeStyle, type Corners } from '@rental/kernel';
+import { brandStepSchema, connectStepSchema, CURRENCIES, ONBOARDING_INVITE_ROLES, ONBOARDING_STEPS, parseZipList, PAYMENT_PROVIDERS, profileStepSchema, ROLE_LABELS, warehouseStepSchema, type BrandSettings, type OnboardingProgress } from '@rental/core';
+import { checkAccent, type Corners, initials, type Role, themeStyle } from '@rental/kernel';
 import {
   AffixInput, Button, cx, Field, Input, Notice, RadioCards, Segmented, Select, Textarea, useToast,
 } from '@rental/ui';

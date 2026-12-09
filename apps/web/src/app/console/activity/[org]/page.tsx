@@ -1,6 +1,7 @@
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
-import { ROLE_LABELS, type Role } from '@rental/core';
+import { ROLE_LABELS } from '@rental/core';
+import type { Role } from '@rental/kernel';
 import { listPlatformActivity, listPlatformOrgs, platformActivityIssues, platformActivityPeople, type ActivityRow } from '@rental/db';
 import { Avatar, Card, CardHeader, FilterChips, Kpi, PageTitle, Pill, Tag, type Tone } from '@rental/ui';
 import { PageBody, Topbar } from '@rental/ui/shell';

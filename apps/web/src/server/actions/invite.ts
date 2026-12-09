@@ -15,7 +15,7 @@ const landingAfterAccept = (inv: { tenantSlug: string; role: string }, onboarded
   !onboarded && (inv.role === 'owner' || inv.role === 'admin') ? `/onboarding/${inv.tenantSlug}` : `/${inv.tenantSlug}`;
 
 async function onboarded(slug: string) {
-  const { getTenantBySlug } = await import('@rental/db');
+  const { getTenantBySlug } = await import('@rental/platform');
   const t = await getTenantBySlug(db, slug);
   return !!t?.onboardedAt;
 }

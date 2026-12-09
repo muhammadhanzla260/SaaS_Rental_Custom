@@ -1,7 +1,7 @@
 import { notFound } from 'next/navigation';
 import { onlineCatalog } from '@rental/cars/server';
 import { themeCss, type Corners } from '@rental/kernel';
-import { getTenantBySlug } from '@rental/db';
+import { getTenantBySlug } from '@rental/platform';
 import { carsEnabled } from '@/lib/features';
 import { fileUrl } from '@/lib/urls';
 import { db } from '@/server/db';

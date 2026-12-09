@@ -2,10 +2,8 @@
 
 import { revalidatePath } from 'next/cache';
 import { z } from 'zod';
-import {
-  agreementSchema, bookingDefaultsSchema, brandStepSchema, documentNumberingSaveSchema, GRANTABLE, INVITABLE_ROLES, locationSchema,
-  mailAccountSchema, paymentAccountSchema, profileStepSchema, renderPrefix, ROLES, type DocumentKind, type Role,
-} from '@rental/core';
+import { agreementSchema, bookingDefaultsSchema, brandStepSchema, documentNumberingSaveSchema, GRANTABLE, INVITABLE_ROLES, locationSchema, mailAccountSchema, paymentAccountSchema, profileStepSchema, renderPrefix, type DocumentKind } from '@rental/core';
+import { ROLES, type Role } from '@rental/kernel';
 import {
   createInvitation, createLocation, deleteLocation, getNextNumbers, removeLocationMailAccount, removeLocationPaymentAccount, resendInvitation, revokeInvitation,
   saveLogo, saveMailAccount, savePaymentAccount, saveProfileStep, setNextNumber, setSetupItem, updateBrand, updateLocation,

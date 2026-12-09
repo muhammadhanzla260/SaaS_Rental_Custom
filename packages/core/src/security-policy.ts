@@ -2,7 +2,7 @@
  * Who must use two-step verification (plan section 13). C0: owners and admins; later every role that
  * moves money, sees ID documents, changes settings or manages people.
  */
-import type { Role } from './permissions';
+import type { Role } from '@rental/kernel';
 
 export const MFA_REQUIRED_ROLES: readonly Role[] = ['owner', 'admin'];
 

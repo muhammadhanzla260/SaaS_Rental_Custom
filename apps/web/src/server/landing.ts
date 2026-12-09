@@ -1,6 +1,6 @@
 import 'server-only';
 import { safeNextPath } from '@rental/kernel';
-import { isPlatformAdmin, listUserTenants } from '@rental/db';
+import { isPlatformAdmin, listUserTenants } from '@rental/platform';
 import { db } from './db';
 
 /**

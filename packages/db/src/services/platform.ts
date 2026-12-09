@@ -4,8 +4,8 @@ import { withTenant, type Db } from '../client';
 import { sha256Hex } from '@rental/platform-db';
 import { files, tenants } from '../schema';
 import { objectStore } from '../storage';
-import { type Actor, audit, diff, OrgError } from '@rental/platform';
-import { createWorkspace, type Tenant } from './organizations';
+import { type Actor, audit, diff, isPlatformAdmin, OrgError, type Tenant } from '@rental/platform';
+import { createWorkspace } from './organizations';
 import { createInvitationTx } from './team';
 
 /**
@@ -13,11 +13,6 @@ import { createInvitationTx } from './team';
  * the SQL functions check it again (defence in depth), and every change is
  * written to the target org's audit log as actor "platform".
  */
-
-export async function isPlatformAdmin(db: Db, userId: string): Promise<boolean> {
-  const [row] = await db.execute<{ ok: boolean }>(sql`select app_is_platform_admin(${userId}) as ok`);
-  return !!row?.ok;
-}
 
 export type PlatformOrg = {
   id: string; slug: string; name: string; status: OrgStatus; plan: Plan; rolloutPhase: number;
@@ -168,13 +163,6 @@ export async function startImpersonation(db: Db, adminId: string, tenantId: stri
 
 export async function endImpersonation(db: Db, adminId: string, sessionToken: string) {
   await db.execute(sql`select app_platform_end_impersonation(${adminId}, ${sha256Hex(sessionToken)})`);
-}
-
-export async function activeImpersonation(db: Db, userId: string, sessionToken: string, tenantId: string) {
-  const [row] = await db.execute<{ id: string; reason: string; started_at: string }>(
-    sql`select * from app_active_impersonation(${userId}, ${sha256Hex(sessionToken)}, ${tenantId}::uuid)`,
-  );
-  return row ? { id: row.id, reason: row.reason, startedAt: new Date(row.started_at) } : null;
 }
 
 export type PlatformAuditRow = {

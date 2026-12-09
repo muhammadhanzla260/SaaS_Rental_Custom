@@ -4,8 +4,7 @@
  * permission without changing their role.
  */
 
-export const ROLES = ['owner', 'admin', 'manager', 'sales', 'coach', 'crew', 'accountant', 'viewer'] as const;
-export type Role = (typeof ROLES)[number];
+import { ROLES, type Role } from '@rental/kernel';
 
 export const ROLE_LABELS: Record<Role, { label: string; description: string }> = {
   owner: { label: 'Owner', description: 'Everything, including billing and deleting the organization.' },

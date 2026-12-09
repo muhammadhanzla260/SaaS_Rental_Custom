@@ -8,3 +8,4 @@ export * from './workspace-address';
 export * from './password';
 export * from './theme';
 export * from './safety';
+export * from './roles';

@@ -1,4 +1,5 @@
-import type { Permission, Role } from '@rental/core';
+import type { Permission } from '@rental/core';
+import type { Role } from '@rental/kernel';
 import type { ShellNavGroup, ShellNavItem } from '@rental/ui/shell';
 
 

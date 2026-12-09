@@ -7,9 +7,9 @@ import { sql } from 'drizzle-orm';
 import '@rental/platform-db/env';
 import { createDb, withTenant } from '../client';
 import { users } from '../schema';
-import { audit } from '@rental/platform';
+import { audit, type Tenant } from '@rental/platform';
 import { listPlatformActivity, logActivity, platformActivityIssues, platformActivityOrgs, platformActivityPeople } from './activity';
-import { createWorkspace, type Tenant } from './organizations';
+import { createWorkspace } from './organizations';
 
 const app = createDb(process.env.DATABASE_URL!, { max: 4 });
 const owner = createDb(process.env.DATABASE_URL_OWNER!, { max: 2 });

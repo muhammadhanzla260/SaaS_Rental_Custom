@@ -1,9 +1,10 @@
 import { randomBytes } from 'node:crypto';
 import { and, desc, eq, inArray, isNull, sql } from 'drizzle-orm';
-import { GRANTABLE, LOCATION_SCOPED_ROLES, type Role } from '@rental/core';
+import { GRANTABLE, LOCATION_SCOPED_ROLES } from '@rental/core';
 import { withTenant, type Db, type Tx } from '../client';
 import { invitations, locations, membershipLocations, memberships, users } from '../schema';
 import { type Actor, audit, OrgError } from '@rental/platform';
+import type { Role } from '@rental/kernel';
 import { hashToken } from './organizations';
 
 const INVITE_DAYS = 7;

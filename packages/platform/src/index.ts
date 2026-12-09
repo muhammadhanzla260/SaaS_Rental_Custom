@@ -10,3 +10,4 @@ export * from './audit/contract';
 export * from './throttle/contract';
 export * from './health/contract';
 export * from './errors/contract';
+export * from './workspaces/contract';

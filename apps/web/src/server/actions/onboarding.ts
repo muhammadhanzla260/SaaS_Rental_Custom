@@ -2,10 +2,8 @@
 
 import { revalidatePath } from 'next/cache';
 import { z } from 'zod';
-import {
-  brandStepSchema, connectStepSchema, ONBOARDING_INVITE_ROLES, ONBOARDING_STEPS, profileStepSchema, warehouseStepSchema,
-  type OnboardingStepKey, type Role,
-} from '@rental/core';
+import { brandStepSchema, connectStepSchema, ONBOARDING_INVITE_ROLES, ONBOARDING_STEPS, profileStepSchema, warehouseStepSchema, type OnboardingStepKey } from '@rental/core';
+import type { Role } from '@rental/kernel';
 import {
   createInvitations, launchWorkspace, listLocations, markOnboarding, saveBrandStep, saveConnectStep, saveLogo, saveProfileStep, saveWarehouseStep,
 } from '@rental/db';

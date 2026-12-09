@@ -1,5 +1,6 @@
 import 'server-only';
-import { ROLE_LABELS, type Role } from '@rental/core';
+import { ROLE_LABELS } from '@rental/core';
+import type { Role } from '@rental/kernel';
 import { appUrl, platformEmail, sendPlatformEmailOrLink } from './mailer';
 
 /** Invitation email; returns the link so screens can offer "copy link" when platform email is not set up. */

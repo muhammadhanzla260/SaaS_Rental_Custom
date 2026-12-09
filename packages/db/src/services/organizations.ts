@@ -1,18 +1,13 @@
 import { createHash, randomUUID } from 'node:crypto';
 import { and, eq, sql } from 'drizzle-orm';
-import {
-  CURRENCIES, detectRegion, locationSchema, parsePreferences, tenantPreferencesSchema,
-  type BookingDefaults, type BrandStep, type BusinessProfile, type LocationInput, type LocationValues, type OnboardingStepKey,
-  type ProfileStep, type Regional, type Role, type TenantPreferences, type WarehouseStep,
-} from '@rental/core';
+import { CURRENCIES, detectRegion, locationSchema, parsePreferences, tenantPreferencesSchema, type BookingDefaults, type BrandStep, type BusinessProfile, type LocationInput, type LocationValues, type OnboardingStepKey, type ProfileStep, type Regional, type TenantPreferences, type WarehouseStep } from '@rental/core';
 import { withTenant, type Db, type Tx } from '../client';
 import { objectKey, objectStore } from '../storage';
 import { files, locations, memberships, tenants } from '../schema';
-import { type Actor, audit, diff, OrgError } from '@rental/platform';
+import { type Actor, audit, diff, insertWorkspace, OrgError, type Tenant } from '@rental/platform';
+import type { Role } from '@rental/kernel';
 import { createLocation, updateLocation } from './locations';
 
-export type Tenant = typeof tenants.$inferSelect;
-export type Membership = typeof memberships.$inferSelect;
 
 export type UploadedFile = { bytes: Buffer; mime: string; filename: string };
 
@@ -30,30 +25,6 @@ const addressColumns = (a: BusinessProfile['address']) => ({
   lat: a.lat ?? null,
   lng: a.lng ?? null,
 });
-
-/** Free when no live org uses it and it was not released in the last 90 days. */
-export async function isSlugAvailable(db: Db, slug: string): Promise<boolean> {
-  const [row] = await db.execute<{ taken: boolean }>(sql`select app_slug_taken(${slug}) as taken`);
-  return !row?.taken;
-}
-
-/** The app role may read only the current workspace's row, so the slug is resolved to an id first. */
-export async function getTenantBySlug(db: Db, slug: string): Promise<Tenant | null> {
-  const [hit] = await db.execute<{ id: string | null }>(sql`select app_tenant_id_by_slug(${slug}) as id`);
-  if (!hit?.id) return null;
-  return withTenant(db, hit.id, async (tx) => (await tx.select().from(tenants).where(eq(tenants.id, hit.id!)).limit(1))[0] ?? null);
-}
-
-export type UserTenant = {
-  tenant_id: string; slug: string; name: string; role: Role; brand_color: string; logo_file_id: string | null;
-  status: string; onboarded: boolean; locations: number; verticals: string[];
-};
-
-/** Organizations a user belongs to (crosses tenants, so it uses a SECURITY DEFINER function). */
-export async function listUserTenants(db: Db, userId: string): Promise<UserTenant[]> {
-  const rows = await db.execute<UserTenant>(sql`select * from app_user_tenants(${userId})`);
-  return [...rows];
-}
 
 export type WorkspaceInput = {
   name: string;
@@ -73,54 +44,13 @@ export type WorkspaceInput = {
  * without (console), the owner joins through an invitation.
  */
 export async function createWorkspace(db: Db, owner: { userId: string; ip?: string | null } | null, input: WorkspaceInput, actor?: Actor): Promise<Tenant> {
-  if (!(await isSlugAvailable(db, input.slug))) throw new OrgError('That workspace URL is already taken.', 'slug_taken');
-  return db.transaction(async (tx) => {
-    // The new row is only readable as the current workspace, so become it before inserting.
-    const id = randomUUID();
-    await tx.execute(sql`select set_config('app.tenant_id', ${id}, true)`);
-    const region = detectRegion(input.country, null, input.deviceTimezone);
-    const currency = input.currency ?? (CURRENCIES.some((c) => c.code === region.currency) ? region.currency : 'USD');
-    const prefs: TenantPreferences = tenantPreferencesSchema.parse({ formats: region.formats });
-    const [tenant] = await tx
-      .insert(tenants)
-      .values({
-        id,
-        slug: input.slug,
-        name: input.name,
-        status: input.status ?? 'trial',
-        plan: input.plan ?? 'growth',
-        country: region.country,
-        addressCountry: region.country,
-        timezone: input.timezone ?? region.timezone,
-        currency,
-        locale: region.locale,
-        settings: prefs,
-      })
-      .returning();
-    if (!tenant) throw new Error('Tenant insert returned nothing');
-    await tx.execute(sql`select set_config('app.tenant_id', ${tenant.id}, true)`);
-    if (owner) await tx.insert(memberships).values({ tenantId: tenant.id, userId: owner.userId, role: 'owner' });
-    const who: Actor = actor ?? { type: 'user', userId: owner?.userId ?? null, ip: owner?.ip ?? null };
-    await audit(tx, tenant.id, who, { type: 'tenant', id: tenant.id }, 'tenant.created', {
-      slug: input.slug, name: input.name, plan: tenant.plan, status: tenant.status, timezone: tenant.timezone, currency,
-    });
-    return tenant;
-  });
-}
-
-/** Membership of the signed-in user in the tenant with this slug, or null. */
-export async function resolveTenantMembership(db: Db, slug: string, userId: string) {
-  const tenant = await getTenantBySlug(db, slug);
-  if (!tenant || tenant.status === 'closed') return null;
-  const membership = await withTenant(db, tenant.id, async (tx) => {
-    const rows = await tx
-      .select()
-      .from(memberships)
-      .where(and(eq(memberships.userId, userId), eq(memberships.status, 'active')))
-      .limit(1);
-    return rows[0] ?? null;
-  });
-  return { tenant, membership };
+  const region = detectRegion(input.country, null, input.deviceTimezone);
+  const currency = input.currency ?? (CURRENCIES.some((c) => c.code === region.currency) ? region.currency : 'USD');
+  const prefs: TenantPreferences = tenantPreferencesSchema.parse({ formats: region.formats });
+  return insertWorkspace(db, owner, {
+    slug: input.slug, name: input.name, status: input.status, plan: input.plan, country: region.country,
+    timezone: input.timezone ?? region.timezone, currency, locale: region.locale, settings: prefs,
+  }, actor);
 }
 
 // --- settings updates ------------------------------------------------------
@@ -418,14 +348,4 @@ export async function setWorkspacePhone(db: Db, tenantId: string, actor: Actor, 
     await tx.update(tenants).set({ phone, updatedAt: new Date() } as never).where(eq(tenants.id, tenantId));
     await audit(tx, tenantId, actor, { type: 'tenant', id: tenantId }, 'tenant.phone_set', { phone });
   });
-}
-
-/** A free workspace address from a business name: desert-wheels, then desert-wheels-2, -3 ... (DR-02). */
-export async function freeSlugFor(db: Db, base: string): Promise<string> {
-  const root = base.replace(/-+$/, '').slice(0, 34) || 'rental';
-  for (let i = 1; i <= 50; i++) {
-    const s = i === 1 ? root : `${root}-${i}`;
-    if (await isSlugAvailable(db, s)) return s;
-  }
-  return `${root}-${randomUUID().slice(0, 6)}`;
 }

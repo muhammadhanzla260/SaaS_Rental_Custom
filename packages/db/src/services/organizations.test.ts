@@ -11,17 +11,12 @@ import {
 import '@rental/platform-db/env';
 import { createDb, withTenant } from '../client';
 import { auditLog, locations, mailAccounts, memberships, tenants, users } from '../schema';
-import {
-  createWorkspace, getFile, getTenantBySlug, isSlugAvailable, launchWorkspace, listUserTenants, markOnboarding, OrgError,
-  resolveTenantMembership, saveBrandStep, saveLogo, saveProfileStep, saveWarehouseStep, updatePreferences,
-} from './organizations';
+import { createWorkspace, getFile, launchWorkspace, markOnboarding, OrgError, saveBrandStep, saveLogo, saveProfileStep, saveWarehouseStep, updatePreferences } from './organizations';
+import { activeImpersonation, getTenantBySlug, isSlugAvailable, listUserTenants, resolveTenantMembership } from '@rental/platform';
 import { createLocation, deleteLocation, getLocation, listLocations, updateLocation } from './locations';
 import { acceptInvitation, createInvitation, createInvitations, findInvitation, listTeam, updateMember } from './team';
 import { getIntegrations, getMailCredentials, saveConnectStep } from './integrations';
-import {
-  activeImpersonation, endImpersonation, listPlatformOrgs, platformCloseOrg, platformCreateOrg, platformRestoreOrg,
-  platformSetStatus, platformUpdateOrg, purgeClosedWorkspaces, startImpersonation,
-} from './platform';
+import { endImpersonation, listPlatformOrgs, platformCloseOrg, platformCreateOrg, platformRestoreOrg, platformSetStatus, platformUpdateOrg, purgeClosedWorkspaces, startImpersonation } from './platform';
 import { nextDocumentNumber } from './orders';
 
 const app = createDb(process.env.DATABASE_URL!, { max: 4 });
