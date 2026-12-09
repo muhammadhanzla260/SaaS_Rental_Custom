@@ -1,3 +1,5 @@
+import { z } from 'zod';
+
 /**
  * Tenant theme (design system section 2). The org's brand colour replaces
  * --accent; status colours never change. Text on the accent is white or ink,
@@ -224,3 +226,25 @@ export function buildPalette(brandHex: string): ThemePalette {
   const c = checkAccent(HEX_RE.test(brandHex) ? brandHex : DEFAULT_ACCENT);
   return { light: map(t.light), dark: map(t.dark), warnings: c.level === 'fail' ? [c.message] : [] };
 }
+
+// --- logos (workspace brand) ------------------------------------------------------------
+
+export const LOGO_VARIANTS = ['main', 'icon', 'onDark'] as const;
+export type LogoVariant = (typeof LOGO_VARIANTS)[number];
+export const LOGO_VARIANT_LABELS: Record<LogoVariant, string> = { main: 'Main logo', icon: 'Square icon', onDark: 'On dark / colour' };
+
+export const logoAdjustSchema = z.object({
+  zoom: z.coerce.number().min(50).max(200).default(100),
+  x: z.coerce.number().min(-100).max(100).default(0),
+  y: z.coerce.number().min(-100).max(100).default(0),
+  padding: z.coerce.number().min(0).max(40).default(8),
+  background: z.enum(['none', 'white', 'brand', 'dark']).default('none'),
+  shape: z.enum(['square', 'rounded', 'circle']).default('rounded'),
+  rotate: z.coerce.number().int().min(-180).max(180).default(0),
+});
+export type LogoAdjust = z.infer<typeof logoAdjustSchema>;
+export const DEFAULT_LOGO_ADJUST: Record<LogoVariant, LogoAdjust> = {
+  main: logoAdjustSchema.parse({}),
+  icon: logoAdjustSchema.parse({ background: 'white', padding: 12 }),
+  onDark: logoAdjustSchema.parse({ background: 'dark' }),
+};

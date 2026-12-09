@@ -2,7 +2,7 @@ import { agreementSchema } from './agreement';
 import { paymentExtrasSchema } from './payment-options';
 import { messagingSettingsSchema } from './messaging';
 import { z } from 'zod';
-import { CORNERS, HEX_RE, checkAccent } from './theme';
+import { CORNERS, DEFAULT_LOGO_ADJUST, HEX_RE, checkAccent, logoAdjustSchema } from '@rental/kernel';
 import { isValidTimezone } from './regional';
 import { normalizePhone } from './phone';
 import { DEFAULT_PRICING_FORMULA, DEFAULT_SETUP_SURFACES } from './pricing';
@@ -143,25 +143,6 @@ export type ProfileStep = z.infer<typeof profileStepSchema>;
 
 // --- brand (onboarding 2 / Workspace · Brand & theme) ------------------------------------
 
-export const LOGO_VARIANTS = ['main', 'icon', 'onDark'] as const;
-export type LogoVariant = (typeof LOGO_VARIANTS)[number];
-export const LOGO_VARIANT_LABELS: Record<LogoVariant, string> = { main: 'Main logo', icon: 'Square icon', onDark: 'On dark / colour' };
-
-export const logoAdjustSchema = z.object({
-  zoom: z.coerce.number().min(50).max(200).default(100),
-  x: z.coerce.number().min(-100).max(100).default(0),
-  y: z.coerce.number().min(-100).max(100).default(0),
-  padding: z.coerce.number().min(0).max(40).default(8),
-  background: z.enum(['none', 'white', 'brand', 'dark']).default('none'),
-  shape: z.enum(['square', 'rounded', 'circle']).default('rounded'),
-  rotate: z.coerce.number().int().min(-180).max(180).default(0),
-});
-export type LogoAdjust = z.infer<typeof logoAdjustSchema>;
-export const DEFAULT_LOGO_ADJUST: Record<LogoVariant, LogoAdjust> = {
-  main: logoAdjustSchema.parse({}),
-  icon: logoAdjustSchema.parse({ background: 'white', padding: 12 }),
-  onDark: logoAdjustSchema.parse({ background: 'dark' }),
-};
 
 const accentHex = z
   .string()

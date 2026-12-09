@@ -2,7 +2,7 @@
 
 import { useRouter } from 'next/navigation';
 import { useState, useTransition, type FormEvent } from 'react';
-import { Button, Card, useToast } from '@/components/kit';
+import { Button, Card, useToast } from '@rental/ui';
 import { updateVehicleAction } from '@/server/actions/cars';
 import { VehicleFields, type VehicleFormValues } from '../../vehicle-form';
 

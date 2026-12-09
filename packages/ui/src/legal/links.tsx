@@ -1,5 +1,5 @@
 import Link from 'next/link';
-import { LEGAL } from '@/lib/legal';
+import { LEGAL } from './facts';
 
 export function LegalLinks({ terms = 'Terms', privacy = 'Privacy Policy' }: { terms?: string; privacy?: string }) {
   const cls = 'inline-flex min-h-11 items-center underline-offset-2 hover:underline';

@@ -4,7 +4,7 @@ import { useRouter } from 'next/navigation';
 import { Copy, Download, ShieldCheck, ShieldOff } from 'lucide-react';
 import { useMemo, useState, useTransition, type FormEvent } from 'react';
 import { renderSVG } from 'uqr';
-import { Button, Card, Field, Input, Notice, Pill, useToast } from '@/components/kit';
+import { Button, Card, Field, Input, Notice, Pill, useToast } from '@rental/ui';
 import { authClient } from '@/lib/auth-client';
 
 type Stage = 'idle' | 'password' | 'scan' | 'codes' | 'disable';

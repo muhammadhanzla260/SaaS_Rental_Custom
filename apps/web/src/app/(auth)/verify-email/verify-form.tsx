@@ -4,7 +4,7 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { ArrowRight, Mail } from 'lucide-react';
 import { useEffect, useRef, useState, useTransition } from 'react';
-import { Button, Field, Input, Notice } from '@/components/kit';
+import { Button, Field, Input, Notice } from '@rental/ui';
 import { fill, type AuthCopy } from '@/lib/auth-copy';
 import { authClient } from '@/lib/auth-client';
 import { resendCodeAction } from '@/server/actions/auth';

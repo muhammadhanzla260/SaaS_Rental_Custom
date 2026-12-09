@@ -1,6 +1,6 @@
 import type { Metadata, Viewport } from 'next';
 import { Bricolage_Grotesque, Geist, Geist_Mono } from 'next/font/google';
-import { ToastProvider } from '@/components/kit';
+import { ToastProvider } from '@rental/ui';
 import { MapboxTokenProvider } from '@/components/mapbox-token';
 import { ZodSetup } from '@/components/zod-setup';
 import { InlineScript } from '@/components/inline-script';

@@ -2,7 +2,7 @@
 
 import Link from 'next/link';
 import { useEffect, useState } from 'react';
-import { cx } from '@/components/kit';
+import { cx } from '@rental/ui';
 
 /**
  * Sign in / Create account, at the top of both forms, so an existing user never has to scroll past

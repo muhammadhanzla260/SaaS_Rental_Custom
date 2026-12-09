@@ -1,12 +1,13 @@
 import type { Metadata } from 'next';
 import { redirect } from 'next/navigation';
-import { can, createTranslator, FIELD_ROLES, mfaMode, mfaRequirement, ROLE_LABELS, SHELL_MESSAGES, textDirection, themeCss, type Corners } from '@rental/core';
+import { can, createTranslator, FIELD_ROLES, mfaMode, mfaRequirement, ROLE_LABELS, SHELL_MESSAGES, textDirection } from '@rental/core';
+import { themeCss, type Corners } from '@rental/kernel';
 import { listUserTenants } from '@rental/db';
 import { twoFactorEnabledFor } from '@rental/platform';
-import { AppShell } from '@/components/shell/app-shell';
+import { AppShell } from '@rental/ui/shell';
 import { LiveRefresh } from '@/components/shell/live-refresh';
 import { ORG_NAV, type NavGroup } from '@/components/shell/nav';
-import { TenantCard } from '@/components/shell/tenant-card';
+import { TenantCard } from '@rental/ui/shell';
 import { TenantThemeDefault } from '@/components/theme';
 import { ActivityMount } from '@/components/activity-mount';
 import { InlineScript } from '@/components/inline-script';

@@ -6,3 +6,4 @@ export * from './settings';
 export * from './snapshot';
 export * from './workspace-address';
 export * from './password';
+export * from './theme';

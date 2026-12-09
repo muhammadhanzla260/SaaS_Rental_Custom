@@ -1,6 +1,7 @@
 import type { Metadata } from 'next';
 import { redirect } from 'next/navigation';
-import { can, themeCss, type Corners } from '@rental/core';
+import { can } from '@rental/core';
+import { themeCss, type Corners } from '@rental/kernel';
 import { TenantThemeDefault } from '@/components/theme';
 import { InlineScript } from '@/components/inline-script';
 import { themeScript } from '@/lib/theme-script';

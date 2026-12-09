@@ -2,7 +2,7 @@ import { ChevronRight, Navigation, Star } from 'lucide-react';
 import Link from 'next/link';
 import { COACH_PHASES } from '@rental/core';
 import { coachHome } from '@rental/db';
-import { Card, Progress, Ring } from '@/components/kit';
+import { Card, Progress, Ring } from '@rental/ui';
 import { getTenantContext } from '@/server/context';
 import { db } from '@/server/db';
 import { activityText, ago, fmtTime } from './ui';

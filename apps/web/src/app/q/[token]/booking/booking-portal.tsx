@@ -3,7 +3,7 @@
 import { useRouter } from 'next/navigation';
 import { useState, useTransition } from 'react';
 import { DOC_LABELS, STATE_LABEL, type DocKind, type RequirementState } from '@rental/cars';
-import { Button, Card, Field, Input, Notice, Pill, useToast } from '@/components/kit';
+import { Button, Card, Field, Input, Notice, Pill, useToast } from '@rental/ui';
 import { SignaturePad } from '@/components/signature-pad';
 import { portalSignAction, portalUploadAction } from '@/server/actions/car-portal';
 

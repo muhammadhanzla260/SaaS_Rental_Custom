@@ -4,10 +4,12 @@ import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 import { LifeBuoy, LogOut, ShieldCheck, Menu, Moon, Search, Sun, X } from 'lucide-react';
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { authClient } from '@/lib/auth-client';
-import { Avatar, BrandMark, cx, PRODUCT_NAME } from '@/components/kit';
-import { ICONS, type NavGroup, type NavItem } from './nav';
-import { SupportContact } from './support';
+import { createAppAuthClient } from '@rental/auth/client';
+import { Avatar, BrandMark, cx, PRODUCT_NAME } from '../kit';
+import { ICONS, type ShellNavGroup as NavGroup, type ShellNavItem as NavItem } from './icons';
+import { SupportContact } from '../legal/support';
+
+const authClient = createAppAuthClient();
 
 type ShellCtx = { openNav: () => void };
 const ShellContext = createContext<ShellCtx>({ openNav: () => {} });
@@ -41,8 +43,8 @@ function isActive(path: string, base: string, item: NavItem) {
   const full = `${base}${item.href}`;
   if (item.href === '') return path === base || path === `${base}/`;
   if (path === full) return true;
-  if (item.id === 'pos') return false;
-  return path.startsWith(`${full}/`) && !(item.id === 'orders' && path === `${base}/orders/new`);
+  if (item.exact) return false;
+  return path.startsWith(`${full}/`) && !(item.exclude ?? []).some((x) => path === `${base}${x}` || path.startsWith(`${base}${x}/`));
 }
 
 const STYLE: Record<SidebarStyle, { panel: string; item: string; on: string; off: string; label: string; search: string; line: string; dot: string }> = {

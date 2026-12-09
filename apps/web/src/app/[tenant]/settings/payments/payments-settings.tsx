@@ -5,8 +5,8 @@ import { useRouter } from 'next/navigation';
 import { AlertTriangle, ArrowDown, ArrowUp, Check, CreditCard, Info, Plus, Trash2 } from 'lucide-react';
 import { useRef, useState, useTransition } from 'react';
 import { kindInfo, PAYMENT_KINDS, PAYMENT_PRESETS, type PaymentExtras, type PaymentKind } from '@rental/core';
-import { Button, Card, cx, Field, Input, Notice, PageTitle, Pill, Select, Textarea, Toggle, useToast } from '@/components/kit';
-import { PageBody, Topbar } from '@/components/shell/app-shell';
+import { Button, Card, cx, Field, Input, Notice, PageTitle, Pill, Select, Textarea, Toggle, useToast } from '@rental/ui';
+import { PageBody, Topbar } from '@rental/ui/shell';
 import { useConnectTab } from '@/components/use-connect-tab';
 import {
   applyPaymentPresetAction, deletePaymentOptionAction, disconnectStripeAction, reorderPaymentOptionsAction, savePaymentExtrasAction, savePaymentOptionAction, startStripeConnectAction,

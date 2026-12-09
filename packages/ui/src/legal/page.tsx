@@ -1,7 +1,7 @@
 import Link from 'next/link';
 import type { ReactNode } from 'react';
-import { Wordmark } from '@/components/kit';
-import { LEGAL } from '@/lib/legal';
+import { Wordmark } from '../kit';
+import { LEGAL } from './facts';
 import { LegalLinks } from './links';
 
 export type LegalSection = { id: string; title: string; body: ReactNode };

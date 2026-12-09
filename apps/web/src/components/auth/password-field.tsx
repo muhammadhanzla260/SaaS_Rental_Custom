@@ -2,7 +2,7 @@
 
 import { Check, Eye, EyeOff } from 'lucide-react';
 import { useId, useState } from 'react';
-import { cx, Input } from '@/components/kit';
+import { cx, Input } from '@rental/ui';
 import type { AuthCopy } from '@/lib/auth-copy';
 
 /** What a new password must have (sign-up and reset). Sign-in never checks these. */

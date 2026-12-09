@@ -6,8 +6,8 @@ import { LayoutGrid, List, Pencil, Plus, Search, Trash2 } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
 import { formatMoney, PRODUCT_KINDS } from '@rental/core';
 import { CATEGORY_COLORS, ProductArt, artOf, tintStyle, PRODUCT_ICON_PATHS } from '@/components/catalog/product-art';
-import { Button, Card, cx, Drawer, EmptyState, FilterChips, Input, LinkButton, Pill, Segmented, useToast } from '@/components/kit';
-import { PageBody, Topbar } from '@/components/shell/app-shell';
+import { Button, Card, cx, Drawer, EmptyState, FilterChips, Input, LinkButton, Pill, Segmented, useToast } from '@rental/ui';
+import { PageBody, Topbar } from '@rental/ui/shell';
 import { deleteCategoryAction, saveCategoryAction } from '@/server/actions/commerce';
 
 export type ProductCard = {

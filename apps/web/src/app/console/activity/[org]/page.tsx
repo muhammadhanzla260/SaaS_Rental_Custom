@@ -2,8 +2,8 @@ import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import { ROLE_LABELS, type Role } from '@rental/core';
 import { listPlatformActivity, listPlatformOrgs, platformActivityIssues, platformActivityPeople, type ActivityRow } from '@rental/db';
-import { Avatar, Card, CardHeader, FilterChips, Kpi, PageTitle, Pill, Tag, type Tone } from '@/components/kit';
-import { PageBody, Topbar } from '@/components/shell/app-shell';
+import { Avatar, Card, CardHeader, FilterChips, Kpi, PageTitle, Pill, Tag, type Tone } from '@rental/ui';
+import { PageBody, Topbar } from '@rental/ui/shell';
 import {
   dayKey, describeBrowser, describeMessage, formatDuration, KIND_FILTERS, KIND_LABEL, OUTCOME_LABEL, parseKind, parseRange, RANGES, sinceFor, successRate,
   type KindFilter, type RangeKey,

@@ -6,7 +6,7 @@ import { ArrowRight } from 'lucide-react';
 import { useState, useTransition, type FormEvent } from 'react';
 import { AuthTabs } from '@/components/auth/auth-tabs';
 import { PasswordField, passwordOk } from '@/components/auth/password-field';
-import { Button, Checkbox, cx, Field, Input, Notice } from '@/components/kit';
+import { Button, Checkbox, cx, Field, Input, Notice } from '@rental/ui';
 import { fill, type AuthCopy } from '@/lib/auth-copy';
 import { registerStartAction } from '@/server/actions/auth';
 

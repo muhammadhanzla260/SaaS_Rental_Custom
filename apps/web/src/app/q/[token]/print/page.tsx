@@ -1,5 +1,6 @@
 import { notFound } from 'next/navigation';
-import { agreementSections, checkAccent, formatMoney, formatPhone, policyText, resolveAgreement } from '@rental/core';
+import { agreementSections, formatMoney, formatPhone, policyText, resolveAgreement } from '@rental/core';
+import { checkAccent } from '@rental/kernel';
 import { quoteContext, resolveOrderToken, type QuoteContext } from '@rental/db';
 import { PrintShell } from '@/components/money/print-shell';
 import { INVOICE_KIND } from '@/lib/invoice-doc';

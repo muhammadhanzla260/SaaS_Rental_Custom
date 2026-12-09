@@ -9,8 +9,8 @@ import {
 } from '@rental/core';
 import {
   AffixInput, Avatar, Button, Card, Checkbox, cx, Drawer, Field, FilterChips, Input, Notice, PageTitle, Pill, Select, Tag, useToast,
-} from '@/components/kit';
-import { PageBody, Topbar } from '@/components/shell/app-shell';
+} from '@rental/ui';
+import { PageBody, Topbar } from '@rental/ui/shell';
 import { useForm } from '@/lib/form';
 import { inviteAction, resendInviteAction, revokeInviteAction, updateMemberAction } from '@/server/actions/settings';
 

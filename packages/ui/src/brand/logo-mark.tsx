@@ -1,5 +1,5 @@
 import type { CSSProperties } from 'react';
-import { checkAccent, initials, type LogoAdjust } from '@rental/core';
+import { checkAccent, initials, type LogoAdjust } from '@rental/kernel';
 
 /**
  * Renders one logo variant from the original upload plus its editor

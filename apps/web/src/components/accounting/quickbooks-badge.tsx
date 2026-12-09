@@ -1,6 +1,6 @@
 import Link from 'next/link';
 import { AlertTriangle, Check, Clock } from 'lucide-react';
-import { cx } from '@/components/kit';
+import { cx } from '@rental/ui';
 
 export type QuickBooksBadgeData = {
   environment: 'sandbox' | 'production'; remoteId: string | null; syncedAt: string | null; state: 'synced' | 'waiting' | 'failed' | 'not_sent'; error: string | null;

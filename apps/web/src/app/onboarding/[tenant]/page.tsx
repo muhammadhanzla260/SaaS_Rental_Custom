@@ -1,5 +1,5 @@
 import { notFound, redirect } from 'next/navigation';
-import { themeCss, type Corners } from '@rental/core';
+import { themeCss, type Corners } from '@rental/kernel';
 import { getIntegrations, listLocations, listTeam } from '@rental/db';
 import { fileUrl } from '@/lib/urls';
 import { getTenantContext } from '@/server/context';

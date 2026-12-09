@@ -4,7 +4,7 @@ import { useRouter } from 'next/navigation';
 import { useState } from 'react';
 import { PASSWORD_MIN } from '@rental/kernel';
 import { PasswordMeter } from '@/components/auth/password-meter';
-import { Button, Card, Input, useToast } from '@/components/kit';
+import { Button, Card, Input, useToast } from '@rental/ui';
 import { authClient } from '@/lib/auth-client';
 
 export function AccountActions() {

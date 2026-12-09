@@ -1,5 +1,5 @@
 import { notFound } from 'next/navigation';
-import { themeCss, type Corners } from '@rental/core';
+import { themeCss, type Corners } from '@rental/kernel';
 import { bookingLinkExpired, orderVertical, portalView } from '@rental/cars/server';
 import { resolveOrderToken } from '@rental/db';
 import { fileUrl } from '@/lib/urls';

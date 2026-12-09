@@ -8,7 +8,7 @@ import {
   coachPhase, formatMoney, formatPhone, phaseItems, type CoachPhaseKey, type CoachPhotoKind, type OrderSummary, type PhaseStatus,
 } from '@rental/core';
 import type { coachOrderDetail } from '@rental/db';
-import { Button, Card, cx, Field, Input, Notice, Segmented, Sheet, Textarea, useToast } from '@/components/kit';
+import { Button, Card, cx, Field, Input, Notice, Segmented, Sheet, Textarea, useToast } from '@rental/ui';
 import type { ActionResult } from '@/lib/result';
 import {
   arrivedAction, collectPaymentAction, enRouteAction, eventStartAction, removePhotoAction, savePhaseAction, trackingAction, uploadPhotoAction,

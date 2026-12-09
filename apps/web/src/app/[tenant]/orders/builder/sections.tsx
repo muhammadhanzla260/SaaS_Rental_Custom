@@ -12,7 +12,7 @@ import { initialsOf } from '@/components/customers/customer-profile';
 import { ProductArt } from '@/components/catalog/product-art';
 import { AddressBlock } from '@/components/fields/address';
 import { scope } from '@/components/fields/scope';
-import { AffixInput, Button, Card, Checkbox, cx, Field, FilterChips, Input, Notice, Select, Textarea, Toggle, useToast } from '@/components/kit';
+import { AffixInput, Button, Card, Checkbox, cx, Field, FilterChips, Input, Notice, Select, Textarea, Toggle, useToast } from '@rental/ui';
 import { uploadSetupMapAction } from '@/server/actions/commerce';
 import { addMinutes, durationLabel, locationOf, lockedFor, num, timeLabel } from './draft';
 import type { BuilderData, BuilderProduct, Draft, DraftLine } from './types';

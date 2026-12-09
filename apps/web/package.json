@@ -20,6 +20,7 @@
     "@rental/messaging": "workspace:*",
     "@rental/payments": "workspace:*",
     "@rental/platform": "workspace:*",
+    "@rental/ui": "workspace:*",
     "@stripe/react-stripe-js": "7.0.0",
     "@stripe/stripe-js": "10.1.0",
     "better-auth": "1.7.7",

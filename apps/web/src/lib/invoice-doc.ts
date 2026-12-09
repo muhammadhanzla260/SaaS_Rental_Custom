@@ -1,4 +1,5 @@
-import { checkAccent, depositStep, formatMoney, utcToWallTime } from '@rental/core';
+import { depositStep, formatMoney, utcToWallTime } from '@rental/core';
+import { checkAccent } from '@rental/kernel';
 import type { InvoiceDetail } from '@rental/db';
 import { orderSummaryRows, shortDay } from './order-summary';
 import { fileUrl } from './urls';

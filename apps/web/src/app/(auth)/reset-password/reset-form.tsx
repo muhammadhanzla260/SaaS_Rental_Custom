@@ -4,7 +4,7 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useState, useTransition } from 'react';
 import { PasswordField, passwordOk } from '@/components/auth/password-field';
-import { Button, Field, Notice } from '@/components/kit';
+import { Button, Field, Notice } from '@rental/ui';
 import type { AuthCopy } from '@/lib/auth-copy';
 import { authClient } from '@/lib/auth-client';
 

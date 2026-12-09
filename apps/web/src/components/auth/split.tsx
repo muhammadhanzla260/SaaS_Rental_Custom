@@ -1,8 +1,8 @@
 import Link from 'next/link';
 import type { ReactNode } from 'react';
-import { BrandMark, PRODUCT_NAME } from '@/components/kit';
+import { BrandMark, PRODUCT_NAME } from '@rental/ui';
 import type { AuthLang } from '@/lib/auth-copy';
-import { LegalLinks } from '@/components/legal/links';
+import { LegalLinks } from '@rental/ui/legal';
 import { AUTH_COPY } from '@/lib/auth-copy';
 import { LangSwitch } from './lang-switch';
 

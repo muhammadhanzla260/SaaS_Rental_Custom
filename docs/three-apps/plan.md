@@ -43,6 +43,9 @@ later, property Supabase + Vercel projects, DNS for property.renthatch.org.
 | S1-06 | (not in the plan) | `PASSWORD_MIN`, `passwordScore`, `PASSWORD_LABELS` moved to `@rental/kernel` | Auth and the events vertical both need the password rule; a vertical may not import auth. |
 | S1-06 | (not in the plan) | The sign-in step names live in `@rental/auth` (`describeAuthEvent`); the app stores them (`onEvent`) | Every app logs the same steps; where they are stored stays the app's. |
 | S1-06 | (not in the plan) | Deleted `registerSchema` from core | Unused (the register action has its own schema) and it defaulted the product to events, against the rule that the product is never guessed. |
+| S1-07 | (not in the plan) | Theme and logo helpers (`themeCss`, `checkAccent`, logo settings) moved from core to `@rental/kernel` | The shared kit, messaging and the events vertical all need them; a shared package may not import a vertical. |
+| S1-07 | Nav items from the app | The shell draws `ShellNavItem` (id, label, icon, href, `exact`, `exclude`); events adds permission, role and vertical and filters before passing | The shell had two events nav ids hard-coded; now no product logic is in it. |
+| S1-07 | (not in the plan) | Terms and privacy text in `@rental/ui/legal`; each app gives its own intro | One Rent Hatch company, one set of terms for every app. |
 | S2-01 | Local database `rental_property` | Local database `rental_apps_property` | `rental_property` on the shared local Postgres belongs to the property worktree (~/Rental_property); hosted it is its own Supabase project, unaffected. |
 | S6-03 | Separate secrets per app | Plus two guards: `RH_APP` names the app (each app file sets it; `@rental/platform-db/env` loads `.env` or `.env.<app>`, and `assertApp` refuses a mismatch, also a file that names another app); the migrator refuses a database that holds another product's journal | A wrong env file or DATABASE_URL_OWNER can never migrate or run against another product's database (tested: env.test.ts, baseline.test.ts). |
 
@@ -70,7 +73,7 @@ Until S1-09, `packages/core` and `packages/db` count as the events vertical.
 - [x] S1-04 `packages/platform`: services (ledger, outbox, approvals, settings, jobs, webhooks, identity, documents, audit, throttle, health, errors; every caller imports `@rental/platform` directly, no re-export left in `@rental/db`)
 - [x] S1-05 `packages/edge`: the guard (path classes, rate limits, CSP, client address) and `createProxy(routes)`; each app passes its own routes, workspace-address rules in `@rental/kernel`
 - [x] S1-06 `packages/auth`: `createAuth({ product, baseURL, secret, cookiePrefix, db, mail, onEvent })` and `createAppAuthClient()`; the events app keeps better-auth's cookie names (Set-Cookie before/after in `docs/qa/three-apps/S1-06/`), every other app sets its own prefix and secret (A8); the proxy reads the same prefix
-- [ ] S1-07 `packages/ui`
+- [x] S1-07 `packages/ui`: kit, shell (side nav, palette, workspace card, logo mark), legal pages, tokens (`@rental/ui/styles.css`), product colours by `data-product`
 - [ ] S1-08 Messaging and payments take slots; Stripe ignores unknown Connect accounts
 - [ ] S1-09 `packages/verticals/events`
 - [ ] S1-10 Rename apps/web → apps/events, apps/worker → apps/events-worker (Vercel/Railway settings: **owner**)

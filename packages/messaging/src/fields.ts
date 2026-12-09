@@ -1,6 +1,5 @@
-import {
-  checkAccent, emailBlocks, formatMoney, formatPhone, parsePreferences, utcToWallTime, type EmailBrand, type EmailData, type EmailSummary, type FieldValues, type MessageType,
-} from '@rental/core';
+import { emailBlocks, formatMoney, formatPhone, parsePreferences, utcToWallTime, type EmailBrand, type EmailData, type EmailSummary, type FieldValues, type MessageType } from '@rental/core';
+import { checkAccent } from '@rental/kernel';
 import type { MessageContext } from '@rental/db';
 
 export const appBase = () => (process.env.APP_URL || process.env.BETTER_AUTH_URL || 'http://localhost:3000').replace(/\/$/, '');

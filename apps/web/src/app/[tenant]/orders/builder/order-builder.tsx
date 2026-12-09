@@ -7,9 +7,9 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { bookingRequirements, formatEventTime, formatMoney, ORDER_STATUS, SERVICE_MODES, type OrderStatus } from '@rental/core';
 import type { Availability } from '@rental/db';
 import { CustomerFormDrawer } from '@/components/customers/customer-form';
-import { Button, cx, Input, Notice, Pill, SaveBar, Select, useToast } from '@/components/kit';
+import { Button, cx, Input, Notice, Pill, SaveBar, Select, useToast } from '@rental/ui';
 import { redeemGiftCardAction } from '@/server/actions/gift-cards';
-import { PageBody, Topbar } from '@/components/shell/app-shell';
+import { PageBody, Topbar } from '@rental/ui/shell';
 import {
   availabilityAction, duplicateOrderAction, getCustomerAction, resolveOverpaymentAction, saveCustomerAddressAction, saveOrderAction,
   transitionOrderAction, travelForOrderAction, usableCreditsAction, validateCouponAction,

@@ -1,4 +1,4 @@
-import { LEGAL } from '@/lib/legal';
+import { LEGAL } from './facts';
 
 /** How a signed-in person reaches Rent Hatch support. The address and number are shown, not hidden behind a link. */
 export function SupportContact({ className = 'underline' }: { className?: string }) {

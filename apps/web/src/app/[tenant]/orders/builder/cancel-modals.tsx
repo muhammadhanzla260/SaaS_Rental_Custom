@@ -3,7 +3,7 @@
 import { Check, CloudRain, CreditCard, Gift, Wallet, X } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
 import { addDays, CANCEL_REASONS, wallTimeToUtc } from '@rental/core';
-import { Button, cx, Field, Input, Modal, Notice, Select, Spinner, Textarea, Toggle } from '@/components/kit';
+import { Button, cx, Field, Input, Modal, Notice, Select, Spinner, Textarea, Toggle } from '@rental/ui';
 import { availabilityAction, cancelOrderAction, rescheduleOrderAction } from '@/server/actions/commerce';
 
 type Outcome = 'wallet' | 'refund' | 'rain_check';

@@ -13,6 +13,7 @@
   "dependencies": {
     "@rental/core": "workspace:*",
     "@rental/db": "workspace:*",
+    "@rental/kernel": "workspace:*",
     "drizzle-orm": "0.45.4",
     "nodemailer": "10.1.7"
   },

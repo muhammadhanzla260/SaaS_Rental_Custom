@@ -5,21 +5,19 @@ import { useRouter } from 'next/navigation';
 import { ArrowRight, MapPin, Plus, Trash2 } from 'lucide-react';
 import { useEffect, useMemo, useState, type CSSProperties, type ReactNode } from 'react';
 import { z } from 'zod';
-import {
-  agreementSchema, agreementSections, bookingDefaultsSchema, brandStepSchema, checkAccent, orderSummary, paymentAccountSchema, PRICE_PARTS, CURRENCIES, profileStepSchema, themeStyle,
-  type Agreement, type BookingDefaults, type BrandSettings, type Corners, type PricePart, type PricingFormula,
-} from '@rental/core';
+import { agreementSchema, agreementSections, bookingDefaultsSchema, brandStepSchema, orderSummary, paymentAccountSchema, PRICE_PARTS, CURRENCIES, profileStepSchema, type Agreement, type BookingDefaults, type BrandSettings, type PricePart, type PricingFormula } from '@rental/core';
+import { checkAccent, themeStyle, type Corners } from '@rental/kernel';
 import {
   AffixInput, Button, Card, cx, Field, Input, Notice, PageTitle, Pill, SaveBar, Segmented, Select, Slider, Tabs, Textarea, Toggle, useToast,
-} from '@/components/kit';
+} from '@rental/ui';
 import { LogoEditor, type LogoValue } from '@/components/brand/logo-editor';
-import { logoImgStyle } from '@/components/brand/logo-mark';
+import { logoImgStyle } from '@rental/ui/shell';
 import { ThemePicker } from '@/components/brand/theme-picker';
 import { AddressBlock } from '@/components/fields/address';
 import { scope } from '@/components/fields/scope';
 import { localTime, TimezoneSelect } from '@/components/fields/timezone-select';
 import { PaymentFields, type ConnectDraft } from '@/components/settings/connect-fields';
-import { PageBody, Topbar } from '@/components/shell/app-shell';
+import { PageBody, Topbar } from '@rental/ui/shell';
 import { useForm } from '@/lib/form';
 import { zodFieldErrors } from '@/lib/result';
 import { saveAgreementAction, saveBrandAction, saveBusinessProfileAction, savePaymentsAction, saveRentalRulesAction } from '@/server/actions/settings';

@@ -2,7 +2,7 @@
 
 import { useRouter } from 'next/navigation';
 import { useState, useTransition } from 'react';
-import { Button, Field, Modal, Notice, Textarea, useToast } from '@/components/kit';
+import { Button, Field, Modal, Notice, Textarea, useToast } from '@rental/ui';
 import { cancelReservationAction, confirmReservationAction } from '@/server/actions/cars';
 
 export function ReservationActions({ slug, id, canConfirm, canCancel, holdExpiresAt }: { slug: string; id: string; canConfirm: boolean; canCancel: boolean; holdExpiresAt: string | null }) {

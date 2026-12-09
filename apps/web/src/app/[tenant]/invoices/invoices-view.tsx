@@ -7,8 +7,8 @@ import { useEffect, useRef, useState, useTransition } from 'react';
 import { InvoiceDocument } from '@/components/money/invoice-doc';
 import {
   Button, Card, cx, Drawer, EmptyState, Field, FilterChips, Input, Kpi, Modal, Notice, Pill, Select, Spinner, Tabs, Toggle, useToast,
-} from '@/components/kit';
-import { PageBody, Topbar } from '@/components/shell/app-shell';
+} from '@rental/ui';
+import { PageBody, Topbar } from '@rental/ui/shell';
 import type { InvoiceDocData } from '@/lib/invoice-doc';
 import { emailInvoiceAction, quoteLinkAction, recordInvoicePaymentAction, setAutoChargeAction } from '@/server/actions/money';
 

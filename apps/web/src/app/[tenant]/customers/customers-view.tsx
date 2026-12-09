@@ -8,8 +8,8 @@ import { formatMoney, formatPhone } from '@rental/core';
 import type { CustomerProfile } from '@rental/db';
 import { CustomerFormDrawer, customerDraft, type CustomerDraft } from '@/components/customers/customer-form';
 import { CustomerProfilePanel, CustomerTags, initialsOf } from '@/components/customers/customer-profile';
-import { Button, Card, cx, Drawer, EmptyState, FilterChips, Input, Spinner } from '@/components/kit';
-import { PageBody, Topbar } from '@/components/shell/app-shell';
+import { Button, Card, cx, Drawer, EmptyState, FilterChips, Input, Spinner } from '@rental/ui';
+import { PageBody, Topbar } from '@rental/ui/shell';
 import { ImportCustomersModal } from './import-modal';
 
 type Row = {

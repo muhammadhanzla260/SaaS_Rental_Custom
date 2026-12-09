@@ -3,7 +3,7 @@
 import { ShareLink } from '@/components/share-link';
 import { useRouter } from 'next/navigation';
 import { useState, useTransition } from 'react';
-import { Button, Card, CardHeader, Field, Input, Modal, Notice, Pill, useToast } from '@/components/kit';
+import { Button, Card, CardHeader, Field, Input, Modal, Notice, Pill, useToast } from '@rental/ui';
 import { SignaturePad } from '@/components/signature-pad';
 import { customerLinkAction, signAtCounterAction } from '@/server/actions/car-portal';
 

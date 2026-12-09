@@ -3,7 +3,7 @@ import { ArrowLeft } from 'lucide-react';
 import { mfaMode, mfaRequirement, safeNextPath, type Role } from '@rental/core';
 import { listUserTenants } from '@rental/db';
 import { twoFactorEnabledFor } from '@rental/platform';
-import { Wordmark } from '@/components/kit';
+import { Wordmark } from '@rental/ui';
 import { requireUser } from '@/server/context';
 import { db } from '@/server/db';
 import { SecurityView } from './security-view';

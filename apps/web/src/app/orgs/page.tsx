@@ -3,7 +3,7 @@ import { redirect } from 'next/navigation';
 import { ChevronRight, Plus } from 'lucide-react';
 import { ROLE_LABELS, type Role } from '@rental/core';
 import { isPlatformAdmin, listUserTenants } from '@rental/db';
-import { Avatar, Pill, Wordmark } from '@/components/kit';
+import { Avatar, Pill, Wordmark } from '@rental/ui';
 import { fileUrl } from '@/lib/urls';
 import { requireUser } from '@/server/context';
 import { AccountSwitch } from './account-switch';

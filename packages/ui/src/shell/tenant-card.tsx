@@ -1,8 +1,8 @@
 import Link from 'next/link';
 import { ChevronsUpDown } from 'lucide-react';
-import { cx } from '@/components/kit';
-import { LogoMark } from '@/components/brand/logo-mark';
-import type { LogoAdjust } from '@rental/core';
+import { cx } from '../kit';
+import { LogoMark } from '../brand/logo-mark';
+import type { LogoAdjust } from '@rental/kernel';
 
 /** Tenant card at the top of the sidebar ("Freedom Fun USA · Owner · 4 locations"). */
 export function TenantCard({

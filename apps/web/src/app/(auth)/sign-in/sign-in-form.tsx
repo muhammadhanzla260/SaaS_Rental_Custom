@@ -7,7 +7,7 @@ import { useEffect, useState, useTransition, type FormEvent } from 'react';
 import { safeNextPath } from '@rental/core';
 import { AuthTabs } from '@/components/auth/auth-tabs';
 import { PasswordField } from '@/components/auth/password-field';
-import { Button, Field, Input, Notice } from '@/components/kit';
+import { Button, Field, Input, Notice } from '@rental/ui';
 import { fill, type AuthCopy } from '@/lib/auth-copy';
 import { authClient } from '@/lib/auth-client';
 import { landingAction } from '@/server/actions/auth';
