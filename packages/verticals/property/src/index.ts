@@ -4,3 +4,4 @@
  * It imports the kernel, platform contracts and platform-db only, never another vertical.
  */
 export { propertyMigrations, PROPERTY_SCHEMAS } from './migrations';
+export * from './permissions';

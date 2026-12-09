@@ -20,7 +20,8 @@
     "seed:demo": "pnpm --filter @rental/db exec tsx ../../apps/web/scripts/seed-demo.ts",
     "site": "turbo run dev --filter=@rental/site",
     "site:build": "turbo run build --filter=@rental/site",
-    "deps:check": "node scripts/lint-boundaries.mjs"
+    "deps:check": "node scripts/lint-boundaries.mjs",
+    "dev:property": "turbo run dev --filter=@rental/property-app"
   },
   "devDependencies": {
     "turbo": "2.11.7",

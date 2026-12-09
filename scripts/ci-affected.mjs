@@ -13,7 +13,7 @@ import { execFileSync, execSync } from 'node:child_process';
 export const JOBS = {
   events: ['@rental/web', '@rental/worker'],
   site: ['@rental/site'],
-  property: ['@rental/property'],
+  property: ['@rental/property', '@rental/property-app'],
   // Platform migrations are checked against every product folder in one job.
   platform: ['@rental/platform-db'],
 };

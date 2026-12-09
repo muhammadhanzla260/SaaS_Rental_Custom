@@ -225,7 +225,7 @@ jobs:
 
   # The property app (docs/three-apps/plan.md S2): its own database, migrated from zero, then its packages.
   property:
-    name: Property app (migrations, typecheck, tests)
+    name: Property app (migrations, typecheck, tests, browser checks)
     needs: [changes, rules]
     if: needs.changes.outputs.property == 'true'
     runs-on: ubuntu-latest
@@ -246,6 +246,9 @@ jobs:
       DATABASE_URL: postgres://rental_app:ci_app_password@localhost:5432/rental_property
       APP_DB_PASSWORD: ci_app_password
       APP_ENCRYPTION_KEY: AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA
+      BETTER_AUTH_SECRET: ci-only-property-secret-not-used-anywhere-else-01234
+      BETTER_AUTH_URL: http://localhost:3002
+      MESSAGING_DELIVERY: outbox
     steps:
       - uses: actions/checkout@v4
       - uses: pnpm/action-setup@v4
@@ -262,6 +265,22 @@ jobs:
         run: |
           pnpm exec turbo run typecheck --filter=@rental/property...
           pnpm exec turbo run test --concurrency=1 --filter=@rental/property...
+      - run: pnpm --filter @rental/property-app build
+      - name: Start the property app
+        run: |
+          pnpm --filter @rental/property-app start > property.log 2>&1 &
+          npx --yes wait-on@8.0.3 http://localhost:3002/sign-in --timeout 120000
+      - uses: browser-actions/setup-chrome@v1
+        id: chrome
+      - name: Browser checks
+        env:
+          CHROME_PATH: ${{ steps.chrome.outputs.chrome-path }}
+          E2E_BASE_URL: http://localhost:3002
+        run: |
+          cd apps/property
+          node scripts/e2e-p1-signup.mjs
+      - if: failure()
+        run: tail -200 property.log
 
   site:
     name: Marketing site (typecheck, tests, build)

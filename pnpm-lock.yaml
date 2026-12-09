@@ -116,6 +116,82 @@ importers:
         specifier: 5.9.3
         version: 5.9.3
 
+  apps/property:
+    dependencies:
+      '@rental/auth':
+        specifier: workspace:*
+        version: link:../../packages/auth
+      '@rental/edge':
+        specifier: workspace:*
+        version: link:../../packages/edge
+      '@rental/kernel':
+        specifier: workspace:*
+        version: link:../../packages/kernel
+      '@rental/messaging':
+        specifier: workspace:*
+        version: link:../../packages/messaging
+      '@rental/platform':
+        specifier: workspace:*
+        version: link:../../packages/platform
+      '@rental/platform-db':
+        specifier: workspace:*
+        version: link:../../packages/platform-db
+      '@rental/property':
+        specifier: workspace:*
+        version: link:../../packages/verticals/property
+      '@rental/ui':
+        specifier: workspace:*
+        version: link:../../packages/ui
+      better-auth:
+        specifier: 1.7.7
+        version: 1.7.7(drizzle-kit@0.31.11)(drizzle-orm@0.45.4(@types/pg@8.23.1)(kysely@0.29.7)(pg@8.23.1)(postgres@3.4.9))(next@16.4.6(@types/node@24.19.2)(react-dom@19.3.0(react@19.3.0))(react@19.3.0))(pg@8.23.1)(react-dom@19.3.0(react@19.3.0))(react@19.3.0)(vitest@5.0.3(@types/node@24.19.2)(vite@8.3.5(@types/node@24.19.2)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15)(yaml@2.9.1)))
+      dotenv:
+        specifier: 18.0.6
+        version: 18.0.6
+      lucide-react:
+        specifier: 1.53.0
+        version: 1.53.0(@types/react@19.3.0)(react@19.3.0)
+      next:
+        specifier: 16.4.6
+        version: 16.4.6(@types/node@24.19.2)(react-dom@19.3.0(react@19.3.0))(react@19.3.0)
+      nodemailer:
+        specifier: 10.1.7
+        version: 10.1.7
+      react:
+        specifier: 19.3.0
+        version: 19.3.0
+      react-dom:
+        specifier: 19.3.0
+        version: 19.3.0(react@19.3.0)
+      server-only:
+        specifier: 0.0.1
+        version: 0.0.1
+      zod:
+        specifier: 4.6.7
+        version: 4.6.7
+    devDependencies:
+      '@tailwindcss/postcss':
+        specifier: 4.3.3
+        version: 4.3.3
+      '@types/node':
+        specifier: 24.19.2
+        version: 24.19.2
+      '@types/react':
+        specifier: 19.3.0
+        version: 19.3.0
+      '@types/react-dom':
+        specifier: 19.3.0
+        version: 19.3.0(@types/react@19.3.0)
+      puppeteer-core:
+        specifier: 25.13.0
+        version: 25.13.0
+      tailwindcss:
+        specifier: 4.3.3
+        version: 4.3.3
+      typescript:
+        specifier: 5.9.3
+        version: 5.9.3
+
   apps/site:
     dependencies:
       '@astrojs/sitemap':
