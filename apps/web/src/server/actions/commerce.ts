@@ -15,7 +15,6 @@ import { readUpload, run } from './run';
 import { dispatchOrder } from '@rental/messaging';
 import { chargeSavedCardForOrder, finishStaffCardPayment, refundToCards, startStaffCardPayment, type StaffCardResult } from '@rental/payments';
 import { IMAGE_MAX_BYTES, IMAGE_MIME, listMessages } from '@rental/db';
-import { createCustomer } from '@rental/platform';
 
 const refresh = (slug: string) => revalidatePath(`/${slug}`, 'layout');
 const uuid = z.string().uuid();
