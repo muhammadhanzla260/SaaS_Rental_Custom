@@ -718,9 +718,18 @@ importers:
       '@rental/platform-db':
         specifier: workspace:*
         version: link:../../platform-db
+      drizzle-orm:
+        specifier: 0.45.4
+        version: 0.45.4(@types/pg@8.23.1)(kysely@0.29.7)(pg@8.23.1)(postgres@3.4.9)
       postgres:
         specifier: 3.4.9
         version: 3.4.9
+      stripe:
+        specifier: 23.0.1
+        version: 23.0.1(@types/node@24.19.2)
+      zod:
+        specifier: 4.6.7
+        version: 4.6.7
     devDependencies:
       '@types/node':
         specifier: 24.19.2

@@ -7,10 +7,10 @@ export type DbOf<S extends Record<string, unknown>> = PostgresJsDatabase<S>;
 export type AnyDb = PostgresJsDatabase<any>;
 export type TxOf<D extends AnyDb> = Parameters<Parameters<D['transaction']>[0]>[0];
 
-export function createDb<S extends Record<string, unknown>>(url: string, schema: S, options: { max?: number } = {}) {
+export function createDb<S extends Record<string, unknown>>(url: string, schema: S, options: { max?: number; connection?: Record<string, string> } = {}) {
   if (!url) throw new Error('Database URL is not set. Copy .env.example to .env.');
   // prepare:false keeps us compatible with pooled (PgBouncer) endpoints.
-  const client = postgres(url, { prepare: false, max: options.max ?? 10, idle_timeout: 20 });
+  const client = postgres(url, { prepare: false, max: options.max ?? 10, idle_timeout: 20, ...(options.connection ? { connection: options.connection } : {}) });
   return { db: drizzle(client, { schema }), client };
 }
 

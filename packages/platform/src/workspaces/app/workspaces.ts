@@ -63,6 +63,8 @@ export type NewWorkspace = {
   settings: unknown;
   plan?: 'starter' | 'growth' | 'scale';
   status?: 'trial' | 'active' | 'past_due';
+  /** Which product the workspace runs (the database default is events). */
+  verticals?: ('events' | 'cars' | 'property')[];
 };
 
 /**
@@ -89,6 +91,7 @@ export async function insertWorkspace(db: Db, owner: { userId: string; ip?: stri
         currency: input.currency,
         locale: input.locale,
         settings: input.settings,
+        ...(input.verticals ? { verticals: input.verticals } : {}),
       })
       .returning();
     if (!tenant) throw new Error('Tenant insert returned nothing');

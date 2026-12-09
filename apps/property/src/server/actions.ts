@@ -62,7 +62,7 @@ export async function createWorkspaceAction(input: unknown): Promise<AuthActionR
   const c = COUNTRIES.find((x) => x.code === v.country)!;
   try {
     const t = await insertWorkspace(db, { userId: session.user.id, ip: await clientIp() }, {
-      slug: v.slug, name: v.name, country: c.code, timezone: v.timezone, currency: c.currency, locale: c.locale, settings: {},
+      slug: v.slug, name: v.name, country: c.code, timezone: v.timezone, currency: c.currency, locale: c.locale, settings: {}, verticals: ['property'],
     });
     forgetNoAccess(session.user.id);
     return { ok: true, data: { href: `/${t.slug}` } };

@@ -49,7 +49,7 @@ export const tenants = pgTable(
     currency: text('currency').notNull().default('USD'),
     locale: text('locale').notNull().default('en-US'),
     /** Verticals this workspace runs (C1): events, cars. */
-    verticals: text('verticals').array().$type<('events' | 'cars')[]>().notNull().default(sql`'{events}'`),
+    verticals: text('verticals').array().$type<('events' | 'cars' | 'property')[]>().notNull().default(sql`'{events}'`),
     // Everything else (formats, booking defaults, hours, numbering, communication)
     settings: jsonb('settings').notNull().default({}),
     onboardedAt: timestamp('onboarded_at', { withTimezone: true }),
