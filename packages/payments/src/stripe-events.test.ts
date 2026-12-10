@@ -8,11 +8,10 @@ import { resolve } from 'node:path';
 import { sql } from 'drizzle-orm';
 import Stripe from 'stripe';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { customerSchema, orderSchema, parsePreferences, productSchema } from '@rental/core';
-import {
-  createCustomer, createDb, createOrder, createProduct, getIntegrations, getOrder, listLocations, recordPayment, savePaymentAccount, schema, setupOrganization,
-  stripeAccountSecrets, stripeWebhookTarget,
-} from '@rental/db';
+import { orderSchema, parsePreferences, productSchema } from '@rental/core';
+import { customerSchema } from '@rental/kernel';
+import { createDb, createOrder, createProduct, getIntegrations, getOrder, listLocations, recordPayment, savePaymentAccount, schema, setupOrganization, stripeAccountSecrets, stripeWebhookTarget } from '@rental/db';
+import { createCustomer } from '@rental/platform';
 import { handleStripeEvent, StripeSignatureError, verifyStripeEvent } from './stripe-events';
 
 // Same .env as the other database tests; variables already set (a test database) win.

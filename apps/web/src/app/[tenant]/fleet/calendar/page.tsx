@@ -2,7 +2,7 @@ import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import { utcToWallTime } from '@rental/core';
 import { classCalendar, listClasses } from '@rental/cars/server';
-import { Card, PageTitle } from '@/components/kit';
+import { Card, PageTitle } from '@rental/ui';
 import { db } from '@/server/db';
 import { pageContext } from '@/server/guards';
 

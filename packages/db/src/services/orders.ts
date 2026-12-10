@@ -9,11 +9,10 @@ import {
   coupons, creditApplications, credits, customers, invoices, locations, memberships, orderLines, orderVersions, orders, payments, productLocationPrices,
   products, refunds, reservations, taxRates, users,
 } from '../schema';
-import { audit, type Actor } from './audit';
+import { type Actor, audit, OrgError } from '@rental/platform';
 import { pricingOf, type LocationPrice } from './catalog';
 import { usableCreditsTx } from './customers';
 import { localToday } from './clock';
-import { OrgError } from './errors';
 import { restoreGiftCardTx } from './gift-cards';
 import { settlePromiseTx } from './payment-options';
 import { enqueueOfficeAlert, enqueueOrderMessage, enqueuePaymentConfirmation, ensureOrderToken, planOrderMessages } from './messaging';

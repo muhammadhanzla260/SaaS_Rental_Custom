@@ -3,7 +3,7 @@
 import { Camera, ImagePlus, Star, Trash2 } from 'lucide-react';
 import { useRouter } from 'next/navigation';
 import { useRef, useTransition } from 'react';
-import { Button, Card, CardHeader, useToast } from '@/components/kit';
+import { Button, Card, CardHeader, useToast } from '@rental/ui';
 import { fileUrl } from '@/lib/urls';
 import { addVehiclePhotosAction, coverVehiclePhotoAction, removeVehiclePhotoAction, useAsModelPhotoAction } from '@/server/actions/cars';
 

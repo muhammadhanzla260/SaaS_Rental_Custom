@@ -2,9 +2,9 @@ import { agreementSchema } from './agreement';
 import { paymentExtrasSchema } from './payment-options';
 import { messagingSettingsSchema } from './messaging';
 import { z } from 'zod';
-import { CORNERS, HEX_RE, checkAccent } from './theme';
+import { CORNERS, DEFAULT_LOGO_ADJUST, HEX_RE, checkAccent, logoAdjustSchema } from '@rental/kernel';
 import { isValidTimezone } from './regional';
-import { normalizePhone } from './phone';
+import { addressSchema, normalizePhone, zOptionalText as optionalText } from '@rental/kernel';
 import { DEFAULT_PRICING_FORMULA, DEFAULT_SETUP_SURFACES } from './pricing';
 
 /**
@@ -15,10 +15,6 @@ import { DEFAULT_PRICING_FORMULA, DEFAULT_SETUP_SURFACES } from './pricing';
  */
 
 const trimmed = (max: number) => z.string().trim().max(max);
-const optionalText = (max: number) =>
-  trimmed(max)
-    .transform((v) => (v ? v : undefined))
-    .optional();
 const optionalEmail = z.union([z.literal(''), z.email('Enter a valid email address.')]).optional().transform((v) => v || undefined);
 const optionalUrl = z
   .union([z.literal(''), z.url('Enter a full web address, like https://example.com')])
@@ -27,9 +23,8 @@ const optionalUrl = z
 
 // --- workspace address (slug) ---------------------------------------------------
 
-import { RESERVED_SLUGS, SLUG_RE } from './edge';
+import { RESERVED_SLUGS, SLUG_RE } from '@rental/kernel';
 
-export { RESERVED_SLUGS, SLUG_RE };
 
 export function slugify(name: string): string {
   return name
@@ -51,18 +46,6 @@ export const slugSchema = z
   .refine((s) => !RESERVED_SLUGS.has(s), 'This address is reserved. Pick another one.');
 
 // --- addresses and phones ----------------------------------------------------------
-
-export const addressSchema = z.object({
-  line1: optionalText(200),
-  line2: optionalText(200),
-  city: optionalText(120),
-  region: optionalText(120),
-  postalCode: optionalText(20),
-  country: z.string().length(2).toUpperCase().default('US'),
-  lat: z.coerce.number().min(-90).max(90).optional(),
-  lng: z.coerce.number().min(-180).max(180).optional(),
-});
-export type Address = z.infer<typeof addressSchema>;
 
 const phoneField = (country: string) =>
   z
@@ -90,32 +73,7 @@ export const SIGNUP_COUNTRIES = [
   { code: 'OM', name: 'Oman' },
 ] as const;
 
-export const PASSWORD_MIN = 8;
 
-export const registerSchema = z.object({
-  businessName: trimmed(120).min(2, 'Enter your business name.'),
-  slug: slugSchema,
-  ownerName: trimmed(120).min(2, 'Enter your name.'),
-  country: z.enum(SIGNUP_COUNTRIES.map((c) => c.code) as [string, ...string[]]),
-  email: z.email('Enter a valid work email.'),
-  password: z.string().min(PASSWORD_MIN, `Use at least ${PASSWORD_MIN} characters.`).max(128),
-  acceptTerms: z.literal(true, { error: 'Please agree to the Terms and Privacy Policy.' }),
-  /** The browser's time zone: used until the first location's map pin sets it. */
-  deviceTimezone: z.string().optional(),
-  /** What the business rents: a car rental workspace starts with its country's car setup. */
-  rents: z.enum(['events', 'cars']).default('events'),
-});
-export type RegisterInput = z.infer<typeof registerSchema>;
-
-/** Password strength for the meter under the field (design: 4 segments). */
-export function passwordScore(pw: string): 0 | 1 | 2 | 3 | 4 {
-  if (!pw) return 0;
-  return ((pw.length >= PASSWORD_MIN ? 1 : 0) +
-    (/[A-Z]/.test(pw) ? 1 : 0) +
-    (/[0-9]/.test(pw) ? 1 : 0) +
-    (/[^A-Za-z0-9]/.test(pw) || pw.length >= 14 ? 1 : 0)) as 0 | 1 | 2 | 3 | 4;
-}
-export const PASSWORD_LABELS = ['Too short', 'Weak', 'Okay', 'Good', 'Strong'] as const;
 
 // --- business profile (onboarding 1 / Workspace · Business profile) ------------------
 
@@ -169,25 +127,6 @@ export type ProfileStep = z.infer<typeof profileStepSchema>;
 
 // --- brand (onboarding 2 / Workspace · Brand & theme) ------------------------------------
 
-export const LOGO_VARIANTS = ['main', 'icon', 'onDark'] as const;
-export type LogoVariant = (typeof LOGO_VARIANTS)[number];
-export const LOGO_VARIANT_LABELS: Record<LogoVariant, string> = { main: 'Main logo', icon: 'Square icon', onDark: 'On dark / colour' };
-
-export const logoAdjustSchema = z.object({
-  zoom: z.coerce.number().min(50).max(200).default(100),
-  x: z.coerce.number().min(-100).max(100).default(0),
-  y: z.coerce.number().min(-100).max(100).default(0),
-  padding: z.coerce.number().min(0).max(40).default(8),
-  background: z.enum(['none', 'white', 'brand', 'dark']).default('none'),
-  shape: z.enum(['square', 'rounded', 'circle']).default('rounded'),
-  rotate: z.coerce.number().int().min(-180).max(180).default(0),
-});
-export type LogoAdjust = z.infer<typeof logoAdjustSchema>;
-export const DEFAULT_LOGO_ADJUST: Record<LogoVariant, LogoAdjust> = {
-  main: logoAdjustSchema.parse({}),
-  icon: logoAdjustSchema.parse({ background: 'white', padding: 12 }),
-  onDark: logoAdjustSchema.parse({ background: 'dark' }),
-};
 
 const accentHex = z
   .string()

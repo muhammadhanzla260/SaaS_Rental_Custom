@@ -4,7 +4,7 @@ import Link from 'next/link';
 import { useState } from 'react';
 import { Copy } from 'lucide-react';
 import { MANUAL_METHODS } from '@rental/core';
-import { Button, Card, cx, Pill, useToast } from '@/components/kit';
+import { Button, Card, cx, Pill, useToast } from '@rental/ui';
 import { timeAgo } from '@/lib/audit-text';
 import { INVOICE_KIND } from '@/lib/invoice-doc';
 import { shortDay } from '@/lib/order-summary';

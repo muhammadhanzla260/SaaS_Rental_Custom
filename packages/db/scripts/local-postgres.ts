@@ -4,7 +4,7 @@
  */
 import { existsSync, mkdirSync, readdirSync, writeFileSync } from 'node:fs';
 import { resolve } from 'node:path';
-import { repoRoot } from './env';
+import { repoRoot } from '@rental/platform-db/env';
 
 // pnpm reinstalls on Windows drop the platform package's tiny dist/ (three paths to the binaries), and
 // embedded-postgres then cannot start. Put it back before loading it.

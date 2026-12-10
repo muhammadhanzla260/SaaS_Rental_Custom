@@ -6,7 +6,7 @@ import { z } from 'zod';
 import { formatMoney, giftCardSchema } from '@rental/core';
 import { giftCardBalance, issueGiftCard, redeemGiftCard, voidGiftCard } from '@rental/db';
 import { dispatchOrder } from '@rental/messaging';
-import { invalid, type ActionResult } from '@/lib/result';
+import { invalid, type ActionResult } from '@rental/kernel';
 import { requirePermission } from '../context';
 import { db } from '../db';
 import { run } from './run';

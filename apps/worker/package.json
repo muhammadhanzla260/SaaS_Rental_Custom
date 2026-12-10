@@ -15,6 +15,7 @@
     "@rental/db": "workspace:*",
     "@rental/messaging": "workspace:*",
     "@rental/payments": "workspace:*",
+    "@rental/platform": "workspace:*",
     "dotenv": "18.0.6",
     "drizzle-orm": "0.45.4",
     "graphile-worker": "0.18.0",

@@ -1,0 +1,23 @@
+# Three apps (docs/three-apps/plan.md, task S0-03): code that mixes events and cars, or decides which
+# product a workspace sees, is frozen. Changes need the platform owner's review until S5 removes it.
+# GitHub patterns do not support [ ] ranges, so the [tenant] folder is written as *.
+/apps/web/src/app/*/home-switch.tsx        @muhammadhanzla260
+/apps/web/src/app/*/car-home.tsx           @muhammadhanzla260
+/apps/web/src/app/*/layout.tsx             @muhammadhanzla260
+/apps/web/src/app/*/page.tsx               @muhammadhanzla260
+/apps/web/src/app/*/customers/             @muhammadhanzla260
+/apps/web/src/app/*/documents/             @muhammadhanzla260
+/apps/web/src/app/*/fleet/                 @muhammadhanzla260
+/apps/web/src/app/*/reservations/          @muhammadhanzla260
+/apps/web/src/app/*/settings/cars/         @muhammadhanzla260
+/apps/web/src/app/book/                           @muhammadhanzla260
+/apps/web/src/app/onboarding/                     @muhammadhanzla260
+/apps/web/src/app/orgs/                           @muhammadhanzla260
+/apps/web/src/server/guards.ts                    @muhammadhanzla260
+/apps/web/src/server/actions/onboarding.ts        @muhammadhanzla260
+/apps/web/src/server/actions/online-booking.ts    @muhammadhanzla260
+/apps/web/src/server/actions/booking-money.ts     @muhammadhanzla260
+
+# The boundary rules and their exception list may only shrink with review.
+/scripts/lint-boundaries.mjs                      @muhammadhanzla260
+/scripts/boundary-exceptions.json                 @muhammadhanzla260

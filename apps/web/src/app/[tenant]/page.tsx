@@ -1,9 +1,10 @@
 import Link from 'next/link';
 import { ArrowRight, CalendarDays, Plus } from 'lucide-react';
 import { formatEventTime, parseLocationSettings } from '@rental/core';
-import { getIntegrations, listLocations, listOrders, listProducts, listTeam, orderStats } from '@rental/db';
-import { Card, Kpi, LinkButton, Progress, Ring } from '@/components/kit';
-import { PageBody, Topbar } from '@/components/shell/app-shell';
+import { getIntegrations, listLocations, listOrders, listProducts, orderStats } from '@rental/db';
+import { listTeam } from '@rental/platform';
+import { Card, Kpi, LinkButton, Progress, Ring } from '@rental/ui';
+import { PageBody, Topbar } from '@rental/ui/shell';
 import { getTenantContext } from '@/server/context';
 import { db } from '@/server/db';
 import { CarHome } from './car-home';

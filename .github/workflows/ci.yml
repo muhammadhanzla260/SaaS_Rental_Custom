@@ -1,12 +1,113 @@
 name: CI
 
+# One workflow, a job per app (docs/three-apps/plan.md S6-01). The "changes" job asks Turborepo which packages a
+# change touches (plus everything that depends on them): a change to a shared package runs every app, a change
+# to one app runs only that app, and a change outside the packages (this file, root scripts, the lockfile) runs
+# everything. Boundary and migration rules run on every change. All values below are test-only; no secrets.
+
 on:
   push:
     branches: [main, 'revamp/**']
   pull_request:
 
+permissions:
+  contents: read
+
 jobs:
-  check:
+  changes:
+    name: Which apps changed
+    runs-on: ubuntu-latest
+    outputs:
+      events: ${{ steps.affected.outputs.events }}
+      site: ${{ steps.affected.outputs.site }}
+      platform: ${{ steps.affected.outputs.platform }}
+      property: ${{ steps.affected.outputs.property }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - id: affected
+        env:
+          TURBO_SCM_BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
+        run: node scripts/ci-affected.mjs >> "$GITHUB_OUTPUT"
+
+  rules:
+    name: Boundaries and migration rules (every app)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - name: Architecture rules (kernel pure, verticals isolated, no vertical branching, no ad-hoc money maths, three-app import boundaries)
+        run: pnpm deps:check
+      - name: Migration rules (breakpoints, safe NOT NULL, expand/contract, RLS on new tables), every folder
+        run: |
+          pnpm --filter @rental/platform-db lint:migrations
+          pnpm --filter @rental/db lint:migrations
+          pnpm --filter @rental/property lint:migrations
+
+  # A platform migration runs in every product database, so it is tried against every product folder here.
+  platform:
+    name: Platform migrations against every product
+    needs: changes
+    if: needs.changes.outputs.platform == 'true'
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: rental
+        ports: ['5432:5432']
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s --health-timeout 5s --health-retries 10
+    env:
+      DATABASE_URL_OWNER: postgres://postgres:postgres@localhost:5432/rental
+      DATABASE_URL: postgres://rental_app:ci_app_password@localhost:5432/rental
+      APP_DB_PASSWORD: ci_app_password
+      APP_ENCRYPTION_KEY: AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - name: Events database from zero (legacy history, baseline recorded, then platform and events folders)
+        run: |
+          pnpm db:migrate
+          pnpm --filter @rental/db check:policies
+      - name: Property database from zero (platform baseline, then the property folder)
+        env:
+          RH_APP: property
+          DATABASE_URL_OWNER: postgres://postgres:postgres@localhost:5432/rental_property
+          DATABASE_URL: postgres://rental_app:ci_app_password@localhost:5432/rental_property
+        run: |
+          PGPASSWORD=postgres psql -h localhost -U postgres -c 'CREATE DATABASE rental_property'
+          pnpm db:migrate:property
+          pnpm db:check:property
+      - name: Platform baseline, mark-baseline and the two-folder migrator
+        run: |
+          pnpm --filter @rental/platform-db test
+          pnpm --filter @rental/db exec vitest run src/migrations.test.ts
+
+  events:
+    name: Events app (typecheck, tests, build)
+    needs: [changes, rules]
+    if: needs.changes.outputs.events == 'true'
     runs-on: ubuntu-latest
     services:
       postgres:
@@ -35,25 +136,23 @@ jobs:
           node-version: 24
           cache: pnpm
       - run: pnpm install --frozen-lockfile
-      - name: Architecture rules (kernel pure, verticals isolated, no vertical branching, no ad-hoc money maths)
-        run: node scripts/lint-boundaries.mjs
-      - name: Migration rules (breakpoints, safe NOT NULL, expand/contract, RLS on new tables)
-        run: pnpm --filter @rental/db lint:migrations
-      - name: Migrate
+      - name: Migrate (platform folder, then events folder)
         run: pnpm db:migrate
       - name: Every table declares row-level security
         run: pnpm --filter @rental/db check:policies
-      - name: Typecheck
-        run: pnpm typecheck
-      - name: Unit and database tests
-        run: pnpm test
+      - name: Typecheck (events app, events worker and every package they use)
+        run: pnpm exec turbo run typecheck --filter=@rental/web... --filter=@rental/worker...
+      - name: Unit and database tests (the same packages)
+        run: pnpm exec turbo run test --concurrency=1 --filter=@rental/web... --filter=@rental/worker...
       - name: Build
         run: pnpm --filter @rental/web build
 
-  # Real browser on the production build: CSP, proxy 404/redirects, approvals, two-step verification.
-  browser:
+  # Real browser on the production build: CSP, proxy 404/redirects, approvals, two-step verification, cars flows.
+  events-browser:
+    name: Events app (browser checks)
+    needs: [changes, events]
+    if: needs.changes.outputs.events == 'true'
     runs-on: ubuntu-latest
-    needs: check
     services:
       postgres:
         image: postgres:17
@@ -74,6 +173,9 @@ jobs:
       BETTER_AUTH_URL: http://localhost:3000
       MESSAGING_DELIVERY: outbox
       MFA_ENFORCE: warn
+      # Card flows (c3-money, c4-change-approval, c5-handover) use the test gateway, refused in a production
+      # build unless this is set (QA JG-16).
+      PAYMENTS_TEST_MODE: '1'
       WEBHOOK_SECRET_TEST: whsec_ci_only
     steps:
       - uses: actions/checkout@v4
@@ -120,3 +222,90 @@ jobs:
           node scripts/e2e-c5-signup.mjs
       - if: failure()
         run: tail -200 web.log
+
+  # The property app (docs/three-apps/plan.md S2): its own database, migrated from zero, then its packages.
+  property:
+    name: Property app (migrations, typecheck, tests, browser checks)
+    needs: [changes, rules]
+    if: needs.changes.outputs.property == 'true'
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: rental_property
+        ports: ['5432:5432']
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s --health-timeout 5s --health-retries 10
+    env:
+      RH_APP: property
+      DATABASE_URL_OWNER: postgres://postgres:postgres@localhost:5432/rental_property
+      DATABASE_URL: postgres://rental_app:ci_app_password@localhost:5432/rental_property
+      APP_DB_PASSWORD: ci_app_password
+      APP_ENCRYPTION_KEY: AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA
+      BETTER_AUTH_SECRET: ci-only-property-secret-not-used-anywhere-else-01234
+      BETTER_AUTH_URL: http://localhost:3002
+      MESSAGING_DELIVERY: outbox
+      # Browser checks run the production build: two-step verification asks instead of blocking, and the
+      # test payment processor (moves no money) may be connected.
+      MFA_ENFORCE: warn
+      PAYMENTS_TEST_MODE: "1"
+      PROPERTY_TEST_PROCESSOR: "on"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - name: Migrate (platform folder, then property folder)
+        run: pnpm db:migrate:property
+      - name: Every table declares row-level security
+        run: pnpm db:check:property
+      - name: Typecheck and tests (the property packages and every package they use)
+        run: |
+          pnpm exec turbo run typecheck --filter=@rental/property...
+          pnpm exec turbo run test --concurrency=1 --filter=@rental/property...
+      - name: Demo workspace for the property flow (jordan prepares, alex approves)
+        run: pnpm seed:property
+      - run: pnpm --filter @rental/property-app build
+      - name: Start the property app
+        run: |
+          pnpm --filter @rental/property-app start > property.log 2>&1 &
+          npx --yes wait-on@8.0.3 http://localhost:3002/sign-in --timeout 120000
+      - uses: browser-actions/setup-chrome@v1
+        id: chrome
+      - name: Browser checks
+        env:
+          CHROME_PATH: ${{ steps.chrome.outputs.chrome-path }}
+          E2E_BASE_URL: http://localhost:3002
+        run: |
+          cd apps/property
+          node scripts/e2e-p1-signup.mjs
+          node scripts/e2e-property.mjs
+      - if: failure()
+        run: tail -200 property.log
+
+  site:
+    name: Marketing site (typecheck, tests, build)
+    needs: [changes, rules]
+    if: needs.changes.outputs.site == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - name: Typecheck and tests (the site and every package it uses)
+        run: |
+          pnpm exec turbo run typecheck --filter=@rental/site...
+          pnpm exec turbo run test --filter=@rental/site...
+      - name: Build
+        run: pnpm site:build

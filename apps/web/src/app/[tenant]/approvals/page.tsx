@@ -1,4 +1,4 @@
-import { listApprovals, type ApprovalStatus } from '@rental/db';
+import { listApprovals, type ApprovalStatus } from '@rental/platform';
 import { db } from '@/server/db';
 import { pageContext } from '@/server/guards';
 import { ApprovalsView, type ApprovalRow } from './approvals-view';

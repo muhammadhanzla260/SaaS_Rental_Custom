@@ -1,9 +1,10 @@
 import Link from 'next/link';
 import { redirect } from 'next/navigation';
 import { ChevronRight, Plus } from 'lucide-react';
-import { ROLE_LABELS, type Role } from '@rental/core';
-import { isPlatformAdmin, listUserTenants } from '@rental/db';
-import { Avatar, Pill, Wordmark } from '@/components/kit';
+import { ROLE_LABELS } from '@rental/core';
+import type { Role } from '@rental/kernel';
+import { isPlatformAdmin, listUserTenants } from '@rental/platform';
+import { Avatar, Pill, Wordmark } from '@rental/ui';
 import { fileUrl } from '@/lib/urls';
 import { requireUser } from '@/server/context';
 import { AccountSwitch } from './account-switch';

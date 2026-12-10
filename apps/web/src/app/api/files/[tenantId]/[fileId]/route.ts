@@ -1,4 +1,4 @@
-import { getFile, listUserTenants, readFileBytes } from '@rental/db';
+import { getFile, listUserTenants, readFileBytes } from '@rental/platform';
 import { auth } from '@/server/auth';
 import { db } from '@/server/db';
 

@@ -5,8 +5,8 @@ import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import { Plus, Search } from 'lucide-react';
 import { useEffect, useRef, useState, useTransition } from 'react';
 import { formatEventTime, formatMoney, ORDER_STATUS, type OrderStatus } from '@rental/core';
-import { Card, cx, EmptyState, FilterChips, Input, LinkButton, Pill, Select, Spinner } from '@/components/kit';
-import { PageBody, Topbar } from '@/components/shell/app-shell';
+import { Card, cx, EmptyState, FilterChips, Input, LinkButton, Pill, Select, Spinner } from '@rental/ui';
+import { PageBody, Topbar } from '@rental/ui/shell';
 
 export type OrderRow = {
   id: string; number: string; status: string; customerName: string; startsAt: string; endsAt: string; tz: string; items: string; locationCode: string;

@@ -1,7 +1,7 @@
 import 'server-only';
 import type { PaymentAccountInput } from '@rental/core';
 import { verifyStripeKey } from '@rental/payments';
-import type { ActionResult } from '@/lib/result';
+import type { ActionResult } from '@rental/kernel';
 
 const mode = (key: string | undefined) => key?.match(/_(test|live)_/)?.[1];
 const fail = (message: string): { ok: false; result: ActionResult<never> } => ({

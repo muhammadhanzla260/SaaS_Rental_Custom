@@ -2,11 +2,11 @@
 
 import { useMemo } from 'react';
 import { mailAccountSchema } from '@rental/core';
-import { SaveBar, Toggle } from '@/components/kit';
+import { SaveBar, Toggle } from '@rental/ui';
 import { scope } from '@/components/fields/scope';
 import { MailFields } from '@/components/settings/connect-fields';
 import { useForm } from '@/lib/form';
-import { zodFieldErrors } from '@/lib/result';
+import { zodFieldErrors } from '@rental/kernel';
 import { saveLocationMailAction } from '@/server/actions/settings';
 
 export type LocationMailAccount = {

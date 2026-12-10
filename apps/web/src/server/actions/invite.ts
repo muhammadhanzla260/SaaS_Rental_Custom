@@ -1,10 +1,8 @@
 'use server';
-
 import { headers } from 'next/headers';
 import { z } from 'zod';
-import { PASSWORD_MIN } from '@rental/core';
-import { acceptInvitation, findInvitation } from '@rental/db';
-import { invalid, type ActionResult } from '@/lib/result';
+import { type ActionResult, invalid, PASSWORD_MIN } from '@rental/kernel';
+import { acceptInvitation, findInvitation } from '@rental/platform';
 import { auth } from '../auth';
 import { authUserByEmail } from '../auth-users';
 import { forgetNoAccess, getSession } from '../context';
@@ -16,7 +14,7 @@ const landingAfterAccept = (inv: { tenantSlug: string; role: string }, onboarded
   !onboarded && (inv.role === 'owner' || inv.role === 'admin') ? `/onboarding/${inv.tenantSlug}` : `/${inv.tenantSlug}`;
 
 async function onboarded(slug: string) {
-  const { getTenantBySlug } = await import('@rental/db');
+  const { getTenantBySlug } = await import('@rental/platform');
   const t = await getTenantBySlug(db, slug);
   return !!t?.onboardedAt;
 }

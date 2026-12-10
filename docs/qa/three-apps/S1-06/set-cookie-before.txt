@@ -1,0 +1,3 @@
+HTTP/1.1 200 OK
+set-cookie: better-auth.session_token=<value>; Max-Age=2592000; Path=/; HttpOnly; SameSite=Lax
+set-cookie: better-auth.session_data=<value>; Max-Age=60; Path=/; HttpOnly; SameSite=Lax

@@ -5,8 +5,10 @@
  */
 import { config } from 'dotenv';
 import { resolve } from 'node:path';
-import { addDays, customerSchema, orderSchema, parsePreferences, wallTimeToUtc } from '@rental/core';
-import { createCustomer, createDb, createOrder, ensureOrderToken, quoteUrl, recordPayment, transitionOrder, withTenant } from '@rental/db';
+import { addDays, orderSchema, parsePreferences, wallTimeToUtc } from '@rental/core';
+import { customerSchema } from '@rental/kernel';
+import { createDb, createOrder, ensureOrderToken, quoteUrl, recordPayment, transitionOrder, withTenant } from '@rental/db';
+import { createCustomer } from '@rental/platform';
 
 config({ path: resolve(import.meta.dirname, '../../../.env'), quiet: true });
 const { db, client: app } = createDb(process.env.DATABASE_URL!, { max: 2 });

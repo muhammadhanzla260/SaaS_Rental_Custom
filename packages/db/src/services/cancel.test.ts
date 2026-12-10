@@ -6,8 +6,9 @@
 import { randomUUID } from 'node:crypto';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { sql } from 'drizzle-orm';
-import { customerSchema, orderSchema, parsePreferences, productSchema, wallTimeToUtc, type OrderInput } from '@rental/core';
-import '../../scripts/env';
+import { orderSchema, parsePreferences, productSchema, wallTimeToUtc, type OrderInput } from '@rental/core';
+import { customerSchema } from '@rental/kernel';
+import '@rental/platform-db/env';
 import { createDb, withTenant } from '../client';
 import { tenants, users } from '../schema';
 import { usableCredits } from './customers';
@@ -62,7 +63,7 @@ beforeAll(async () => {
   locationId = (await listLocations(db, tenantId))[0]!.id;
   castleId = (await createProduct(db, tenantId, actor, productSchema.parse({ name: 'Castle', priceStaffed: 225, baseHours: 4, inventory: { [locationId]: { owned: 1 } } }))).id;
   popcornId = (await createProduct(db, tenantId, actor, productSchema.parse({ name: 'Popcorn', priceStaffed: 75, baseHours: 4, inventory: { [locationId]: { owned: 5 } } }))).id;
-  customerId = (await (await import('./customers')).createCustomer(db, tenantId, actor, customerSchema.parse({ firstName: 'Maria', lastName: 'G', email: `m-${run}@example.test`, address: { country: 'US' } }))).id;
+  customerId = (await (await import('@rental/platform')).createCustomer(db, tenantId, actor, customerSchema.parse({ firstName: 'Maria', lastName: 'G', email: `m-${run}@example.test`, address: { country: 'US' } }))).id;
   // Automations live, so scheduled messages (and the balance charge) exist to be cancelled.
   await updatePreferences(db, tenantId, actor, 'messaging', { ...prefs.messaging, live: true });
   prefs = parsePreferences((await owner.db.execute(sql`select settings from tenants where id = ${tenantId}::uuid`))[0]!.settings);

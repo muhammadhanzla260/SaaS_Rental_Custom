@@ -7,20 +7,16 @@ import { randomUUID } from 'node:crypto';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { sql } from 'drizzle-orm';
 import { z } from 'zod';
-import { customerSchema, orderSchema, parsePreferences, productSchema } from '@rental/core';
-import { defineEvent, evaluateRules, resolveSetting, SettingsRegistry, type Rule } from '@rental/kernel';
-import '../../scripts/env';
+import { orderSchema, parsePreferences, productSchema, can } from '@rental/core';
+import { customerSchema, defineEvent, evaluateRules, resolveSetting, type Rule, SettingsRegistry } from '@rental/kernel';
+import '@rental/platform-db/env';
 import { createDb, withTenant } from '../client';
 import { tenants, users } from '../schema';
-import { cancelApproval, countPendingApprovals, decideApproval, listApprovals, requestApproval } from './approvals';
+import { appendEvent, cancelApproval, claimDueJobs, clearSubscribers, countPendingApprovals, createCustomer, decideApproval, ensureWorkspaceJob, listApprovals, loadPublishedRules, loadSettingLayers, publishRule, publishSettingDrafts, relayOutbox, requestApproval, runDueJobs, saveRuleDraft, saveSettingDraft, subscribe } from '@rental/platform';
 import { createProduct } from './catalog';
-import { createCustomer } from './customers';
 import { listLocations } from './locations';
 import { createOrder } from './orders';
 import { setupOrganization } from './organizations';
-import { appendEvent, clearSubscribers, relayOutbox, subscribe } from './outbox';
-import { loadPublishedRules, loadSettingLayers, publishRule, publishSettingDrafts, saveRuleDraft, saveSettingDraft } from './settings-store';
-import { claimDueJobs, ensureWorkspaceJob, runDueJobs } from './workspace-jobs';
 
 const app = createDb(process.env.DATABASE_URL!, { max: 6 });
 const owner = createDb(process.env.DATABASE_URL_OWNER!, { max: 3 });
@@ -214,19 +210,19 @@ describe('approvals inbox', () => {
     // Other workspaces can't see it.
     expect(await listApprovals(db, otherTenantId)).toHaveLength(0);
 
-    await expect(decideApproval(db, tenantId, { userId: 'x', role: 'sales' }, a.approval.id, 'approved')).rejects.toThrow(/cannot decide/);
-    await expect(decideApproval(db, tenantId, { userId: managerUser, role: 'manager' }, a.approval.id, 'approved')).rejects.toThrow(/own request/);
-    await expect(decideApproval(db, tenantId, { userId: ownerUser.userId, role: 'owner' }, a.approval.id, 'rejected')).rejects.toThrow(/why/);
-    const done = await decideApproval(db, tenantId, { userId: ownerUser.userId, role: 'owner' }, a.approval.id, 'approved', 'Known customer');
+    await expect(decideApproval(db, tenantId, { userId: 'x', role: 'sales', mayDecide: can('sales', 'approvals.decide') }, a.approval.id, 'approved')).rejects.toThrow(/cannot decide/);
+    await expect(decideApproval(db, tenantId, { userId: managerUser, role: 'manager', mayDecide: can('manager', 'approvals.decide') }, a.approval.id, 'approved')).rejects.toThrow(/own request/);
+    await expect(decideApproval(db, tenantId, { userId: ownerUser.userId, role: 'owner', mayDecide: can('owner', 'approvals.decide') }, a.approval.id, 'rejected')).rejects.toThrow(/why/);
+    const done = await decideApproval(db, tenantId, { userId: ownerUser.userId, role: 'owner', mayDecide: can('owner', 'approvals.decide') }, a.approval.id, 'approved', 'Known customer');
     expect(done.status).toBe('approved');
-    await expect(decideApproval(db, tenantId, { userId: ownerUser.userId, role: 'owner' }, a.approval.id, 'approved')).rejects.toThrow(/already approved/);
+    await expect(decideApproval(db, tenantId, { userId: ownerUser.userId, role: 'owner', mayDecide: can('owner', 'approvals.decide') }, a.approval.id, 'approved')).rejects.toThrow(/already approved/);
   });
 
   it('respects the required role, expiry and withdrawal', async () => {
     const { approval } = await withTenant(db, tenantId, (tx) =>
       requestApproval(tx, tenantId, { type: 'system' }, { kind: 'agent_action', subject: { type: 'refund', id: 'p-9' }, title: 'Refund AED 900', reason: 'Agent asked', requestedBy: { kind: 'agent', id: 'agent-1', onBehalfOf: null }, requiredRole: 'owner' }),
     );
-    await expect(decideApproval(db, tenantId, { userId: 'mgr2', role: 'manager' }, approval.id, 'approved')).rejects.toThrow(/owner or above/);
+    await expect(decideApproval(db, tenantId, { userId: 'mgr2', role: 'manager', mayDecide: can('manager', 'approvals.decide') }, approval.id, 'approved')).rejects.toThrow(/needs an owner or above/);
     await cancelApproval(db, tenantId, { type: 'system' }, approval.id);
     const { approval: exp } = await withTenant(db, tenantId, (tx) =>
       requestApproval(tx, tenantId, { type: 'system' }, { kind: 'override', subject: { type: 'x', id: 'y' }, title: 'old', reason: 'r', requestedBy: { kind: 'system', id: null }, expiresAt: new Date(Date.now() - 1000) }),

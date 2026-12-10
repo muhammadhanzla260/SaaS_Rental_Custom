@@ -8,14 +8,14 @@ import {
   documentNumberingSaveSchema, exampleNumber, LOCATION_PILL_COLORS, locationSchema, parseZipList, paymentAccountSchema,
   type DocumentNumbering, type LocationSettings,
 } from '@rental/core';
-import { AffixInput, Button, Card, cx, Field, Input, LinkButton, Modal, PageTitle, Pill, SaveBar, Tabs, Textarea, Toggle, useToast } from '@/components/kit';
+import { AffixInput, Button, Card, cx, Field, Input, LinkButton, Modal, PageTitle, Pill, SaveBar, Tabs, Textarea, Toggle, useToast } from '@rental/ui';
 import { AddressBlock } from '@/components/fields/address';
 import { scope } from '@/components/fields/scope';
 import { localTime, TimezoneSelect, zoneLabel } from '@/components/fields/timezone-select';
 import { PaymentFields } from '@/components/settings/connect-fields';
-import { PageBody, Topbar } from '@/components/shell/app-shell';
+import { PageBody, Topbar } from '@rental/ui/shell';
 import { useForm } from '@/lib/form';
-import { zodFieldErrors } from '@/lib/result';
+import { zodFieldErrors } from '@rental/kernel';
 import { deleteLocationAction, saveLocationAction, saveLocationPaymentsAction, saveNumberingAction } from '@/server/actions/settings';
 
 type Tab = 'general' | 'tax' | 'area' | 'payments';

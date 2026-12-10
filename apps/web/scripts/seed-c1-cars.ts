@@ -8,9 +8,11 @@
  */
 import { config } from 'dotenv';
 import { resolve } from 'node:path';
-import { customerSchema, locationSchema } from '@rental/core';
+import { locationSchema } from '@rental/core';
+import { customerSchema } from '@rental/kernel';
 import { applyPreset, createModel, createVehicle, listClasses, setVehicleStatus } from '@rental/cars/server';
-import { createCustomer, createDb, createLocation, listLocations, setupOrganization } from '@rental/db';
+import { createDb, createLocation, listLocations, setupOrganization } from '@rental/db';
+import { createCustomer } from '@rental/platform';
 
 config({ path: resolve(import.meta.dirname, '../../../.env'), quiet: true });
 const owner = createDb(process.env.DATABASE_URL_OWNER!, { max: 1 });

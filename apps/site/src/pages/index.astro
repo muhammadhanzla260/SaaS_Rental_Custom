@@ -3,7 +3,7 @@
 import Base from '~/layouts/Base.astro';
 import Logo from '~/components/Logo.astro';
 import Icon from '~/components/Icon.astro';
-import { IC, SIGN_IN } from '~/lib/site';
+import { IC, PROPERTY_SIGN_IN, PROPERTY_SIGN_UP, SIGN_IN } from '~/lib/site';
 
 const confetti = Array.from({ length: 14 }, (_, i) => ({
   x: ((i * 37) % 96) + '%', w: 6 + (i % 3) * 3, c: ['#D4FF3A', '#FF5A5F', '#6E8BFF', '#F5B04C', '#3DD39A'][i % 5], t: 5 + (i % 4), d: -i * 0.6,
@@ -11,8 +11,8 @@ const confetti = Array.from({ length: 14 }, (_, i) => ({
 const balloons = [['8%', '#FF5A5F', 9, 0], ['22%', '#F5B04C', 11, -4], ['38%', '#3DD39A', 10, -7], ['14%', '#6E8BFF', 12, -2]] as const;
 ---
 <Base
-  title="Rent Hatch · Rental software for event and car rental businesses"
-  description="Rental management software for event, party and equipment rental, with car and vehicle rental coming soon. Pick your business to see what Rent Hatch does for you."
+  title="Rent Hatch · Software for event rental, property management and car rental"
+  description="Rental management software for event, party and equipment rental, property management, and car and vehicle rental (coming soon). Pick your business to see what Rent Hatch does for you."
   vertical="none"
   bodyClass="gate-body"
 >
@@ -24,7 +24,7 @@ const balloons = [['8%', '#FF5A5F', 9, 0], ['22%', '#F5B04C', 11, -4], ['38%', '
     <div class="cursor-glow" aria-hidden="true"></div>
     <header class="wrap gate-head">
       <span class="gate-logo"><Logo size={38} animate /><span>Rent Hatch</span></span>
-      <span class="gate-acts"><a href={SIGN_IN} class="gate-login" target="_blank" rel="noopener">Log in</a><a href="/demo" class="chip gate-talk">Talk to us</a></span>
+      <span class="gate-acts"><a href={SIGN_IN} class="gate-login" target="_blank" rel="noopener">Log in</a><a href={PROPERTY_SIGN_IN} class="gate-login" target="_blank" rel="noopener">Property log in</a><a href="/demo" class="chip gate-talk">Talk to us</a></span>
     </header>
 
     <main id="main" class="wrap gate-main">
@@ -82,10 +82,28 @@ const balloons = [['8%', '#FF5A5F', 9, 0], ['22%', '#F5B04C', 11, -4], ['38%', '
             <span class="enter enter-c">Enter car rental<Icon d={IC.arrow} size={20} width={2.4} /></span>
           </div>
         </a>
+
+        {/* Property management has its own app (property.renthatch.org): this door goes straight to its sign-up. */}
+        <a href={PROPERTY_SIGN_UP} class="door door-p rise" style="--d:400ms">
+          <div class="art" aria-hidden="true">
+            <div class="house"><svg viewBox="0 0 300 240" width="100%"><path d="M40 120 L150 40 L260 120 V220 H40 Z" fill="#0F6B4F" /><path d="M20 128 L150 30 L280 128" stroke="#D4FF3A" stroke-width="14" stroke-linecap="round" stroke-linejoin="round" fill="none" /><rect x="126" y="150" width="48" height="70" rx="6" fill="#0B0D12" /><rect x="70" y="140" width="36" height="32" rx="4" fill="#7FE3BE" /><rect x="194" y="140" width="36" height="32" rx="4" fill="#7FE3BE" /><rect x="20" y="214" width="260" height="14" rx="7" fill="#D4FF3A" /></svg></div>
+          </div>
+          <div class="door-body">
+            <span class="chip badge-soon">Early access</span>
+            <h2 class="disp door-h">Property management</h2>
+            <span class="door-sub" style="color:#C6F0DF">Homes and apartments you manage for owners: rent, owner payouts, trust accounting and repairs.</span>
+            <div class="feats">
+              <span><Icon d={IC.check} size={16} stroke="#7FE3BE" width={2.6} />Rent billed, collected and cleared</span>
+              <span><Icon d={IC.check} size={16} stroke="#7FE3BE" width={2.6} />Owner payouts approved by two people</span>
+              <span><Icon d={IC.check} size={16} stroke="#7FE3BE" width={2.6} />Trust account matched to the bank every month</span>
+            </div>
+            <span class="enter enter-p">Start with property<Icon d={IC.arrow} size={20} width={2.4} /></span>
+          </div>
+        </a>
       </div>
 
       <div class="gate-foot rise" style="--d:420ms">
-        <span>Rent both? Start with the one that makes most of your money. Both run on the same Rent Hatch core.</span>
+        <span>Run more than one? Start with the one that makes most of your money. They all run on the same Rent Hatch core.</span>
         <a href="/quiz">Not sure? Take the 30-second quiz →</a>
       </div>
     </main>
@@ -111,7 +129,7 @@ const balloons = [['8%', '#FF5A5F', 9, 0], ['22%', '#F5B04C', 11, -4], ['38%', '
   :global(.gate-body) { background: #07080B; }
   .gate-page { min-height: 100vh; min-height: 100dvh; background: #07080B; color: #fff; display: flex; flex-direction: column; position: relative; overflow: hidden; }
   .cursor-glow { position: absolute; inset: 0; pointer-events: none; background: radial-gradient(600px circle at var(--mx, 50%) var(--my, 40%), rgba(212, 255, 58, .09), transparent 60%); }
-  .gate-head { width: 100%; position: relative; display: flex; align-items: center; justify-content: space-between; gap: 16px; padding-top: 24px; padding-bottom: 8px; }
+  .gate-head { width: 100%; position: relative; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 16px; padding-top: 24px; padding-bottom: 8px; }
   .gate-logo { display: inline-flex; align-items: center; gap: 10px; font: 800 24px var(--font-display); letter-spacing: -.03em; white-space: nowrap; }
   .gate-acts { display: flex; gap: 8px; align-items: center; }
   .gate-login { color: #C9CED8; font-size: 15px; font-weight: 550; padding: 10px 14px; white-space: nowrap; }
@@ -121,19 +139,21 @@ const balloons = [['8%', '#FF5A5F', 9, 0], ['22%', '#F5B04C', 11, -4], ['38%', '
   .gate-intro { display: flex; flex-wrap: wrap; gap: 16px; justify-content: space-between; align-items: flex-end; }
   .gate-intro p { margin: 0; color: #A3ABB9; font-size: 17px; max-width: 40ch; line-height: 1.5; }
   .gate { display: flex; gap: 16px; flex-wrap: wrap; flex: 1; min-height: 0; }
-  .door { position: relative; flex: 1 1 420px; min-width: 0; min-height: 620px; border-radius: 36px; overflow: hidden; display: flex; flex-direction: column; justify-content: flex-end; padding: clamp(24px, 3.4vw, 48px); color: #fff; transition: flex-grow .7s var(--ease-out), transform .4s var(--ease-out), box-shadow .4s; }
+  .door { position: relative; flex: 1 1 340px; min-width: 0; min-height: 620px; border-radius: 36px; overflow: hidden; display: flex; flex-direction: column; justify-content: flex-end; padding: clamp(24px, 3.4vw, 48px); color: #fff; transition: flex-grow .7s var(--ease-out), transform .4s var(--ease-out), box-shadow .4s; }
   .door-e { background: linear-gradient(160deg, #1B2A6B 0%, #0E1430 55%, #0B0D12 100%); box-shadow: 0 0 0 1px #1C2347; }
   .door-c { background: linear-gradient(160deg, #3A1F7A 0%, #1A1036 55%, #0B0D12 100%); box-shadow: 0 0 0 1px #2A1F4A; }
+  .door-p { background: linear-gradient(160deg, #0F4D3A 0%, #0A2A20 55%, #0B0D12 100%); box-shadow: 0 0 0 1px #14402F; }
   .door:hover { transform: translateY(-4px); }
   .door:focus-visible { outline: 3px solid #D4FF3A; outline-offset: 4px; border-radius: 36px; }
   .door-e:is(:hover, :focus-visible) { flex-grow: 1.6; box-shadow: 0 40px 120px -30px rgba(44, 79, 224, .7); }
   .door-c:is(:hover, :focus-visible) { flex-grow: 1.6; box-shadow: 0 40px 120px -30px rgba(109, 63, 214, .7); }
+  .door-p:is(:hover, :focus-visible) { flex-grow: 1.6; box-shadow: 0 40px 120px -30px rgba(15, 107, 79, .7); }
+  .house { position: absolute; top: 5%; right: 8%; width: min(48%, 210px); }
   /* The door not being chosen tucks its list away. */
-  .gate:has(.door-c:is(:hover, :focus-visible)) .door-e .feats,
-  .gate:has(.door-e:is(:hover, :focus-visible)) .door-c .feats { display: none; }
+  .gate:has(.door:is(:hover, :focus-visible)) .door:not(:hover, :focus-visible) .feats { display: none; }
   .art { position: absolute; inset: 0; pointer-events: none; }
   .door-body { position: relative; display: flex; flex-direction: column; gap: 18px; }
-  .door-h { font-size: clamp(38px, 4.4vw, 64px); }
+  .door-h { font-size: clamp(36px, 3.6vw, 56px); }
   .door-sub { font-size: 17px; max-width: 44ch; line-height: 1.5; }
   .feats { display: flex; flex-direction: column; gap: 10px; animation: rise .4s both; }
   .feats span { display: flex; gap: 10px; align-items: center; font-size: 15.5px; }
@@ -145,6 +165,7 @@ const balloons = [['8%', '#FF5A5F', 9, 0], ['22%', '#F5B04C', 11, -4], ['38%', '
   .door:hover .enter { gap: 18px; }
   .enter-e { background: #D4FF3A; color: #0B0D12; animation: pulse 2s infinite; }
   .enter-c { background: #fff; color: #3A1F7A; animation: pulsev 2s infinite; }
+  .enter-p { background: #7FE3BE; color: #0A2A20; }
   .gate-foot { display: flex; flex-wrap: wrap; gap: 14px; justify-content: space-between; align-items: center; color: #8A93A3; font-size: 14px; }
   .gate-foot a { color: #D4FF3A; font-weight: 600; }
 

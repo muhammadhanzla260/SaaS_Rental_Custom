@@ -1,7 +1,7 @@
 'use client';
 
 import { MAIL_PRESETS, PAYMENT_PROVIDERS } from '@rental/core';
-import { Field, Input, RadioCards, Segmented, Select } from '@/components/kit';
+import { Field, Input, RadioCards, Segmented, Select } from '@rental/ui';
 import { fid, type Scope } from '@/components/fields/scope';
 
 export type ConnectDraft = {

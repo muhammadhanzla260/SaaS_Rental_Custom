@@ -8,8 +8,8 @@ import {
   CAR_MESSAGE_TYPES, CAR_SAMPLE_FIELDS, CAR_TEMPLATE_FIELD_KEYS, checkTemplateSource, EMAIL_BLOCKS, MESSAGE_TYPES, renderMessage, sampleFields, smsSegments, TEMPLATE_FIELDS,
   type Channel, type EmailBrand, type MessageType, type TemplateInput,
 } from '@rental/core';
-import { Button, Card, Checkbox, cx, Field, Input, Modal, Notice, Segmented, Textarea, useToast } from '@/components/kit';
-import { PageBody, Topbar } from '@/components/shell/app-shell';
+import { Button, Card, Checkbox, cx, Field, Input, Modal, Notice, Segmented, Textarea, useToast } from '@rental/ui';
+import { PageBody, Topbar } from '@rental/ui/shell';
 import { timeAgo } from '@/lib/audit-text';
 import { useForm } from '@/lib/form';
 import { restoreTemplateAction, saveTemplateAction, sendTestTemplateAction } from '@/server/actions/messaging';

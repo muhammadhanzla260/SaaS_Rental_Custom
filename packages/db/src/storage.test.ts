@@ -2,11 +2,11 @@
 import { randomUUID } from 'node:crypto';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { sql } from 'drizzle-orm';
-import '../scripts/env';
+import '@rental/platform-db/env';
 import { createDb } from './client';
 import { tenants, users } from './schema';
-import { getFile, saveImage, setupOrganization } from './services/organizations';
-import { objectKey, readFileBytes, setObjectStore, type ObjectStore } from './storage';
+import { saveImage, setupOrganization } from './services/organizations';
+import { getFile, objectKey, type ObjectStore, readFileBytes, setObjectStore } from '@rental/platform';
 
 const app = createDb(process.env.DATABASE_URL!, { max: 2 });
 const owner = createDb(process.env.DATABASE_URL_OWNER!, { max: 1 });

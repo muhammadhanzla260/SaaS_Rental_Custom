@@ -2,9 +2,9 @@ import { randomUUID } from 'node:crypto';
 import { and, eq, isNull, sql } from 'drizzle-orm';
 import type { MailAccountInput, PaymentAccountInput, SmsAccountInput } from '@rental/core';
 import { withTenant, type Db, type Tx } from '../client';
-import { decryptSecret, encryptSecret } from '../crypto';
+import { decryptSecret, encryptSecret } from '@rental/platform-db';
 import { mailAccounts, paymentAccounts, smsAccounts } from '../schema';
-import { audit, type Actor } from './audit';
+import { audit, type Actor } from '@rental/platform';
 
 export type MailAccount = typeof mailAccounts.$inferSelect;
 

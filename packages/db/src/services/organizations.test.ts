@@ -8,20 +8,14 @@ import { sql, eq } from 'drizzle-orm';
 import {
   brandStepSchema, bookingDefaultsSchema, connectStepSchema, profileStepSchema, warehouseStepSchema, parsePreferences,
 } from '@rental/core';
-import '../../scripts/env';
+import '@rental/platform-db/env';
 import { createDb, withTenant } from '../client';
 import { auditLog, locations, mailAccounts, memberships, tenants, users } from '../schema';
-import {
-  createWorkspace, getFile, getTenantBySlug, isSlugAvailable, launchWorkspace, listUserTenants, markOnboarding, OrgError,
-  resolveTenantMembership, saveBrandStep, saveLogo, saveProfileStep, saveWarehouseStep, updatePreferences,
-} from './organizations';
+import { createWorkspace, launchWorkspace, markOnboarding, OrgError, saveBrandStep, saveLogo, saveProfileStep, saveWarehouseStep, updatePreferences } from './organizations';
+import { acceptInvitation, activeImpersonation, createInvitation, createInvitations, findInvitation, getFile, getTenantBySlug, isSlugAvailable, listTeam, listUserTenants, resolveTenantMembership, updateMember } from '@rental/platform';
 import { createLocation, deleteLocation, getLocation, listLocations, updateLocation } from './locations';
-import { acceptInvitation, createInvitation, createInvitations, findInvitation, listTeam, updateMember } from './team';
 import { getIntegrations, getMailCredentials, saveConnectStep } from './integrations';
-import {
-  activeImpersonation, endImpersonation, listPlatformOrgs, platformCloseOrg, platformCreateOrg, platformRestoreOrg,
-  platformSetStatus, platformUpdateOrg, purgeClosedWorkspaces, startImpersonation,
-} from './platform';
+import { endImpersonation, listPlatformOrgs, platformCloseOrg, platformCreateOrg, platformRestoreOrg, platformSetStatus, platformUpdateOrg, purgeClosedWorkspaces, startImpersonation } from './platform';
 import { nextDocumentNumber } from './orders';
 
 const app = createDb(process.env.DATABASE_URL!, { max: 4 });

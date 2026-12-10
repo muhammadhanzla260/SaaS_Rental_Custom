@@ -8,8 +8,10 @@ import { resolve } from 'node:path';
 import { config } from 'dotenv';
 import { eq, sql } from 'drizzle-orm';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { customerSchema } from '@rental/core';
-import { createCustomer, createDb, decideApproval, listLocations, reconcileOrder, relayOutbox, schema, setupOrganization, withTenant } from '@rental/db';
+import { can } from '@rental/core';
+import { customerSchema } from '@rental/kernel';
+import { createDb, listLocations, schema, setupOrganization, withTenant } from '@rental/db';
+import { createCustomer, decideApproval, reconcileOrder, relayOutbox } from '@rental/platform';
 import { bookingMoney, payBooking } from './billing';
 import { applyPreset, createModel, createVehicle, listClasses, listExtras } from './fleet';
 import { registerCarMessages } from './messages';
@@ -200,7 +202,7 @@ describe('change a booking', () => {
 
     // The manager approves; the inbox runs the stored change.
     const ap = await withTenant(db, tenantId, async (tx) => (await tx.select().from(schema.approvals).where(eq(schema.approvals.id, (r as { approvalId: string }).approvalId)))[0]!);
-    const done = await decideApproval(db, tenantId, { userId: managerId, role: 'manager', permissions: [] }, ap.id, 'approved', 'ok');
+    const done = await decideApproval(db, tenantId, { userId: managerId, role: 'manager', mayDecide: can('manager', 'approvals.decide') }, ap.id, 'approved', 'ok');
     const cmd = done.command as { name: string; payload: { reservationId: string; change: Record<string, unknown> } };
     expect(cmd.name).toBe('cars.ModifyReservation.v1');
     const applied = await completeApprovedChange(db, tenantId, { type: 'user', userId: managerId }, cmd.payload);

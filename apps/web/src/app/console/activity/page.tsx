@@ -1,7 +1,7 @@
 import Link from 'next/link';
 import { listPlatformOrgs, platformActivityOrgs } from '@rental/db';
-import { Avatar, Card, FilterChips, Kpi, PageTitle, Pill } from '@/components/kit';
-import { PageBody, Topbar } from '@/components/shell/app-shell';
+import { Avatar, Card, FilterChips, Kpi, PageTitle, Pill } from '@rental/ui';
+import { PageBody, Topbar } from '@rental/ui/shell';
 import { parseRange, RANGES, sinceFor, type RangeKey } from '@/lib/activity-text';
 import { timeAgo } from '@/lib/audit-text';
 import { fileUrl } from '@/lib/urls';

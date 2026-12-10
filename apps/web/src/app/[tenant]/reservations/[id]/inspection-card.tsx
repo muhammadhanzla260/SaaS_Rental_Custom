@@ -1,4 +1,4 @@
-import { Card, CardHeader, Pill } from '@/components/kit';
+import { Card, CardHeader, Pill } from '@rental/ui';
 
 export type InspectionView = {
   kind: 'handover' | 'return'; at: string; car: string; odometerKm: number; fuelEighths: number; notes: string | null; overrideReason: string | null;

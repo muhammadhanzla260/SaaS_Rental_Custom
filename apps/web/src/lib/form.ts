@@ -1,7 +1,7 @@
 'use client';
 
 import { useCallback, useState, useTransition } from 'react';
-import type { ActionResult } from './result';
+import type { ActionResult } from '@rental/kernel';
 
 /** Immutable set of a dotted path: setIn(obj, 'address.city', 'Austin'), 'hours.2.open'. */
 export function setIn<T>(obj: T, path: string, value: unknown): T {

@@ -3,9 +3,14 @@
 export type Vertical = 'events' | 'cars';
 
 export const SITE_URL = (import.meta.env.PUBLIC_SITE_URL ?? 'https://renthatch.org').replace(/\/$/, '');
+/** The events app (decision A7: app.renthatch.org stays Events; it also serves car rental until cars move out). */
 export const APP_URL = (import.meta.env.PUBLIC_APP_URL ?? 'https://app.renthatch.org').replace(/\/$/, '');
 export const SIGN_UP = `${APP_URL}/register`;
 export const SIGN_IN = `${APP_URL}/sign-in`;
+/** The property app: its own address, sign-up and sign-in (decision A7). */
+export const PROPERTY_APP_URL = (import.meta.env.PUBLIC_PROPERTY_APP_URL ?? 'https://property.renthatch.org').replace(/\/$/, '');
+export const PROPERTY_SIGN_UP = `${PROPERTY_APP_URL}/register`;
+export const PROPERTY_SIGN_IN = `${PROPERTY_APP_URL}/sign-in`;
 export const BRAND = 'Rent Hatch';
 export const VERTICAL_COOKIE = 'rh_vertical';
 

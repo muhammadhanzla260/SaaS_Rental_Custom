@@ -6,7 +6,7 @@
  * Without an email, PLATFORM_OWNER_EMAIL from .env is used.
  */
 import postgres from 'postgres';
-import { requireEnv } from './env';
+import { requireEnv } from '@rental/platform-db/env';
 
 const args = process.argv.slice(2);
 const revoke = args.includes('--revoke');

@@ -2,7 +2,7 @@
 
 import { z } from 'zod';
 import { getOrder, orderInvoices } from '@rental/db';
-import type { ActionResult } from '@/lib/result';
+import type { ActionResult } from '@rental/kernel';
 import { requireView } from '../context';
 import { db } from '../db';
 import { run } from './run';

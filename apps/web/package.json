@@ -7,15 +7,20 @@
     "dev": "next dev --port 3000",
     "build": "next build",
     "start": "next start --port 3000",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run"
   },
   "dependencies": {
+    "@rental/auth": "workspace:*",
     "@rental/cars": "workspace:*",
     "@rental/core": "workspace:*",
     "@rental/db": "workspace:*",
+    "@rental/edge": "workspace:*",
     "@rental/kernel": "workspace:*",
     "@rental/messaging": "workspace:*",
     "@rental/payments": "workspace:*",
+    "@rental/platform": "workspace:*",
+    "@rental/ui": "workspace:*",
     "@stripe/react-stripe-js": "7.0.0",
     "@stripe/stripe-js": "10.1.0",
     "better-auth": "1.7.7",
@@ -40,6 +45,7 @@
     "ffmpeg-static": "5.2.0",
     "puppeteer-core": "25.13.0",
     "tailwindcss": "4.3.3",
-    "typescript": "5.9.3"
+    "typescript": "5.9.3",
+    "vitest": "5.0.3"
   }
 }

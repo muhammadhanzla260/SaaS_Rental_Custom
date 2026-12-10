@@ -1,4 +1,5 @@
-import { formatCell, formatMoney, themeCss, type Corners } from '@rental/core';
+import { formatCell, formatMoney } from '@rental/core';
+import { themeCss, type Corners } from '@rental/kernel';
 import { PrintShell } from '@/components/money/print-shell';
 import { loadReport, type ReportSearch } from '@/lib/reports';
 import { pageContext } from '@/server/guards';

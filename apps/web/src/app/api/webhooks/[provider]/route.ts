@@ -1,6 +1,6 @@
 import { GatewayError, handleWebhook, WebhookError } from '@rental/payments';
 import { db } from '@/server/db';
-import { reportError } from '@/server/log';
+import { reportError } from '@rental/platform';
 
 export const dynamic = 'force-dynamic';
 

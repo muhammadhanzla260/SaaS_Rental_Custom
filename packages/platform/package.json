@@ -1,0 +1,38 @@
+{
+  "name": "@rental/platform",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts",
+    "./ledger": "./src/ledger/contract/index.ts",
+    "./outbox": "./src/outbox/contract/index.ts",
+    "./approvals": "./src/approvals/contract/index.ts",
+    "./settings": "./src/settings/contract/index.ts",
+    "./jobs": "./src/jobs/contract/index.ts",
+    "./webhooks": "./src/webhooks/contract/index.ts",
+    "./identity": "./src/identity/contract/index.ts",
+    "./documents": "./src/documents/contract/index.ts",
+    "./audit": "./src/audit/contract/index.ts",
+    "./throttle": "./src/throttle/contract/index.ts",
+    "./health": "./src/health/contract/index.ts",
+    "./errors": "./src/errors/contract/index.ts",
+    "./workspaces": "./src/workspaces/contract/index.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run --passWithNoTests"
+  },
+  "dependencies": {
+    "@rental/kernel": "workspace:*",
+    "@rental/platform-db": "workspace:*",
+    "drizzle-orm": "0.45.4",
+    "zod": "4.6.7",
+    "aws4fetch": "1.0.20"
+  },
+  "devDependencies": {
+    "@types/node": "24.19.2",
+    "typescript": "5.9.3",
+    "vitest": "5.0.3"
+  }
+}

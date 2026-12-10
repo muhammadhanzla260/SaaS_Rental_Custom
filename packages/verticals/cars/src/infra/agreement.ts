@@ -5,7 +5,8 @@
  */
 import { asc, desc, eq } from 'drizzle-orm';
 import { utcToWallTime } from '@rental/core';
-import { audit, OrgError, schema, storeFile, withTenant, type Actor, type Db, type Tx } from '@rental/db';
+import { schema, withTenant, type Db, type Tx } from '@rental/db';
+import { type Actor, audit, OrgError, storeFile } from '@rental/platform';
 import { renderCarAgreement, type AgreementInput } from '../domain/agreement';
 import { priceInTx } from './fleet';
 import { inputsOf, type StoredQuote } from './stored-quote';

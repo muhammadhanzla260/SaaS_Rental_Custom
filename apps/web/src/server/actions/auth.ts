@@ -1,18 +1,18 @@
 'use server';
-
 import { startCarRental } from '@rental/cars/server';
 import { headers } from 'next/headers';
 import { z } from 'zod';
-import { locationSchema, normalizePhone, PASSWORD_MIN, SIGNUP_COUNTRIES, slugify, slugSchema } from '@rental/core';
-import { createLocation, createWorkspace, freeSlugFor, isSlugAvailable, OrgError, setWorkspacePhone, THROTTLE, throttleHit } from '@rental/db';
-import { invalid, type ActionResult } from '@/lib/result';
+import { locationSchema, SIGNUP_COUNTRIES, slugify, slugSchema } from '@rental/core';
+import { type ActionResult, invalid, normalizePhone, PASSWORD_MIN } from '@rental/kernel';
+import { createLocation, createWorkspace, setWorkspacePhone } from '@rental/db';
+import { freeSlugFor, isSlugAvailable, OrgError, THROTTLE, throttleHit } from '@rental/platform';
 import { carsEnabled } from '@/lib/features';
-import { auth } from '../auth';
+import { auth, signup } from '../auth';
 import { authUserByEmail } from '../auth-users';
 import { clientIp, clientKey, forgetNoAccess, getSession } from '../context';
 import { db } from '../db';
 import { landingFor } from '../landing';
-import { platformEmail, sendPlatformEmail } from '../mailer';
+import { platformEmail, sendPlatformEmail } from '@rental/messaging/platform-mail';
 import { run } from './run';
 
 const CHOOSE_RENT = 'Choose what you rent out to continue.';
@@ -27,54 +27,25 @@ const startSchema = z.object({
   email: z.email('Enter a valid email, like you@company.com.').transform((e) => e.trim().toLowerCase()),
   password: z.string().min(PASSWORD_MIN, `Use at least ${PASSWORD_MIN} characters.`).max(128, 'Use at most 128 characters.'),
   acceptTerms: z.literal(true, { error: 'Please agree to the Terms and Privacy Policy.' }),
-  rents: RENTS,
+  /** What the business rents out (the shared form calls it its choice). */
+  choice: RENTS,
   /** Hidden field people never see; bots fill it. */
   website: z.string().max(200).optional(),
 });
 
 /**
- * Sign-up screen 1 (email + password). Always ends on "check your email" with the same answer, so the
- * screen never tells a stranger whether an email has an account (QA JG-12):
- *   - new email: the login is created (unverified) and a 6-digit code is mailed
- *   - an unverified login already exists (someone may have registered this address first): its password is
- *     replaced with this one and a new code is mailed, so only the mailbox owner can ever use it (QA JG-02)
- *   - a verified login exists: we mail "you already have an account" with a sign-in link instead (DR-05)
- * Sign-ups are limited per address, and codes per mailbox (QA AC-02).
+ * Sign-up screen 1 (email + password): the login steps are shared (@rental/auth/signup); this app adds what
+ * the business rents out, carried to the code screen. Always ends on "check your email" with the same answer.
  */
 export async function registerStartAction(input: unknown): Promise<ActionResult<{ href: string }>> {
   return run<{ href: string }>(async () => {
     const parsed = startSchema.safeParse(input);
     if (!parsed.success) return invalid(parsed.error);
     const v = parsed.data;
-    const next = `/verify-email?email=${encodeURIComponent(v.email)}&rents=${v.rents}`;
+    const next = `/verify-email?email=${encodeURIComponent(v.email)}&vertical=${v.choice}`;
     if (v.website) return { ok: true, data: { href: next } }; // a bot: looks the same, does nothing
-
-    const wait = await throttleHit(db, `signup:${await clientKey()}`, THROTTLE.signupAddress);
-    if (wait) return { ok: false, error: `Too many new accounts from this network. Try again in ${Math.ceil(wait / 60)} minutes.` };
-
-    const existing = await authUserByEmail(v.email);
-    if (!existing) {
-      try {
-        await auth.api.signUpEmail({ body: { name: v.email.split('@')[0]!.slice(0, 60), email: v.email, password: v.password }, headers: await headers() });
-      } catch (e) {
-        const msg = String((e as { body?: { message?: string } }).body?.message ?? (e as Error).message ?? '');
-        if (/password/i.test(msg)) return { ok: false, error: msg, fieldErrors: { password: msg } };
-        if (!/exist/i.test(msg)) throw e; // a parallel sign-up of the same email: same answer as below
-      }
-    } else if (!existing.emailVerified) {
-      const ctx = await auth.$context;
-      await ctx.internalAdapter.updatePassword(existing.id, await ctx.password.hash(v.password));
-      await ctx.internalAdapter.deleteUserSessions(existing.id);
-      await auth.api.sendVerificationOTP({ body: { email: v.email, type: 'email-verification' } });
-    } else if ((await throttleHit(db, `mail:${v.email}`, THROTTLE.mailRecipient)) === 0) {
-      const mail = platformEmail({
-        title: 'You already have an account',
-        lines: [`Someone tried to create a new Rent Hatch account with ${v.email}, which already has one.`, 'Sign in instead. If you forgot your password, use "Forgot password" on the sign-in page. If it was not you, ignore this email.'],
-        cta: { label: 'Sign in', url: `${appUrl()}/sign-in?email=${encodeURIComponent(v.email)}` },
-      });
-      await sendPlatformEmail({ to: v.email, subject: 'You already have a Rent Hatch account', ...mail });
-    }
-    return { ok: true, data: { href: next } };
+    const r = await signup.start({ email: v.email, password: v.password }, { headers: await headers(), clientKey: await clientKey() });
+    return r.ok ? { ok: true, data: { href: next } } : r;
   });
 }
 
@@ -83,9 +54,7 @@ export async function resendCodeAction(email: string): Promise<ActionResult> {
   return run(async () => {
     const e = z.email().safeParse(email.trim().toLowerCase());
     if (!e.success) return { ok: false, error: 'Enter a valid email.' };
-    const u = await authUserByEmail(e.data);
-    // Same answer whether or not the account exists, or is already confirmed.
-    if (u && !u.emailVerified) await auth.api.sendVerificationOTP({ body: { email: e.data, type: 'email-verification' } }).catch(() => {});
+    await signup.resendCode(e.data);
     return { ok: true };
   });
 }

@@ -4,7 +4,7 @@ import { MapPin, Navigation, Pencil, Play, Users, Wrench } from 'lucide-react';
 import { useRouter } from 'next/navigation';
 import { useState } from 'react';
 import { COACH_PHASES } from '@rental/core';
-import { Avatar, Button, Card, cx, Drawer, Notice, Textarea, useToast } from '@/components/kit';
+import { Avatar, Button, Card, cx, Drawer, Notice, Textarea, useToast } from '@rental/ui';
 import { saveOrderStaffAction } from '@/server/actions/coach';
 
 export type CoachCardData = {

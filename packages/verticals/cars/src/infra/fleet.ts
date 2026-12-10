@@ -4,7 +4,8 @@
  */
 import { and, asc, eq, gt, ilike, isNull, or, sql } from 'drizzle-orm';
 import type { z } from 'zod';
-import { audit, loadPublishedRules, loadSettingLayers, OrgError, schema, withTenant, type Actor, type Db, type Tx } from '@rental/db';
+import { schema, withTenant, type Db, type Tx } from '@rental/db';
+import { audit, loadPublishedRules, loadSettingLayers, OrgError, type Actor } from '@rental/platform';
 import { quoteBooking, type BookingQuote } from '../domain/booking-quote';
 import { PRESETS } from '../domain/presets';
 import type { Extra, Protection, RatePlan } from '../domain/pricing';

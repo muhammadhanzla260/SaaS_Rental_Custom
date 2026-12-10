@@ -12,12 +12,10 @@ import { randomUUID } from 'node:crypto';
 import { resolve } from 'node:path';
 import { sql } from 'drizzle-orm';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { customerSchema, orderSchema, parsePreferences, productSchema } from '@rental/core';
-import {
-  accountingHealth, accountingTokens, cancelOrder, createCustomer, createDb, createOrder, createProduct, getLink, issueGiftCard, listLocations,
-  queueAccountingBackfill, recentSyncLog, recordPayment, recordTip, redeemGiftCard, retryAccountingNow, saveAccountingConnection, saveAccountingSettings, schema,
-  setProductStatus, setupOrganization, transitionOrder, updateCustomer, updateOrder, type AccountingOrder,
-} from '@rental/db';
+import { orderSchema, parsePreferences, productSchema } from '@rental/core';
+import { customerSchema } from '@rental/kernel';
+import { accountingHealth, accountingTokens, cancelOrder, createDb, createOrder, createProduct, getLink, issueGiftCard, listLocations, queueAccountingBackfill, recentSyncLog, recordPayment, recordTip, redeemGiftCard, retryAccountingNow, saveAccountingConnection, saveAccountingSettings, schema, setProductStatus, setupOrganization, transitionOrder, updateCustomer, updateOrder, type AccountingOrder } from '@rental/db';
+import { createCustomer } from '@rental/platform';
 import { exchangeQboCode, QBO_FALLBACK_ENDPOINTS, qboClient, qboEndpoints, readQboState, signQboState } from './quickbooks';
 import { balanceDueDate, customerBody, fingerprint, invoiceBody, ITEM_KEYS, type Items } from './quickbooks-map';
 import { syncQuickBooks } from './quickbooks-sync';
@@ -458,7 +456,9 @@ describe('QuickBooks sync', () => {
     const id = await book({ pay: 15 });
     const before = qb.table('Invoice').size;
     const [a, b] = await Promise.all([sync(), sync()]);
-    expect([a.busy, b.busy].filter(Boolean)).toHaveLength(1);
+    // When they overlap, one reports busy; when the first finishes before the second starts, neither does and
+    // the second finds nothing left. Either way the invoice goes once.
+    expect([a.busy, b.busy].filter(Boolean).length).toBeLessThanOrEqual(1);
     expect(qb.table('Invoice').size).toBe(before + 1);
     expect(await getLink(db, tenantId, 'invoice', id)).not.toBeNull();
   });

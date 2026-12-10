@@ -10,10 +10,10 @@ import {
 import { scope } from '@/components/fields/scope';
 import {
   Button, Card, cx, Drawer, EmptyState, Field, FilterChips, Input, Modal, Notice, PageTitle, Pill, SaveBar, Select, Spinner, Tabs, Toggle, useToast,
-} from '@/components/kit';
+} from '@rental/ui';
 import { MailFields, SmsFields, type ConnectDraft } from '@/components/settings/connect-fields';
 import { LocationMailForm, type LocationMailAccount } from '@/components/settings/location-mail';
-import { PageBody, Topbar } from '@/components/shell/app-shell';
+import { PageBody, Topbar } from '@rental/ui/shell';
 import { timeAgo } from '@/lib/audit-text';
 import { useForm } from '@/lib/form';
 import {

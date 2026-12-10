@@ -1,5 +1,5 @@
 import { notFound } from 'next/navigation';
-import { themeCss, type Corners } from '@rental/core';
+import { themeCss, type Corners } from '@rental/kernel';
 import { getInvoice } from '@rental/db';
 import { InvoiceDocument } from '@/components/money/invoice-doc';
 import { PrintShell } from '@/components/money/print-shell';

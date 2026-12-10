@@ -3,8 +3,9 @@
 import { revalidatePath } from 'next/cache';
 import { z } from 'zod';
 import { cancelReservation, completeApprovedChange, completeApprovedConfirm } from '@rental/cars/server';
-import { decideApproval } from '@rental/db';
-import type { ActionResult } from '@/lib/result';
+import { can } from '@rental/core';
+import { decideApproval } from '@rental/platform';
+import type { ActionResult } from '@rental/kernel';
 import { requirePermission } from '../context';
 import { db } from '../db';
 import { run } from './run';
@@ -21,7 +22,7 @@ export async function decideApprovalAction(slug: string, raw: unknown): Promise<
     const p = input.safeParse(raw);
     if (!p.success) return { ok: false, error: 'Unknown request.' };
     const ctx = await requirePermission(slug, 'approvals.decide');
-    const done = await decideApproval(db, ctx.tenant.id, { userId: ctx.user.id, role: ctx.role, permissions: ctx.membership?.permissions ?? [] }, p.data.id, p.data.decision, p.data.note);
+    const done = await decideApproval(db, ctx.tenant.id, { userId: ctx.user.id, role: ctx.role, mayDecide: can(ctx.role, 'approvals.decide', ctx.membership?.permissions ?? []) }, p.data.id, p.data.decision, p.data.note);
     // Run (or close) the command the request was for, through the normal command path.
     const command = done.command as { name?: string; payload?: { reservationId?: string } } | null;
     let followUp: string | null = null;

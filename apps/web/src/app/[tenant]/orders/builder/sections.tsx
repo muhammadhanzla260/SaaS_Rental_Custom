@@ -3,20 +3,18 @@
 import Link from 'next/link';
 import { FileText, Lock, MapPin, Minus, Plus, Sparkles, Trash2, Upload } from 'lucide-react';
 import { useMemo, useRef, useState } from 'react';
-import {
-  addDays, EVENT_TYPES, extraRateOf, formatMoney, formatPhone, HOW_HEARD, SERVICE_MODES, type QuotedLine, type ServiceMode,
-} from '@rental/core';
+import { addDays, EVENT_TYPES, extraRateOf, formatMoney, HOW_HEARD, SERVICE_MODES, type QuotedLine, type ServiceMode } from '@rental/core';
+import { formatPhone } from '@rental/kernel';
 import type { Availability } from '@rental/db';
 import { CustomerSearch } from '@/components/customers/customer-form';
 import { initialsOf } from '@/components/customers/customer-profile';
 import { ProductArt } from '@/components/catalog/product-art';
 import { AddressBlock } from '@/components/fields/address';
 import { scope } from '@/components/fields/scope';
-import { AffixInput, Button, Card, Checkbox, cx, Field, FilterChips, Input, Notice, Select, Textarea, Toggle, useToast } from '@/components/kit';
+import { AffixInput, Button, Card, Checkbox, cx, Field, FilterChips, Input, Notice, Select, shrinkImage, Textarea, Toggle, UPLOAD_MAX_BYTES, UPLOAD_TOO_BIG, useToast } from '@rental/ui';
 import { uploadSetupMapAction } from '@/server/actions/commerce';
 import { addMinutes, durationLabel, locationOf, lockedFor, num, timeLabel } from './draft';
 import type { BuilderData, BuilderProduct, Draft, DraftLine } from './types';
-import { shrinkImage, UPLOAD_MAX_BYTES, UPLOAD_TOO_BIG } from '@/lib/shrink-image';
 
 type SetDraft = (patch: Partial<Draft> | ((d: Draft) => Partial<Draft>)) => void;
 

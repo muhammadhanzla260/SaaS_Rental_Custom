@@ -2,7 +2,7 @@
 
 import { useMemo } from 'react';
 import { listTimezones } from '@rental/core';
-import { Select } from '@/components/kit';
+import { Select } from '@rental/ui';
 
 export const COMMON_ZONES = [
   ['America/Chicago', 'Central'],

@@ -3,7 +3,7 @@
 import { Copy, MessageCircle } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import { renderSVG } from 'uqr';
-import { Button } from '@/components/kit';
+import { Button } from '@rental/ui';
 
 /**
  * The customer's link, visible (not only a "copied" toast): a field to select, Copy, a QR code to

@@ -1,7 +1,8 @@
 import { Lock } from 'lucide-react';
 import { notFound } from 'next/navigation';
-import { coachOrderDetail, OrgError } from '@rental/db';
-import { Card, EmptyState, LinkButton } from '@/components/kit';
+import { coachOrderDetail } from '@rental/db';
+import { OrgError } from '@rental/platform';
+import { Card, EmptyState, LinkButton } from '@rental/ui';
 import { fileUrl } from '@/lib/urls';
 import { getTenantContext } from '@/server/context';
 import { db } from '@/server/db';

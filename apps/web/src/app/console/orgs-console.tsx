@@ -7,8 +7,8 @@ import { CURRENCIES, SIGNUP_COUNTRIES, slugify } from '@rental/core';
 import {
   AffixInput, Avatar, Button, Card, Checkbox, cx, Drawer, Field, FilterChips, IconButton, Input, Kpi, Modal, Notice,
   PageTitle, Pill, Progress, Segmented, Select, Textarea, useToast, type Tone,
-} from '@/components/kit';
-import { PageBody, Topbar } from '@/components/shell/app-shell';
+} from '@rental/ui';
+import { PageBody, Topbar } from '@rental/ui/shell';
 import { TimezoneSelect } from '@/components/fields/timezone-select';
 import {
   checkSlugAction, closeOrgAction, createOrgAction, restoreOrgAction, setOrgStatusAction, startSupportSessionAction, updateOrgAction,

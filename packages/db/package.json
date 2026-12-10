@@ -10,17 +10,19 @@
   "scripts": {
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
-    "generate": "drizzle-kit generate",
     "migrate": "tsx scripts/migrate.ts",
     "local:start": "tsx scripts/local-postgres.ts",
     "platform:admin": "tsx scripts/platform-admin.ts",
     "check:policies": "tsx scripts/check-policies.ts",
-    "lint:migrations": "tsx scripts/lint-migrations.ts"
+    "lint:migrations": "tsx scripts/lint-migrations.ts",
+    "mark-baseline": "tsx scripts/mark-baseline.ts",
+    "baseline:build": "tsx scripts/build-platform-baseline.ts"
   },
   "dependencies": {
     "@rental/core": "workspace:*",
     "@rental/kernel": "workspace:*",
-    "aws4fetch": "1.0.20",
+    "@rental/platform": "workspace:*",
+    "@rental/platform-db": "workspace:*",
     "drizzle-orm": "0.45.4",
     "postgres": "3.4.9",
     "zod": "4.6.7"
@@ -28,7 +30,6 @@
   "devDependencies": {
     "@types/node": "24.19.2",
     "dotenv": "18.0.6",
-    "drizzle-kit": "0.31.11",
     "embedded-postgres": "17.10.0-beta.17",
     "tsx": "4.23.15",
     "typescript": "5.9.3",

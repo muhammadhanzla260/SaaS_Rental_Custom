@@ -5,8 +5,8 @@ import { useRouter } from 'next/navigation';
 import { useEffect, useMemo, useState } from 'react';
 import { COACH_PHASES, formatMoney, type CoachPhaseKey } from '@rental/core';
 import type { coachBoard } from '@rental/db';
-import { Avatar, Button, Card, cx, EmptyState, FilterChips, Kpi, LinkButton, Pill, Tabs } from '@/components/kit';
-import { PageBody, Topbar } from '@/components/shell/app-shell';
+import { Avatar, Button, Card, cx, EmptyState, FilterChips, Kpi, LinkButton, Pill, Tabs } from '@rental/ui';
+import { PageBody, Topbar } from '@rental/ui/shell';
 import { ChecklistDrawer } from './checklist-drawer';
 import { LiveMap, STAGE_COLOR, STAGE_LABEL, type Van } from './live-map';
 

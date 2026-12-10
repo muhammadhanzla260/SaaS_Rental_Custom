@@ -6,7 +6,8 @@ import { resolve } from 'node:path';
 import { config } from 'dotenv';
 import { sql } from 'drizzle-orm';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { createDb, listLocations, publishSettingDrafts, saveSettingDraft, schema, setupOrganization } from '@rental/db';
+import { createDb, listLocations, schema, setupOrganization } from '@rental/db';
+import { publishSettingDrafts, saveSettingDraft } from '@rental/platform';
 import { carsSettings } from '../domain/settings';
 import { applyPreset, carsEnabled, createClass, createModel, createVehicle, listClasses, listRatePlans, listVehicles, quoteFromStore, setVehicleStatus } from './fleet';
 

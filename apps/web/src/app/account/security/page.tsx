@@ -1,11 +1,11 @@
 import Link from 'next/link';
 import { ArrowLeft } from 'lucide-react';
-import { mfaMode, mfaRequirement, safeNextPath, type Role } from '@rental/core';
-import { listUserTenants, twoFactorEnabledFor } from '@rental/db';
-import { Wordmark } from '@/components/kit';
+import { mfaMode, mfaRequirement, type Role, safeNextPath } from '@rental/kernel';
+import { listUserTenants, twoFactorEnabledFor } from '@rental/platform';
+import { Wordmark } from '@rental/ui';
 import { requireUser } from '@/server/context';
 import { db } from '@/server/db';
-import { SecurityView } from './security-view';
+import { SecurityView } from '@rental/auth/ui';
 
 export const metadata = { title: 'Account security' };
 

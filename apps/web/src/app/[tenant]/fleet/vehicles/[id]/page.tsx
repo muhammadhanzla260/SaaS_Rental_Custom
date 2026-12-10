@@ -3,7 +3,7 @@ import { notFound } from 'next/navigation';
 import { getVehicle, listClasses } from '@rental/cars/server';
 import { money, toMajorString } from '@rental/kernel';
 import { listLocations } from '@rental/db';
-import { PageTitle, Pill } from '@/components/kit';
+import { PageTitle, Pill } from '@rental/ui';
 import { db } from '@/server/db';
 import { pageContext } from '@/server/guards';
 import type { VehicleFormValues } from '../../vehicle-form';

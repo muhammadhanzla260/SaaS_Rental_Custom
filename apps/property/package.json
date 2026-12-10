@@ -1,0 +1,42 @@
+{
+  "name": "@rental/property-app",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "next dev --port 3002",
+    "build": "next build",
+    "start": "next start --port 3002",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@rental/auth": "workspace:*",
+    "@rental/edge": "workspace:*",
+    "@rental/kernel": "workspace:*",
+    "@rental/messaging": "workspace:*",
+    "@rental/platform": "workspace:*",
+    "@rental/platform-db": "workspace:*",
+    "@rental/property": "workspace:*",
+    "@rental/ui": "workspace:*",
+    "@stripe/react-stripe-js": "7.0.0",
+    "@stripe/stripe-js": "10.1.0",
+    "better-auth": "1.7.7",
+    "dotenv": "18.0.6",
+    "lucide-react": "1.53.0",
+    "next": "16.4.6",
+    "nodemailer": "10.1.7",
+    "react": "19.3.0",
+    "react-dom": "19.3.0",
+    "server-only": "0.0.1",
+    "zod": "4.6.7"
+  },
+  "devDependencies": {
+    "@tailwindcss/postcss": "4.3.3",
+    "@types/node": "24.19.2",
+    "@types/react": "19.3.0",
+    "@types/react-dom": "19.3.0",
+    "tailwindcss": "4.3.3",
+    "typescript": "5.9.3",
+    "puppeteer-core": "25.13.0"
+  }
+}

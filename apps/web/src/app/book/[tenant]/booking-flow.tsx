@@ -5,7 +5,7 @@ import { useMemo, useState, useTransition, type FormEvent } from 'react';
 import { wallTimeToUtc } from '@rental/core';
 import { format, money } from '@rental/kernel';
 import { CarPicture } from '@/components/car-art';
-import { Button, Checkbox, cx, Field, Input, Notice, Select } from '@/components/kit';
+import { Button, Checkbox, cx, Field, Input, Notice, Select } from '@rental/ui';
 import { onlineBookAction, onlineSearchAction } from '@/server/actions/online-booking';
 
 type Branch = { id: string; name: string; city: string | null; mode: 'request' | 'instant'; leadHours: number; timezone: string };

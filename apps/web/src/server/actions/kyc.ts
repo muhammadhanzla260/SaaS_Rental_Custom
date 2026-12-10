@@ -4,10 +4,11 @@
 import { revalidatePath } from 'next/cache';
 import { z } from 'zod';
 import { addDriverDocument, decideDriverDocument, revealDocumentNumber } from '@rental/cars/server';
-import { invalid, type ActionResult } from '@/lib/result';
+import { invalid, type ActionResult } from '@rental/kernel';
 import { requirePermission } from '../context';
 import { db } from '../db';
-import { readUpload, run } from './run';
+import { run } from './run';
+import { readUpload } from '@rental/platform';
 
 const UUID = /^[0-9a-f-]{36}$/i;
 

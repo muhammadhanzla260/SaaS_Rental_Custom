@@ -14,7 +14,7 @@ import { appendFileSync, readFileSync, writeFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { parse } from 'dotenv';
 import postgres from 'postgres';
-import { repoRoot } from './env';
+import { repoRoot } from '@rental/platform-db/env';
 
 const target = process.argv[2];
 if (target !== 'production' && target !== 'staging') throw new Error('Use: deploy-db.ts production | staging');

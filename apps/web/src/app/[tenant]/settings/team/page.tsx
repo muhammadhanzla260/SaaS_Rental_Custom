@@ -1,4 +1,5 @@
-import { listLocations, listTeam } from '@rental/db';
+import { listLocations } from '@rental/db';
+import { listTeam } from '@rental/platform';
 import { pageContext } from '@/server/guards';
 import { db } from '@/server/db';
 import { TeamSettings } from './team-settings';

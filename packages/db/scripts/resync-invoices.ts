@@ -6,7 +6,7 @@
 import { sql } from 'drizzle-orm';
 import { createDb } from '../src/client';
 import { syncOrderInvoices } from '../src/services/money';
-import './env';
+import '@rental/platform-db/env';
 
 const owner = createDb(process.env.DATABASE_URL_OWNER!, { max: 1 });
 const app = createDb(process.env.DATABASE_URL!, { max: 2 });
