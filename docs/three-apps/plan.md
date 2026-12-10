@@ -47,6 +47,11 @@ later, property Supabase + Vercel projects, DNS for property.renthatch.org.
 | S1-07 | Nav items from the app | The shell draws `ShellNavItem` (id, label, icon, href, `exact`, `exclude`); events adds permission, role and vertical and filters before passing | The shell had two events nav ids hard-coded; now no product logic is in it. |
 | S1-07 | (not in the plan) | Terms and privacy text in `@rental/ui/legal`; each app gives its own intro | One Rent Hatch company, one set of terms for every app. |
 | S2-01 | Local database `rental_property` | Local database `rental_apps_property` | `rental_property` on the shared local Postgres belongs to the property worktree (~/Rental_property); hosted it is its own Supabase project, unaffected. |
+| S2-02 | (not in the plan) | `ActionResult`, observability (scrub, log lines, alert gate) and the MFA policy moved to `@rental/kernel`; the structured logger to `@rental/platform` (`service` is "property" when `RH_APP=property`); `readUpload` to platform files; `shrinkImage` to `@rental/ui`; the account security screen to `@rental/auth/ui` | The property app needs each of them; moving them keeps one copy. |
+| S2-02 | (not in the plan) | `ProxyConfig.csp` adds sources for one app only | Plaid Link (bank feeds) is a property feature: its script, frame and API hosts are allowed in the property app, not in events. |
+| S2-02 | (not in the plan) | The property app writes no activity log rows (`run` maps errors and reports them, nothing more) | The activity log is an events table; the property package keeps its own audit trail. |
+| S2-06 | Property permissions in core | `packages/verticals/property/src/permissions.ts` holds the worktree matrix (`property.view`, `.manage`, `.money`, `.approve`, `settings.manage`); nothing is grantable | Same rules as the worktree, without touching the events matrix. |
+| S2-06 | (left out, events changes found in the worktree) | Not moved: US wording on printed invoices (F-10), `requireAll` on the address field (F-19), Arabic only with the cars pitch (F-11), plain-language zod messages | They change the events app; the owner decides whether they ship there. |
 | S6-03 | Separate secrets per app | Plus two guards: `RH_APP` names the app (each app file sets it; `@rental/platform-db/env` loads `.env` or `.env.<app>`, and `assertApp` refuses a mismatch, also a file that names another app); the migrator refuses a database that holds another product's journal | A wrong env file or DATABASE_URL_OWNER can never migrate or run against another product's database (tested: env.test.ts, baseline.test.ts). |
 
 ## Import rules (enforced by `pnpm deps:check`)
@@ -88,16 +93,16 @@ Until S1-09, `packages/core` and `packages/db` count as the events vertical.
 
 ### S2 · Property app and database
 - [x] S2-01 Property database, local: `pnpm db:migrate:property` (platform baseline, then `packages/verticals/property/migrations`), `pnpm db:check:property`, CI job `property`. Supabase project **owner**
-- [ ] S2-02 `apps/property`
-- [ ] S2-03 `packages/verticals/property`
+- [x] S2-02 `apps/property` (port 3002, own cookie prefix `rh-property`, its own sign-up, sign-in, two-step verification page and workspace frame; `pnpm dev:property`, `pnpm build:property`)
+- [x] S2-03 `packages/verticals/property` (domain, infra, books, 34 migrations after the parties folder; seeds `pnpm seed:property` and `pnpm seed:property:flows`)
 - [ ] S2-04 `apps/property-worker`
 - [ ] S2-05 Deploy (**owner**)
-- [ ] S2-06 Bring in the property work from `property/phase-pm0`
+- [x] S2-06 Bring in the property work from `property/phase-pm0` (staff screens, owner, tenant, applicant and vendor portals, e-sign, Plaid, processor webhook; addresses lose `/property`; `apps/property/scripts/e2e-property.mjs` 165/165, run in CI after e2e-p1)
 - [ ] S2-07 Update the property docs
 
 ### S3 · Marketing site
 - [ ] S3-01 Product menu with three entries
-- [ ] S3-02 Sign in and Start per product
+- [x] S3-02 Sign in and Start per product (start screen: property door and "Property log in" go to `PUBLIC_PROPERTY_APP_URL`, property.renthatch.org; events and cars keep app.renthatch.org)
 - [ ] S3-03 Return visitors and legal pages
 - [ ] S3-04 Link check
 
