@@ -82,7 +82,7 @@ export async function notifyApproversTx(tx: Tx, tenantId: string, n: { type: 'pr
     if (p.id === n.skipUser) continue;
     const row = await enqueueMessage(tx, tenantId, {
       key: `prop:${n.key}:${p.id}`, type: n.type, channel: 'email', audience: 'office', toAddress: p.email, toName: p.name,
-      meta: { fields: { 'alert.what': n.what, 'alert.link': `${appUrl()}/${await slugOf(tx)}/property${n.path}` } },
+      meta: { fields: { 'alert.what': n.what, 'alert.link': `${appUrl()}/${await slugOf(tx)}${n.path}` } },
     });
     if (row) queued++;
   }
@@ -114,7 +114,7 @@ export async function notifyUsersTx(tx: Tx, tenantId: string, n: { userIds: stri
   for (const p of people) {
     const row = await enqueueMessage(tx, tenantId, {
       key: `prop:${n.key}:${p.id}`, type: n.type, channel: 'email', audience: 'office', toAddress: p.email, toName: p.name,
-      meta: { fields: { 'alert.what': n.what, 'alert.link': `${appUrl()}/${await slugOf(tx)}/property${n.path}` } },
+      meta: { fields: { 'alert.what': n.what, 'alert.link': `${appUrl()}/${await slugOf(tx)}${n.path}` } },
     });
     if (row) queued++;
   }

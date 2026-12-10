@@ -22,8 +22,6 @@ export default async function NoticesPage({ params }: { params: Promise<{ tenant
       <PageTitle title="Notices" sub="Every email and text sent to tenants, owners and approvers, and why any were not sent." />
       <p className="text-sm text-fg-2">
         Choose which notices go out in <Link href={`/${slug}/settings`} className="font-semibold text-accent-text hover:underline">Property settings</Link>.
-        Change the wording in <Link href={`/${slug}/settings/messaging/templates?type=prop_rent_due`} className="font-semibold text-accent-text hover:underline">the templates</Link>.
-        Your sending address and SMS provider are under Settings, Email &amp; SMS.
       </p>
       <Card className="p-0" data-testid="notices">
         {rows.length === 0 ? <EmptyState title="No notices yet" sub="They appear here as payments, payouts, statements and renewals happen." /> : (
