@@ -3,7 +3,7 @@
 import Base from '~/layouts/Base.astro';
 import Logo from '~/components/Logo.astro';
 import Icon from '~/components/Icon.astro';
-import { IC, PROPERTY_SIGN_IN, PROPERTY_SIGN_UP, SIGN_IN } from '~/lib/site';
+import { IC, PROPERTY_APP_URL, PROPERTY_SIGN_IN, SIGN_IN } from '~/lib/site';
 
 const confetti = Array.from({ length: 14 }, (_, i) => ({
   x: ((i * 37) % 96) + '%', w: 6 + (i % 3) * 3, c: ['#D4FF3A', '#FF5A5F', '#6E8BFF', '#F5B04C', '#3DD39A'][i % 5], t: 5 + (i % 4), d: -i * 0.6,
@@ -18,12 +18,13 @@ const balloons = [['8%', '#FF5A5F', 9, 0], ['22%', '#F5B04C', 11, -4], ['38%', '
 >
   <script is:inline slot="head">
     // Return visitors skip the start screen (the edge does this on Vercel; this covers other hosts).
-    (function(){var m=document.cookie.match(/(?:^|; )rh_vertical=(events|cars)/);if(m&&!/[?&]choose=/.test(location.search))location.replace('/'+m[1]);})();
+    (function(){var m=document.cookie.match(/(?:^|; )rh_vertical=(events|cars|property)/);if(m&&!/[?&]choose=/.test(location.search))location.replace(m[1]==='property'?'https://property.renthatch.org/':'/'+m[1]);})();
   </script>
   <div class="gate-page" data-glow>
+    <a href="/agents" class="gate-ai"><span class="gate-ai-b">AI · 2.0</span>Rent Hatch is becoming Agents as a Service. <span class="gate-ai-u">Meet the agents →</span></a>
     <div class="cursor-glow" aria-hidden="true"></div>
     <header class="wrap gate-head">
-      <span class="gate-logo"><Logo size={38} animate /><span>Rent Hatch</span></span>
+      <span class="gate-logo"><Logo size={38} /><span>Rent Hatch</span></span>
       <span class="gate-acts"><a href={SIGN_IN} class="gate-login" target="_blank" rel="noopener">Log in</a><a href={PROPERTY_SIGN_IN} class="gate-login" target="_blank" rel="noopener">Property log in</a><a href="/demo" class="chip gate-talk">Talk to us</a></span>
     </header>
 
@@ -45,7 +46,7 @@ const balloons = [['8%', '#FF5A5F', 9, 0], ['22%', '#F5B04C', 11, -4], ['38%', '
             </div>
           </div>
           <div class="door-body">
-            <span class="chip badge-live"><span class="dot"></span>Available now</span>
+            <span class="chip badge-live"><svg width="10" height="12" viewBox="12 9 24 28" aria-hidden="true"><path d="M12.5 36V21.5a11.5 11.5 0 0 1 23 0V36z" fill="#3DD39A" /></svg>Available now</span>
             <h2 class="disp door-h">Event &amp; equipment rental</h2>
             <span class="door-sub" style="color:#C9D2FF">Bounce houses, tents, tables, AV, concessions and tools. Delivered, set up and picked up.</span>
             <div class="feats">
@@ -83,21 +84,21 @@ const balloons = [['8%', '#FF5A5F', 9, 0], ['22%', '#F5B04C', 11, -4], ['38%', '
           </div>
         </a>
 
-        {/* Property management has its own app (property.renthatch.org): this door goes straight to its sign-up. */}
-        <a href={PROPERTY_SIGN_UP} class="door door-p rise" style="--d:400ms">
+        {/* Property management has its own site (property.renthatch.org). */}
+        <a href={`${PROPERTY_APP_URL}/`} class="door door-p rise" data-set-vertical="property" aria-label="Property management. Open the property management site." style="--d:400ms">
           <div class="art" aria-hidden="true">
             <div class="house"><svg viewBox="0 0 300 240" width="100%"><path d="M40 120 L150 40 L260 120 V220 H40 Z" fill="#0F6B4F" /><path d="M20 128 L150 30 L280 128" stroke="#D4FF3A" stroke-width="14" stroke-linecap="round" stroke-linejoin="round" fill="none" /><rect x="126" y="150" width="48" height="70" rx="6" fill="#0B0D12" /><rect x="70" y="140" width="36" height="32" rx="4" fill="#7FE3BE" /><rect x="194" y="140" width="36" height="32" rx="4" fill="#7FE3BE" /><rect x="20" y="214" width="260" height="14" rx="7" fill="#D4FF3A" /></svg></div>
           </div>
           <div class="door-body">
-            <span class="chip badge-soon">Early access</span>
+            <span class="chip badge-prop">New · early access</span>
             <h2 class="disp door-h">Property management</h2>
-            <span class="door-sub" style="color:#C6F0DF">Homes and apartments you manage for owners: rent, owner payouts, trust accounting and repairs.</span>
+            <span class="door-sub" style="color:#C6F0DF">Homes and apartments you manage for other owners. Rent in, repairs paid, owners paid, books matched.</span>
             <div class="feats">
-              <span><Icon d={IC.check} size={16} stroke="#7FE3BE" width={2.6} />Rent billed, collected and cleared</span>
-              <span><Icon d={IC.check} size={16} stroke="#7FE3BE" width={2.6} />Owner payouts approved by two people</span>
               <span><Icon d={IC.check} size={16} stroke="#7FE3BE" width={2.6} />Trust account matched to the bank every month</span>
+              <span><Icon d={IC.check} size={16} stroke="#7FE3BE" width={2.6} />Owners and tenants each get their own portal</span>
+              <span><Icon d={IC.check} size={16} stroke="#7FE3BE" width={2.6} />Two people before any money leaves</span>
             </div>
-            <span class="enter enter-p">Start with property<Icon d={IC.arrow} size={20} width={2.4} /></span>
+            <span class="enter enter-p">Enter property management<Icon d={IC.arrow} size={20} width={2.4} /></span>
           </div>
         </a>
       </div>
@@ -159,13 +160,16 @@ const balloons = [['8%', '#FF5A5F', 9, 0], ['22%', '#F5B04C', 11, -4], ['38%', '
   .feats span { display: flex; gap: 10px; align-items: center; font-size: 15.5px; }
   .feats :global(svg) { flex: none; }
   .badge-live { align-self: flex-start; background: rgba(61, 211, 154, .15); color: #3DD39A; border: 1px solid rgba(61, 211, 154, .35); }
-  .badge-live .dot { width: 8px; height: 8px; border-radius: 50%; background: #3DD39A; animation: blink 1.6s infinite; }
+  .badge-prop { align-self: flex-start; background: rgba(127, 227, 190, .15); color: #C6F0DF; border: 1px solid rgba(127, 227, 190, .35); }
+  .gate-ai { position: relative; z-index: 2; display: block; text-align: center; padding: 10px 16px; background: linear-gradient(90deg, rgba(212, 255, 58, .14), rgba(34, 211, 238, .18)); color: #E2E8F0; font-size: 14px; font-weight: 600; }
+  .gate-ai-b { background: linear-gradient(90deg, #D4FF3A, #22D3EE); color: #07080B; border-radius: 999px; padding: 2px 8px; font-size: 11px; font-weight: 800; margin-right: 8px; }
+  .gate-ai-u { text-decoration: underline; text-underline-offset: 3px; }
   .badge-soon { align-self: flex-start; background: rgba(201, 180, 255, .15); color: #E4DAFF; border: 1px solid rgba(201, 180, 255, .35); }
   .enter { align-self: flex-start; display: inline-flex; align-items: center; gap: 10px; height: 56px; padding: 0 26px; border-radius: 999px; font: 700 17px var(--font-ui); transition: gap .3s, transform .2s; }
   .door:hover .enter { gap: 18px; }
-  .enter-e { background: #D4FF3A; color: #0B0D12; animation: pulse 2s infinite; }
-  .enter-c { background: #fff; color: #3A1F7A; animation: pulsev 2s infinite; }
-  .enter-p { background: #7FE3BE; color: #0A2A20; }
+  .enter-e { background: #D4FF3A; color: #0B0D12; }
+  .enter-c { background: #fff; color: #3A1F7A; }
+  .enter-p { background: #7FE3BE; color: #06231A; }
   .gate-foot { display: flex; flex-wrap: wrap; gap: 14px; justify-content: space-between; align-items: center; color: #8A93A3; font-size: 14px; }
   .gate-foot a { color: #D4FF3A; font-weight: 600; }
 
@@ -196,8 +200,6 @@ const balloons = [['8%', '#FF5A5F', 9, 0], ['22%', '#F5B04C', 11, -4], ['38%', '
   @keyframes wheel { to { transform: rotate(360deg); } }
   @keyframes hover { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-4px); } }
   @keyframes beam { 0%, 100% { opacity: .35; } 50% { opacity: .8; } }
-  @keyframes pulse { 0% { box-shadow: 0 0 0 0 rgba(212, 255, 58, .55); } 100% { box-shadow: 0 0 0 18px rgba(212, 255, 58, 0); } }
-  @keyframes pulsev { 0% { box-shadow: 0 0 0 0 rgba(201, 180, 255, .6); } 100% { box-shadow: 0 0 0 18px rgba(201, 180, 255, 0); } }
 
   @media (max-width: 640px) {
     .door { min-height: 560px; border-radius: 28px; }

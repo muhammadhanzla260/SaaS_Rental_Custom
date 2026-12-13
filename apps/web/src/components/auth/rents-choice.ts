@@ -1,5 +1,6 @@
 import type { AuthChoice, AuthCopy } from '@rental/auth/ui';
 import { carsEnabled } from '@/lib/features';
+import { PROPERTY_CHOICE } from './property-choice';
 
 /**
  * Events app sign-up asks what the business rents out (events or cars) until cars has its own app. Not asked
@@ -13,6 +14,7 @@ export function rentsChoice(copy: AuthCopy, initial: 'events' | 'cars' | null): 
       { value: 'events', label: copy.rentsEvents, sub: copy.rentsEventsSub },
       { value: 'cars', label: copy.rentsCars, sub: copy.rentsCarsSub },
     ],
+    link: PROPERTY_CHOICE,
   };
 }
 

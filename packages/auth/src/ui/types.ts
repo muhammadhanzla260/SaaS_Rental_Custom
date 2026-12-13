@@ -15,4 +15,6 @@ export type AuthChoice = {
   required: string;
   initial: string | null;
   options: { value: string; label: string; sub: string }[];
+  /** A business type that signs up somewhere else (property management has its own app). */
+  link?: { label: string; sub: string; href: string };
 };

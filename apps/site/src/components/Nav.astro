@@ -6,7 +6,7 @@
  */
 import Logo from './Logo.astro';
 import Icon from './Icon.astro';
-import { NAV, IC, SIGN_IN, APP_URL, type Vertical } from '~/lib/site';
+import { NAV, IC, SIGN_IN, APP_URL, PROPERTY_APP_URL, type Vertical } from '~/lib/site';
 
 interface Props { vertical: Vertical | 'auto'; theme?: 'dark' | 'light'; active?: string }
 const { vertical, theme = 'light', active = 'none' } = Astro.props;
@@ -21,7 +21,7 @@ const chev = 'M2.5 4.5 6 8l3.5-3.5';
     <header class:list={['rh-nav', dark ? 'is-dark' : 'is-light', vertical === 'auto' && `v-${v}`]} data-nav>
       <div class="rh-bar">
         <a href={n.home} aria-label="Rent Hatch home" class="rh-home">
-          <Logo size={34} />
+          <Logo size={34} tone={v} />
           <span class="rh-word">Rent Hatch</span>
         </a>
         <div class="rh-rel">
@@ -30,14 +30,16 @@ const chev = 'M2.5 4.5 6 8l3.5-3.5';
           </button>
           <div class="rh-pop" id={`${id}-sw`} hidden>
             <span class="rh-pop-h">You're viewing</span>
-            {(['events', 'cars'] as const).map((o) => {
+            {(['events', 'cars', 'property'] as const).map((o) => {
               const cur = o === v;
               const meta = o === 'events'
-                ? { t: 'Event & equipment rental', s: 'Party, tents, AV, tools', ib: '#E6ECFF', ic: '#233FB8' }
-                : { t: 'Car & vehicle rental', s: 'Cars, vans, trucks · early access', ib: '#F1EAFE', ic: '#5B2DB0' };
+                ? { t: 'Event & equipment rental', s: 'Party, tents, AV, tools', ib: '#E6ECFF', ic: '#233FB8', href: NAV.events.home, icon: IC.event }
+                : o === 'cars'
+                  ? { t: 'Car & vehicle rental', s: 'Cars, vans, trucks · early access', ib: '#F1EAFE', ic: '#5B2DB0', href: NAV.cars.home, icon: IC.car }
+                  : { t: 'Property management', s: 'Homes you manage for other owners', ib: '#E6F4EE', ic: '#0F6B4F', href: PROPERTY_APP_URL, icon: IC.house };
               return (
-                <a href={NAV[o].home} class="rh-item" data-set-vertical={o} aria-current={cur ? 'true' : undefined} style={cur ? 'background:#F3F4EE' : undefined}>
-                  <span class="rh-ic" style={`background:${meta.ib}`}><Icon d={NAV[o].icon} size={20} stroke={meta.ic} /></span>
+                <a href={meta.href} class="rh-item" data-set-vertical={o} aria-current={cur ? 'true' : undefined} style={cur ? 'background:#F3F4EE' : undefined}>
+                  <span class="rh-ic" style={`background:${meta.ib}`}><Icon d={meta.icon} size={20} stroke={meta.ic} /></span>
                   <span class="rh-txt"><strong>{meta.t}</strong><span>{meta.s}</span></span>
                   {cur && <span class="rh-tick" aria-hidden="true">✓</span>}
                 </a>
@@ -64,7 +66,7 @@ const chev = 'M2.5 4.5 6 8l3.5-3.5';
               </div>
             </div>
           ))}
-          {n.links.map((l) => <a href={l.href} class="rh-link" aria-current={active === l.id ? 'page' : undefined}>{l.t}</a>)}
+          {n.links.map((l) => <a href={l.href} class="rh-link" aria-current={active === l.id ? 'page' : undefined}>{l.t}{l.badge && <span class="rh-ai">AI · 2.0</span>}</a>)}
         </nav>
         <div class="rh-desk rh-actions">
           <a href={SIGN_IN} class="rh-link rh-dim" target="_blank" rel="noopener">Log in</a>
@@ -144,6 +146,7 @@ const chev = 'M2.5 4.5 6 8l3.5-3.5';
   .rh-txt { display: flex; flex-direction: column; gap: 3px; flex: 1; }
   .rh-txt strong { font-size: 15px; }
   .rh-txt span { font-size: 13px; color: #535C6B; line-height: 1.4; }
+  .rh-ai { font: 800 10px var(--font-ui); letter-spacing: .06em; padding: 3px 7px; border-radius: 999px; background: linear-gradient(90deg, #D4FF3A, #22D3EE); color: #07080B; }
   .rh-tick { color: #0B7A55; font-weight: 800; }
   .rh-back { padding: 10px 12px !important; font-size: 13.5px; color: #2C4FE0; font-weight: 600; }
   .rh-burger { margin-left: auto; width: 44px; justify-content: center; padding: 0; color: inherit; }

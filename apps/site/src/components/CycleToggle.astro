@@ -1,0 +1,12 @@
+---
+/** Monthly / Yearly switch. Sits inside a [data-scope]; prices use data-when="cycle:y" / "cycle:m". */
+---
+<div class="seg cyc-seg" role="radiogroup" aria-label="Billing period" data-choice="cycle">
+  <button type="button" class="segb" role="radio" aria-checked="false" data-value="m">Monthly</button>
+  <button type="button" class="segb" role="radio" aria-checked="true" data-value="y">Yearly<span class="soon" style="background:#0B7A55">Save 20%</span></button>
+</div>
+<style>
+  .cyc-seg { background: #F1F2EA; border-color: #E3E5DC; }
+  .cyc-seg .segb { height: 42px; background: transparent; color: #353C48; }
+  .cyc-seg .segb[aria-checked="true"] { background: #0B0D12; color: #fff; }
+</style>

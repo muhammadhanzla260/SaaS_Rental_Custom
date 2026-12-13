@@ -240,16 +240,23 @@ export function Avatar({ name, src, size = 32, round = true, color, className }:
   );
 }
 
-/** The Rent Hatch mark (the same one as the website). Shown on sign-in screens and the platform console only, never inside a workspace. */
-export function BrandMark({ size = 30, dark = false }: { size?: number; dark?: boolean }) {
+/**
+ * The Rent Hatch mark, the open hatch (the same one as the website). Shown on sign-in screens and the
+ * platform console only, never inside a workspace. The light beam is dropped at 32 px and below.
+ */
+export function BrandMark({ size = 30 }: { size?: number; dark?: boolean }) {
   return (
-    <span className={cx('inline-flex shrink-0 items-center justify-center rounded-[9px]', dark ? 'bg-night' : 'bg-volt')} style={{ width: size, height: size }} aria-hidden="true">
-      <svg width={size * 0.8} height={size * 0.8} viewBox="0 0 100 100">
-        <rect x="22" y="50" width="56" height="30" rx="6" fill={dark ? '#D4FF3A' : '#0B0D12'} />
-        <rect x="22" y="38" width="56" height="9" rx="4" fill={dark ? '#D4FF3A' : '#0B0D12'} transform="rotate(-22 22 47)" />
-        <circle cx="50" cy="64" r="5" fill={dark ? '#0B0D12' : '#D4FF3A'} />
-      </svg>
-    </span>
+    <svg width={size} height={size} viewBox="0 0 48 48" aria-hidden="true" className="shrink-0">
+      <rect width="48" height="48" rx="12" fill="#0B0D12" />
+      {size > 32 && (
+        <>
+          <defs><linearGradient id="rh-beam" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stopColor="#D4FF3A" stopOpacity=".5" /><stop offset="1" stopColor="#D4FF3A" stopOpacity="0" /></linearGradient></defs>
+          <path d="M12.5 36h23l6 8h-35z" fill="url(#rh-beam)" />
+        </>
+      )}
+      <path d="M12.5 36V21.5a11.5 11.5 0 0 1 23 0V36z" fill="#D4FF3A" />
+      <path d="M12.5 36 21 32.6V13.3A11.5 11.5 0 0 0 12.5 21.5z" fill="#3A4A10" />
+    </svg>
   );
 }
 

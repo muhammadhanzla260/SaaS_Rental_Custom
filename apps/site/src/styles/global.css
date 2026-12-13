@@ -33,7 +33,8 @@ button, input, select, textarea { font: inherit; color: inherit; }
 .h2 { font-family: var(--font-display); font-weight: 800; letter-spacing: -.03em; line-height: 1.02; margin: 0; font-size: clamp(36px, 4.6vw, 60px); text-wrap: balance; }
 .lede { font-size: clamp(16px, 1.5vw, 19px); line-height: 1.55; color: var(--text-2); margin: 0; max-width: 62ch; }
 .eyebrow { font: 700 12px var(--font-ui); letter-spacing: .14em; text-transform: uppercase; color: var(--text-2); }
-.mono { font-family: var(--font-mono); font-variant-numeric: tabular-nums; }
+.mono { font-family: var(--font-ui); }
+* { font-variant-numeric: tabular-nums; }
 .v { color: var(--volt); }
 .btn { display: inline-flex; align-items: center; justify-content: center; gap: 8px; height: 52px; padding: 0 24px; border-radius: 999px; font: 650 16px var(--font-ui); border: none; cursor: pointer; white-space: nowrap; transition: transform .15s, box-shadow .25s, background-color .2s; }
 .btn:active { transform: scale(.97); }
@@ -81,7 +82,6 @@ button, input, select, textarea { font: inherit; color: inherit; }
 @keyframes drawl { from { stroke-dashoffset: var(--len, 600); } to { stroke-dashoffset: 0; } }
 @keyframes pop { 0% { opacity: 0; transform: scale(.6); } 70% { transform: scale(1.06); } 100% { opacity: 1; transform: none; } }
 @keyframes slidein { from { opacity: 0; transform: translateX(30px); } to { opacity: 1; transform: none; } }
-@keyframes blink { 0%, 100% { opacity: 1; } 50% { opacity: .3; } }
 @keyframes popin { from { opacity: 0; transform: translateY(-6px); } to { opacity: 1; transform: none; } }
 /* Scroll reveals only where the browser supports scroll-driven animations; elsewhere content is simply shown. */
 @supports (animation-timeline: view()) {

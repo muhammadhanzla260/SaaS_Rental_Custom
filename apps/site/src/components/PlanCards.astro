@@ -1,0 +1,62 @@
+---
+/**
+ * Plan cards shared by the event home (E1), the car page (C1) and pricing (E4).
+ * Prices for both cycles are in the HTML; the CycleToggle in the same [data-scope] shows one.
+ * With cycle="y" only yearly prices render (car launch pricing).
+ */
+import { plan, type PlanId } from '~/data/plans';
+
+type Card = { id: PlanId; who?: string; feats: string[]; cta: string; href: string; external?: boolean };
+interface Props { cards: Card[]; tone?: 'events' | 'cars'; popLabel?: string; cycle?: 'both' | 'y'; billedLine?: boolean; min?: number }
+const { cards, tone = 'events', popLabel = 'Most popular', cycle = 'both', billedLine = true, min = 260 } = Astro.props;
+const cars = tone === 'cars';
+---
+<div class:list={['pc-grid', { cars }]} style={`--min:${min}px`}>
+  {cards.map((c, i) => {
+    const p = plan(c.id);
+    const pop = 'popular' in p && p.popular;
+    const from = 'from' in p && p.from;
+    const price = (v: number) => (from ? `From $${v}` : `$${v}`);
+    return (
+      <div class:list={['pc rv', { pop }]} style={`--d:${i * 70}ms`}>
+        {pop && <span class="chip pc-pop">{popLabel}</span>}
+        <strong class="pc-name">{p.name}</strong>
+        <span class="pc-who">{c.who ?? p.who}</span>
+        <span class="pc-price">
+          <strong class:list={['pc-amt', { small: from }]} data-when={cycle === 'both' ? 'cycle:y' : undefined}>{price(p.y)}</strong>
+          {cycle === 'both' && <strong class:list={['pc-amt', { small: from }]} data-when="cycle:m" hidden>{price(p.m)}</strong>}
+          {!from && <span class="pc-per">/ month</span>}
+        </span>
+        {billedLine && (from
+          ? <span class="pc-billed">yearly or monthly</span>
+          : cycle === 'both'
+            ? <><span class="pc-billed" data-when="cycle:y">billed yearly</span><span class="pc-billed" data-when="cycle:m" hidden>billed monthly</span></>
+            : <span class="pc-billed">billed yearly</span>)}
+        <a href={c.href} class="btn pc-cta" {...(c.external ? { target: '_blank', rel: 'noopener' } : {})} data-track={c.external ? 'start_trial' : undefined} data-where="plans">{c.cta}</a>
+        <ul class="pc-feats">{c.feats.map((f) => <li><span aria-hidden="true">✓</span>{f}</li>)}</ul>
+      </div>
+    );
+  })}
+</div>
+<style>
+  .pc-grid { --pop-bg: #0B0D12; --pop-acc: #D4FF3A; --tick: #0B7A55; display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, var(--min)), 1fr)); gap: 16px; }
+  .pc-grid.cars { --pop-bg: #1B1530; --pop-acc: #C9B4FF; --tick: #6D3FD6; }
+  .pc { position: relative; border-radius: 26px; padding: 28px; display: flex; flex-direction: column; gap: 14px; background: #fff; color: #10131A; border: 1px solid #E3E5DC; }
+  .pc.pop { background: var(--pop-bg); color: #fff; border-color: var(--pop-bg); }
+  .pc-pop { position: absolute; top: -14px; left: 28px; background: var(--pop-acc); color: var(--pop-bg); font-size: 12px; padding: 5px 12px; font-weight: 800; }
+  .pc-name { font: 800 26px var(--font-display); }
+  .pc-who { font-size: 14px; opacity: .7; line-height: 1.45; min-height: 40px; }
+  .pc-price { display: flex; align-items: baseline; gap: 6px; min-height: 58px; }
+  .pc-amt { font-size: 52px; letter-spacing: -.03em; line-height: 1; }
+  .pc-amt.small { font-size: 34px; }
+  .pc-amt[hidden], .pc-billed[hidden] { display: none; }
+  .pc-per { font-size: 14px; opacity: .65; }
+  .pc-billed { font-size: 13px; opacity: .6; margin-top: -8px; }
+  .pc-cta { background: #0B0D12; color: #fff; }
+  .cars .pc-cta { background: #1B1530; }
+  .pop .pc-cta { background: var(--pop-acc); color: var(--pop-bg); }
+  .pc-feats { list-style: none; margin: 4px 0 0; padding: 0; display: flex; flex-direction: column; gap: 10px; }
+  .pc-feats li { display: flex; gap: 10px; font-size: 14.5px; line-height: 1.4; }
+  .pc-feats span { color: var(--tick); font-weight: 800; }
+  .pop .pc-feats span { color: var(--pop-acc); }
+</style>

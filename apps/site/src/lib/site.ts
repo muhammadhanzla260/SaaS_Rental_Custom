@@ -41,6 +41,7 @@ export const IC = {
   mail: 'M3 6h18v12H3zM3 7l9 6 9-6',
   chat: 'M4 5h16v11H9l-5 4z',
   clock: 'M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zM12 7v5l3 2',
+  house: 'M4 11 12 4l8 7v9H4zM10 20v-6h4v6',
 } as const;
 
 type MenuItem = { title: string; sub: string; icon: string; bg: string; fg: string; href: string };
@@ -58,12 +59,12 @@ export type VerticalNav = {
   product: MenuItem[];
   solutionsLabel: string;
   solutions: MenuItem[];
-  links: (Link & { id: string })[];
+  links: (Link & { id: string; badge?: boolean })[];
   cta: Link;
   ctaBg: string;
   ctaFg: string;
   mobile: Link[];
-  footer: { tagline: string; product: Link[]; solutions: Link[]; other: Link & { color: string } };
+  footer: { tagline: string; product: Link[]; solutions: Link[]; others: (Link & { color: string; vertical?: Vertical })[] };
 };
 
 export const NAV: Record<Vertical, VerticalNav> = {
@@ -89,39 +90,44 @@ export const NAV: Record<Vertical, VerticalNav> = {
       ['Tools & equipment', 'Generators, lifts, construction gear.', IC.wrench, '#E0F2F7', '#0A5566', '/events/how-it-works?gear=tools'],
     ]),
     links: [
-      { t: 'Pricing', href: '/events#pricing', id: 'pricing' },
-      { t: 'Which setup fits?', href: '/quiz', id: 'quiz' },
+      { t: 'Agents', href: '/agents', id: 'agents', badge: true },
+      { t: 'Pricing', href: '/events/pricing', id: 'pricing' },
     ],
     cta: { t: 'Start free trial', href: SIGN_UP },
     ctaBg: '#D4FF3A',
     ctaFg: '#0B0D12',
     mobile: [
+      { t: 'AI agents · 2.0', href: '/agents' },
       { t: 'Features', href: '/events/features' },
       { t: 'Event & equipment rental', href: '/events/how-it-works' },
-      { t: 'Pricing', href: '/events#pricing' },
-      { t: 'Which setup fits?', href: '/quiz' },
+      { t: 'Pricing', href: '/events/pricing' },
+      { t: 'Property management', href: PROPERTY_APP_URL },
       { t: 'Switch to car rental', href: '/cars' },
       { t: 'Log in', href: SIGN_IN },
     ],
     footer: {
       tagline: 'Rental management software for party, event and equipment rental businesses.',
       product: [
+        { t: 'AI agents · 2.0', href: '/agents' },
         { t: 'All features', href: '/events/features' },
         { t: 'Quotes & bookings', href: '/events/features#book' },
         { t: 'Payments', href: '/events/features#pay' },
         { t: 'Automations', href: '/events/features#auto' },
         { t: 'Crew portal & GPS', href: '/events/features#crew' },
         { t: 'Reports', href: '/events/features#reports' },
-        { t: 'Pricing', href: '/events#pricing' },
+        { t: 'Pricing', href: '/events/pricing' },
       ],
       solutions: [
         { t: 'Inflatables & party', href: '/events/how-it-works?gear=party' },
         { t: 'Tents & event furniture', href: '/events/how-it-works?gear=tents' },
         { t: 'AV & staging', href: '/events/how-it-works?gear=av' },
         { t: 'Tools & equipment', href: '/events/how-it-works?gear=tools' },
-        { t: 'Which setup fits?', href: '/quiz' },
+        { t: 'Which plan fits?', href: '/quiz' },
       ],
-      other: { t: 'Rent cars instead?', href: '/cars', color: '#C9B4FF' },
+      others: [
+        { t: 'Rent cars instead?', href: '/cars', color: '#C9B4FF', vertical: 'cars' },
+        { t: 'Manage property instead?', href: PROPERTY_APP_URL, color: '#7FE3BE' },
+      ],
     },
   },
   cars: {
@@ -146,23 +152,26 @@ export const NAV: Record<Vertical, VerticalNav> = {
       ['Long-term & subscription', 'Monthly rentals with auto-billing.', IC.key, '#E3F5EC', '#0B6145', '/cars#fleets'],
     ]),
     links: [
+      { t: 'Agents', href: '/agents', id: 'agents', badge: true },
       { t: 'Pricing', href: '/cars#pricing', id: 'pricing' },
-      { t: 'Early access', href: '/cars#access', id: 'access' },
     ],
     cta: { t: 'Get early access', href: '/cars#access' },
     ctaBg: '#6D3FD6',
     ctaFg: '#FFFFFF',
     mobile: [
+      { t: 'AI agents · 2.0', href: '/agents' },
       { t: 'Features', href: '/cars#features' },
       { t: 'Inspections', href: '/cars#inspect' },
       { t: 'Pricing', href: '/cars#pricing' },
       { t: 'Early access', href: '/cars#access' },
+      { t: 'Property management', href: PROPERTY_APP_URL },
       { t: 'Switch to event rental', href: '/events' },
       { t: 'Log in', href: SIGN_IN },
     ],
     footer: {
       tagline: 'Car and vehicle rental software for fleets of every size. Now taking early-access sign-ups.',
       product: [
+        { t: 'AI agents · 2.0', href: '/agents' },
         { t: 'Fleet calendar', href: '/cars#features' },
         { t: 'Licence & ID checks', href: '/cars#journey' },
         { t: 'Inspections', href: '/cars#inspect' },
@@ -178,7 +187,10 @@ export const NAV: Record<Vertical, VerticalNav> = {
         { t: 'Long-term rental', href: '/cars#fleets' },
         { t: 'Early access', href: '/cars#access' },
       ],
-      other: { t: 'Rent event gear instead?', href: '/events', color: '#D4FF3A' },
+      others: [
+        { t: 'Rent event gear instead?', href: '/events', color: '#D4FF3A', vertical: 'events' },
+        { t: 'Manage property instead?', href: PROPERTY_APP_URL, color: '#7FE3BE' },
+      ],
     },
   },
 };

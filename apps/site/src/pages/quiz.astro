@@ -4,7 +4,6 @@ import Page from '~/layouts/Page.astro';
 import Icon from '~/components/Icon.astro';
 import Form from '~/components/Form.astro';
 import { SIGN_UP } from '~/lib/site';
-import PriceLine from '~/components/PriceLine.astro';
 
 const I = {
   party: 'M12 3 21 20H3zM12 3v17', tent: 'M3 20 12 5l9 15M8 20l4-7 4 7M12 5V3', av: 'M3 6h18v11H3zM8 21h8M12 17v4', tool: 'M14.7 6.3a4 4 0 0 0-5.4 5.4L3 18l3 3 6.3-6.3a4 4 0 0 0 5.4-5.4l-2.5 2.5-2.4-.6-.6-2.4z',
@@ -76,7 +75,14 @@ const CAR_FEAT = ['Fleet calendar by vehicle', 'Licence & ID upload at booking',
             </div>
             <div class="btns" style="position:relative;margin-top:8px"><a href={SIGN_UP} target="_blank" rel="noopener" class="btn btn-volt" data-signup data-track="start_trial" data-where="quiz">Start free trial</a><a href="/demo" class="btn btn-ghost">Book a demo</a></div>
           </div>
-          <div class="res-plan"><PriceLine vertical="events" compact /></div>
+          <div class="mock res-plan">
+            <span class="eyebrow">Recommended plan</span>
+            <strong data-plan-name style="font:800 40px var(--font-display)"></strong>
+            <span style="display:flex;align-items:baseline;gap:6px"><strong data-plan-price style="font-size:48px;letter-spacing:-.03em"></strong><span style="color:#535C6B">/ month, billed yearly</span></span>
+            <span data-plan-why style="font-size:15px;color:#535C6B;line-height:1.5"></span>
+            <ul class="res-feats" data-plan-feats></ul>
+            <a href="/events/pricing" style="margin-top:auto;font-weight:650;color:#2C4FE0">Compare all plans →</a>
+          </div>
         </div>
         <button type="button" class="chip back" data-restart style="align-self:flex-start">↺ Start over</button>
       </div>
@@ -109,6 +115,20 @@ const CAR_FEAT = ['Fleet calendar by vehicle', 'Licence & ID upload at booking',
 
 <script>
   import { track } from '~/scripts/track';
+  import { plan as planOf } from '~/data/plans';
+
+  /** Quiz answer → plan (E5). Always Start, Grow or Scale. */
+  const PL = {
+    start: ['You run one location on your own, so you get everything you need to quote, book and get paid.', ['Owner account · 1 location', 'Unlimited products, units and orders', 'Online deposits and auto-charged balances', '13 automated emails and texts']],
+    grow: ['Crews on the road and contracts to sign: you need the crew portal, e-signing and lead follow-ups.', ['Owner + 5 users · 8 team roles', 'E-signed contracts on every quote', 'Crew portal with 5-phase checklists', 'All 32 reports · your own domain']],
+    scale: ['More than one location and a bigger team: you need extra locations, the audit log and support calls.', ['Owner + 10 users', 'Extra locations from $29/mo each', 'Full audit log', 'Enforced passkeys and support calls']],
+  } as const;
+  function pickPlan(x: Record<string, string>): keyof typeof PL {
+    let id: keyof typeof PL = 'grow';
+    if (x.locs === '1' && x.crew !== 'yes' && (x.vol === '<30' || x.vol === '30-150')) id = 'start';
+    if (x.locs === '4-10' || x.locs === '10+' || x.vol === '500+') id = 'scale';
+    return id;
+  }
 
   const root = document.querySelector<HTMLElement>('[data-quiz]')!;
   const a: Record<string, string> = {};
@@ -143,8 +163,15 @@ const CAR_FEAT = ['Fleet calendar by vehicle', 'Licence & ID upload at booking',
         if (a.crew === 'yes') mods.push('Crew portal + live GPS', 'Rain checks');
         if (a.locs && a.locs !== '1') mods.push('Multi-location setup');
         if (a.vol === '150-500' || a.vol === '500+') mods.push('Lead follow-ups', 'Ops board alerts');
+        const id = pickPlan(a);
+        const p = planOf(id);
+        res.querySelector('[data-plan-name]')!.textContent = p.name;
+        res.querySelector('[data-plan-price]')!.textContent = `$${p.y}`;
+        res.querySelector('[data-plan-why]')!.textContent = PL[id][0];
+        res.querySelector('[data-plan-feats]')!.innerHTML = PL[id][1].map((f) => `<li>${f}</li>`).join('');
+        res.querySelector('[data-signup]')!.textContent = `Start free trial on ${p.name}`;
         res.querySelector('[data-mods]')!.innerHTML = mods.map((m, i) => `<span class="chip" style="animation-delay:${200 + i * 80}ms"><span>✓</span>${m}</span>`).join('');
-        track('quiz_result', { what: a.what!, locations: a.locs!, crews: a.crew!, bookings: a.vol! });
+        track('quiz_result', { what: a.what!, locations: a.locs!, crews: a.crew!, bookings: a.vol!, plan: id });
       } else {
         track('quiz_result', { what: 'cars' });
       }
@@ -210,7 +237,10 @@ const CAR_FEAT = ['Fleet calendar by vehicle', 'Licence & ID upload at booking',
   .mods :global(.chip) { background: #141821; border: 1px solid #2E3442; color: #fff; animation: pop .45s both; }
   .mods :global(.chip span) { color: #D4FF3A; }
   .btns { display: flex; flex-wrap: wrap; gap: 12px; }
-  .res-plan { flex: 1 1 320px; min-width: 0; display: flex; animation: rise .6s var(--ease-out) .15s both; }
+  .res-plan { flex: 1 1 320px; min-width: 0; border-radius: 32px; background: #fff; border: 1px solid #E3E5DC; padding: 32px; display: flex; flex-direction: column; gap: 14px; animation: rise .6s var(--ease-out) .15s both; }
+  .res-feats { list-style: none; margin: 6px 0 0; padding: 0; display: flex; flex-direction: column; gap: 10px; }
+  .res-feats li { display: flex; gap: 10px; font-size: 15px; }
+  .res-feats li::before { content: '✓'; color: #2C4FE0; font-weight: 800; }
   .res-plan > :global(.pl) { flex: 1; border-radius: 32px; padding: 36px; }
   .res-plan :global(.pl-line) { font-size: clamp(30px, 3.2vw, 42px); }
   .cars { border-radius: 32px; background: #120F1E; color: #fff; padding: clamp(28px, 4vw, 56px); display: flex; flex-wrap: wrap; gap: 40px; position: relative; overflow: hidden; border: 1.5px dashed #4A3A80; }

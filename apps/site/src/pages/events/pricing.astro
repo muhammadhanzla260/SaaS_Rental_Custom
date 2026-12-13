@@ -1,0 +1,201 @@
+---
+/** E4 · Pricing: plans, estimator, comparison, add-ons, fees and billing FAQ. Numbers come from ~/data/plans. */
+import Page from '~/layouts/Page.astro';
+import PlanCards from '~/components/PlanCards.astro';
+import CycleToggle from '~/components/CycleToggle.astro';
+import Faq from '~/components/Faq.astro';
+import { SIGN_UP } from '~/lib/site';
+import { ADDONS, offersJsonLd } from '~/data/plans';
+
+const Y = '✓', N = '—';
+const loc = (c: 'y' | 'm') => `1, add more for $${c === 'y' ? 29 : 37}/mo`;
+const GROUPS: [string, (string | ((c: 'y' | 'm') => string))[][]][] = [
+  ['Booking', [['Locations', '1', '1', loc, 'Custom'], ['Team users', 'Owner account', 'Owner + 5', 'Owner + 10', 'Owner + 20, more on request'], ['Products, units and orders', 'Unlimited', 'Unlimited', 'Unlimited', 'Unlimited'], ['Live availability that refuses double bookings', Y, Y, Y, Y], ['Pricing engine: travel, overtime, surfaces, tax', Y, Y, Y, Y], ['Edit after booking with versions', Y, Y, Y, Y], ['Booking page and embeddable widget', Y, Y, Y, Y], ['Lead follow-ups on days 1, 3 and 7', N, Y, Y, Y]]],
+  ['Payments', [['Online deposits through your own Stripe', Y, Y, Y, Y], ['Balances charged automatically on event day', Y, Y, Y, Y], ['One-tap rain checks and credits', Y, Y, Y, Y], ['Manual payments and POs', Y, Y, Y, Y], ['E-signed contracts on every quote link', N, Y, Y, Y]]],
+  ['Messaging', [['13 automated emails and texts', Y, Y, Y, Y], ['Send from your own email server', Y, Y, Y, Y], ['Your logo and colours on everything', Y, Y, Y, Y], ['Adjustable timing and quiet hours', Y, Y, Y, Y]]],
+  ['Operations', [['Ops board', Y, Y, Y, Y], ['Crew portal with 5-phase checklists', N, Y, Y, Y], ['Downtime and repair blocking', N, Y, Y, Y], ['Allow overbooking when you choose to', N, N, Y, Y]]],
+  ['Reports & admin', [['Reports', 'Core', 'All 32', 'All 32', 'All 32'], ['Your own domain on quote and payment links', N, Y, Y, Y], ['8 team roles', N, Y, Y, Y], ['Full audit log', N, N, Y, Y], ['API and webhooks (coming soon)', N, Y, Y, Y], ['Enforced passkeys and two-step sign-in', N, N, Y, Y], ['Single sign-on and IP restrictions', N, N, N, Y]]],
+  ['Support', [['Chat and email support', Y, Y, Y, Y], ['Guided 6-step setup wizard', Y, Y, Y, Y], ['One-on-one onboarding session', N, Y, Y, Y], ['Support calls', N, N, Y, Y], ['Migration matched to the cent', N, N, N, Y]]],
+];
+const cell = (v: string | ((c: 'y' | 'm') => string)) =>
+  typeof v === 'function' ? { both: true, y: v('y'), m: v('m'), cls: '' } : { both: false, y: v, m: v, cls: v === Y ? 'yes' : v === N ? 'no' : '' };
+
+const FEES = [
+  ['No commission', 'Rent Hatch never takes a cut of your bookings or revenue.', 'M4 12h16M12 4v16', '#0B7A55', false],
+  ['No setup fee', 'Self-serve setup is free on every plan, with a guided 6-step wizard.', 'M12 3l2.6 5.6 6 .7-4.5 4 1.3 6-5.4-3.1-5.4 3.1 1.3-6-4.5-4 6-.7z', '#2C4FE0', false],
+  ['Your own Stripe account', 'Stripe’s standard processing fees are paid to Stripe, not to us. Card numbers never touch our servers.', 'M3 6h18v12H3zM3 10h18M7 15h4', '#8A4A00', false],
+  ['14 days free, no card', 'Every feature, add-on and integration during the trial. Nothing is charged until you pick a plan, and nothing is deleted for 30 days if you do not.', 'M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zM12 7v5l3.5 2', '#D4FF3A', true],
+] as const;
+
+const FAQS: [string, string][] = [
+  ['Is there a free trial?', 'Yes, 14 days with no card. You get every feature, add-on and integration during the trial, and you are not charged until you pick a plan. If you do not pick one, your workspace pauses: you can still log in, and nothing is deleted for 30 days.'],
+  ['How do I pay, and can I cancel?', 'By credit or debit card. Your plan renews automatically each month or year, whichever cycle you pick. Upgrade, downgrade or cancel any time from settings, with no contract. Unused time is not refunded, and you can export your data whenever you like.'],
+  ['Do you take a percentage of my bookings?', 'No. Rent Hatch never takes a cut of your bookings or revenue, and there is no setup fee. Card payments run through your own Stripe account at Stripe’s standard rates, paid to Stripe. Card numbers never touch our servers.'],
+  ['Who counts as a user?', 'Every team member who logs in to Rent Hatch counts toward your plan’s user limit. Start covers the owner account, Grow adds 5, Scale adds 10 and Custom adds 20 with more on request.'],
+  ['How are add-ons billed?', 'Separately from your plan, on top of it. Turn any add-on on or off at any time.'],
+  ['Do you offer discounts?', 'Pay yearly and save 20% on every plan. Nonprofits, universities and accredited schools get 20% off any plan — contact us to apply.'],
+  ['Can you move my data from my old system?', 'Yes. Import products, prices and customers from a spreadsheet, and our team will help match your prices to the cent.'],
+];
+const ADDS = [['web', 'Website Builder', 'A rental website on your domain'], ['pos', 'Mobile Point of Sale', 'Take payments on site, per user'], ['del', 'Deliveries', 'Routes, crew GPS and heads-up texts']];
+---
+<Page
+  title="Pricing · Event rental software"
+  description="Rent Hatch pricing: Start $29, Grow $69, Scale $149 a month billed yearly, Custom from $349. No commission, no setup fee, 14 days free with no card."
+  vertical="events"
+  active="pricing"
+  jsonLd={[{ '@context': 'https://schema.org', '@type': 'SoftwareApplication', name: 'Rent Hatch', applicationCategory: 'BusinessApplication', operatingSystem: 'Web', offers: offersJsonLd() }]}
+>
+  <div data-scope data-cycle="y">
+    <section class="wrap hero">
+      <span class="eyebrow rise">Pricing</span>
+      <h1 class="disp rise" style="--d:80ms;font-size:clamp(46px,6vw,84px);max-width:960px">Pay for the size of your business, <span style="color:#2C4FE0">not for every feature.</span></h1>
+      <p class="lede rise" style="--d:160ms">Run your rental business from one system, starting at $29 a month. No commission on your bookings, no setup fee, and unlimited products, units and orders on every plan. Pay yearly and save 20%.</p>
+      <div class="rise" style="--d:240ms"><CycleToggle /></div>
+    </section>
+
+    <section class="wrap" style="padding-bottom:30px;display:flex;flex-direction:column;gap:18px">
+      <PlanCards cards={[
+        { id: 'start', feats: ['Owner account · 1 location', 'Unlimited products, units and orders', 'Live availability and the pricing engine', 'Online deposits and auto-charged balances', '13 automated emails and texts', 'Booking page and embeddable widget'], cta: 'Start free trial', href: SIGN_UP, external: true },
+        { id: 'grow', feats: ['Owner + 5 users · 8 team roles', 'Everything in Start', 'E-signed contracts on every quote', 'Crew portal with 5-phase checklists', 'Lead follow-ups on days 1, 3 and 7', 'All 32 reports · your own domain'], cta: 'Start free trial', href: SIGN_UP, external: true },
+        { id: 'scale', feats: ['Owner + 10 users', 'Everything in Grow', 'Extra locations, $29/mo each', 'Full audit log', 'Enforced passkeys and two-step', 'Support calls'], cta: 'Start free trial', href: SIGN_UP, external: true },
+        { id: 'custom', feats: ['Owner + 20 users, more on request', 'Everything in Scale', 'Single sign-on and IP restrictions', 'Migration matched to the cent', 'Custom development on request', 'Custom locations'], cta: 'Talk to us', href: '/demo' },
+      ]} />
+      <a href="/agents" class="rv aibar"><span class="aibar-l"><span class="aibar-b">AI · 2.0</span>Rent Hatch 2.0 adds AI agents to every plan. Agent pricing is announced at launch, and early-access members get it first.</span><span class="aibar-r">See the agents →</span></a>
+      <div class="fine"><span>Prices in USD, per month. Each higher plan includes everything in the plan before it. Renting cars? <a href="/cars#pricing" data-set-vertical="cars" style="color:#6D3FD6;font-weight:600">See car rental pricing →</a></span><span>Card processing is billed by Stripe at their standard rates. We never take a cut of your payments.</span></div>
+    </section>
+
+    <section class="wrap est-sec">
+      <div class="rv stack" style="flex:1 1 380px;min-width:0;gap:16px"><span class="eyebrow">Estimate your bill</span><h2 class="h2" style="font-size:clamp(34px,4vw,52px)">What would you pay?</h2><p class="lede">Pick your size and the add-ons you'd use. The estimate updates as you go.</p></div>
+      <div class="card rv est" data-est>
+        <div class="stack" style="gap:8px"><div class="between"><label for="est-loc" style="font-size:15px">Locations</label><strong data-out="loc">1</strong></div><input id="est-loc" name="loc" type="range" min="1" max="12" value="1" /></div>
+        <div class="stack" style="gap:8px"><div class="between"><label for="est-usr" style="font-size:15px">Team members</label><strong data-out="usr">6</strong></div><input id="est-usr" name="usr" type="range" min="1" max="40" value="6" /></div>
+        {ADDS.map(([k, t, s]) => (
+          <label class="add"><span style="display:flex;align-items:center;gap:12px"><input type="checkbox" name={k} checked={k === 'del'} /><span class="stack"><strong style="font-size:15px">{t}</strong><span style="font-size:13px;color:#535C6B">{s}</span></span></span><span style="font-size:14px" data-out={`p-${k}`}></span></label>
+        ))}
+        <div class="est-total"><span class="stack"><strong style="font-size:15px" data-out="plan">Grow plan</strong><span style="font-size:13px;color:#535C6B" data-out="note"></span></span><strong style="font-size:40px" aria-live="polite"><span data-out="total">$78</span><span style="font-size:15px;color:#535C6B"> / mo</span></strong></div>
+      </div>
+    </section>
+
+    <section class="wrap" style="padding-top:80px;padding-bottom:40px;display:flex;flex-direction:column;gap:22px">
+      <div class="rv stack" style="gap:14px"><span class="eyebrow">Compare plans</span><h2 class="h2" style="font-size:clamp(34px,4vw,52px)">Everything, side by side</h2></div>
+      <div style="overflow-x:auto">
+        <div style="min-width:760px;display:flex;flex-direction:column;gap:10px">
+          <table class="ptab"><thead><tr><th scope="col" style="text-align:left;width:34%;font:600 14px var(--font-ui);color:#535C6B">Feature</th><th scope="col">Start</th><th scope="col" style="color:#2C4FE0">Grow</th><th scope="col">Scale</th><th scope="col">Custom</th></tr></thead></table>
+          {GROUPS.map(([name, rows], i) => (
+            <details class="grpd" open={i === 0}>
+              <summary class="grp">{name}<span class="grp-c" aria-hidden="true">⌄</span></summary>
+              <table class="ptab"><tbody>{rows.map(([k, ...c]) => (
+                <tr><th scope="row" style="width:34%">{k as string}</th>{c.map((v) => { const x = cell(v); return x.both
+                  ? <td><span data-when="cycle:y">{x.y}</span><span data-when="cycle:m" hidden>{x.m}</span></td>
+                  : <td class={x.cls}>{x.y === Y ? <><span aria-hidden="true">✓</span><span class="sr-only">Included</span></> : x.y === N ? <><span aria-hidden="true">—</span><span class="sr-only">Not included</span></> : x.y}</td>; })}</tr>
+              ))}</tbody></table>
+            </details>
+          ))}
+        </div>
+      </div>
+    </section>
+  </div>
+
+  <section id="addons" class="wrap" style="padding-top:80px;padding-bottom:20px;display:flex;flex-direction:column;gap:22px">
+    <div class="rv stack" style="gap:14px"><span class="eyebrow">Add-ons</span><h2 class="h2" style="font-size:clamp(34px,4vw,52px)">Turn them on only when you need them.</h2><p class="lede">Billed on top of your plan, and you can switch any of them off at any time.</p></div>
+    <div class="rv atab" role="table" aria-label="Add-ons">
+      <div class="ahead arow" role="row"><span role="columnheader">Add-on</span><span role="columnheader">Yearly</span><span role="columnheader">Monthly</span><span role="columnheader">On</span><span role="columnheader">What you get</span></div>
+      {ADDONS.map((a) => (
+        <div class="arow" role="row">
+          <strong role="cell">{a.name}</strong>
+          <span role="cell" style="font-weight:650"><span class="mlab">Yearly </span>{a.y}</span>
+          <span role="cell" style="color:#535C6B"><span class="mlab">Monthly </span>{a.m}</span>
+          <span role="cell"><span class="chip" style="background:#F1F2EA;color:#10131A;font-size:12px;padding:4px 10px">{a.on}</span></span>
+          <span role="cell" style="color:#535C6B;line-height:1.45">{a.what}</span>
+        </div>
+      ))}
+    </div>
+  </section>
+
+  <section class="wrap fees">
+    {FEES.map(([t, s, icon, ic, volt]) => (
+      <div class:list={['rv card fee', { volt }]}>
+        <svg width="24" height="24" viewBox="0 0 24 24" aria-hidden="true"><path d={icon} fill="none" stroke={ic} stroke-width="2" stroke-linecap="round" stroke-linejoin="round" /></svg>
+        <strong style="font:750 19px var(--font-display)">{t}</strong>
+        <span style="font-size:14.5px;line-height:1.5;opacity:.75">{s}</span>
+      </div>
+    ))}
+  </section>
+
+  <section class="wrap" style="padding-top:80px;padding-bottom:100px;display:flex;flex-wrap:wrap;gap:48px">
+    <div class="rv stack" style="flex:1 1 320px;gap:16px"><span class="eyebrow">Billing questions</span><h2 class="h2" style="font-size:clamp(34px,3.6vw,48px)">The fine print, in plain words</h2><a href="/demo" style="font-weight:650;color:#2C4FE0">Talk to sales →</a></div>
+    <div style="flex:999 1 560px;min-width:0"><Faq items={FAQS} /></div>
+  </section>
+</Page>
+
+<script>
+  import { estimate } from '~/data/plans';
+
+  const root = document.querySelector<HTMLElement>('[data-est]');
+  const scope = root?.closest<HTMLElement>('[data-scope]');
+  if (root && scope) {
+    const val = (n: string) => root.querySelector<HTMLInputElement>(`[name="${n}"]`)!;
+    const out = (k: string, v: string) => { root.querySelector(`[data-out="${k}"]`)!.textContent = v; };
+    const update = () => {
+      const cycle = scope.dataset.cycle === 'm' ? 'm' : 'y';
+      const y = cycle === 'y';
+      const users = +val('usr').value, locations = +val('loc').value;
+      const e = estimate({ users, locations, cycle, web: val('web').checked, pos: val('pos').checked, del: val('del').checked });
+      out('loc', String(locations));
+      out('usr', String(users));
+      out('p-web', `+$${y ? 19 : 24}`);
+      out('p-pos', `+$${(y ? 9 : 12) * users}`);
+      out('p-del', '+$9');
+      out('plan', `${e.plan.name} plan`);
+      out('note', `${e.plan.name} fits ${users} user${users > 1 ? 's' : ''} and ${locations} location${locations > 1 ? 's' : ''} · billed ${y ? 'yearly' : 'monthly'}${e.locations ? ` · + $${e.locations} locations` : ''}${e.addons ? ` · + $${e.addons} add-ons` : ''}`);
+      out('total', `$${e.total}`);
+    };
+    root.addEventListener('input', update);
+    scope.addEventListener('rh:choice', update);
+    update();
+  }
+</script>
+
+<style>
+  .hero { padding-top: clamp(56px, 7vw, 96px); padding-bottom: 40px; display: flex; flex-direction: column; gap: 28px; align-items: center; text-align: center; }
+  .between { display: flex; justify-content: space-between; align-items: center; gap: 12px; }
+  .aibar { display: flex; flex-wrap: wrap; gap: 14px; align-items: center; justify-content: space-between; padding: 20px 24px; border-radius: 22px; background: #07080B; color: #fff; }
+  .aibar-l { display: flex; align-items: center; gap: 12px; font-size: 15.5px; line-height: 1.45; }
+  .aibar-b { flex: none; background: linear-gradient(90deg, #D4FF3A, #22D3EE); color: #07080B; border-radius: 999px; padding: 3px 9px; font: 800 11px var(--font-ui); }
+  .aibar-r { color: #22D3EE; font-weight: 650; font-size: 14.5px; }
+  .fine { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 12px; font-size: 13.5px; color: #6B7383; }
+  .est-sec { padding-top: 60px; padding-bottom: 40px; display: flex; flex-wrap: wrap; gap: 40px; align-items: center; }
+  .est { flex: 1 1 520px; min-width: 0; padding: clamp(22px, 3vw, 34px); display: flex; flex-direction: column; gap: 18px; }
+  .est input[type="range"] { width: 100%; accent-color: #0B0D12; }
+  .add { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 14px 16px; border-radius: 14px; background: #F7F8F3; cursor: pointer; }
+  .add input { width: 18px; height: 18px; accent-color: #0B0D12; }
+  .est-total { display: flex; flex-wrap: wrap; gap: 8px; justify-content: space-between; align-items: baseline; padding-top: 16px; border-top: 2px solid #10131A; }
+  .ptab { width: 100%; border-collapse: collapse; }
+  .ptab td, .ptab th { padding: 14px 16px; border-bottom: 1px solid #E3E5DC; font-size: 14.5px; text-align: center; }
+  .ptab th[scope="row"] { text-align: left; font-weight: 500; color: #10131A; }
+  .ptab thead th { background: #FAFAF6; font: 800 18px var(--font-display); }
+  .ptab td span[hidden] { display: none; }
+  .grp { display: flex; justify-content: space-between; align-items: center; width: 100%; padding: 18px 16px; background: #F1F2EA; font: 700 15px var(--font-ui); cursor: pointer; border-radius: 12px; list-style: none; }
+  .grp::-webkit-details-marker { display: none; }
+  .grp-c { display: inline-block; transition: transform .3s; }
+  .grpd[open] .grp-c { transform: rotate(180deg); }
+  .grpd[open] .ptab { animation: rise .35s both; }
+  .yes { color: #0B7A55; font-weight: 800; }
+  .no { color: #8A93A3; }
+  .atab { border: 1px solid #E3E5DC; border-radius: 22px; overflow: hidden; background: #fff; }
+  .arow { display: grid; grid-template-columns: 1.1fr .7fr .7fr .8fr 1.6fr; border-bottom: 1px solid #EFF1EA; font-size: 14.5px; align-items: center; }
+  .arow > * { padding: 16px 18px; }
+  .arow > strong { font: 700 15.5px var(--font-ui); }
+  .ahead { font: 700 12px var(--font-ui); letter-spacing: .08em; text-transform: uppercase; color: #6B7383; background: #F7F8F3; border-bottom: 1px solid #E3E5DC; }
+  .ahead > * { padding: 14px 18px; }
+  .mlab { display: none; color: #6B7383; font-weight: 400; }
+  @media (max-width: 860px) {
+    .ahead { display: none; }
+    .arow { grid-template-columns: 1fr 1fr; }
+    .arow > span:last-child, .arow > strong { grid-column: 1 / -1; }
+    .mlab { display: inline; }
+  }
+  .fees { padding-top: 56px; padding-bottom: 20px; display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 272px), 1fr)); gap: 14px; }
+  .fee { padding: 26px; display: flex; flex-direction: column; gap: 10px; }
+  .fee.volt { background: #0B0D12; color: #fff; border-color: #0B0D12; }
+</style>
