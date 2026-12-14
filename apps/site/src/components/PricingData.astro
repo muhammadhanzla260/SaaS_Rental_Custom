@@ -1,0 +1,10 @@
+---
+/** Put once on a page that shows prices: the build-time prices as JSON, and the script that refreshes them live. */
+import type { Pricing } from '~/data/plans';
+interface Props { c: Pricing }
+const { c } = Astro.props;
+---
+<script type="application/json" id="rh-pricing" set:html={JSON.stringify(c).replace(/</g, '\\u003c')} />
+<script>
+  import '~/scripts/pricing';
+</script>

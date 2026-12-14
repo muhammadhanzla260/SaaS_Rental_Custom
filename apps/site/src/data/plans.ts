@@ -1,45 +1,63 @@
 /**
- * Public pricing (build spec v7 §5). USD per month. Yearly is 20% below monthly on every plan.
- * Event and car rental run on the same plans and add-ons. Property has no published price.
+ * Public pricing (build spec v7 §5), edited in the platform console (app.renthatch.org/console/pricing).
+ * The build bakes in the published prices (or the defaults); src/scripts/pricing.ts refreshes them in the browser,
+ * so a console change shows on the live site without a rebuild. Every price on a page is an element with
+ * data-p="<key>" whose text is priceText(config, key).
  */
-export type PlanId = 'start' | 'grow' | 'scale' | 'custom';
-export type Cycle = 'y' | 'm';
+import {
+  addonPrice, DEFAULT_SITE_PRICING, estimateSitePrice, normalizeSitePricing, siteAddon, sitePlan, usd,
+  type SiteAddonId, type SiteCycle, type SitePlanId, type SitePricing,
+} from '@rental/core/site-pricing';
 
-export const PLANS = [
-  { id: 'start', name: 'Start', y: 29, m: 35, who: 'Owner-operators getting off spreadsheets', users: 'Owner account', locations: '1' },
-  { id: 'grow', name: 'Grow', y: 69, m: 87, who: 'Growing teams with crews and e-signed contracts', users: 'Owner + 5', locations: '1', popular: true },
-  { id: 'scale', name: 'Scale', y: 149, m: 187, who: 'Multi-location operators', users: 'Owner + 10', locations: '1, more at $29/mo ($37 monthly)' },
-  { id: 'custom', name: 'Custom', y: 349, m: 349, who: 'Large fleets and franchises', users: 'Owner + 20, more on request', locations: 'Custom', from: true },
-] as const satisfies readonly { id: PlanId; name: string; y: number; m: number; who: string; users: string; locations: string; popular?: boolean; from?: boolean }[];
+export type PlanId = SitePlanId;
+export type Cycle = SiteCycle;
+export type Pricing = SitePricing;
+export { DEFAULT_SITE_PRICING, estimateSitePrice as estimate, sitePlan as planOf, siteAddon as addonOf, usd };
 
-export const plan = (id: PlanId) => PLANS.find((p) => p.id === id)!;
-export const EXTRA_LOCATION = { y: 29, m: 37 } as const;
+const APP = ((import.meta.env?.PUBLIC_APP_URL as string | undefined) ?? 'https://app.renthatch.org').replace(/\/$/, '');
+export const PRICING_URL = `${APP}/api/public/site-pricing`;
 
-export const ADDONS = [
-  { id: 'web', name: 'Website Builder', y: '$19/mo', m: '$24/mo', on: 'All plans', what: 'A full rental website on your domain with live availability and checkout' },
-  { id: 'pos', name: 'Mobile Point of Sale', y: '$9/user/mo', m: '$12/user/mo', on: 'All plans', what: 'Take payments and create orders on site from a phone' },
-  { id: 'scan', name: 'Barcode Scanning', y: '$9/user/mo', m: '$12/user/mo', on: 'Grow, Scale', what: 'Scan units out and back in from the crew app' },
-  { id: 'del', name: 'Deliveries', y: '$9/mo', m: '$9/mo', on: 'All plans', what: 'Route planning, live crew GPS, “crew on the way” texts and map links' },
-  { id: 'loc', name: 'Extra Location', y: '$29/location/mo', m: '$37/location/mo', on: 'Scale', what: 'Separate stock, availability and pickup point per location' },
-] as const;
+let loading: Promise<SitePricing> | null = null;
+/** Build time only: the published prices, or the defaults when the app cannot be reached in 5 s. */
+export function loadPricing(): Promise<SitePricing> {
+  loading ??= fetch(PRICING_URL, { signal: AbortSignal.timeout(5000) })
+    .then((r) => (r.ok ? r.json() : null))
+    .then((raw) => (raw ? normalizeSitePricing(raw) : DEFAULT_SITE_PRICING))
+    .catch(() => DEFAULT_SITE_PRICING);
+  return loading;
+}
 
-export type EstimateInput = { users: number; locations: number; cycle: Cycle; web?: boolean; pos?: boolean; del?: boolean };
-
-/** The pricing-page estimator. Extra locations exist only on Scale. */
-export function estimate(i: EstimateInput) {
-  const y = i.cycle === 'y';
-  let id: PlanId = 'start';
-  if (i.users > 1 || i.locations > 1) id = 'grow';
-  if (i.users > 6 || i.locations > 1) id = 'scale';
-  if (i.users > 11 || i.locations > 5) id = 'custom';
-  const p = plan(id);
-  const base = id === 'custom' ? 349 : y ? p.y : p.m;
-  const locations = id === 'scale' ? Math.max(0, i.locations - 1) * (y ? EXTRA_LOCATION.y : EXTRA_LOCATION.m) : 0;
-  const addons = (i.web ? (y ? 19 : 24) : 0) + (i.pos ? (y ? 9 : 12) * i.users : 0) + (i.del ? 9 : 0);
-  return { plan: p, base, locations, addons, total: base + locations + addons };
+/**
+ * Text for a price key ('' hides the element):
+ * plan.<id>.<y|m>.pay | .was | plan.<id>.name|who|users|locations | offer.<id>.<y|m>
+ * addon.<id>.<y|m> ("$9/user/mo") | addon.<id>.<y|m>.pay | .was | addon.<id>.name|what|on | yearlyBadge
+ */
+export function priceText(c: SitePricing, key: string): string {
+  const [kind, id, a, b] = key.split('.');
+  if (kind === 'yearlyBadge') return c.yearlyBadge;
+  if (kind === 'plan') {
+    const p = sitePlan(c, id as SitePlanId);
+    if (a === 'y' || a === 'm') {
+      const pr = p[a];
+      if (b === 'was') return pr.was === null ? '' : usd(pr.was);
+      return p.from ? `From ${usd(pr.pay)}` : usd(pr.pay);
+    }
+    return String(p[a as 'name' | 'who' | 'users' | 'locations'] ?? '');
+  }
+  if (kind === 'offer') return sitePlan(c, id as SitePlanId)[a as SiteCycle].was === null ? '' : c.offerLabel;
+  if (kind === 'addon') {
+    const ad = siteAddon(c, id as SiteAddonId);
+    if (a === 'y' || a === 'm') return b === 'pay' ? usd(ad[a].pay) : b === 'was' ? (ad[a].was === null ? '' : usd(ad[a].was!)) : addonPrice(ad, a);
+    return String(ad[a as 'name' | 'what' | 'on'] ?? '');
+  }
+  return '';
 }
 
 /** schema.org offer for SoftwareApplication. */
-export function offersJsonLd() {
-  return { '@type': 'AggregateOffer', lowPrice: String(plan('start').y), highPrice: String(plan('scale').m), priceCurrency: 'USD', category: 'subscription' };
+export function offersJsonLd(c: SitePricing) {
+  const fixed = c.plans.filter((p) => !p.from);
+  return {
+    '@type': 'AggregateOffer', priceCurrency: 'USD', category: 'subscription',
+    lowPrice: String(Math.min(...fixed.map((p) => p.y.pay))), highPrice: String(Math.max(...fixed.map((p) => p.m.pay))),
+  };
 }

@@ -4,9 +4,13 @@ import Page from '~/layouts/Page.astro';
 import Icon from '~/components/Icon.astro';
 import Faq from '~/components/Faq.astro';
 import PlanCards from '~/components/PlanCards.astro';
+import PricingData from '~/components/PricingData.astro';
+import { loadPricing } from '~/data/plans';
 import AaasBand from '~/components/AaasBand.astro';
 import Form from '~/components/Form.astro';
 import { IC } from '~/lib/site';
+
+const P = await loadPricing();
 
 const I = { ...IC, cal: IC.book, card: 'M3 6h18v12H3zM3 10h18', fuel: 'M4 20V5h9v15M4 10h9M13 8h3l2 2v8a1.5 1.5 0 0 1-3 0v-4h-2', doc: 'M5 4h14v16H5zM9 8h6M9 12h6M9 16h3', chart: IC.rep, globe: 'M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM3 12h18M12 3c2.5 2.5 3.5 5.5 3.5 9s-1 6.5-3.5 9c-2.5-2.5-3.5-5.5-3.5-9s1-6.5 3.5-9z', bell: 'M6 16V11a6 6 0 0 1 12 0v5l2 2H4zM10 20h4', pin: IC.crew };
 type B = [number, number, string, string];
@@ -223,10 +227,11 @@ const FAQS: [string, string][] = [
   <!-- PRICING -->
   <section id="pricing" class="wrap" style="padding-top:110px;padding-bottom:30px;scroll-margin-top:90px;display:flex;flex-direction:column;gap:32px">
     <div class="rv" style="display:flex;flex-wrap:wrap;gap:20px;justify-content:space-between;align-items:flex-end"><div class="stack" style="gap:14px"><span class="eyebrow">Launch pricing</span><h2 class="h2">The same plans as event rental</h2></div><span class="chip" style="background:#F1EAFE;color:#5B2DB0;white-space:normal">Billed yearly. Early-access members lock in launch pricing.</span></div>
-    <PlanCards tone="cars" popLabel="Most fleets" cycle="y" billedLine={false} cards={[
+    <PricingData c={P} />
+    <PlanCards c={P} tone="cars" popLabel="Most fleets" cycle="y" billedLine={false} cards={[
       { id: 'start', who: 'Owner-operators with a small fleet', feats: ['Owner account · 1 location', 'Unlimited vehicles and bookings', 'Licence and ID checks', 'Pickup and return inspections', 'Deposit holds'], cta: 'Join early access', href: '#access' },
       { id: 'grow', who: 'Teams handing over keys every day', feats: ['Owner + 5 users · 8 team roles', 'Everything in Start', 'E-signed rental agreements', 'Online booking widget', 'Maintenance by mileage'], cta: 'Join early access', href: '#access' },
-      { id: 'scale', who: 'Fleets across more than one branch', feats: ['Owner + 10 users', 'Everything in Grow', 'Extra locations from $29/mo each', 'One-way rentals', 'Full audit log and support calls'], cta: 'Join early access', href: '#access' },
+      { id: 'scale', who: 'Fleets across more than one branch', feats: ['Owner + 10 users', 'Everything in Grow', 'Extra locations from {addon.loc.y.pay}/mo each', 'One-way rentals', 'Full audit log and support calls'], cta: 'Join early access', href: '#access' },
       { id: 'custom', who: 'Large fleets and franchises', feats: ['Owner + 20 users, more on request', 'Everything in Scale', 'Telematics when released', 'Single sign-on and IP restrictions', 'Migration matched to the cent'], cta: 'Talk to us', href: '/demo?rents=cars' },
     ]} />
     <span class="rv" style="font-size:13.5px;color:#8A93A3">Prices in USD, per month, billed yearly. Car rental runs on the same plans and add-ons as event rental. Card processing billed by Stripe at their standard rates.</span>

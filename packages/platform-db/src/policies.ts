@@ -17,6 +17,8 @@ export const POLICY_EXEMPT: Record<string, string> = {
   released_slugs: 'RLS on with no policy = no access for the app role; only definer functions read it',
   auth_throttle: 'RLS on with no policy = no access for the app role; only app_throttle_* definer functions (0058)',
   activity_events: 'platform activity log: RLS on with no policy; written by app_log_activity, read only by the platform owner through app_platform_activity* (0069)',
+  site_pricing: 'marketing-site prices: RLS on with no policy; read by app_site_pricing, written only by a platform admin through app_platform_set_site_pricing (0071)',
+  site_pricing_history: 'every site_pricing save: RLS on with no policy; read only by a platform admin through app_platform_site_pricing_history (0071)',
 };
 
 export type PolicyReport = { tables: number; problems: string[] };

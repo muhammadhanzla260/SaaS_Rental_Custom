@@ -6,6 +6,7 @@
   "exports": {
     ".": "./src/index.ts",
     "./pricing": "./src/pricing.ts",
+    "./site-pricing": "./src/site-pricing.ts",
     "./travel": "./src/travel.ts"
   },
   "scripts": {

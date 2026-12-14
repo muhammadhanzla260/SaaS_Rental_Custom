@@ -4,6 +4,7 @@ export * from './services/organizations';
 export * from './services/locations';
 export * from './services/platform';
 export * from './services/activity';
+export * from './services/site-pricing';
 export * from './services/integrations';
 export * from './services/payment-options';
 export * from './services/gift-cards';

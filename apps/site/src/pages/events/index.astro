@@ -7,7 +7,10 @@ import { IC, SIGN_UP } from '~/lib/site';
 import PlanCards from '~/components/PlanCards.astro';
 import CycleToggle from '~/components/CycleToggle.astro';
 import AaasBand from '~/components/AaasBand.astro';
-import { offersJsonLd } from '~/data/plans';
+import PricingData from '~/components/PricingData.astro';
+import { loadPricing, offersJsonLd } from '~/data/plans';
+
+const P = await loadPricing();
 
 const GEARS = [
   { id: 'party', label: 'Party & inflatables', icon: IC.event, glow: '#2C4FE0' },
@@ -74,7 +77,7 @@ const FAQS: [string, string][] = [
 ];
 const app = {
   '@context': 'https://schema.org', '@type': 'SoftwareApplication', name: 'Rent Hatch', applicationCategory: 'BusinessApplication', operatingSystem: 'Web',
-  description: 'Rental management software for party, event and equipment rental businesses.', offers: offersJsonLd(),
+  description: 'Rental management software for party, event and equipment rental businesses.', offers: offersJsonLd(P),
 };
 ---
 <Page
@@ -317,12 +320,13 @@ const app = {
   <section id="pricing" class="wrap" data-scope data-cycle="y" style="padding-top:100px;padding-bottom:40px;scroll-margin-top:90px;display:flex;flex-direction:column;gap:36px">
     <div class="rv" style="display:flex;flex-wrap:wrap;gap:24px;justify-content:space-between;align-items:flex-end">
       <div class="stack" style="gap:16px"><span class="eyebrow">Pricing</span><h2 class="h2">Simple plans that grow with your fleet</h2></div>
-      <CycleToggle />
+      <CycleToggle c={P} />
     </div>
-    <PlanCards min=280 cards={[
+    <PricingData c={P} />
+    <PlanCards c={P} min={280} cards={[
       { id: 'start', feats: ['Owner account · 1 location', 'Unlimited products, units and orders', 'Live availability and pricing engine', 'Online deposits and auto-charged balances', '13 automated emails and texts'], cta: 'Start free trial', href: SIGN_UP, external: true },
       { id: 'grow', feats: ['Owner + 5 users · 8 team roles', 'Everything in Start', 'E-signed contracts on every quote', 'Crew portal with 5-phase checklists', 'All 32 reports · your own domain'], cta: 'Start free trial', href: SIGN_UP, external: true },
-      { id: 'scale', feats: ['Owner + 10 users', 'Everything in Grow', 'Extra locations from $29/mo each', 'Full audit log and enforced passkeys', 'Support calls'], cta: 'Start free trial', href: SIGN_UP, external: true },
+      { id: 'scale', feats: ['Owner + 10 users', 'Everything in Grow', 'Extra locations from {addon.loc.y.pay}/mo each', 'Full audit log and enforced passkeys', 'Support calls'], cta: 'Start free trial', href: SIGN_UP, external: true },
     ]} />
     <div class="rv" style="display:flex;flex-wrap:wrap;gap:14px;justify-content:space-between;align-items:center"><span style="font-size:13.5px;color:#8A93A3">Prices in USD, per month. No commission and no setup fee. Card processing billed by Stripe at their standard rates.</span><a href="/events/pricing" style="font-weight:650;color:#2C4FE0">Compare every plan →</a></div>
   </section>

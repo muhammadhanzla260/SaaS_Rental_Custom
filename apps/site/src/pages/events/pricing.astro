@@ -5,12 +5,18 @@ import PlanCards from '~/components/PlanCards.astro';
 import CycleToggle from '~/components/CycleToggle.astro';
 import Faq from '~/components/Faq.astro';
 import { SIGN_UP } from '~/lib/site';
-import { ADDONS, offersJsonLd } from '~/data/plans';
+import Price from '~/components/Price.astro';
+import Txt from '~/components/Txt.astro';
+import PricingData from '~/components/PricingData.astro';
+import { loadPricing, offersJsonLd, priceText } from '~/data/plans';
+
+const P = await loadPricing();
+const T = (k: string) => priceText(P, k);
 
 const Y = '✓', N = '—';
-const loc = (c: 'y' | 'm') => `1, add more for $${c === 'y' ? 29 : 37}/mo`;
+const loc = (c: 'y' | 'm') => `1, add more for {addon.loc.${c}.pay}/mo`;
 const GROUPS: [string, (string | ((c: 'y' | 'm') => string))[][]][] = [
-  ['Booking', [['Locations', '1', '1', loc, 'Custom'], ['Team users', 'Owner account', 'Owner + 5', 'Owner + 10', 'Owner + 20, more on request'], ['Products, units and orders', 'Unlimited', 'Unlimited', 'Unlimited', 'Unlimited'], ['Live availability that refuses double bookings', Y, Y, Y, Y], ['Pricing engine: travel, overtime, surfaces, tax', Y, Y, Y, Y], ['Edit after booking with versions', Y, Y, Y, Y], ['Booking page and embeddable widget', Y, Y, Y, Y], ['Lead follow-ups on days 1, 3 and 7', N, Y, Y, Y]]],
+  ['Booking', [['Locations', '{plan.start.locations}', '{plan.grow.locations}', loc, '{plan.custom.locations}'], ['Team users', '{plan.start.users}', '{plan.grow.users}', '{plan.scale.users}', '{plan.custom.users}'], ['Products, units and orders', 'Unlimited', 'Unlimited', 'Unlimited', 'Unlimited'], ['Live availability that refuses double bookings', Y, Y, Y, Y], ['Pricing engine: travel, overtime, surfaces, tax', Y, Y, Y, Y], ['Edit after booking with versions', Y, Y, Y, Y], ['Booking page and embeddable widget', Y, Y, Y, Y], ['Lead follow-ups on days 1, 3 and 7', N, Y, Y, Y]]],
   ['Payments', [['Online deposits through your own Stripe', Y, Y, Y, Y], ['Balances charged automatically on event day', Y, Y, Y, Y], ['One-tap rain checks and credits', Y, Y, Y, Y], ['Manual payments and POs', Y, Y, Y, Y], ['E-signed contracts on every quote link', N, Y, Y, Y]]],
   ['Messaging', [['13 automated emails and texts', Y, Y, Y, Y], ['Send from your own email server', Y, Y, Y, Y], ['Your logo and colours on everything', Y, Y, Y, Y], ['Adjustable timing and quiet hours', Y, Y, Y, Y]]],
   ['Operations', [['Ops board', Y, Y, Y, Y], ['Crew portal with 5-phase checklists', N, Y, Y, Y], ['Downtime and repair blocking', N, Y, Y, Y], ['Allow overbooking when you choose to', N, N, Y, Y]]],
@@ -33,31 +39,33 @@ const FAQS: [string, string][] = [
   ['Do you take a percentage of my bookings?', 'No. Rent Hatch never takes a cut of your bookings or revenue, and there is no setup fee. Card payments run through your own Stripe account at Stripe’s standard rates, paid to Stripe. Card numbers never touch our servers.'],
   ['Who counts as a user?', 'Every team member who logs in to Rent Hatch counts toward your plan’s user limit. Start covers the owner account, Grow adds 5, Scale adds 10 and Custom adds 20 with more on request.'],
   ['How are add-ons billed?', 'Separately from your plan, on top of it. Turn any add-on on or off at any time.'],
-  ['Do you offer discounts?', 'Pay yearly and save 20% on every plan. Nonprofits, universities and accredited schools get 20% off any plan — contact us to apply.'],
+  ['Do you offer discounts?', 'Paying yearly costs less than paying monthly on every plan. Nonprofits, universities and accredited schools get 20% off any plan — contact us to apply.'],
   ['Can you move my data from my old system?', 'Yes. Import products, prices and customers from a spreadsheet, and our team will help match your prices to the cent.'],
 ];
-const ADDS = [['web', 'Website Builder', 'A rental website on your domain'], ['pos', 'Mobile Point of Sale', 'Take payments on site, per user'], ['del', 'Deliveries', 'Routes, crew GPS and heads-up texts']];
+const ADDS = [['web', 'A rental website on your domain'], ['pos', 'Take payments on site, per user'], ['del', 'Routes, crew GPS and heads-up texts']];
+const DESC = `Rent Hatch pricing: ${P.plans.filter((p) => !p.from).map((p) => `${p.name} ${T(`plan.${p.id}.y.pay`)}`).join(', ')} a month billed yearly, ${T('plan.custom.name')} ${T('plan.custom.y.pay').toLowerCase()}. No commission, no setup fee, 14 days free with no card.`;
 ---
 <Page
   title="Pricing · Event rental software"
-  description="Rent Hatch pricing: Start $29, Grow $69, Scale $149 a month billed yearly, Custom from $349. No commission, no setup fee, 14 days free with no card."
+  description={DESC}
   vertical="events"
   active="pricing"
-  jsonLd={[{ '@context': 'https://schema.org', '@type': 'SoftwareApplication', name: 'Rent Hatch', applicationCategory: 'BusinessApplication', operatingSystem: 'Web', offers: offersJsonLd() }]}
+  jsonLd={[{ '@context': 'https://schema.org', '@type': 'SoftwareApplication', name: 'Rent Hatch', applicationCategory: 'BusinessApplication', operatingSystem: 'Web', offers: offersJsonLd(P) }]}
 >
   <div data-scope data-cycle="y">
     <section class="wrap hero">
       <span class="eyebrow rise">Pricing</span>
       <h1 class="disp rise" style="--d:80ms;font-size:clamp(46px,6vw,84px);max-width:960px">Pay for the size of your business, <span style="color:#2C4FE0">not for every feature.</span></h1>
-      <p class="lede rise" style="--d:160ms">Run your rental business from one system, starting at $29 a month. No commission on your bookings, no setup fee, and unlimited products, units and orders on every plan. Pay yearly and save 20%.</p>
-      <div class="rise" style="--d:240ms"><CycleToggle /></div>
+      <p class="lede rise" style="--d:160ms">Run your rental business from one system, starting at <Price c={P} k="plan.start.y.pay" /> a month. No commission on your bookings, no setup fee, and unlimited products, units and orders on every plan. Pay yearly and pay less.</p>
+      <div class="rise" style="--d:240ms"><CycleToggle c={P} /></div>
     </section>
 
     <section class="wrap" style="padding-bottom:30px;display:flex;flex-direction:column;gap:18px">
-      <PlanCards cards={[
+      <PricingData c={P} />
+      <PlanCards c={P} cards={[
         { id: 'start', feats: ['Owner account · 1 location', 'Unlimited products, units and orders', 'Live availability and the pricing engine', 'Online deposits and auto-charged balances', '13 automated emails and texts', 'Booking page and embeddable widget'], cta: 'Start free trial', href: SIGN_UP, external: true },
         { id: 'grow', feats: ['Owner + 5 users · 8 team roles', 'Everything in Start', 'E-signed contracts on every quote', 'Crew portal with 5-phase checklists', 'Lead follow-ups on days 1, 3 and 7', 'All 32 reports · your own domain'], cta: 'Start free trial', href: SIGN_UP, external: true },
-        { id: 'scale', feats: ['Owner + 10 users', 'Everything in Grow', 'Extra locations, $29/mo each', 'Full audit log', 'Enforced passkeys and two-step', 'Support calls'], cta: 'Start free trial', href: SIGN_UP, external: true },
+        { id: 'scale', feats: ['Owner + 10 users', 'Everything in Grow', 'Extra locations, {addon.loc.y.pay}/mo each', 'Full audit log', 'Enforced passkeys and two-step', 'Support calls'], cta: 'Start free trial', href: SIGN_UP, external: true },
         { id: 'custom', feats: ['Owner + 20 users, more on request', 'Everything in Scale', 'Single sign-on and IP restrictions', 'Migration matched to the cent', 'Custom development on request', 'Custom locations'], cta: 'Talk to us', href: '/demo' },
       ]} />
       <a href="/agents" class="rv aibar"><span class="aibar-l"><span class="aibar-b">AI · 2.0</span>Rent Hatch 2.0 adds AI agents to every plan. Agent pricing is announced at launch, and early-access members get it first.</span><span class="aibar-r">See the agents →</span></a>
@@ -69,8 +77,8 @@ const ADDS = [['web', 'Website Builder', 'A rental website on your domain'], ['p
       <div class="card rv est" data-est>
         <div class="stack" style="gap:8px"><div class="between"><label for="est-loc" style="font-size:15px">Locations</label><strong data-out="loc">1</strong></div><input id="est-loc" name="loc" type="range" min="1" max="12" value="1" /></div>
         <div class="stack" style="gap:8px"><div class="between"><label for="est-usr" style="font-size:15px">Team members</label><strong data-out="usr">6</strong></div><input id="est-usr" name="usr" type="range" min="1" max="40" value="6" /></div>
-        {ADDS.map(([k, t, s]) => (
-          <label class="add"><span style="display:flex;align-items:center;gap:12px"><input type="checkbox" name={k} checked={k === 'del'} /><span class="stack"><strong style="font-size:15px">{t}</strong><span style="font-size:13px;color:#535C6B">{s}</span></span></span><span style="font-size:14px" data-out={`p-${k}`}></span></label>
+        {ADDS.map(([k, s]) => (
+          <label class="add"><span style="display:flex;align-items:center;gap:12px"><input type="checkbox" name={k} checked={k === 'del'} /><span class="stack"><strong style="font-size:15px"><Price c={P} k={`addon.${k}.name`} /></strong><span style="font-size:13px;color:#535C6B">{s}</span></span></span><span style="font-size:14px" data-out={`p-${k}`}></span></label>
         ))}
         <div class="est-total"><span class="stack"><strong style="font-size:15px" data-out="plan">Grow plan</strong><span style="font-size:13px;color:#535C6B" data-out="note"></span></span><strong style="font-size:40px" aria-live="polite"><span data-out="total">$78</span><span style="font-size:15px;color:#535C6B"> / mo</span></strong></div>
       </div>
@@ -86,8 +94,8 @@ const ADDS = [['web', 'Website Builder', 'A rental website on your domain'], ['p
               <summary class="grp">{name}<span class="grp-c" aria-hidden="true">⌄</span></summary>
               <table class="ptab"><tbody>{rows.map(([k, ...c]) => (
                 <tr><th scope="row" style="width:34%">{k as string}</th>{c.map((v) => { const x = cell(v); return x.both
-                  ? <td><span data-when="cycle:y">{x.y}</span><span data-when="cycle:m" hidden>{x.m}</span></td>
-                  : <td class={x.cls}>{x.y === Y ? <><span aria-hidden="true">✓</span><span class="sr-only">Included</span></> : x.y === N ? <><span aria-hidden="true">—</span><span class="sr-only">Not included</span></> : x.y}</td>; })}</tr>
+                  ? <td><span data-when="cycle:y"><Txt c={P} t={x.y} /></span><span data-when="cycle:m" hidden><Txt c={P} t={x.m} /></span></td>
+                  : <td class={x.cls}>{x.y === Y ? <><span aria-hidden="true">✓</span><span class="sr-only">Included</span></> : x.y === N ? <><span aria-hidden="true">—</span><span class="sr-only">Not included</span></> : <Txt c={P} t={x.y} />}</td>; })}</tr>
               ))}</tbody></table>
             </details>
           ))}
@@ -100,13 +108,13 @@ const ADDS = [['web', 'Website Builder', 'A rental website on your domain'], ['p
     <div class="rv stack" style="gap:14px"><span class="eyebrow">Add-ons</span><h2 class="h2" style="font-size:clamp(34px,4vw,52px)">Turn them on only when you need them.</h2><p class="lede">Billed on top of your plan, and you can switch any of them off at any time.</p></div>
     <div class="rv atab" role="table" aria-label="Add-ons">
       <div class="ahead arow" role="row"><span role="columnheader">Add-on</span><span role="columnheader">Yearly</span><span role="columnheader">Monthly</span><span role="columnheader">On</span><span role="columnheader">What you get</span></div>
-      {ADDONS.map((a) => (
+      {P.addons.map((a) => (
         <div class="arow" role="row">
-          <strong role="cell">{a.name}</strong>
-          <span role="cell" style="font-weight:650"><span class="mlab">Yearly </span>{a.y}</span>
-          <span role="cell" style="color:#535C6B"><span class="mlab">Monthly </span>{a.m}</span>
-          <span role="cell"><span class="chip" style="background:#F1F2EA;color:#10131A;font-size:12px;padding:4px 10px">{a.on}</span></span>
-          <span role="cell" style="color:#535C6B;line-height:1.45">{a.what}</span>
+          <strong role="cell"><Price c={P} k={`addon.${a.id}.name`} /></strong>
+          <span role="cell" style="font-weight:650"><span class="mlab">Yearly </span><Price c={P} k={`addon.${a.id}.y.was`} as="s" class="was" /> <Price c={P} k={`addon.${a.id}.y`} /></span>
+          <span role="cell" style="color:#535C6B"><span class="mlab">Monthly </span><Price c={P} k={`addon.${a.id}.m.was`} as="s" class="was" /> <Price c={P} k={`addon.${a.id}.m`} /></span>
+          <span role="cell"><Price c={P} k={`addon.${a.id}.on`} class="chip" style="background:#F1F2EA;color:#10131A;font-size:12px;padding:4px 10px" /></span>
+          <Price c={P} k={`addon.${a.id}.what`} role="cell" style="color:#535C6B;line-height:1.45" />
         </div>
       ))}
     </div>
@@ -129,30 +137,34 @@ const ADDS = [['web', 'Website Builder', 'A rental website on your domain'], ['p
 </Page>
 
 <script>
-  import { estimate } from '~/data/plans';
+  import { addonOf, estimate, usd, type Pricing } from '~/data/plans';
+  import { onPricing } from '~/scripts/pricing';
 
   const root = document.querySelector<HTMLElement>('[data-est]');
   const scope = root?.closest<HTMLElement>('[data-scope]');
   if (root && scope) {
     const val = (n: string) => root.querySelector<HTMLInputElement>(`[name="${n}"]`)!;
     const out = (k: string, v: string) => { root.querySelector(`[data-out="${k}"]`)!.textContent = v; };
+    let cfg: Pricing | null = null;
     const update = () => {
+      if (!cfg) return;
       const cycle = scope.dataset.cycle === 'm' ? 'm' : 'y';
       const y = cycle === 'y';
       const users = +val('usr').value, locations = +val('loc').value;
-      const e = estimate({ users, locations, cycle, web: val('web').checked, pos: val('pos').checked, del: val('del').checked });
+      const e = estimate(cfg, { users, locations, cycle, web: val('web').checked, pos: val('pos').checked, del: val('del').checked });
+      const ap = (id: 'web' | 'pos' | 'del') => addonOf(cfg!, id)[cycle].pay;
       out('loc', String(locations));
       out('usr', String(users));
-      out('p-web', `+$${y ? 19 : 24}`);
-      out('p-pos', `+$${(y ? 9 : 12) * users}`);
-      out('p-del', '+$9');
+      out('p-web', `+${usd(ap('web'))}`);
+      out('p-pos', `+${usd(ap('pos') * users)}`);
+      out('p-del', `+${usd(ap('del'))}`);
       out('plan', `${e.plan.name} plan`);
-      out('note', `${e.plan.name} fits ${users} user${users > 1 ? 's' : ''} and ${locations} location${locations > 1 ? 's' : ''} · billed ${y ? 'yearly' : 'monthly'}${e.locations ? ` · + $${e.locations} locations` : ''}${e.addons ? ` · + $${e.addons} add-ons` : ''}`);
-      out('total', `$${e.total}`);
+      out('note', `${e.plan.name} fits ${users} user${users > 1 ? 's' : ''} and ${locations} location${locations > 1 ? 's' : ''} · billed ${y ? 'yearly' : 'monthly'}${e.locations ? ` · + ${usd(e.locations)} locations` : ''}${e.addons ? ` · + ${usd(e.addons)} add-ons` : ''}`);
+      out('total', usd(e.total));
     };
     root.addEventListener('input', update);
     scope.addEventListener('rh:choice', update);
-    update();
+    onPricing((c) => { cfg = c; update(); });
   }
 </script>
 
@@ -170,6 +182,7 @@ const ADDS = [['web', 'Website Builder', 'A rental website on your domain'], ['p
   .add { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 14px 16px; border-radius: 14px; background: #F7F8F3; cursor: pointer; }
   .add input { width: 18px; height: 18px; accent-color: #0B0D12; }
   .est-total { display: flex; flex-wrap: wrap; gap: 8px; justify-content: space-between; align-items: baseline; padding-top: 16px; border-top: 2px solid #10131A; }
+  .was { opacity: .5; font-weight: 500; }
   .ptab { width: 100%; border-collapse: collapse; }
   .ptab td, .ptab th { padding: 14px 16px; border-bottom: 1px solid #E3E5DC; font-size: 14.5px; text-align: center; }
   .ptab th[scope="row"] { text-align: left; font-weight: 500; color: #10131A; }

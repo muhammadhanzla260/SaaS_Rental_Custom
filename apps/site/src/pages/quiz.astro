@@ -4,6 +4,10 @@ import Page from '~/layouts/Page.astro';
 import Icon from '~/components/Icon.astro';
 import Form from '~/components/Form.astro';
 import { SIGN_UP } from '~/lib/site';
+import PricingData from '~/components/PricingData.astro';
+import { loadPricing } from '~/data/plans';
+
+const P = await loadPricing();
 
 const I = {
   party: 'M12 3 21 20H3zM12 3v17', tent: 'M3 20 12 5l9 15M8 20l4-7 4 7M12 5V3', av: 'M3 6h18v11H3zM8 21h8M12 17v4', tool: 'M14.7 6.3a4 4 0 0 0-5.4 5.4L3 18l3 3 6.3-6.3a4 4 0 0 0 5.4-5.4l-2.5 2.5-2.4-.6-.6-2.4z',
@@ -78,7 +82,8 @@ const CAR_FEAT = ['Fleet calendar by vehicle', 'Licence & ID upload at booking',
           <div class="mock res-plan">
             <span class="eyebrow">Recommended plan</span>
             <strong data-plan-name style="font:800 40px var(--font-display)"></strong>
-            <span style="display:flex;align-items:baseline;gap:6px"><strong data-plan-price style="font-size:48px;letter-spacing:-.03em"></strong><span style="color:#535C6B">/ month, billed yearly</span></span>
+            <PricingData c={P} />
+            <span style="display:flex;flex-wrap:wrap;align-items:baseline;gap:6px"><s data-plan-was class="rh-none" style="font-size:24px;opacity:.45"></s><strong data-plan-price style="font-size:48px;letter-spacing:-.03em"></strong><span style="color:#535C6B">/ month, billed yearly</span></span>
             <span data-plan-why style="font-size:15px;color:#535C6B;line-height:1.5"></span>
             <ul class="res-feats" data-plan-feats></ul>
             <a href="/events/pricing" style="margin-top:auto;font-weight:650;color:#2C4FE0">Compare all plans →</a>
@@ -115,13 +120,17 @@ const CAR_FEAT = ['Fleet calendar by vehicle', 'Licence & ID upload at booking',
 
 <script>
   import { track } from '~/scripts/track';
-  import { plan as planOf } from '~/data/plans';
+  import { planOf, priceText, type Pricing } from '~/data/plans';
+  import { onPricing } from '~/scripts/pricing';
+
+  let cfg: Pricing | null = null;
+  onPricing((c) => { cfg = c; });
 
   /** Quiz answer → plan (E5). Always Start, Grow or Scale. */
   const PL = {
     start: ['You run one location on your own, so you get everything you need to quote, book and get paid.', ['Owner account · 1 location', 'Unlimited products, units and orders', 'Online deposits and auto-charged balances', '13 automated emails and texts']],
     grow: ['Crews on the road and contracts to sign: you need the crew portal, e-signing and lead follow-ups.', ['Owner + 5 users · 8 team roles', 'E-signed contracts on every quote', 'Crew portal with 5-phase checklists', 'All 32 reports · your own domain']],
-    scale: ['More than one location and a bigger team: you need extra locations, the audit log and support calls.', ['Owner + 10 users', 'Extra locations from $29/mo each', 'Full audit log', 'Enforced passkeys and support calls']],
+    scale: ['More than one location and a bigger team: you need extra locations, the audit log and support calls.', ['Owner + 10 users', 'Extra locations from {loc}/mo each', 'Full audit log', 'Enforced passkeys and support calls']],
   } as const;
   function pickPlan(x: Record<string, string>): keyof typeof PL {
     let id: keyof typeof PL = 'grow';
@@ -164,11 +173,19 @@ const CAR_FEAT = ['Fleet calendar by vehicle', 'Licence & ID upload at booking',
         if (a.locs && a.locs !== '1') mods.push('Multi-location setup');
         if (a.vol === '150-500' || a.vol === '500+') mods.push('Lead follow-ups', 'Ops board alerts');
         const id = pickPlan(a);
-        const p = planOf(id);
-        res.querySelector('[data-plan-name]')!.textContent = p.name;
-        res.querySelector('[data-plan-price]')!.textContent = `$${p.y}`;
+        const p = planOf(cfg!, id);
+        // data-p lets a later live price update refresh these too.
+        const set = (sel: string, key: string) => {
+          const el = res.querySelector<HTMLElement>(sel)!;
+          el.dataset.p = key;
+          el.textContent = priceText(cfg!, key);
+          el.classList.toggle('rh-none', !el.textContent);
+        };
+        set('[data-plan-name]', `plan.${id}.name`);
+        set('[data-plan-price]', `plan.${id}.y.pay`);
+        set('[data-plan-was]', `plan.${id}.y.was`);
         res.querySelector('[data-plan-why]')!.textContent = PL[id][0];
-        res.querySelector('[data-plan-feats]')!.innerHTML = PL[id][1].map((f) => `<li>${f}</li>`).join('');
+        res.querySelector('[data-plan-feats]')!.innerHTML = PL[id][1].map((f) => `<li>${f.replace('{loc}', priceText(cfg!, 'addon.loc.y.pay'))}</li>`).join('');
         res.querySelector('[data-signup]')!.textContent = `Start free trial on ${p.name}`;
         res.querySelector('[data-mods]')!.innerHTML = mods.map((m, i) => `<span class="chip" style="animation-delay:${200 + i * 80}ms"><span>✓</span>${m}</span>`).join('');
         track('quiz_result', { what: a.what!, locations: a.locs!, crews: a.crew!, bookings: a.vol!, plan: id });

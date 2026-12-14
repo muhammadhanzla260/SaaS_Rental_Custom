@@ -126,3 +126,4 @@ button, input, select, textarea { font: inherit; color: inherit; }
 
 /* Long pages: sections after the first are laid out and painted only as they near the viewport. */
 main section ~ section { content-visibility: auto; contain-intrinsic-size: auto 900px; }
+.rh-none { display: none !important; }
