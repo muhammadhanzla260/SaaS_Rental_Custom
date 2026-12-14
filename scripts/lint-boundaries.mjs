@@ -229,9 +229,27 @@ for (const f of walk(join(root, 'packages'))) {
   }
 }
 
+// Tailwind only generates classes from files it scans. An app that renders screens from a shared package
+// (sign-in from @rental/auth, the kit from @rental/ui) must @source that package in its globals.css, or those
+// screens lose their layout in production (the events sign-in page did, Dec 2026).
+{
+  const STYLED = { '@rental/ui': 'packages/ui/src', '@rental/auth': 'packages/auth/src' };
+  for (const app of readdirSync(join(root, 'apps'))) {
+    const css = join(root, 'apps', app, 'src/app/globals.css');
+    let text, pkg;
+    try { text = readFileSync(css, 'utf8'); pkg = JSON.parse(readFileSync(join(root, 'apps', app, 'package.json'), 'utf8')); } catch { continue; }
+    const deps = { ...pkg.dependencies, ...pkg.devDependencies };
+    for (const [name, dir] of Object.entries(STYLED)) {
+      if (deps[name] && !new RegExp(`@source\\s+['"][./]*${dir.replace(/\//g, '\\/')}['"]`).test(text)) {
+        problems.push(`apps/${app}/src/app/globals.css  [tailwind-source] uses ${name} but does not @source '${dir}': its screens would lose their styles`);
+      }
+    }
+  }
+}
+
 if (problems.length) {
   console.error(problems.join('\n'));
   console.error(`\n${problems.length} architecture rule violation(s).`);
   process.exit(1);
 }
-console.log('✓ architecture rules: kernel pure, verticals isolated, no vertical branching, no ad-hoc money maths, no console.log in packages, three-app import boundaries');
+console.log('✓ architecture rules: kernel pure, verticals isolated, no vertical branching, no ad-hoc money maths, no console.log in packages, three-app import boundaries, shared screens styled in every app');
