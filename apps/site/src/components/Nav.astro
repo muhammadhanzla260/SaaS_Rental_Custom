@@ -6,7 +6,7 @@
  */
 import Logo from './Logo.astro';
 import Icon from './Icon.astro';
-import { NAV, IC, SIGN_IN, APP_URL, PROPERTY_APP_URL, type Vertical } from '~/lib/site';
+import { NAV, IC, SIGN_IN, APP_URL, type Vertical } from '~/lib/site';
 
 interface Props { vertical: Vertical | 'auto'; theme?: 'dark' | 'light'; active?: string }
 const { vertical, theme = 'light', active = 'none' } = Astro.props;
@@ -36,7 +36,7 @@ const chev = 'M2.5 4.5 6 8l3.5-3.5';
                 ? { t: 'Event & equipment rental', s: 'Party, tents, AV, tools', ib: '#E6ECFF', ic: '#233FB8', href: NAV.events.home, icon: IC.event }
                 : o === 'cars'
                   ? { t: 'Car & vehicle rental', s: 'Cars, vans, trucks · early access', ib: '#F1EAFE', ic: '#5B2DB0', href: NAV.cars.home, icon: IC.car }
-                  : { t: 'Property management', s: 'Homes you manage for other owners', ib: '#E6F4EE', ic: '#0F6B4F', href: PROPERTY_APP_URL, icon: IC.house };
+                  : { t: 'Property management', s: 'Homes you manage for other owners', ib: '#E6F4EE', ic: '#0F6B4F', href: '/property', icon: IC.house };
               return (
                 <a href={meta.href} class="rh-item" data-set-vertical={o} aria-current={cur ? 'true' : undefined} style={cur ? 'background:#F3F4EE' : undefined}>
                   <span class="rh-ic" style={`background:${meta.ib}`}><Icon d={meta.icon} size={20} stroke={meta.ic} /></span>

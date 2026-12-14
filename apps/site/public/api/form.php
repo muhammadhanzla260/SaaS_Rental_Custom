@@ -53,6 +53,17 @@ $FORMS = [
       'Agents switch on one at a time, starting with existing customers, in Suggest mode first. We’ll email you before yours is ready and walk you through the guardrails.',
     ]],
   ],
+  'property-access' => [
+    'list' => 'Property management early access',
+    'fields' => [
+      'email' => ['Email', true, 200, 'email'], 'name' => ['Name', false, 120, 'text'], 'doors' => ['Doors managed', false, 40, 'text'],
+      'current_tool' => ['Current tool', false, 120, 'text'], 'source' => ['Form location', false, 40, 'text'],
+    ],
+    'thanks' => ['You’re on the list for Rent Hatch property management', [
+      'Thanks for asking for early access to Rent Hatch property management.',
+      'We’ll reach out to book a short call about your portfolio, then send your invite.',
+    ]],
+  ],
   'demo' => [
     'list' => 'Demo requests',
     'fields' => [

@@ -1,18 +1,23 @@
 'use client';
 
 /**
- * P1 · Property management home (property.renthatch.org, signed out). Ported from the v7 design board.
+ * Property management page on the website (renthatch.org/property). Ported from the v7 design board (P1).
+ * Only "Log in" leaves the website for the property app; every other call to action stays here
+ * (early-access form in the `children` slot, demo, contact).
  * Rules: calm and exact about money; no prices, testimonials, customer counts, AI or "runs itself" wording.
  * All names and addresses are invented.
  */
-import { useEffect, useState } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import './property-home.css';
 
-const SITE = 'https://renthatch.org';
-const REGISTER = '/register';
-const SIGN_IN = '/sign-in';
-const DEMO = `${SITE}/demo?rents=property`;
-const CONTACT = `${SITE}/contact?topic=sales`;
+const SITE = '';
+const PROPERTY_APP = ((import.meta.env.PUBLIC_PROPERTY_APP_URL as string | undefined) ?? 'https://property.renthatch.org').replace(/\/$/, '');
+/** The only link into the property app. */
+const SIGN_IN = `${PROPERTY_APP}/sign-in`;
+const ACCESS = '#access';
+const HOME = '/property';
+const DEMO = '/demo?rents=property';
+const CONTACT = '/contact?topic=sales';
 
 const IC = {
   check: 'M4 12.5 9.5 18 20 7', shield: 'M12 3l8 3v6c0 4.5-3.2 7.8-8 9-4.8-1.2-8-4.5-8-9V6z',
@@ -148,7 +153,7 @@ export const PROPERTY_FAQS: [string, string][] = [
 const money = (n: number) => `${n < 0 ? '-$' : '$'}${Math.abs(n).toFixed(2).replace(/\B(?=(\d{3})+(?!\d))/g, ',')}`;
 
 /* ---------- nav + footer (vertical = property) ---------- */
-const P = (h: string) => `/${h}`;
+const P = (h: string) => h;
 const PROD: [string, string, string, string, string, string][] = [
   ['Rent & payments', 'Bill rent, record checks, take payments online.', IC.card, '#E3F5EC', '#0B6145', P('#tour')],
   ['Trust accounting', 'Bank, books and ledgers matched every month.', IC.bank, '#E6F4EE', '#0F6B4F', P('#tour')],
@@ -166,7 +171,7 @@ const SOL: [string, string, string, string, string, string][] = [
 const VERTS: [string, string, string, string, string, string, boolean][] = [
   ['Event & equipment rental', 'Party, tents, AV, tools', IC.event, `${SITE}/events`, '#E6ECFF', '#233FB8', false],
   ['Car & vehicle rental', 'Cars, vans, trucks · early access', IC.car, `${SITE}/cars`, '#F1EAFE', '#5B2DB0', false],
-  ['Property management', 'Homes you manage for other owners', IC.home, '/', '#E6F4EE', '#0F6B4F', true],
+  ['Property management', 'Homes you manage for other owners', IC.home, HOME, '#E6F4EE', '#0F6B4F', true],
 ];
 const MOB: [string, string][] = [['Rent & payments', P('#tour')], ['Trust accounting', P('#tour')], ['Owner payouts', P('#tour')], ['Portals', P('#portals')], ['Pricing', P('#pricing')], ['FAQ', P('#faq')], ['Switch to event rental', `${SITE}/events`], ['Log in', SIGN_IN]];
 const chev = <svg width="12" height="12" viewBox="0 0 12 12" aria-hidden="true"><path d="M2.5 4.5 6 8l3.5-3.5" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" /></svg>;
@@ -187,7 +192,7 @@ function Nav() {
   return (
     <header className="pn dk" data-pn>
       <div className="wrap pn-bar">
-        <a href="/" className="pn-home" aria-label="Rent Hatch Property home"><Mark />Rent Hatch</a>
+        <a href={HOME} className="pn-home" aria-label="Rent Hatch Property home"><Mark />Rent Hatch</a>
         <div style={{ position: 'relative' }}>
           <button type="button" className="pn-chip" aria-expanded={open === 'sw'} aria-controls="pn-sw" aria-label="for Property: switch business type" onClick={() => t('sw')}><Svg d={IC.home} size={16} w={2.2} />for Property{chev}</button>
           {open === 'sw' && (
@@ -217,7 +222,7 @@ function Nav() {
         <div className="pn-acts">
           <a href={SIGN_IN} className="pn-link" style={{ color: '#A9BDB4' }}>Log in</a>
           <a href={DEMO} className="pn-btn pn-demo" style={{ border: '1.5px solid #2E4A40' }}>Book a demo</a>
-          <a href={REGISTER} className="pn-btn" style={{ background: VOLT, color: '#0B0D12' }}>Start free</a>
+          <a href={ACCESS} className="pn-btn" style={{ background: VOLT, color: '#0B0D12' }}>Get early access</a>
         </div>
         <button type="button" className="pn-link pn-burger" aria-expanded={open === 'm'} aria-controls="pn-sheet" aria-label="Menu" onClick={() => t('m')}>
           <Svg d={open === 'm' ? 'M6 6l12 12M18 6 6 18' : 'M4 7h16M4 12h16M4 17h16'} size={24} />
@@ -229,7 +234,7 @@ function Nav() {
           <a href={`${SITE}/cars`} className="pn-row">Switch to car rental <span aria-hidden="true" style={{ color: '#A3ABB9' }}>→</span></a>
           <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10, marginTop: 18 }}>
             <a href={DEMO} className="pn-btn" style={{ justifyContent: 'center', border: '1.5px solid #2E3442' }}>Book a demo</a>
-            <a href={REGISTER} className="pn-btn" style={{ justifyContent: 'center', background: VOLT, color: '#0B0D12' }}>Start free</a>
+            <a href={ACCESS} className="pn-btn" style={{ justifyContent: 'center', background: VOLT, color: '#0B0D12' }}>Get early access</a>
           </div>
         </div>
       )}
@@ -246,7 +251,7 @@ function Footer() {
       <div className="wrap">
         <div className="pf-top">
           <div style={{ flex: '1 1 300px', maxWidth: 380, display: 'flex', flexDirection: 'column', gap: 18 }}>
-            <a href="/" style={{ display: 'inline-flex', alignItems: 'center', gap: 10, color: '#fff', font: '800 24px var(--disp)', letterSpacing: '-.03em' }}><Mark size={38} />Rent Hatch</a>
+            <a href={HOME} style={{ display: 'inline-flex', alignItems: 'center', gap: 10, color: '#fff', font: '800 24px var(--disp)', letterSpacing: '-.03em' }}><Mark size={38} />Rent Hatch</a>
             <p style={{ margin: 0, fontSize: 15, lineHeight: 1.6, color: '#A3ABB9' }}>Property management software for managers who look after other people’s homes and money.</p>
           </div>
           <nav aria-label="Footer" className="pf-cols">
@@ -258,7 +263,7 @@ function Footer() {
         </div>
         <div className="pf-bot">
           <span style={{ display: 'flex', flexWrap: 'wrap', gap: 18, alignItems: 'center' }}>
-            <span>© {new Date().getFullYear()} Rent Hatch</span><a href="/terms">Terms</a><a href="/privacy">Privacy</a><a href={`${SITE}/legal/cookies`}>Cookies</a>
+            <span>© {new Date().getFullYear()} Rent Hatch</span><a href="/legal/terms">Terms</a><a href="/legal/privacy">Privacy</a><a href={`${SITE}/legal/cookies`}>Cookies</a>
           </span>
           <a href="#top" onClick={(e) => { e.preventDefault(); window.scrollTo({ top: 0, behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' }); }} style={{ display: 'inline-flex', alignItems: 'center', gap: 8, padding: '7px 12px', border: '1px solid rgba(255,255,255,.16)', borderRadius: 999 }}>
             Back to top<svg width="12" height="12" viewBox="0 0 12 12" aria-hidden="true"><path d="M6 10V2M2.5 5.5 6 2l3.5 3.5" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" /></svg>
@@ -270,7 +275,7 @@ function Footer() {
 }
 
 /* ---------- page ---------- */
-export function PropertyHome() {
+export function PropertyHome({ children }: { children?: ReactNode }) {
   const [side, setSide] = useState<Side>('manager');
   const [flip, setFlip] = useState<Record<number, boolean>>({});
   const [all, setAll] = useState(false);
@@ -315,7 +320,7 @@ export function PropertyHome() {
                 </div>
               </div>
               <div className="rise" style={{ ['--d' as string]: '320ms', display: 'flex', flexWrap: 'wrap', gap: 12 }}>
-                <a href={REGISTER} className="btn btn-volt">Start free</a>
+                <a href={ACCESS} className="btn btn-volt">Get early access</a>
                 <a href={DEMO} className="btn btn-ghost">Book a 20-min demo</a>
               </div>
             </div>
@@ -516,9 +521,11 @@ export function PropertyHome() {
         <section id="pricing" className="dk" style={{ background: '#0B0D12', color: '#fff', padding: 'clamp(64px, 8vw, 104px) 0', scrollMarginTop: 76 }}>
           <div className="wrap" style={{ display: 'flex', flexWrap: 'wrap', gap: 32, alignItems: 'center', justifyContent: 'space-between' }}>
             <h2 className="h2" style={{ flex: '1 1 520px' }}>Pricing that grows with<br />your doors. <span className="v">Early access is open.</span></h2>
-            <div style={{ display: 'flex', flexWrap: 'wrap', gap: 12 }}><a href={REGISTER} className="btn btn-volt">Start free</a><a href={CONTACT} className="btn btn-ghost">Talk to us</a></div>
+            <div style={{ display: 'flex', flexWrap: 'wrap', gap: 12 }}><a href={ACCESS} className="btn btn-volt">Get early access</a><a href={CONTACT} className="btn btn-ghost">Talk to us</a></div>
           </div>
         </section>
+
+        {children}
 
         {/* FAQ */}
         <section id="faq" className="wrap sec" style={{ display: 'flex', flexWrap: 'wrap', gap: 'clamp(32px, 4vw, 72px)', scrollMarginTop: 76 }}>
@@ -538,7 +545,7 @@ export function PropertyHome() {
           <div style={{ borderRadius: 36, background: VOLT, color: '#0B0D12', padding: 'clamp(40px, 6vw, 76px)', display: 'flex', flexWrap: 'wrap', gap: 32, alignItems: 'center', justifyContent: 'space-between', position: 'relative', overflow: 'hidden' }}>
             <div style={{ position: 'absolute', right: -60, bottom: -80, opacity: .14 }} aria-hidden="true"><Svg d={IC.home} size={320} stroke="#0B0D12" w={1.4} /></div>
             <h2 className="h2" style={{ flex: '1 1 520px', position: 'relative' }}>Close your next month<br />with the books already matched.</h2>
-            <div style={{ display: 'flex', flexWrap: 'wrap', gap: 12, position: 'relative' }}><a href={REGISTER} className="btn btn-ink">Start free</a><a href={DEMO} className="btn btn-line">Book a demo</a></div>
+            <div style={{ display: 'flex', flexWrap: 'wrap', gap: 12, position: 'relative' }}><a href={ACCESS} className="btn btn-ink">Get early access</a><a href={DEMO} className="btn btn-line">Book a demo</a></div>
           </div>
         </section>
       </main>

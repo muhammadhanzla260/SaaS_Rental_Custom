@@ -1,5 +1,5 @@
-/* P1 · property.renthatch.org home. Scoped to .ph so nothing leaks into the app screens. */
-.ph { --ui: var(--font-ui-src), 'Geist', system-ui, sans-serif; --disp: var(--font-display-src), 'Bricolage Grotesque', sans-serif; font-family: var(--ui); color: #10131A; background: #FAFAF6; overflow-x: clip; }
+/* renthatch.org/property (P1). Scoped to .ph so nothing leaks into the rest of the site. */
+.ph { --ui: var(--font-ui), 'Geist', system-ui, sans-serif; --disp: var(--font-display), 'Bricolage Grotesque', sans-serif; font-family: var(--ui); color: #10131A; background: #FAFAF6; overflow-x: clip; }
 .ph * { box-sizing: border-box; font-variant-numeric: tabular-nums; }
 .ph a { text-decoration: none; color: inherit; }
 .ph :focus-visible { outline: 2px solid #2C4FE0; outline-offset: 3px; border-radius: 8px; }

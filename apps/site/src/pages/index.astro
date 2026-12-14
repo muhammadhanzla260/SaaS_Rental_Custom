@@ -3,7 +3,7 @@
 import Base from '~/layouts/Base.astro';
 import Logo from '~/components/Logo.astro';
 import Icon from '~/components/Icon.astro';
-import { IC, PROPERTY_APP_URL, PROPERTY_SIGN_IN, SIGN_IN } from '~/lib/site';
+import { IC, PROPERTY_SIGN_IN, SIGN_IN } from '~/lib/site';
 
 const confetti = Array.from({ length: 14 }, (_, i) => ({
   x: ((i * 37) % 96) + '%', w: 6 + (i % 3) * 3, c: ['#D4FF3A', '#FF5A5F', '#6E8BFF', '#F5B04C', '#3DD39A'][i % 5], t: 5 + (i % 4), d: -i * 0.6,
@@ -18,7 +18,7 @@ const balloons = [['8%', '#FF5A5F', 9, 0], ['22%', '#F5B04C', 11, -4], ['38%', '
 >
   <script is:inline slot="head">
     // Return visitors skip the start screen (the edge does this on Vercel; this covers other hosts).
-    (function(){var m=document.cookie.match(/(?:^|; )rh_vertical=(events|cars|property)/);if(m&&!/[?&]choose=/.test(location.search))location.replace(m[1]==='property'?'https://property.renthatch.org/':'/'+m[1]);})();
+    (function(){var m=document.cookie.match(/(?:^|; )rh_vertical=(events|cars|property)/);if(m&&!/[?&]choose=/.test(location.search))location.replace('/'+m[1]);})();
   </script>
   <div class="gate-page" data-glow>
     <a href="/agents" class="gate-ai"><span class="gate-ai-b">AI · 2.0</span>Rent Hatch is becoming Agents as a Service. <span class="gate-ai-u">Meet the agents →</span></a>
@@ -84,8 +84,8 @@ const balloons = [['8%', '#FF5A5F', 9, 0], ['22%', '#F5B04C', 11, -4], ['38%', '
           </div>
         </a>
 
-        {/* Property management has its own site (property.renthatch.org). */}
-        <a href={`${PROPERTY_APP_URL}/`} class="door door-p rise" data-set-vertical="property" aria-label="Property management. Open the property management site." style="--d:400ms">
+        {/* Property management: the /property page here; only "Property log in" opens the property app. */}
+        <a href="/property" class="door door-p rise" data-set-vertical="property" aria-label="Property management. See property management." style="--d:400ms">
           <div class="art" aria-hidden="true">
             <div class="house"><svg viewBox="0 0 300 240" width="100%"><path d="M40 120 L150 40 L260 120 V220 H40 Z" fill="#0F6B4F" /><path d="M20 128 L150 30 L280 128" stroke="#D4FF3A" stroke-width="14" stroke-linecap="round" stroke-linejoin="round" fill="none" /><rect x="126" y="150" width="48" height="70" rx="6" fill="#0B0D12" /><rect x="70" y="140" width="36" height="32" rx="4" fill="#7FE3BE" /><rect x="194" y="140" width="36" height="32" rx="4" fill="#7FE3BE" /><rect x="20" y="214" width="260" height="14" rx="7" fill="#D4FF3A" /></svg></div>
           </div>

@@ -14,7 +14,7 @@ import '~/styles/global.css';
 interface Props {
   title: string;
   description: string;
-  vertical: Vertical | 'auto' | 'none';
+  vertical: Vertical | 'property' | 'auto' | 'none';
   /** Open Graph image path; defaults to the per-page generated card. */
   og?: string;
   jsonLd?: Record<string, unknown>[];
@@ -61,8 +61,8 @@ const turnstile = import.meta.env.PUBLIC_TURNSTILE_SITE_KEY;
     <meta property="og:image:height" content="630" />
     <meta name="twitter:card" content="summary_large_image" />
     {/* The vertical decision runs before paint so a shared page never flashes the wrong nav. */}
-    {vertical === 'events' || vertical === 'cars'
-      ? <script is:inline define:vars={{ v: vertical }}>document.cookie='rh_vertical='+v+'; Max-Age=31536000; Path=/; SameSite=Lax'+(location.protocol==='https:'?'; Secure':'');document.documentElement.dataset.v=v;</script>
+    {vertical === 'events' || vertical === 'cars' || vertical === 'property'
+      ? <script is:inline define:vars={{ v: vertical }}>document.cookie='rh_vertical='+v+'; Max-Age=31536000; Path=/; SameSite=Lax'+(location.protocol==='https:'?'; Secure':'');if(v!=='property')document.documentElement.dataset.v=v;</script>
       : <script is:inline>(function(){var m=document.cookie.match(/(?:^|; )rh_vertical=(events|cars)/);if(m)document.documentElement.dataset.v=m[1];})();</script>}
     {/* No font preloads: with font-display: swap text paints at once, and preloads would compete with first paint. */}
     <Font cssVariable="--font-display" />
