@@ -2,7 +2,8 @@
 // so a fresh checkout has only the posters). A build without them would wipe the live videos on upload.
 import { existsSync, readFileSync, statSync } from 'node:fs';
 
-const ids = [...readFileSync(new URL('../src/data/videos.ts', import.meta.url), 'utf8').matchAll(/\bid: '([^']+)'/g)].map((m) => m[1]);
+// Videos marked optional: true may be uploaded later (the demo page hides them until their file answers).
+const ids = [...readFileSync(new URL('../src/data/videos.ts', import.meta.url), 'utf8').matchAll(/\{ id: '([^']+)'[^\n]*/g)].filter((m) => !/optional: true/.test(m[0])).map((m) => m[1]);
 const missing = ids.filter((id) => {
   const f = new URL(`../public/video/${id}.mp4`, import.meta.url);
   return !existsSync(f) || statSync(f).size < 100_000;

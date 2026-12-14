@@ -100,9 +100,9 @@ const ZONES = [['America/New_York', 'Eastern · New York'], ['America/Chicago', 
       </div>
       <ul class="vlist">
         {VIDEOS.map((v, i) => (
-          <li class="rv" style={`--d:${i * 60}ms`}>
+          <li class="rv" style={`--d:${i * 60}ms`} data-vli={v.id} hidden={v.optional}>
             <button type="button" class="vitem" aria-pressed={i === 0 ? 'true' : 'false'} data-video={v.id} data-label={`${v.title}: ${v.tag}`} data-front={v.front} style={`--acc:${v.accent}`}>
-              <span class="vthumb"><img src={`/video/${v.id}.jpg`} alt="" width="160" height="90" loading="lazy" decoding="async" /><span class="vlen mono">{v.length}</span></span>
+              <span class="vthumb"><img src={`/video/${v.id}.jpg`} alt="" width="160" height="90" loading="lazy" decoding="async" /><span class="vlen mono" data-vlen hidden></span></span>
               <span class="stack" style="gap:4px;min-width:0"><strong>{v.title}<span class="vlook">{v.tag}</span></strong><span class="vblurb">{v.blurb}</span></span>
             </button>
           </li>
@@ -138,9 +138,27 @@ const ZONES = [['America/New_York', 'Eastern · New York'], ['America/Chicago', 
     const b = (e.target as Element).closest<HTMLButtonElement>('button[data-video]');
     if (b && b.getAttribute('aria-pressed') !== 'true') pickVideo(b, true);
   });
-  // A property visitor (link or remembered choice) sees the property tour first.
+  // A property visitor (link or remembered choice) sees the property tour first, once it is on the server.
   const front = new URLSearchParams(location.search).get('rents') ?? document.cookie.match(/(?:^|; )rh_vertical=(property)/)?.[1];
-  const ownTour = front === 'property' && vids.querySelector<HTMLButtonElement>('button[data-front="property"]');
+  // Each video shows only once its file answers, with the length read from the file itself: uploading a
+  // new video into /video is enough, with no rebuild.
+  const fmt = (s: number) => `${Math.floor(s / 60)}:${String(Math.round(s % 60)).padStart(2, '0')}`;
+  for (const li of vids.querySelectorAll<HTMLElement>('[data-vli]')) {
+    const id = li.dataset.vli!;
+    const probe = document.createElement('video');
+    probe.preload = 'metadata'; probe.muted = true;
+    probe.addEventListener('loadedmetadata', () => {
+      const len = li.querySelector<HTMLElement>('[data-vlen]')!;
+      if (Number.isFinite(probe.duration)) { len.textContent = fmt(probe.duration); len.hidden = false; }
+      const wasHidden = li.hidden;
+      li.hidden = false;
+      const b = li.querySelector<HTMLButtonElement>('button[data-video]')!;
+      if (wasHidden && front === b.dataset.front && player.paused) pickVideo(b, false);
+      probe.removeAttribute('src'); probe.load();
+    }, { once: true });
+    probe.src = `/video/${id}.mp4`;
+  }
+  const ownTour = front === 'property' && vids.querySelector<HTMLButtonElement>('[data-vli]:not([hidden]) button[data-front="property"]');
   if (ownTour) pickVideo(ownTour, false);
 
   type Schedule = { tz: string; days: number[]; times: string[]; leadHours: number; horizonDays: number };
@@ -280,6 +298,7 @@ const ZONES = [['America/New_York', 'Eastern · New York'], ['America/Chicago', 
   .player { flex: 999 1 560px; min-width: 0; border-radius: 28px; overflow: hidden; background: #0B0D12; box-shadow: 0 50px 90px -50px rgba(11, 13, 18, .55); aspect-ratio: 16 / 9; }
   .player video { display: block; width: 100%; height: 100%; object-fit: contain; background: #0B0D12; }
   .vlist { flex: 1 1 320px; min-width: 0; list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 10px; }
+  .vlist li[hidden], .vlen[hidden] { display: none !important; }
   .vitem { width: 100%; display: flex; gap: 14px; align-items: center; padding: 10px; border-radius: 20px; border: 1.5px solid #E3E5DC; background: #fff; text-align: left; cursor: pointer; font: inherit; color: #10131A; transition: border-color .2s, transform .2s, box-shadow .2s; }
   .vitem:hover { transform: translateY(-2px); box-shadow: 0 18px 30px -22px rgba(11, 13, 18, .45); }
   .vitem[aria-pressed="true"] { border-color: var(--acc); box-shadow: 0 0 0 3px color-mix(in srgb, var(--acc) 22%, transparent); }
