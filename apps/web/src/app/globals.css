@@ -2,6 +2,8 @@
 @import '@rental/ui/styles.css';
 /* Classes used by the shared kit and shell (packages/ui) are generated too. */
 @source '../../../../packages/ui/src';
+/* The sign-in and sign-up screens live in @rental/auth: without this their layout classes are never generated. */
+@source '../../../../packages/auth/src';
 
 /* Events-only styles; everything shared is in @rental/ui/styles.css. */
 
