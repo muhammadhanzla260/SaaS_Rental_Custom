@@ -213,7 +213,7 @@ function Nav() {
           {([['prod', 'Product', PROD, 3], ['sol', 'Who it’s for', SOL, 2]] as const).map(([k, label, list, cols]) => (
             <div key={k}>
               <button type="button" className="pn-link" aria-expanded={open === k} aria-controls={`pn-${k}`} onClick={() => t(k)}>{label}{chev}</button>
-              {open === k && <div id={`pn-${k}`} className="pn-pop" style={{ left: '50%', transform: 'translateX(-50%)', width: 'min(980px, calc(100vw - 32px))' }}><div className="pn-grid" style={{ ['--cols' as string]: cols }}>{items(list as typeof PROD)}</div></div>}
+              {open === k && <div id={`pn-${k}`} className="pn-pop" style={{ left: 0, right: 0, marginInline: 'auto', width: 'min(980px, calc(100vw - 32px))' }}><div className="pn-grid" style={{ ['--cols' as string]: cols }}>{items(list as typeof PROD)}</div></div>}
             </div>
           ))}
           <a href={P('#pricing')} className="pn-link">Pricing</a>
