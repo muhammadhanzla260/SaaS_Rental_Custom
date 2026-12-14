@@ -96,7 +96,7 @@ const ZONES = [['America/New_York', 'Eastern · New York'], ['America/Chicago', 
     <div class="rv sec-head"><div class="stack" style="gap:14px"><span class="eyebrow">Watch first</span><h2 class="h2">Rather watch than talk? Start here.</h2></div><span style="font-size:15px;color:#535C6B;max-width:40ch">A real workspace, recorded end to end. One full tour for each product.</span></div>
     <div class="vids" data-vids>
       <div class="rv player">
-        <video controls preload="none" playsinline width="1280" height="720" poster={`/video/${VIDEOS[0]!.id}.jpg`} src={`/video/${VIDEOS[0]!.id}.mp4`} data-player aria-label={`${VIDEOS[0]!.title}: ${VIDEOS[0]!.tag}`}><track kind="captions" srclang="en" label="English" src={`/video/${VIDEOS[0]!.id}.vtt`} default /></video>
+        <video controls preload="none" playsinline width="1280" height="720" poster={`/video/${VIDEOS[0]!.id}.jpg`} src={`/video/${VIDEOS[0]!.id}.mp4`} data-player aria-label={`${VIDEOS[0]!.title}: ${VIDEOS[0]!.tag}`}><track kind="captions" srclang="en" label="English" src={`/video/${VIDEOS[0]!.id}.vtt`} /></video>
       </div>
       <ul class="vlist">
         {VIDEOS.map((v, i) => (
@@ -128,7 +128,7 @@ const ZONES = [['America/New_York', 'Eastern · New York'], ['America/Chicago', 
     player.src = `/video/${b.dataset.video}.mp4`;
     // A fresh <track> per video: browsers do not reliably reload a changed track src.
     player.querySelector('track')?.remove();
-    player.insertAdjacentHTML('beforeend', `<track kind="captions" srclang="en" label="English" src="/video/${b.dataset.video}.vtt" default>`);
+    player.insertAdjacentHTML('beforeend', `<track kind="captions" srclang="en" label="English" src="/video/${b.dataset.video}.vtt">`);
     player.setAttribute('aria-label', b.dataset.label!);
     if (!play) return;
     void player.play().catch(() => {});
