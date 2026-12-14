@@ -4,6 +4,9 @@ export type Vertical = 'events' | 'cars';
 /** Every front with its own menu: shared pages show the one the visitor last chose. */
 export type Front = Vertical | 'property';
 export const FRONTS: Front[] = ['events', 'cars', 'property'];
+/** Menus a shared page can show: each business's, plus 'none' for a visitor who has not chosen yet (never a default business). */
+export type NavKey = Front | 'none';
+export const NAV_KEYS: NavKey[] = [...FRONTS, 'none'];
 
 export const SITE_URL = (import.meta.env.PUBLIC_SITE_URL ?? 'https://renthatch.org').replace(/\/$/, '');
 /** The events app (decision A7: app.renthatch.org stays Events; it also serves car rental until cars move out). */
@@ -73,10 +76,10 @@ export type VerticalNav = {
   ctaBg: string;
   ctaFg: string;
   mobile: Link[];
-  footer: { tagline: string; product: Link[]; solutions: Link[]; others: (Link & { color: string; vertical?: Vertical })[] };
+  footer: { tagline: string; product: Link[]; solutions: Link[]; others: (Link & { color: string; vertical?: Front })[] };
 };
 
-export const NAV: Record<Front, VerticalNav> = {
+export const NAV: Record<NavKey, VerticalNav> = {
   events: {
     home: '/events',
     label: 'for Events',
@@ -100,6 +103,7 @@ export const NAV: Record<Front, VerticalNav> = {
       ['Tools & equipment', 'Generators, lifts, construction gear.', IC.wrench, '#E0F2F7', '#0A5566', '/events/how-it-works?gear=tools'],
     ]),
     links: [
+      { t: 'Features', href: '/features', id: 'features' },
       { t: 'Agents', href: '/agents', id: 'agents', badge: true },
       { t: 'Pricing', href: '/pricing', id: 'pricing' },
     ],
@@ -119,7 +123,7 @@ export const NAV: Record<Front, VerticalNav> = {
       tagline: 'Rental management software for party, event and equipment rental businesses.',
       product: [
         { t: 'AI agents · 2.0', href: '/agents' },
-        { t: 'All features', href: '/events/features' },
+        { t: 'All features', href: '/features' },
         { t: 'Quotes & bookings', href: '/events/features#book' },
         { t: 'Payments', href: '/events/features#pay' },
         { t: 'Automations', href: '/events/features#auto' },
@@ -163,6 +167,7 @@ export const NAV: Record<Front, VerticalNav> = {
       ['Long-term & subscription', 'Monthly rentals with auto-billing.', IC.key, '#E3F5EC', '#0B6145', '/cars#fleets'],
     ]),
     links: [
+      { t: 'Features', href: '/features', id: 'features' },
       { t: 'Agents', href: '/agents', id: 'agents', badge: true },
       { t: 'Pricing', href: '/pricing', id: 'pricing' },
       { t: 'Coming soon', href: '/cars#access', id: 'soon' },
@@ -172,7 +177,7 @@ export const NAV: Record<Front, VerticalNav> = {
     ctaFg: '#FFFFFF',
     mobile: [
       { t: 'AI agents · 2.0', href: '/agents' },
-      { t: 'Features', href: '/cars#features' },
+      { t: 'All features', href: '/features' },
       { t: 'Inspections', href: '/cars#inspect' },
       { t: 'Pricing · coming soon', href: '/pricing' },
       { t: 'Get notified at launch', href: '/cars#access' },
@@ -184,6 +189,7 @@ export const NAV: Record<Front, VerticalNav> = {
       tagline: 'Car and vehicle rental software for fleets of every size. Coming soon.',
       product: [
         { t: 'AI agents · 2.0', href: '/agents' },
+        { t: 'All features', href: '/features' },
         { t: 'Fleet calendar', href: '/cars#features' },
         { t: 'Licence & ID checks', href: '/cars#journey' },
         { t: 'Inspections', href: '/cars#inspect' },
@@ -227,6 +233,7 @@ export const NAV: Record<Front, VerticalNav> = {
       ['Owner-managers growing a portfolio', 'Your own doors now, other people’s next.', IC.rep, '#E0F2F7', '#0A5566', '/property#made'],
     ]),
     links: [
+      { t: 'Features', href: '/features', id: 'features' },
       { t: 'Agents', href: '/agents', id: 'agents', badge: true },
       { t: 'Pricing', href: '/pricing', id: 'pricing' },
       { t: 'FAQ', href: '/property#faq', id: 'faq' },
@@ -236,6 +243,7 @@ export const NAV: Record<Front, VerticalNav> = {
     ctaFg: '#06231A',
     mobile: [
       { t: 'AI agents · 2.0', href: '/agents' },
+      { t: 'All features', href: '/features' },
       { t: 'Rent & payments', href: '/property#tour' },
       { t: 'Portals', href: '/property#portals' },
       { t: 'Pricing', href: '/pricing' },
@@ -249,6 +257,7 @@ export const NAV: Record<Front, VerticalNav> = {
       tagline: 'Property management software for managers who hold other people’s money.',
       product: [
         { t: 'AI agents · 2.0', href: '/agents' },
+        { t: 'All features', href: '/features' },
         { t: 'Rent & payments', href: '/property#tour' },
         { t: 'Trust accounting', href: '/property#tour' },
         { t: 'Owner payouts', href: '/property#tour' },
@@ -267,6 +276,59 @@ export const NAV: Record<Front, VerticalNav> = {
         { t: 'Rent event gear instead?', href: '/events', color: '#D4FF3A', vertical: 'events' },
         { t: 'Car rental · coming soon', href: '/cars', color: '#C9B4FF', vertical: 'cars' },
       ],
+    },
+  },
+  none: {
+    home: '/?choose=1',
+    label: 'Choose your business',
+    icon: IC.star,
+    chipBg: '#10131A',
+    chipFg: '#FFFFFF',
+    signIn: '/?choose=1',
+    product: mk([
+      ['Event & equipment rental', 'Party, tents, AV and tools. Available now.', IC.event, '#E6ECFF', '#233FB8', '/events'],
+      ['Property management', 'Homes you manage for other owners. Early access.', IC.house, '#E6F4EE', '#0F6B4F', '/property'],
+      ['Car & vehicle rental', 'Cars, vans and trucks. Coming soon.', IC.car, '#F1EAFE', '#5B2DB0', '/cars'],
+    ]),
+    solutionsLabel: 'Not sure?',
+    solutions: mk([
+      ['Take the 30-second quiz', 'Three questions, then the right place for you.', IC.star, '#FFF1DC', '#8A4A00', '/quiz'],
+      ['Watch the product tours', 'One full tour for each product.', IC.rep, '#E0F2F7', '#0A5566', '/demo'],
+    ]),
+    links: [
+      { t: 'Features', href: '/features', id: 'features' },
+      { t: 'Agents', href: '/agents', id: 'agents', badge: true },
+      { t: 'Pricing', href: '/pricing', id: 'pricing' },
+    ],
+    cta: { t: 'Get started', href: '/?choose=1' },
+    ctaBg: '#D4FF3A',
+    ctaFg: '#0B0D12',
+    mobile: [
+      { t: 'Event & equipment rental', href: '/events' },
+      { t: 'Property management', href: '/property' },
+      { t: 'Car rental · coming soon', href: '/cars' },
+      { t: 'All features', href: '/features' },
+      { t: 'AI agents · 2.0', href: '/agents' },
+      { t: 'Pricing', href: '/pricing' },
+      { t: 'Not sure? Take the quiz', href: '/quiz' },
+      { t: 'Log in', href: '/?choose=1' },
+    ],
+    footer: {
+      tagline: 'Software for event rental and property management. Car rental coming soon.',
+      product: [
+        { t: 'Event & equipment rental', href: '/events' },
+        { t: 'Property management', href: '/property' },
+        { t: 'Car rental · coming soon', href: '/cars' },
+        { t: 'All features', href: '/features' },
+        { t: 'AI agents · 2.0', href: '/agents' },
+        { t: 'Pricing', href: '/pricing' },
+      ],
+      solutions: [
+        { t: 'Take the quiz', href: '/quiz' },
+        { t: 'Product tours', href: '/demo' },
+        { t: 'Book a demo', href: '/demo' },
+      ],
+      others: [],
     },
   },
 };

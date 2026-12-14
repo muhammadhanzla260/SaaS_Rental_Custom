@@ -66,6 +66,16 @@ const DESC = `Rent Hatch pricing for event rental: ${P.plans.filter((p) => !p.fr
     <div class="pbiz" role="group" aria-label="Show pricing for">{BIZ.map(([v, t]) => <button type="button" class={`pbizb pz-${v}`} data-set-vertical={v}>{t}</button>)}</div>
   </div>
 
+  <section class="wrap v-none pnone">
+    <span class="eyebrow">Pricing</span>
+    <h1 class="disp" style="font-size:clamp(42px,5.6vw,80px)">Pricing for your kind of business.</h1>
+    <p class="lede">Each product has its own plans. Pick yours above to see them.</p>
+    <div class="pnone-cards">
+      <button type="button" class="pnone-c" data-set-vertical="events"><strong>Event &amp; equipment rental</strong><span>Plans from <Price c={P} k="plan.start.y.pay" /> a month · 14 days free</span></button>
+      <button type="button" class="pnone-c" data-set-vertical="property"><strong>Property management</strong><span>Per door · early access</span></button>
+      <button type="button" class="pnone-c" data-set-vertical="cars"><strong>Car &amp; vehicle rental</strong><span>Coming soon</span></button>
+    </div>
+  </section>
   <div class="v-property"><VerticalPricing c={P} v="property" /></div>
   <div class="v-cars"><VerticalPricing c={P} v="cars" /></div>
 
@@ -159,7 +169,7 @@ const DESC = `Rent Hatch pricing for event rental: ${P.plans.filter((p) => !p.fr
 
 <script>
   // The switcher shows which business is on.
-  const markBiz = () => document.querySelectorAll<HTMLElement>('.pbizb').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.setVertical === (document.documentElement.dataset.v || 'events'))));
+  const markBiz = () => document.querySelectorAll<HTMLElement>('.pbizb').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.setVertical === document.documentElement.dataset.v)));
   document.addEventListener('click', (e) => { if ((e.target as Element).closest('[data-set-vertical]')) requestAnimationFrame(markBiz); });
   markBiz();
 </script>
@@ -207,6 +217,12 @@ const DESC = `Rent Hatch pricing for event rental: ${P.plans.filter((p) => !p.fr
   .pbizb[aria-pressed="true"].pz-events { background: #0B0D12; color: #D4FF3A; }
   .pbizb[aria-pressed="true"].pz-property { background: #0F6B4F; color: #fff; }
   .pbizb[aria-pressed="true"].pz-cars { background: #6D3FD6; color: #fff; }
+  .pnone { padding-top: clamp(40px, 5vw, 72px); padding-bottom: 100px; display: flex; flex-direction: column; gap: 22px; align-items: center; text-align: center; }
+  .pnone-cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 260px), 1fr)); gap: 14px; width: 100%; max-width: 980px; margin-top: 10px; }
+  .pnone-c { display: flex; flex-direction: column; gap: 8px; align-items: flex-start; text-align: left; padding: 26px; border-radius: 24px; border: 1px solid #E3E5DC; background: #fff; cursor: pointer; font: inherit; color: #10131A; transition: transform .2s, border-color .2s; }
+  .pnone-c:hover { transform: translateY(-3px); border-color: #10131A; }
+  .pnone-c strong { font: 800 22px var(--font-display); }
+  .pnone-c span { font-size: 15px; color: #535C6B; }
   .hero { padding-top: clamp(56px, 7vw, 96px); padding-bottom: 40px; display: flex; flex-direction: column; gap: 28px; align-items: center; text-align: center; }
   .between { display: flex; justify-content: space-between; align-items: center; gap: 12px; }
   .aibar { display: flex; flex-wrap: wrap; gap: 14px; align-items: center; justify-content: space-between; padding: 20px 24px; border-radius: 22px; background: #07080B; color: #fff; }

@@ -1,5 +1,9 @@
 ---
-/** E5 · Which setup fits? Four questions, auto-advance, back, a "matching" beat, then a result. */
+/**
+ * E5 · Which setup fits? First "what kind of business", which also sets the business for the whole site
+ * (property, cars and "something else" end there). Event rental then asks four event questions and recommends a plan.
+ * A visitor who already chose event rental starts at the event questions.
+ */
 import Page from '~/layouts/Page.astro';
 import Icon from '~/components/Icon.astro';
 import Form from '~/components/Form.astro';
@@ -17,7 +21,8 @@ const I = {
 };
 type Opt = [id: string, label: string, sub: string, icon: string, soon?: boolean];
 const QS: { key: string; title: string; sub: string; opts: Opt[] }[] = [
-  { key: 'what', title: 'What do you rent out?', sub: 'Pick the closest match. If you rent a mix, choose what makes most of your money.', opts: [['party', 'Inflatables & party rentals', 'Bounce houses, slides, games, concessions', I.party], ['tent', 'Tents, tables & event furniture', 'Canopies, chairs, linens, staging', I.tent], ['av', 'AV, staging & lighting', 'Screens, sound, lights, dance floors', I.av], ['tools', 'Tools & equipment', 'Generators, lifts, construction gear', I.tool], ['property', 'Homes I manage for owners', 'Property management: rent, owners, repairs', I.house], ['cars', 'Cars, vans & trucks', 'Daily and weekly vehicle rental', I.car, true], ['other', 'Something else', 'Tell us on a demo call', I.other]] },
+  { key: 'biz', title: 'What kind of business do you run?', sub: 'Pick the closest match. If you run more than one, choose the one that makes most of your money.', opts: [['events', 'Party, event or equipment rental', 'Bounce houses, tents, AV, tools: rented out by the day', I.party], ['property', 'Homes I manage for other owners', 'You collect rent, handle repairs and pay the owners', I.house], ['cars', 'Cars, vans or trucks', 'Daily and weekly vehicle rental', I.car, true], ['other', 'Something else', 'Tell us about it on a short call', I.other]] },
+  { key: 'what', title: 'What do you rent out most?', sub: 'If you rent a mix, choose what makes most of your money.', opts: [['party', 'Inflatables & party rentals', 'Bounce houses, slides, games, concessions', I.party], ['tent', 'Tents, tables & event furniture', 'Canopies, chairs, linens, staging', I.tent], ['av', 'AV, staging & lighting', 'Screens, sound, lights, dance floors', I.av], ['tools', 'Tools & equipment', 'Generators, lifts, construction gear', I.tool]] },
   { key: 'locs', title: 'How many locations or depots?', sub: 'Each location gets its own timezone, tax, travel rules and mail account.', opts: [['1', 'Just one', 'One warehouse or yard', I.pin], ['2-3', '2 to 3', 'A few branches', I.pin], ['4-10', '4 to 10', 'A regional operation', I.pin], ['10+', 'More than 10', 'Franchise or national', I.pin]] },
   { key: 'crew', title: 'Do you deliver and set up?', sub: 'This decides whether we switch on the crew portal, travel fees and live GPS.', opts: [['yes', 'Yes, our crews deliver and set up', 'Drivers, setup crews, event staff', I.truck], ['some', 'Some delivery, mostly pickup', 'Drop-offs on request', I.box], ['no', 'Customers pick up and return', 'Counter or yard pickup only', I.hand]] },
   { key: 'vol', title: 'Roughly how many bookings a month?', sub: 'A busy season month is a good guide.', opts: [['<30', 'Fewer than 30', 'Getting started', I.cal], ['30-150', '30 to 150', 'Busy weekends', I.cal], ['150-500', '150 to 500', 'Every day is busy', I.chart], ['500+', 'More than 500', 'High volume', I.chart]] },
@@ -27,7 +32,7 @@ const CAR_FEAT = ['Fleet calendar by vehicle', 'Licence & ID upload at booking',
 ---
 <Page
   title="Which setup fits? A 30-second quiz"
-  description="Answer four quick questions about your rental business and get the Rent Hatch setup that fits."
+  description="Not sure where to start? Answer a few quick questions and we'll show you the Rent Hatch product and setup that fits your business."
   vertical="auto"
   active="quiz"
 >
@@ -39,9 +44,9 @@ const CAR_FEAT = ['Fleet calendar by vehicle', 'Licence & ID upload at booking',
       <div class="stack q-only" style="gap:14px;max-width:760px">
         <div style="display:flex;align-items:center;gap:14px">
           <button type="button" class="chip back" data-back hidden>← Back</button>
-          <span class="eyebrow" aria-live="polite">Question <span data-qn>1</span> of 4 · about 30 seconds</span>
+          <span class="eyebrow" aria-live="polite">Question <span data-qn>1</span><span data-qt hidden> of 5</span> · about 30 seconds</span>
         </div>
-        <div class="bars" aria-hidden="true">{[0, 1, 2, 3].map(() => <span><span></span></span>)}</div>
+        <div class="bars" aria-hidden="true">{[0, 1, 2, 3, 4].map(() => <span><span></span></span>)}</div>
       </div>
 
       {QS.map((q, qi) => (
@@ -111,6 +116,21 @@ const CAR_FEAT = ['Fleet calendar by vehicle', 'Licence & ID upload at booking',
         <div style="display:flex;flex-wrap:wrap;gap:12px;align-items:center"><button type="button" class="chip back" data-restart>↺ Start over</button></div>
       </div>
 
+      <div class="stack" style="gap:20px" data-result="other" hidden>
+        <div class="mock other">
+          <div class="stack" style="position:relative;flex:1 1 420px;min-width:0;gap:20px">
+            <span class="chip" style="align-self:flex-start;background:#F1F2EA;color:#10131A">Let's talk it through</span>
+            <h2 class="disp" tabindex="-1" data-result-h style="font-size:clamp(40px,5vw,64px)">Tell us what you rent out</h2>
+            <p style="margin:0;font-size:18px;line-height:1.55;color:#535C6B;max-width:56ch">Rent Hatch runs event and equipment rental today, property management in early access, and car rental soon. Tell us about your business on a short call and we'll tell you honestly whether it fits.</p>
+          </div>
+          <div class="stack" style="position:relative;flex:1 1 280px;min-width:0;gap:12px;justify-content:center">
+            <a href="/demo?rents=other" class="btn btn-ink">Book a short call</a>
+            <a href="/?choose=1" class="btn btn-line">See all three products</a>
+          </div>
+        </div>
+        <div style="display:flex;flex-wrap:wrap;gap:12px;align-items:center"><button type="button" class="chip back" data-restart>↺ Start over</button></div>
+      </div>
+
       <div class="stack" style="gap:20px" data-result="cars" hidden>
         <div class="mock cars" data-form-root>
           <div class="glow" style="width:420px;height:420px;background:#6D3FD6;opacity:.5;left:-120px;bottom:-200px"></div>
@@ -141,6 +161,7 @@ const CAR_FEAT = ['Fleet calendar by vehicle', 'Licence & ID upload at booking',
   import { track } from '~/scripts/track';
   import { planOf, priceText, type Pricing } from '~/data/plans';
   import { onPricing } from '~/scripts/pricing';
+  import { setVertical } from '~/scripts/vertical';
 
   let cfg: Pricing | null = null;
   onPricing((c) => { cfg = c; });
@@ -170,14 +191,14 @@ const CAR_FEAT = ['Fleet calendar by vehicle', 'Licence & ID upload at booking',
     root.dataset.step = String(n);
     root.querySelectorAll<HTMLElement>('[data-q]').forEach((q) => { q.hidden = +q.dataset.q! !== n; });
     root.querySelector<HTMLElement>('[data-qn]')!.textContent = String(n + 1);
+    root.querySelector<HTMLElement>('[data-qt]')!.hidden = a.biz !== 'events';
     root.querySelector<HTMLElement>('[data-back]')!.hidden = n === 0;
     root.querySelectorAll<HTMLElement>('.bars > span > span').forEach((b, i) => { b.style.width = i < n ? '100%' : i === n ? '35%' : '0%'; });
     root.querySelector<HTMLElement>(`[data-q="${n}"] h1`)?.focus({ preventScroll: true });
   }
 
   function finish() {
-    const cars = a.what === 'cars';
-    const kind = cars ? 'cars' : a.what === 'property' ? 'property' : 'events';
+    const kind = a.biz === 'events' || a.biz === 'property' || a.biz === 'cars' ? a.biz : 'other';
     root.dataset.done = kind;
     root.querySelectorAll<HTMLElement>('[data-q]').forEach((q) => { q.hidden = true; });
     const thinking = root.querySelector<HTMLElement>('[data-thinking]')!;
@@ -225,7 +246,9 @@ const CAR_FEAT = ['Fleet calendar by vehicle', 'Licence & ID upload at booking',
       a[key] = opt.dataset.val!;
       opt.closest('[role="radiogroup"]')!.querySelectorAll('.opt').forEach((o) => o.setAttribute('aria-checked', String(o === opt)));
       clearTimeout(timer);
-      timer = window.setTimeout(() => (key === 'what' && (a.what === 'cars' || a.what === 'property')) || step >= 3 ? finish() : show(step + 1), reduce ? 0 : 260);
+      // The business answer is the visitor's own choice: the whole site switches to it (never for "something else").
+      if (key === 'biz' && a.biz !== 'other') setVertical(a.biz as 'events' | 'property' | 'cars');
+      timer = window.setTimeout(() => (key === 'biz' && a.biz !== 'events') || step >= 4 ? finish() : show(step + 1), reduce ? 0 : 260);
       return;
     }
     if (t.closest('[data-back]')) { clearTimeout(timer); show(Math.max(0, step - 1)); return; }
@@ -238,6 +261,13 @@ const CAR_FEAT = ['Fleet calendar by vehicle', 'Licence & ID upload at booking',
       show(0);
     }
   });
+
+  // A visitor who already chose event rental (or came from an event page) starts at the event questions.
+  if (document.documentElement.dataset.v === 'events' || /[?&]for=events/.test(location.search)) {
+    a.biz = 'events';
+    root.querySelector('[data-val="events"]')?.setAttribute('aria-checked', 'true');
+    show(1);
+  }
 </script>
 
 <style>
@@ -246,6 +276,8 @@ const CAR_FEAT = ['Fleet calendar by vehicle', 'Licence & ID upload at booking',
   [data-done="events"] .qglow { background: #2C4FE0; }
   [data-done="cars"] .qglow { background: #6D3FD6; }
   [data-done="property"] .qglow { background: #0F6B4F; }
+  [data-done="other"] .qglow { background: #F5B04C; }
+  .other { border-radius: 32px; background: #fff; border: 1px solid #E3E5DC; padding: clamp(28px, 4vw, 56px); display: flex; flex-wrap: wrap; gap: 40px; position: relative; overflow: hidden; }
   .prop { border-radius: 32px; background: #0B1F18; color: #fff; padding: clamp(28px, 4vw, 56px); display: flex; flex-wrap: wrap; gap: 40px; position: relative; overflow: hidden; }
   .prop :focus-visible { outline-color: #7FE3BE; }
   .prop .pfeat li { color: #DDF3EA; }

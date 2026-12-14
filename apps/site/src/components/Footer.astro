@@ -2,11 +2,11 @@
 import Logo from './Logo.astro';
 import NewsletterForm from './NewsletterForm.astro';
 import { getCollection } from 'astro:content';
-import { APP_URL, NAV, SOCIAL, FRONTS, type Front } from '~/lib/site';
+import { APP_URL, NAV, SOCIAL, NAV_KEYS, type NavKey } from '~/lib/site';
 
-interface Props { vertical: Front | 'auto' }
+interface Props { vertical: NavKey | 'auto' }
 const { vertical } = Astro.props;
-const variants: Front[] = vertical === 'auto' ? FRONTS : [vertical];
+const variants: NavKey[] = vertical === 'auto' ? NAV_KEYS : [vertical];
 const year = new Date().getFullYear();
 // The Customers page stays out of the menus until a story is approved.
 const hasStories = (await getCollection('stories', (s) => s.data.approved)).length > 0;

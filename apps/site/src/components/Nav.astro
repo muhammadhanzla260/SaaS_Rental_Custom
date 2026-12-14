@@ -6,11 +6,11 @@
  */
 import Logo from './Logo.astro';
 import Icon from './Icon.astro';
-import { NAV, IC, APP_URL, FRONTS, type Front } from '~/lib/site';
+import { NAV, IC, APP_URL, NAV_KEYS, type NavKey } from '~/lib/site';
 
-interface Props { vertical: Front | 'auto'; theme?: 'dark' | 'light'; active?: string }
+interface Props { vertical: NavKey | 'auto'; theme?: 'dark' | 'light'; active?: string }
 const { vertical, theme = 'light', active = 'none' } = Astro.props;
-const variants: Front[] = vertical === 'auto' ? FRONTS : [vertical];
+const variants: NavKey[] = vertical === 'auto' ? NAV_KEYS : [vertical];
 const dark = theme === 'dark';
 const chev = 'M2.5 4.5 6 8l3.5-3.5';
 ---
@@ -29,7 +29,7 @@ const chev = 'M2.5 4.5 6 8l3.5-3.5';
             <Icon d={n.icon} size={16} width={2.2} />{n.label}<svg width="10" height="10" viewBox="0 0 12 12" aria-hidden="true"><path d={chev} fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" /></svg>
           </button>
           <div class="rh-pop" id={`${id}-sw`} hidden>
-            <span class="rh-pop-h">You're viewing</span>
+            <span class="rh-pop-h">{v === 'none' ? 'Pick your business' : "You're viewing"}</span>
             {(['events', 'cars', 'property'] as const).map((o) => {
               const cur = o === v;
               const meta = o === 'events'
@@ -69,7 +69,7 @@ const chev = 'M2.5 4.5 6 8l3.5-3.5';
           {n.links.map((l) => <a href={l.href} class="rh-link" aria-current={active === l.id ? 'page' : undefined}>{l.t}{l.badge && <span class="rh-ai">AI · 2.0</span>}</a>)}
         </nav>
         <div class="rh-desk rh-actions">
-          <a href={n.signIn} class="rh-link rh-dim" target="_blank" rel="noopener">Log in</a>
+          <a href={n.signIn} class="rh-link rh-dim" {...(n.signIn.startsWith('http') ? { target: '_blank', rel: 'noopener' } : {})}>Log in</a>
           <a href="/demo" class="rh-btn rh-outline">Book a demo</a>
           <a href={n.cta.href} {...(n.cta.href.startsWith(APP_URL) ? { target: '_blank', rel: 'noopener' } : {})} class="rh-btn" style={`background:${n.ctaBg};color:${n.ctaFg}`} data-track={v === 'events' ? 'start_trial' : undefined} data-where="nav">{n.cta.t}</a>
         </div>

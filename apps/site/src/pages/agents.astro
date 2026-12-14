@@ -24,7 +24,9 @@ const ORBITS: Record<V, ReturnType<typeof orbit>> = {
   property: orbit(['Leasing', 'Rent', 'Maintenance', 'Trust Accounting', 'Owner Payouts', 'Owner Desk', 'Move-out', 'Analyst']),
   cars: orbit(['Reservations', 'Verification', 'Inspection', 'Collections', 'Fleet', 'Pricing', 'Messaging', 'Analyst']),
 };
-const HERO_P: Record<V, string> = {
+const NONE_ORBIT = orbit(['Front Desk', 'Rent', 'Collections', 'Maintenance', 'Dispatch', 'Trust Accounting', 'Inventory', 'Analyst']);
+const HERO_P: Record<V | 'none', string> = {
+  none: 'SaaS gives you screens to click. AaaS gives you a team of AI agents that do the work inside Rent Hatch, inside the rules you set. Pick your business to meet its agents.',
   events: 'SaaS gives you screens to click. AaaS gives you a team of AI agents that answer leads, build quotes, chase payments, plan crews and report back, inside the rules you set.',
   property: 'SaaS gives you screens to click. AaaS gives you a team of AI agents that chase rent, send repairs to the right vendor, match the trust account and prepare owner payouts, inside the rules you set. Money still leaves only when two people approve.',
   cars: 'SaaS gives you screens to click. AaaS gives you a team of AI agents that take bookings, check licences, compare inspection photos, settle deposits and keep the fleet serviced, inside the rules you set.',
@@ -125,12 +127,13 @@ const STORIES: [V, string, string, readonly Line[]][] = [
   ['cars', 'A rental from booking to return', 'Booked, checked, held, inspected and serviced, with one charge left for you to approve.', CA_STORY],
 ];
 
-const AUTO_SETS: Record<V, string[][]> = {
+const AUTO_SETS: Record<V | 'none', string[][]> = {
+  none: [['collect', 'Collections Agent'], ['front', 'Front Desk Agent'], ['rent', 'Rent Agent'], ['maint', 'Maintenance Agent']],
   events: [['collect', 'Collections Agent'], ['front', 'Front Desk Agent'], ['quote', 'Quote Agent'], ['msg', 'Messaging Agent'], ['dispatch', 'Dispatch Agent'], ['weather', 'Weather Agent']],
   property: [['rent', 'Rent Agent'], ['maint', 'Maintenance Agent'], ['leasing', 'Leasing Agent'], ['owner', 'Owner Desk Agent'], ['moveout', 'Move-out Agent'], ['comply', 'Compliance Agent']],
   cars: [['collect', 'Collections Agent'], ['front', 'Reservations Agent'], ['verify', 'Verification Agent'], ['inspect', 'Inspection Agent'], ['fleet', 'Fleet Agent'], ['pricing', 'Pricing Agent']],
 };
-const WANTS: [V, Agent[], string[]][] = [['events', EV.slice(0, 7), ['collect', 'front']], ['property', PR.slice(0, 8), ['rent', 'maint']], ['cars', CA, ['verify', 'inspect']]];
+const WANTS: [V | 'none', Agent[], string[]][] = [['none', [EV[0]!, EV[2]!, PR[1]!, PR[2]!, PR[3]!], []], ['events', EV.slice(0, 7), ['collect', 'front']], ['property', PR.slice(0, 8), ['rent', 'maint']], ['cars', CA, ['verify', 'inspect']]];
 const LEVELS = [['suggest', 'Suggest only'], ['ask', 'Ask before acting'], ['auto', 'Autopilot']];
 const L = '<span data-lim>$250</span>';
 const BH: Record<string, [string, [string, string, string][]]> = {
@@ -166,16 +169,16 @@ const arch = (c: string) => `<svg width="10" height="12" viewBox="12 9 24 28" ar
       <div class="stack" style="flex:1 1 520px;min-width:0;gap:24px">
         <span class="chip rise" style="align-self:flex-start;white-space:normal;background:rgba(34,211,238,.12);color:#A5F3FC;border:1px solid rgba(34,211,238,.35)"><Fragment set:html={arch('#22D3EE')} />Rent Hatch 2.0 · Agents as a Service · early access</span>
         <h1 class="disp rise" style="--d:80ms;font-size:clamp(46px,6vw,88px)">Stop running software. <span class="ag-grad">Let agents run it for you.</span></h1>
-        {VERTS.map(([v]) => <p class={`rise v-${v}`} style="--d:160ms;margin:0;font-size:clamp(17px,1.6vw,20px);line-height:1.55;color:#A3ABB9;max-width:56ch">{HERO_P[v]}</p>)}
+        {[...VERTS.map(([v]) => v), 'none' as const].map((v) => <p class={`rise v-${v}`} style="--d:160ms;margin:0;font-size:clamp(17px,1.6vw,20px);line-height:1.55;color:#A3ABB9;max-width:56ch">{HERO_P[v]}</p>)}
         <div class="rise biz" style="--d:200ms" role="group" aria-label="Show agents for">{VERTS.map(([v, t]) => <button type="button" class={`bizb bz-${v}`} data-set-vertical={v}>{t}</button>)}</div>
         <div class="rise btns" style="--d:240ms"><a href="#access" class="btn" style="background:#22D3EE;color:#07080B">Join 2.0 early access</a><a href="#compare" class="btn btn-ghost">SaaS vs AaaS →</a></div>
         <span class="rise" style="--d:300ms;font-size:13.5px;color:#8A93A3">Rent Hatch 1.0 runs today. 2.0 agents roll out one by one to early-access members.</span>
       </div>
-      {VERTS.map(([v]) => (
+      {[...VERTS.map(([v]) => v), 'none' as const].map((v) => (
         <div class={`rise orbit v-${v}`} style="--d:200ms" role="img" aria-label="Rent Hatch agents working around your business">
           <span class="ag-core"><svg width="64" height="64" viewBox="0 0 48 48" aria-hidden="true"><path d={ARCH} fill="#07080B" /><path d="M12.5 36 21 32.6V13.3A11.5 11.5 0 0 0 12.5 21.5z" fill="#FFFFFF" fill-opacity=".35" /></svg></span>
           <span class="ag-ring" style="width:300px;height:300px"></span><span class="ag-ring" style="width:440px;height:440px;animation-duration:60s;animation-direction:reverse"></span>
-          {ORBITS[v].map((o) => <span class="ag-node" style={`left:${o.x};top:${o.y};animation-delay:${o.d};border-color:${o.c}`}><Fragment set:html={arch(o.c)} />{o.t}</span>)}
+          {(v === 'none' ? NONE_ORBIT : ORBITS[v]).map((o) => <span class="ag-node" style={`left:${o.x};top:${o.y};animation-delay:${o.d};border-color:${o.c}`}><Fragment set:html={arch(o.c)} />{o.t}</span>)}
         </div>
       ))}
     </div>
@@ -183,6 +186,7 @@ const arch = (c: string) => `<svg width="10" height="12" viewBox="12 9 24 28" ar
 
   <!-- SAAS VS AAAS -->
   <div id="compare" style="scroll-margin-top:76px">
+  <div class="wrap v-none pick-sec"><div class="pick"><strong>Pick your business to see its agents at work.</strong><div class="biz" role="group" aria-label="Show agents for">{VERTS.map(([v, t]) => <button type="button" class={`bizb bz-${v}`} data-set-vertical={v}>{t}</button>)}</div></div></div>
   {TASK_SETS.map(([v, tasks]) => (
   <section class={`wrap sec v-${v}`} data-scope>
     <div class="rv head"><div class="stack" style="gap:16px;max-width:760px"><span class="eyebrow">SaaS vs AaaS</span><h2 class="h2">Same job. <span style="color:#0E7490">You stop doing it.</span></h2></div><p class="lede" style="max-width:420px">{v === 'property' ? 'Pick a real property management moment' : 'Pick a real rental moment'} and compare how it gets done.</p></div>
@@ -218,6 +222,7 @@ const arch = (c: string) => `<svg width="10" height="12" viewBox="12 9 24 28" ar
       <div class="rv head"><div class="stack" style="gap:16px;max-width:760px"><span class="eyebrow" style="color:#8A93A3">Meet the team · Rent Hatch 2.0</span><h2 class="h2">Every feature in Rent Hatch, <span class="ag-grad">run by an agent.</span></h2></div>
         <div class="biz" role="group" aria-label="Show agents for">{VERTS.map(([v, t]) => <button type="button" class={`bizb bz-${v}`} data-set-vertical={v}>{t}</button>)}</div>
       </div>
+      <p class="soon-note v-none" style="background:rgba(34,211,238,.08);border-color:rgba(34,211,238,.3);color:#CFFAFE">Pick your business above to meet its agents.</p>
       {ROSTERS.map(([v, list]) => (
         <div class={`roster v-${v}`}>
           {v === 'cars' && <p class="soon-note">Car rental is coming soon. These agents arrive with it.</p>}
@@ -258,7 +263,7 @@ const arch = (c: string) => `<svg width="10" height="12" viewBox="12 9 24 28" ar
     <div class="rv stack" style="gap:16px;max-width:760px"><span class="eyebrow">You stay in charge</span><h2 class="h2">Decide how much each agent can do on its own</h2></div>
     <div class="cmp">
       <div class="card rv stack" style="flex:1 1 420px;min-width:0;padding:clamp(22px,3vw,34px);gap:18px">
-        {VERTS.map(([v]) => <label class={`stack lab v-${v}`}>Agent<select data-agent class="sel">{AUTO_SETS[v].map(([id, n]) => <option value={id}>{n}</option>)}</select></label>)}
+        {[...VERTS.map(([v]) => v), 'none' as const].map((v) => <label class={`stack lab v-${v}`}>Agent<select data-agent class="sel">{AUTO_SETS[v].map(([id, n]) => <option value={id}>{n}</option>)}</select></label>)}
         <div class="stack" style="gap:8px"><span class="lab" id="lvl-l">Autonomy</span><div class="seg light-seg" role="radiogroup" aria-labelledby="lvl-l" data-choice="lvl">{LEVELS.map(([id, n]) => <button type="button" class="segb" role="radio" aria-checked={id === 'ask' ? 'true' : 'false'} data-value={id}>{n}</button>)}</div></div>
         <div class="stack" style="gap:6px"><div class="between" style="font-size:15px"><label for="ag-lim">Spending or refund limit per action</label><strong data-lim>$250</strong></div><input id="ag-lim" type="range" min="0" max="1000" step="25" value="250" style="width:100%;height:28px;accent-color:#0E7490" /></div>
         <label class="quiet">Quiet hours (no customer messages 9 PM – 8 AM)<input type="checkbox" checked data-quiet style="width:18px;height:18px;accent-color:#0E7490" /></label>
@@ -370,7 +375,7 @@ const arch = (c: string) => `<svg width="10" height="12" viewBox="12 9 24 28" ar
   }
 
   // The business switcher shows which business is on.
-  const markBiz = () => document.querySelectorAll<HTMLElement>('.bizb').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.setVertical === (document.documentElement.dataset.v || 'events'))));
+  const markBiz = () => document.querySelectorAll<HTMLElement>('.bizb').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.setVertical === document.documentElement.dataset.v)));
   document.addEventListener('click', (e) => { if ((e.target as Element).closest('[data-set-vertical]')) requestAnimationFrame(markBiz); });
   markBiz();
 </script>
@@ -414,6 +419,9 @@ const arch = (c: string) => `<svg width="10" height="12" viewBox="12 9 24 28" ar
   .bizb[aria-pressed="true"].bz-events { background: #D4FF3A; color: #07080B; }
   .bizb[aria-pressed="true"].bz-property { background: #7FE3BE; color: #06231A; }
   .bizb[aria-pressed="true"].bz-cars { background: #C9B4FF; color: #1A1036; }
+  .pick-sec { padding-top: 110px; }
+  .pick { display: flex; flex-wrap: wrap; gap: 16px; align-items: center; justify-content: space-between; padding: 24px 28px; border-radius: 24px; background: #07080B; color: #fff; }
+  .pick strong { font: 800 22px var(--font-display); }
   .soon-note { grid-column: 1 / -1; margin: 0; padding: 14px 18px; border-radius: 16px; background: rgba(201, 180, 255, .1); border: 1px solid rgba(201, 180, 255, .3); color: #E4DAFF; font-size: 15px; }
   .roster { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 340px), 1fr)); gap: 16px; }
   .ag-card { display: flex; flex-direction: column; align-items: flex-start; gap: 12px; padding: 24px; border-radius: 24px; border: 1.5px solid #1C2733; background: #0B0E13; text-align: left; cursor: pointer; font: inherit; color: #fff; transition: transform .25s var(--ease-out), border-color .25s, background-color .25s; animation: rise .45s both; }

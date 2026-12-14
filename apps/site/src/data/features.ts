@@ -224,3 +224,59 @@ export const FEATURE_AGENTS: Record<string, [agent: string, does: string]> = {
     "Connects the tools you already use"
   ]
 };
+
+/* ---------- every business on one page (/features) ---------- */
+export type Biz = 'events' | 'property' | 'cars';
+export type BizFeature = { biz: Biz; cat: string; title: string; text: string; agent: string; does: string; soon: boolean };
+export const BIZ_LABEL: Record<Biz, string> = { events: 'Event rental', property: 'Property management', cars: 'Car rental' };
+/** Category chip colours; property and car categories reuse the same palette. */
+export const BIZ_CAT_COLORS: Record<string, [string, string]> = {
+  ...CAT_COLORS,
+  Rent: ['#E3F5EC', '#0B6145'], Accounting: ['#E6F4EE', '#0F6B4F'], Owners: ['#E6ECFF', '#233FB8'], Maintenance: ['#FFF1DC', '#8A4A00'],
+  Leasing: ['#F1EAFE', '#5B2DB0'], Tenants: ['#E0F2F7', '#0A5566'], Fleet: ['#F1EAFE', '#5B2DB0'], Rentals: ['#E6ECFF', '#233FB8'], Returns: ['#FDE7E8', '#A31F25'],
+};
+
+type Row = [cat: string, title: string, text: string, agent: string, does: string];
+const PROPERTY_ROWS: Row[] = [
+  ['Rent', 'Rent billing', 'Rent charged on each lease’s schedule, with balances per tenant.', 'Rent', 'Sends reminders before rent is due'],
+  ['Rent', 'Checks and transfers', 'Record checks and bank transfers in seconds, matched to the lease.', 'Rent', 'Matches each payment to the right lease'],
+  ['Rent', 'Online bank payments', 'Tenants pay online by bank payment; card payments are optional.', 'Rent', 'Texts a pay link to late tenants'],
+  ['Rent', 'Late fees', 'The late fee each lease allows, posted on the right day.', 'Rent', 'Posts fees and offers payment plans'],
+  ['Accounting', 'Trust accounting', 'Money held for owners and tenants kept separate, to the cent.', 'Trust Accounting', 'Keeps every owner ledger balanced'],
+  ['Accounting', 'Bank reconciliation', 'Bank, books and ledgers matched every month, with a three-way match.', 'Trust Accounting', 'Matches the bank every night'],
+  ['Accounting', 'Bank feed', 'Bank lines arrive on their own, ready to match.', 'Trust Accounting', 'Explains any difference before month end'],
+  ['Accounting', 'Month end', 'A guided close: matched, reviewed and locked.', 'Analyst', 'Writes the month in plain words'],
+  ['Owners', 'Owner statements', 'Each owner’s rent, bills and balance, every month.', 'Owner Payout', 'Builds every statement'],
+  ['Owners', 'Owner payouts', 'Only cleared money is paid out, and two people release it.', 'Owner Payout', 'Prepares payouts for two approvers'],
+  ['Owners', 'Reserves and held bills', 'Keep a reserve per property and hold unpaid bills back.', 'Owner Payout', 'Holds reserves before paying out'],
+  ['Owners', 'Owner portal', 'Owners see their own statements, repairs and documents, nothing more.', 'Owner Desk', 'Answers owner questions'],
+  ['Maintenance', 'Work orders', 'Tenant requests with photos become work orders with a clear status.', 'Maintenance', 'Triages requests from the photos'],
+  ['Maintenance', 'Vendor job links', 'Vendors get a private link for one job; no account needed.', 'Maintenance', 'Sends the job to the right vendor'],
+  ['Maintenance', 'Owner approval limits', 'Jobs over an owner’s limit wait for their approval.', 'Maintenance', 'Asks the owner when a job is over the limit'],
+  ['Leasing', 'Listings and applications', 'List a vacancy, take applications and keep them in one place.', 'Leasing', 'Answers enquiries and books viewings'],
+  ['Leasing', 'Screening', 'Run the checks you require before you approve anyone.', 'Leasing', 'Runs your screening checks'],
+  ['Leasing', 'E-signed leases', 'Approve, sign and move in, without paper.', 'Compliance', 'Sends renewal offers ahead of time'],
+  ['Tenants', 'Tenant portal', 'Tenants pay rent, send requests and see their own records.', 'Rent', 'Answers rent questions any hour'],
+  ['Tenants', 'Move-in and move-out inspections', 'Photo inspections, side by side when you work out deductions.', 'Move-out', 'Compares move-in and move-out photos'],
+  ['Tenants', 'Security deposits', 'Deposits held, deductions itemised and the letter sent on time.', 'Move-out', 'Drafts the itemised deposit letter'],
+  ['Admin', 'Reports', 'Collections, vacancies, repairs and owner balances.', 'Analyst', 'Answers questions in plain words'],
+  ['Admin', 'Documents and compliance dates', 'Leases, insurance and inspection dates in one place.', 'Compliance', 'Warns before anything expires'],
+  ['Admin', 'Import from your old system', 'Bring properties, owners, tenants, leases and balances, and check the totals first.', 'Analyst', 'Checks the imported totals'],
+  ['Admin', 'Roles and audit log', 'Everyone sees only their part; every change is logged.', 'Analyst', 'Flags unusual changes'],
+];
+const CAR_ROWS: Row[] = [
+  ['Rentals', 'Fleet calendar', 'Every vehicle and class, by the hour.', 'Reservations', 'Takes bookings and extensions'],
+  ['Rentals', 'Licence & ID checks', 'Customers upload their licence before pickup.', 'Verification', 'Checks every licence before pickup'],
+  ['Rentals', 'Long-term and subscription', 'Monthly rentals with automatic billing.', 'Collections', 'Bills every month on time'],
+  ['Returns', 'Pickup & return inspections', 'Tap-to-mark damage with photos at both ends.', 'Inspection', 'Compares photos and drafts the charge'],
+  ['Returns', 'Deposit holds', 'Held at pickup, released on return.', 'Collections', 'Holds and releases deposits'],
+  ['Returns', 'Mileage, fuel & extras', 'Charged automatically at return.', 'Collections', 'Charges fuel, miles and tolls'],
+  ['Fleet', 'Maintenance by mileage', 'Services booked before they are missed.', 'Fleet', 'Books services by mileage and date'],
+  ['Fleet', 'Rates by season', 'Daily and weekly rates with your floor and ceiling.', 'Pricing', 'Suggests rates within your limits'],
+];
+const rows = (biz: Biz, list: Row[], soon = false): BizFeature[] => list.map(([cat, title, text, agent, does]) => ({ biz, cat, title, text, agent, does, soon }));
+export const ALL_FEATURES: BizFeature[] = [
+  ...FEATURES.map((x) => ({ biz: 'events' as const, cat: x.cat, title: x.title, text: x.text, agent: FEATURE_AGENTS[x.title]![0], does: FEATURE_AGENTS[x.title]![1], soon: !!x.soon })),
+  ...rows('property', PROPERTY_ROWS),
+  ...rows('cars', CAR_ROWS, true),
+];

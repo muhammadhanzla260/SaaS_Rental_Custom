@@ -4,6 +4,7 @@
  * fonts, the cookie banner and the one shared script. `vertical` drives the two-site rule:
  *  - 'events' | 'cars': a vertical page; visiting it remembers that business (rh_vertical cookie).
  *  - 'auto': a shared page; the cookie picks which nav/footer variant shows, before first paint.
+ *    With no cookie it stays 'none': the neutral menus, and no business is picked for the visitor.
  *  - 'none': the start screen.
  */
 import { Font } from 'astro:assets';
@@ -39,7 +40,7 @@ const viewEvent = vertical === 'events' ? 'view_events' : vertical === 'cars' ? 
 const turnstile = import.meta.env.PUBLIC_TURNSTILE_SITE_KEY;
 ---
 <!doctype html>
-<html lang="en" data-v={vertical === 'cars' ? 'cars' : 'events'}>
+<html lang="en" data-v={vertical === 'auto' ? 'none' : vertical}>
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
@@ -62,7 +63,7 @@ const turnstile = import.meta.env.PUBLIC_TURNSTILE_SITE_KEY;
     <meta name="twitter:card" content="summary_large_image" />
     {/* The vertical decision runs before paint so a shared page never flashes the wrong nav. */}
     {vertical === 'events' || vertical === 'cars' || vertical === 'property'
-      ? <script is:inline define:vars={{ v: vertical }}>document.cookie='rh_vertical='+v+'; Max-Age=31536000; Path=/; SameSite=Lax'+(location.protocol==='https:'?'; Secure':'');if(v!=='property')document.documentElement.dataset.v=v;</script>
+      ? <script is:inline define:vars={{ v: vertical }}>document.cookie='rh_vertical='+v+'; Max-Age=31536000; Path=/; SameSite=Lax'+(location.protocol==='https:'?'; Secure':'');document.documentElement.dataset.v=v;</script>
       : <script is:inline>(function(){var m=document.cookie.match(/(?:^|; )rh_vertical=(events|cars|property)/);if(m)document.documentElement.dataset.v=m[1];})();</script>}
     <script is:inline>(function(){var d=document.documentElement,k='rh_still';try{if(localStorage.getItem(k)==='1')d.classList.add('rh-still');}catch(e){}
       var sync=function(){var on=d.classList.contains('rh-still');document.querySelectorAll('[data-motion-toggle]').forEach(function(b){b.setAttribute('aria-pressed',String(on));b.textContent=on?'Play animations':'Pause animations';});};
@@ -85,5 +86,6 @@ const turnstile = import.meta.env.PUBLIC_TURNSTILE_SITE_KEY;
   </body>
 </html>
 <style is:global>
-  html[data-v="cars"] .v-events, html[data-v="property"] .v-events, html:not([data-v="cars"]) .v-cars, html:not([data-v="property"]) .v-property { display: none !important; }
+  /* Shared pages: only the chosen business's variant shows; 'none' (not chosen yet) gets the neutral one, never a default business. */
+  html:not([data-v="events"]) .v-events, html:not([data-v="cars"]) .v-cars, html:not([data-v="property"]) .v-property, html:not([data-v="none"]) .v-none { display: none !important; }
 </style>
