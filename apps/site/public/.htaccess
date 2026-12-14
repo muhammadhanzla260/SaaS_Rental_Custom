@@ -21,6 +21,8 @@ DirectoryIndex index.html index.php
   # Terms and privacy live in the app: one text, one place.
   RewriteRule ^legal/(terms|privacy)/?$ https://app.renthatch.org/$1 [R=302,L]
 
+  # The old event plans page: one pricing page now, showing the visitor's own business.
+  RewriteRule ^events/pricing/?$ /pricing?for=events [R=301,L]
 
   # Clean URLs: /events serves events/index.html; /events/ redirects to /events.
   RewriteCond %{REQUEST_FILENAME} -d

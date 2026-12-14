@@ -5,11 +5,14 @@
       "from": "apps/site",
       "to": "@rental/core",
       "ends": "none",
-      "reason": "the events price demo on the marketing site runs the real events pricing engine",
+      "reason": "the events price demo on the marketing site runs the real events pricing engine; the pricing pages read the shared site-pricing config (one shape for the console and the site)",
       "files": [
+        "apps/site/src/data/plans.test.ts",
+        "apps/site/src/data/plans.ts",
         "apps/site/src/lib/price-demo.test.ts",
         "apps/site/src/lib/price-demo.ts",
-        "apps/site/src/pages/events/how-it-works.astro"
+        "apps/site/src/pages/events/how-it-works.astro",
+        "apps/site/src/scripts/pricing.ts"
       ]
     },
     {

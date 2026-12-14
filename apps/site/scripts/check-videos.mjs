@@ -2,6 +2,12 @@
 // so a fresh checkout has only the posters). A build without them would wipe the live videos on upload.
 import { existsSync, readFileSync, statSync } from 'node:fs';
 
+// CI builds from a clean checkout (no .mp4s) and never uploads, so the guard only matters for a real deploy build.
+if (process.env.CI === 'true' || process.env.CI === '1') {
+  console.log('CI: demo video check skipped (the .mp4s are git-ignored).');
+  process.exit(0);
+}
+
 // Videos marked optional: true may be uploaded later (the demo page hides them until their file answers).
 const ids = [...readFileSync(new URL('../src/data/videos.ts', import.meta.url), 'utf8').matchAll(/\{ id: '([^']+)'[^\n]*/g)].filter((m) => !/optional: true/.test(m[0])).map((m) => m[1]);
 const missing = ids.filter((id) => {
