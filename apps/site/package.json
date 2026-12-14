@@ -5,7 +5,7 @@
   "type": "module",
   "scripts": {
     "dev": "astro dev --port 4321",
-    "build": "astro build",
+    "build": "node scripts/check-videos.mjs && astro build",
     "preview": "astro preview --port 4321",
     "typecheck": "astro check",
     "test": "vitest run"
