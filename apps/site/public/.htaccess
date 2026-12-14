@@ -47,6 +47,8 @@ DirectorySlash Off
 
 <IfModule mod_mime.c>
   AddType video/mp4 .mp4
+  # Captions: with nosniff, browsers only load a <track> served as text/vtt.
+  AddType text/vtt .vtt
   AddType image/svg+xml .svg
   AddType application/manifest+json .webmanifest
 </IfModule>
