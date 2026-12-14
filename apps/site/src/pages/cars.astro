@@ -1,16 +1,12 @@
 ---
-/** C1 · Car rental home (early access). Every call to action collects an early-access sign-up. */
+/** C1 · Car rental home (coming soon). Every call to action joins the launch list; no prices until launch. */
 import Page from '~/layouts/Page.astro';
 import Icon from '~/components/Icon.astro';
 import Faq from '~/components/Faq.astro';
-import PlanCards from '~/components/PlanCards.astro';
-import PricingData from '~/components/PricingData.astro';
-import { loadPricing } from '~/data/plans';
 import AaasBand from '~/components/AaasBand.astro';
 import Form from '~/components/Form.astro';
 import { IC } from '~/lib/site';
 
-const P = await loadPricing();
 
 const I = { ...IC, cal: IC.book, card: 'M3 6h18v12H3zM3 10h18', fuel: 'M4 20V5h9v15M4 10h9M13 8h3l2 2v8a1.5 1.5 0 0 1-3 0v-4h-2', doc: 'M5 4h14v16H5zM9 8h6M9 12h6M9 16h3', chart: IC.rep, globe: 'M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM3 12h18M12 3c2.5 2.5 3.5 5.5 3.5 9s-1 6.5-3.5 9c-2.5-2.5-3.5-5.5-3.5-9s1-6.5 3.5-9z', bell: 'M6 16V11a6 6 0 0 1 12 0v5l2 2H4zM10 20h4', pin: IC.crew };
 type B = [number, number, string, string];
@@ -46,20 +42,20 @@ const CLASSES = { eco: ['Economy', 4500, 20000], suv: ['SUV', 7900, 30000], van:
 const EXTRAS: [string, string, number, 'day' | 'once', number?][] = [['seat', 'Child seat', 800, 'day', 5600], ['gps', 'GPS unit', 600, 'day'], ['driver', 'Extra driver', 1000, 'day'], ['cover', 'Full damage cover', 2200, 'day'], ['young', 'Driver under 25', 2500, 'day'], ['oneway', 'One-way return', 7500, 'once']];
 const FEATS = [['Fleet calendar by vehicle', 'See every car and class by the hour, with cleaning and service time held.', I.cal, '#F1EAFE', '#5B2DB0'], ['Online booking widget', 'Real availability, rates and extras on your own website.', I.globe, '#E6ECFF', '#233FB8'], ['Licence & ID checks', 'Customers upload before pickup; age and expiry are checked.', I.id, '#E3F5EC', '#0B6145'], ['Digital rental agreement', 'E-signed with the condition report attached.', I.doc, '#FFF1DC', '#8A4A00'], ['Deposit holds', 'Held by class, released automatically after return.', I.card, '#F1EAFE', '#5B2DB0'], ['Pickup & return photos', 'Tap-to-mark damage with side-by-side comparison.', I.cam, '#FDE7E8', '#A31F25'], ['Mileage & fuel charges', 'Included miles per day, extra miles and fuel priced.', I.fuel, '#E0F2F7', '#0A5566'], ['Extras & cover', 'Child seats, GPS, extra drivers and damage cover.', I.star, '#FFF1DC', '#8A4A00'], ['Maintenance by mileage', 'Services due by date or miles block new bookings.', I.wrench, '#E6ECFF', '#233FB8'], ['Multi-location & one-way', 'Pick up in one branch, return to another.', I.pin, '#E3F5EC', '#0B6145'], ['Reminders & extensions', 'Return reminders, online extensions and late fees.', I.bell, '#F1EAFE', '#5B2DB0'], ['Fleet reports', 'Utilisation, revenue per vehicle and damage history.', I.chart, '#E0F2F7', '#0A5566']];
 const KINDS = [['Car rental', 'Economy to premium, by the day, week or month.', I.car, '#6D3FD6', ['Classes', 'Weekly rates', 'Airport pickup']], ['Vans & trucks', 'Moving vans, cargo vans and box trucks for people and businesses.', I.van, '#2C4FE0', ['Per-mile pricing', 'Business accounts', 'One-way']], ['Luxury & exotic', 'High-value cars with bigger holds and stricter checks.', I.star, '#B0306A', ['Large deposits', 'ID checks', 'Photo proof']], ['Long-term & subscription', 'Monthly rentals for rideshare drivers and businesses.', I.key, '#0B7A55', ['Monthly billing', 'Auto-charge', 'Service schedule']]] as const;
-const ROAD = [['1', 'Designing with operators', 'Now', 'We are shaping inspections, rates and checks with real fleet owners.', true], ['2', 'Private beta', 'Next', 'Early-access members run real rentals with us on hand to help.', false], ['3', 'Public launch', 'Later', 'Open sign-up, with launch pricing locked in for beta members.', false]] as const;
+const ROAD = [['1', 'Designing with operators', 'Now', 'We are shaping inspections, rates and checks with real fleet owners.', true], ['2', 'Private beta', 'Next', 'Early-access members run real rentals with us on hand to help.', false], ['3', 'Public launch', 'Later', 'Open sign-up for every fleet, with pricing announced then.', false]] as const;
 const FAQS: [string, string][] = [
-  ['When does car rental launch?', 'It is in design now with a small group of operators. Early-access members join a private beta first, then we open it up. Join the list and we will keep you posted with real dates, not guesses.'],
+  ['When does car rental launch?', 'It is in design now with a small group of operators. Members of the launch list join a private beta first, then we open it up. Join the list and we will keep you posted with real dates, not guesses.'],
   ['Can customers book on my own website?', 'Yes. A booking page and an embeddable widget show your real availability, rates and extras, and take the deposit hold.'],
   ['Do you charge the deposit or just hold it?', 'It is a card hold, not a charge. Damage, fuel or extra miles are taken from it at return, and the rest is released.'],
   ['Does it work for vans, trucks and luxury cars?', 'Yes. Set classes, rates, mileage rules and deposit holds per class, from economy cars to box trucks and supercars.'],
   ['Can I track mileage and services?', 'Odometer readings at every pickup and return keep mileage current. Services due by date or mileage block the car from new bookings.'],
-  ['Do you support GPS trackers and telematics?', 'Not at launch. Integrations with trackers are on the roadmap, and early-access members help us choose which ones come first.'],
+  ['Do you support GPS trackers and telematics?', 'Not at launch. Integrations with trackers are on the roadmap, and the launch list helps us choose which ones come first.'],
   ['How are tolls and traffic fines handled?', 'Add them to a closed rental later, with the evidence attached, and charge the card on file with a receipt.'],
 ];
 ---
 <Page
-  title="Rent Hatch for car & vehicle rental · Early access"
-  description="Car rental software that books every vehicle, checks every licence, photographs every scratch and settles mileage, fuel and deposits. Join early access and lock in launch pricing."
+  title="Rent Hatch for car & vehicle rental · Coming soon"
+  description="Car rental software that books every vehicle, checks every licence, photographs every scratch and settles mileage, fuel and deposits. Coming soon: join the launch list."
   vertical="cars"
   nav="dark"
   active="home"
@@ -72,7 +68,7 @@ const FAQS: [string, string][] = [
     <div class="glow" style="width:380px;height:380px;background:#D4FF3A;opacity:.1;left:-120px;bottom:-160px"></div>
     <div class="wrap hero-in">
       <div class="stack" style="flex:1 1 520px;min-width:0;gap:26px">
-        <a href="#access" class="chip rise ea-chip"><span>EARLY ACCESS</span>Car rental launches with AI agents built in. Join the first operators →</a>
+        <a href="#access" class="chip rise ea-chip"><span>COMING SOON</span>Car rental is coming soon. Get notified at launch →</a>
         <h1 class="disp rise" style="--d:80ms;font-size:clamp(46px,5.6vw,80px)">Rent out cars. <span class="v">Not your weekends.</span></h1>
         <p class="rise hero-lede" style="--d:160ms">Car rental software that books every vehicle, checks every licence, photographs every scratch and settles mileage, fuel and deposits for you.</p>
         <div class="rise stack" style="--d:240ms;gap:10px">
@@ -85,11 +81,11 @@ const FAQS: [string, string][] = [
           <Form kind="early-access" id="cars-hero" track="join_waitlist" source="cars-hero" class="hero-form">
             <label for="ch-email" class="sr-only">Work email</label>
             <input id="ch-email" name="email" class="input" type="email" required autocomplete="email" placeholder="you@yourfleet.com" />
-            <button type="submit" class="btn btn-violet">Get early access</button>
+            <button type="submit" class="btn btn-violet">Get notified</button>
             <a href="/demo?rents=cars" class="btn btn-ghost" style="border-color:#3B2D66">Book a demo</a>
           </Form>
-          <div class="hero-ok" data-success tabindex="-1"><span>✓</span>You're in. We'll invite you to the private beta.</div>
-          <span style="font-size:13.5px;color:#9A93B5">Early access members help shape it and lock in launch pricing.</span>
+          <div class="hero-ok" data-success tabindex="-1"><span>✓</span>You're on the list. We'll email you when car rental opens.</div>
+          <span style="font-size:13.5px;color:#9A93B5">Coming soon. Pricing is announced at launch.</span>
         </div>
       </div>
       <div class="hero-vis">
@@ -225,37 +221,26 @@ const FAQS: [string, string][] = [
   </section>
 
   <!-- PRICING -->
-  <section id="pricing" class="wrap" style="padding-top:110px;padding-bottom:30px;scroll-margin-top:90px;display:flex;flex-direction:column;gap:32px">
-    <div class="rv" style="display:flex;flex-wrap:wrap;gap:20px;justify-content:space-between;align-items:flex-end"><div class="stack" style="gap:14px"><span class="eyebrow">Launch pricing</span><h2 class="h2">The same plans as event rental</h2></div><span class="chip" style="background:#F1EAFE;color:#5B2DB0;white-space:normal">Billed yearly. Early-access members lock in launch pricing.</span></div>
-    <PricingData c={P} />
-    <PlanCards c={P} tone="cars" popLabel="Most fleets" cycle="y" billedLine={false} cards={[
-      { id: 'start', who: 'Owner-operators with a small fleet', feats: ['Owner account · 1 location', 'Unlimited vehicles and bookings', 'Licence and ID checks', 'Pickup and return inspections', 'Deposit holds'], cta: 'Join early access', href: '#access' },
-      { id: 'grow', who: 'Teams handing over keys every day', feats: ['Owner + 5 users · 8 team roles', 'Everything in Start', 'E-signed rental agreements', 'Online booking widget', 'Maintenance by mileage'], cta: 'Join early access', href: '#access' },
-      { id: 'scale', who: 'Fleets across more than one branch', feats: ['Owner + 10 users', 'Everything in Grow', 'Extra locations from {addon.loc.y.pay}/mo each', 'One-way rentals', 'Full audit log and support calls'], cta: 'Join early access', href: '#access' },
-      { id: 'custom', who: 'Large fleets and franchises', feats: ['Owner + 20 users, more on request', 'Everything in Scale', 'Telematics when released', 'Single sign-on and IP restrictions', 'Migration matched to the cent'], cta: 'Talk to us', href: '/demo?rents=cars' },
-    ]} />
-    <span class="rv" style="font-size:13.5px;color:#5B6472">Prices in USD, per month, billed yearly. Car rental runs on the same plans and add-ons as event rental. Card processing billed by Stripe at their standard rates.</span>
-  </section>
 
   <!-- EARLY ACCESS -->
   <section id="access" class="wrap" style="padding-top:100px;padding-bottom:30px;scroll-margin-top:90px">
     <div class="rv access" data-form-root>
       <div class="glow" style="width:480px;height:480px;background:#6D3FD6;opacity:.5;left:-140px;bottom:-220px"></div>
       <div class="stack" style="position:relative;flex:1 1 420px;min-width:0;gap:22px">
-        <span class="eyebrow" style="color:#9A93B5">Early access</span>
+        <span class="eyebrow" style="color:#9A93B5">Coming soon</span>
         <h2 class="h2">Help build the car rental software you actually want</h2>
         <ol class="road">{ROAD.map(([n, t, when, s, now]) => <li><span class:list={['rn', { now }]}>{n}</span><span class="stack" style="gap:3px"><strong style="font-size:17px">{t} <span class:list={['chip rw', { now }]}>{when}</span></strong><span style="font-size:14.5px;color:#B9B2D0;line-height:1.5">{s}</span></span></li>)}</ol>
       </div>
       <div class="ea-box">
         <Form kind="early-access" id="cars-access" track="join_waitlist" source="cars-access" class="stack" style="gap:12px">
-          <strong style="font:800 26px var(--font-display)">Get early access</strong>
+          <strong style="font:800 26px var(--font-display)">Get notified at launch</strong>
           <span style="font-size:14.5px;color:#B9B2D0;line-height:1.5">First invites go to fleets that tell us how they work today.</span>
           <label for="ea-name" class="dl">Your name</label><input id="ea-name" name="name" class="input" autocomplete="name" />
           <label for="ea-email" class="dl">Work email</label><input id="ea-email" name="email" class="input" type="email" required autocomplete="email" placeholder="you@yourfleet.com" />
           <div class="g2"><span class="stack" style="gap:6px"><label for="ea-fleet" class="dl">Fleet size</label><select id="ea-fleet" name="fleet_size" class="input"><option>1–15</option><option>16–60</option><option>61–200</option><option>200+</option></select></span><span class="stack" style="gap:6px"><label for="ea-now" class="dl">Using today</label><select id="ea-now" name="current_tool" class="input"><option>Spreadsheets</option><option>Car rental software</option><option>Pen &amp; paper</option></select></span></div>
-          <button type="submit" class="btn btn-violet" style="margin-top:6px">Request early access</button>
+          <button type="submit" class="btn btn-violet" style="margin-top:6px">Get notified</button>
         </Form>
-        <div class="ea-ok" data-success tabindex="-1"><span class="tick">✓</span><strong style="font:800 26px var(--font-display)">You're on the early-access list</strong><span style="color:#B9B2D0;line-height:1.5">We'll reach out to book a 20-minute call about your fleet, then send your beta invite.</span></div>
+        <div class="ea-ok" data-success tabindex="-1"><span class="tick">✓</span><strong style="font:800 26px var(--font-display)">You're on the launch list</strong><span style="color:#B9B2D0;line-height:1.5">We'll reach out to book a 20-minute call about your fleet, then send your beta invite.</span></div>
       </div>
     </div>
   </section>
@@ -266,7 +251,7 @@ const FAQS: [string, string][] = [
     <div style="flex:999 1 560px;min-width:0"><Faq items={FAQS} /></div>
   </section>
   <section class="wrap" style="padding-bottom:100px">
-    <div class="rv final"><h2 class="disp" style="font-size:clamp(38px,5vw,68px);max-width:760px">Keys out, keys back, money settled.</h2><div style="display:flex;flex-wrap:wrap;gap:12px"><a href="#access" class="btn" style="background:#1B1530;color:#fff">Get early access</a><a href="/demo?rents=cars" class="btn" style="border:1.5px solid #1B1530;color:#1B1530">Book a demo</a></div></div>
+    <div class="rv final"><h2 class="disp" style="font-size:clamp(38px,5vw,68px);max-width:760px">Keys out, keys back, money settled.</h2><div style="display:flex;flex-wrap:wrap;gap:12px"><a href="#access" class="btn" style="background:#1B1530;color:#fff">Get notified</a><a href="/demo?rents=cars" class="btn" style="border:1.5px solid #1B1530;color:#1B1530">Book a demo</a></div></div>
   </section>
   </div>
 </Page>

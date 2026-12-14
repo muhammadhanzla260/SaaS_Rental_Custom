@@ -6,11 +6,11 @@
  */
 import Logo from './Logo.astro';
 import Icon from './Icon.astro';
-import { NAV, IC, SIGN_IN, APP_URL, type Vertical } from '~/lib/site';
+import { NAV, IC, APP_URL, FRONTS, type Front } from '~/lib/site';
 
-interface Props { vertical: Vertical | 'auto'; theme?: 'dark' | 'light'; active?: string }
+interface Props { vertical: Front | 'auto'; theme?: 'dark' | 'light'; active?: string }
 const { vertical, theme = 'light', active = 'none' } = Astro.props;
-const variants: Vertical[] = vertical === 'auto' ? ['events', 'cars'] : [vertical];
+const variants: Front[] = vertical === 'auto' ? FRONTS : [vertical];
 const dark = theme === 'dark';
 const chev = 'M2.5 4.5 6 8l3.5-3.5';
 ---
@@ -21,7 +21,7 @@ const chev = 'M2.5 4.5 6 8l3.5-3.5';
     <header class:list={['rh-nav', dark ? 'is-dark' : 'is-light', vertical === 'auto' && `v-${v}`]} data-nav>
       <div class="rh-bar">
         <a href={n.home} aria-label="Rent Hatch home" class="rh-home">
-          <Logo size={34} tone={v} />
+          <Logo size={34} tone={v === 'cars' ? 'cars' : 'events'} />
           <span class="rh-word">Rent Hatch</span>
         </a>
         <div class="rh-rel">
@@ -35,7 +35,7 @@ const chev = 'M2.5 4.5 6 8l3.5-3.5';
               const meta = o === 'events'
                 ? { t: 'Event & equipment rental', s: 'Party, tents, AV, tools', ib: '#E6ECFF', ic: '#233FB8', href: NAV.events.home, icon: IC.event }
                 : o === 'cars'
-                  ? { t: 'Car & vehicle rental', s: 'Cars, vans, trucks · early access', ib: '#F1EAFE', ic: '#5B2DB0', href: NAV.cars.home, icon: IC.car }
+                  ? { t: 'Car & vehicle rental', s: 'Cars, vans, trucks · coming soon', ib: '#F1EAFE', ic: '#5B2DB0', href: NAV.cars.home, icon: IC.car }
                   : { t: 'Property management', s: 'Homes you manage for other owners', ib: '#E6F4EE', ic: '#0F6B4F', href: '/property', icon: IC.house };
               return (
                 <a href={meta.href} class="rh-item" data-set-vertical={o} aria-current={cur ? 'true' : undefined} style={cur ? 'background:#F3F4EE' : undefined}>
@@ -69,11 +69,11 @@ const chev = 'M2.5 4.5 6 8l3.5-3.5';
           {n.links.map((l) => <a href={l.href} class="rh-link" aria-current={active === l.id ? 'page' : undefined}>{l.t}{l.badge && <span class="rh-ai">AI · 2.0</span>}</a>)}
         </nav>
         <div class="rh-desk rh-actions">
-          <a href={SIGN_IN} class="rh-link rh-dim" target="_blank" rel="noopener">Log in</a>
+          <a href={n.signIn} class="rh-link rh-dim" target="_blank" rel="noopener">Log in</a>
           <a href="/demo" class="rh-btn rh-outline">Book a demo</a>
           <a href={n.cta.href} {...(n.cta.href.startsWith(APP_URL) ? { target: '_blank', rel: 'noopener' } : {})} class="rh-btn" style={`background:${n.ctaBg};color:${n.ctaFg}`} data-track={v === 'events' ? 'start_trial' : undefined} data-where="nav">{n.cta.t}</a>
         </div>
-        <a href={n.cta.href} {...(n.cta.href.startsWith(APP_URL) ? { target: '_blank', rel: 'noopener' } : {})} class="rh-mob rh-btn rh-mcta" style={`background:${n.ctaBg};color:${n.ctaFg}`} data-where="nav-mobile" aria-label={n.cta.t}>{n.cta.t.replace('Start free trial', 'Free trial').replace('Get early access', 'Early access')}</a>
+        <a href={n.cta.href} {...(n.cta.href.startsWith(APP_URL) ? { target: '_blank', rel: 'noopener' } : {})} class="rh-mob rh-btn rh-mcta" style={`background:${n.ctaBg};color:${n.ctaFg}`} data-where="nav-mobile" aria-label={n.cta.t}>{n.cta.t.replace('Start free trial', 'Free trial').replace('Get early access', 'Early access').replace('Get notified', 'Notify me')}</a>
         <button type="button" class="rh-mob rh-link rh-burger" data-toggle={`${id}-sheet`} aria-expanded="false" aria-controls={`${id}-sheet`} aria-label="Menu">
           <Icon d="M4 7h16M4 12h16M4 17h16" size={24} class="b-open" /><Icon d="M6 6l12 12M18 6 6 18" size={24} class="b-close" />
         </button>

@@ -171,10 +171,10 @@ const SOL: [string, string, string, string, string, string][] = [
 ];
 const VERTS: [string, string, string, string, string, string, boolean][] = [
   ['Event & equipment rental', 'Party, tents, AV, tools', IC.event, `${SITE}/events`, '#E6ECFF', '#233FB8', false],
-  ['Car & vehicle rental', 'Cars, vans, trucks · early access', IC.car, `${SITE}/cars`, '#F1EAFE', '#5B2DB0', false],
+  ['Car & vehicle rental', 'Cars, vans, trucks · coming soon', IC.car, `${SITE}/cars`, '#F1EAFE', '#5B2DB0', false],
   ['Property management', 'Homes you manage for other owners', IC.home, HOME, '#E6F4EE', '#0F6B4F', true],
 ];
-const MOB: [string, string][] = [['Rent & payments', P('#tour')], ['Trust accounting', P('#tour')], ['Owner payouts', P('#tour')], ['Portals', P('#portals')], ['Pricing', P('#pricing')], ['FAQ', P('#faq')], ['Early access', ACCESS], ['Switch to event rental', `${SITE}/events`], ['Switch to car rental', `${SITE}/cars`], ['Log in', SIGN_IN]];
+const MOB: [string, string][] = [['Rent & payments', P('#tour')], ['Trust accounting', P('#tour')], ['Owner payouts', P('#tour')], ['Portals', P('#portals')], ['Pricing', P('#pricing')], ['FAQ', P('#faq')], ['Early access', ACCESS], ['Switch to event rental', `${SITE}/events`], ['Car rental · coming soon', `${SITE}/cars`], ['Log in', SIGN_IN]];
 const chev = <svg width="12" height="12" viewBox="0 0 12 12" aria-hidden="true"><path d="M2.5 4.5 6 8l3.5-3.5" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" /></svg>;
 
 function Nav() {
@@ -259,7 +259,7 @@ function Footer() {
           </div>
           <nav aria-label="Footer" className="pf-cols">
             {col('Product', [['Rent & payments', P('#tour')], ['Trust accounting', P('#tour')], ['Owner payouts', P('#tour')], ['Maintenance', P('#tour')], ['Leasing & e-signing', P('#tour')], ['Owner & tenant portals', P('#portals')], ['Inspections', P('#safety')], ['Pricing', P('#pricing')]])}
-            {col('Who it’s for', [['Single-family homes', P('#made')], ['Small apartment buildings', P('#made')], ['Brokerages with trust accounts', P('#made')], ['Owner-managers growing a portfolio', P('#made')], ['FAQ', P('#faq')], ['Rent event gear instead? →', `${SITE}/events`, '#D4FF3A'], ['Rent cars instead? →', `${SITE}/cars`, '#C9B4FF']])}
+            {col('Who it’s for', [['Single-family homes', P('#made')], ['Small apartment buildings', P('#made')], ['Brokerages with trust accounts', P('#made')], ['Owner-managers growing a portfolio', P('#made')], ['FAQ', P('#faq')], ['Rent event gear instead? →', `${SITE}/events`, '#D4FF3A'], ['Car rental · coming soon →', `${SITE}/cars`, '#C9B4FF']])}
             {col('Resources', [['Help center', `${SITE}/help`], ['Blog', `${SITE}/blog`], ['Security', `${SITE}/security`], ['Integrations', `${SITE}/integrations`]])}
             {col('Company', [['About', `${SITE}/about`], ['Changelog', `${SITE}/changelog`], ['Careers', `${SITE}/careers`], ['Contact sales', CONTACT]])}
           </nav>

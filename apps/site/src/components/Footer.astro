@@ -2,11 +2,11 @@
 import Logo from './Logo.astro';
 import NewsletterForm from './NewsletterForm.astro';
 import { getCollection } from 'astro:content';
-import { APP_URL, NAV, SOCIAL, type Vertical } from '~/lib/site';
+import { APP_URL, NAV, SOCIAL, FRONTS, type Front } from '~/lib/site';
 
-interface Props { vertical: Vertical | 'auto' }
+interface Props { vertical: Front | 'auto' }
 const { vertical } = Astro.props;
-const variants: Vertical[] = vertical === 'auto' ? ['events', 'cars'] : [vertical];
+const variants: Front[] = vertical === 'auto' ? FRONTS : [vertical];
 const year = new Date().getFullYear();
 // The Customers page stays out of the menus until a story is approved.
 const hasStories = (await getCollection('stories', (s) => s.data.approved)).length > 0;
@@ -14,13 +14,12 @@ const hasStories = (await getCollection('stories', (s) => s.data.approved)).leng
 {variants.map((v) => {
   const n = NAV[v];
   const f = n.footer;
-  const pricing = v === 'cars' ? '/cars#pricing' : '/events#pricing';
   return (
     <footer class:list={['rh-foot', vertical === 'auto' && `v-${v}`]}>
       <div class="rh-fin">
         <div class="rh-ftop">
           <div class="rh-fbrand">
-            <a href={n.home} aria-label="Rent Hatch home" class="rh-flogo"><Logo size={38} tone={v} /><span>Rent Hatch</span></a>
+            <a href={n.home} aria-label="Rent Hatch home" class="rh-flogo"><Logo size={38} tone={v === 'cars' ? 'cars' : 'events'} /><span>Rent Hatch</span></a>
             <p>{f.tagline}</p>
             <NewsletterForm id={`news-${v}`} source="footer" dark />
           </div>

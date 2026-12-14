@@ -23,7 +23,7 @@ const ZONES = [['America/New_York', 'Eastern · New York'], ['America/Chicago', 
         <span class="eyebrow rise">Book a demo</span>
         <h1 class="disp rise" style="--d:80ms;font-size:clamp(44px,5.4vw,76px)">See Rent Hatch run <span style="color:#2C4FE0">your</span> <span data-copy="events">Saturday.</span><span data-copy="cars" hidden>fleet.</span></h1>
         <p class="lede rise" style="--d:160ms" data-copy="events">20 minutes on video with someone who has run rental bookings. Bring a real order and we'll build it live.</p>
-        <p class="lede rise" style="--d:160ms" data-copy="cars" hidden>Car rental is in early access. This 20-minute call walks through the shared core and what we're building for fleets, and gets your feedback on it.</p>
+        <p class="lede rise" style="--d:160ms" data-copy="cars" hidden>Car rental is coming soon. This 20-minute call walks through the shared core and what we're building for fleets, and gets your feedback on it.</p>
         <ul class="rise agenda" style="--d:220ms">{AGENDA.map(([t, h, s]) => <li><span class="mono">{t}</span><span class="stack" style="gap:2px"><strong style="font-size:16px">{h}</strong><span style="font-size:14.5px;color:#535C6B">{s}</span></span></li>)}</ul>
         <div class="rise self v-events" style="--d:280ms"><span style="font-size:15px;flex:1">Rather click around yourself?</span><a href={SIGN_UP} target="_blank" rel="noopener" class="btn btn-ink" style="height:44px" data-track="start_trial" data-where="demo">Start free trial</a></div>
       </div>
@@ -46,7 +46,7 @@ const ZONES = [['America/New_York', 'Eastern · New York'], ['America/Chicago', 
                 {KINDS.map(([id, label], i) => <label class="rc"><input type="radio" name="rents" value={id} required checked={i === 0} /><span class="dot"></span>{label}{id === 'cars' && <span class="soon">Soon</span>}</label>)}
               </div>
             </div>
-            <div class="carnote" data-copy="cars" hidden>Car rental is in design, so this call becomes an early-access conversation: we'll show the shared core and ask what your fleet needs.</div>
+            <div class="carnote" data-copy="cars" hidden>Car rental is coming soon, so this call becomes a preview conversation: we'll show the shared core and ask what your fleet needs.</div>
             <div class="g2">
               <label class="field"><span data-copy="events">How many rental items?</span><span data-copy="cars" hidden>How many vehicles?</span><select name="size"><option>1–25</option><option>26–100</option><option>101–300</option><option>300+</option></select></label>
               <label class="field"><span>What do you use today?</span><select name="current_tool"><option>Spreadsheets &amp; texts</option><option>Another rental software</option><option>A general booking app</option><option>Pen and paper</option></select></label>
@@ -221,7 +221,7 @@ const ZONES = [['America/New_York', 'Eastern · New York'], ['America/Chicago', 
   });
   tzSel.addEventListener('change', () => { slots = allSlots(); day = chosen ? ymd(chosen, tzSel.value) : ''; renderMonth(); renderSlots(); });
 
-  // Car choice turns the copy into an early-access call.
+  // Car choice turns the copy into a coming-soon preview call.
   box.addEventListener('change', (e) => {
     const r = e.target as HTMLInputElement;
     if (r.name !== 'rents') return;
@@ -243,7 +243,7 @@ const ZONES = [['America/New_York', 'Eastern · New York'], ['America/Chicago', 
   });
 
   const qs = new URLSearchParams(location.search);
-  // From the car site (link or remembered choice): start as an early-access call.
+  // From the car site (link or remembered choice): start as a coming-soon preview call.
   const rents = qs.get('rents') ?? document.cookie.match(/(?:^|; )rh_vertical=(cars|property)/)?.[1] ?? null;
   const pre = rents && box.querySelector<HTMLInputElement>(`input[name="rents"][value="${CSS.escape(rents)}"]`);
   if (pre) { pre.checked = true; pre.dispatchEvent(new Event('change', { bubbles: true })); }

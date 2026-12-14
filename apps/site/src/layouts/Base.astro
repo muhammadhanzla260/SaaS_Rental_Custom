@@ -63,7 +63,7 @@ const turnstile = import.meta.env.PUBLIC_TURNSTILE_SITE_KEY;
     {/* The vertical decision runs before paint so a shared page never flashes the wrong nav. */}
     {vertical === 'events' || vertical === 'cars' || vertical === 'property'
       ? <script is:inline define:vars={{ v: vertical }}>document.cookie='rh_vertical='+v+'; Max-Age=31536000; Path=/; SameSite=Lax'+(location.protocol==='https:'?'; Secure':'');if(v!=='property')document.documentElement.dataset.v=v;</script>
-      : <script is:inline>(function(){var m=document.cookie.match(/(?:^|; )rh_vertical=(events|cars)/);if(m)document.documentElement.dataset.v=m[1];})();</script>}
+      : <script is:inline>(function(){var m=document.cookie.match(/(?:^|; )rh_vertical=(events|cars|property)/);if(m)document.documentElement.dataset.v=m[1];})();</script>}
     <script is:inline>(function(){var d=document.documentElement,k='rh_still';try{if(localStorage.getItem(k)==='1')d.classList.add('rh-still');}catch(e){}
       var sync=function(){var on=d.classList.contains('rh-still');document.querySelectorAll('[data-motion-toggle]').forEach(function(b){b.setAttribute('aria-pressed',String(on));b.textContent=on?'Play animations':'Pause animations';});};
       document.addEventListener('DOMContentLoaded',sync);
@@ -85,5 +85,5 @@ const turnstile = import.meta.env.PUBLIC_TURNSTILE_SITE_KEY;
   </body>
 </html>
 <style is:global>
-  html[data-v="cars"] .v-events, html:not([data-v="cars"]) .v-cars { display: none !important; }
+  html[data-v="cars"] .v-events, html[data-v="property"] .v-events, html:not([data-v="cars"]) .v-cars, html:not([data-v="property"]) .v-property { display: none !important; }
 </style>

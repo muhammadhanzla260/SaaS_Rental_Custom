@@ -96,18 +96,18 @@ const CAR_FEAT = ['Fleet calendar by vehicle', 'Licence & ID upload at booking',
         <div class="mock cars" data-form-root>
           <div class="glow" style="width:420px;height:420px;background:#6D3FD6;opacity:.5;left:-120px;bottom:-200px"></div>
           <div class="stack" style="position:relative;flex:1 1 420px;min-width:0;gap:20px">
-            <span class="chip" style="align-self:flex-start;background:#2A2140;color:#C9B4FF">Your match · early access</span>
+            <span class="chip" style="align-self:flex-start;background:#2A2140;color:#C9B4FF">Your match · coming soon</span>
             <h2 class="disp" tabindex="-1" data-result-h style="font-size:clamp(40px,5vw,64px)">Rent Hatch for <span style="color:#C9B4FF">Cars &amp; Vehicles</span></h2>
-            <p style="margin:0;font-size:18px;line-height:1.55;color:#B9B2D0;max-width:56ch">Car rental is launching soon, in early access. It shares the core you'd expect, plus fleet calendars, licence checks, pickup and return inspections, deposit holds and mileage tracking.</p>
+            <p style="margin:0;font-size:18px;line-height:1.55;color:#B9B2D0;max-width:56ch">Car rental is coming soon. It shares the core you'd expect, plus fleet calendars, licence checks, pickup and return inspections, deposit holds and mileage tracking.</p>
             <ul class="cfeat">{CAR_FEAT.map((f) => <li><span aria-hidden="true">◷</span>{f}</li>)}</ul>
           </div>
           <div class="cform">
             <Form kind="early-access" id="quiz-access" track="join_waitlist" source="quiz" class="stack" style="gap:12px">
-              <strong style="font:800 24px var(--font-display)">Get early access</strong>
-              <span style="font-size:14.5px;color:#B9B2D0;line-height:1.5">Early-access members try it first and lock in launch pricing.</span>
+              <strong style="font:800 24px var(--font-display)">Get notified at launch</strong>
+              <span style="font-size:14.5px;color:#B9B2D0;line-height:1.5">We email you once, when it opens.</span>
               <label for="cw-email" class="dl">Work email</label><input id="cw-email" name="email" class="input" type="email" required autocomplete="email" placeholder="you@yourfleet.com" />
               <label for="cw-fleet" class="dl">Fleet size</label><select id="cw-fleet" name="fleet_size" class="input"><option>1–10 vehicles</option><option>11–50 vehicles</option><option>51–200 vehicles</option><option>200+ vehicles</option></select>
-              <button type="submit" class="btn btn-violet" style="margin-top:6px">Join early access</button>
+              <button type="submit" class="btn btn-violet" style="margin-top:6px">Get notified</button>
             </Form>
             <div class="done" data-success tabindex="-1"><span class="tick">✓</span><strong style="font:800 26px var(--font-display)">You're on the list</strong><span style="color:#B9B2D0;line-height:1.5">We'll email you once, when car rental opens. No newsletter unless you ask for it.</span></div>
           </div>

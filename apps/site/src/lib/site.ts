@@ -1,6 +1,9 @@
 /** Site-wide constants and the per-vertical navigation. The nav, footer and sitemap all read from here. */
 
 export type Vertical = 'events' | 'cars';
+/** Every front with its own menu: shared pages show the one the visitor last chose. */
+export type Front = Vertical | 'property';
+export const FRONTS: Front[] = ['events', 'cars', 'property'];
 
 export const SITE_URL = (import.meta.env.PUBLIC_SITE_URL ?? 'https://renthatch.org').replace(/\/$/, '');
 /** The events app (decision A7: app.renthatch.org stays Events; it also serves car rental until cars move out). */
@@ -42,6 +45,11 @@ export const IC = {
   chat: 'M4 5h16v11H9l-5 4z',
   clock: 'M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zM12 7v5l3 2',
   house: 'M4 11 12 4l8 7v9H4zM10 20v-6h4v6',
+  bank: 'M3 10 12 4l9 6M5 10v9M19 10v9M9 10v9M15 10v9M3 21h18',
+  hand: 'M3 13h4l3 3h4M20 10l-6 6-2 2H3M14 10V5a1.5 1.5 0 1 1 3 0v5',
+  sign: 'M4 18h16M5 14l9-9 4 4-9 9H5z',
+  users: 'M9 11a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM3 20c.7-3 3-4.5 6-4.5s5.3 1.5 6 4.5M17 11a3 3 0 1 0 0-6M18 15.5c2 .6 3.3 2 3.5 4.5',
+  build: 'M4 21V7l7-3v17M11 21V9l9 3v9M4 21h17M7 11h1M7 15h1M15 14h1M15 18h1',
 } as const;
 
 type MenuItem = { title: string; sub: string; icon: string; bg: string; fg: string; href: string };
@@ -56,6 +64,7 @@ export type VerticalNav = {
   icon: string;
   chipBg: string;
   chipFg: string;
+  signIn: string;
   product: MenuItem[];
   solutionsLabel: string;
   solutions: MenuItem[];
@@ -67,13 +76,14 @@ export type VerticalNav = {
   footer: { tagline: string; product: Link[]; solutions: Link[]; others: (Link & { color: string; vertical?: Vertical })[] };
 };
 
-export const NAV: Record<Vertical, VerticalNav> = {
+export const NAV: Record<Front, VerticalNav> = {
   events: {
     home: '/events',
     label: 'for Events',
     icon: IC.event,
     chipBg: '#D4FF3A',
     chipFg: '#0B0D12',
+    signIn: SIGN_IN,
     product: mk([
       ['Quotes & bookings', 'Live availability, priced to the cent.', IC.book, '#E6ECFF', '#233FB8', '/events/features#book'],
       ['Payments & deposits', 'E-sign, deposits, auto-charged balances.', IC.pay, '#E3F5EC', '#0B6145', '/events/features#pay'],
@@ -102,7 +112,7 @@ export const NAV: Record<Vertical, VerticalNav> = {
       { t: 'How it works', href: '/events/how-it-works' },
       { t: 'Pricing', href: '/events/pricing' },
       { t: 'Property management', href: '/property' },
-      { t: 'Switch to car rental', href: '/cars' },
+      { t: 'Car rental · coming soon', href: '/cars' },
       { t: 'Log in', href: SIGN_IN },
     ],
     footer: {
@@ -125,7 +135,7 @@ export const NAV: Record<Vertical, VerticalNav> = {
         { t: 'Which plan fits?', href: '/quiz' },
       ],
       others: [
-        { t: 'Rent cars instead?', href: '/cars', color: '#C9B4FF', vertical: 'cars' },
+        { t: 'Car rental · coming soon', href: '/cars', color: '#C9B4FF', vertical: 'cars' },
         { t: 'Manage property instead?', href: '/property', color: '#7FE3BE' },
       ],
     },
@@ -136,6 +146,7 @@ export const NAV: Record<Vertical, VerticalNav> = {
     icon: IC.car,
     chipBg: '#6D3FD6',
     chipFg: '#FFFFFF',
+    signIn: SIGN_IN,
     product: mk([
       ['Fleet calendar', 'Every vehicle and class, by the hour.', IC.book, '#F1EAFE', '#5B2DB0', '/cars#journey'],
       ['Licence & ID checks', 'Customers upload before pickup.', IC.id, '#E6ECFF', '#233FB8', '/cars#journey'],
@@ -153,23 +164,22 @@ export const NAV: Record<Vertical, VerticalNav> = {
     ]),
     links: [
       { t: 'Agents', href: '/agents', id: 'agents', badge: true },
-      { t: 'Pricing', href: '/cars#pricing', id: 'pricing' },
+      { t: 'Coming soon', href: '/cars#access', id: 'soon' },
     ],
-    cta: { t: 'Get early access', href: '/cars#access' },
+    cta: { t: 'Get notified', href: '/cars#access' },
     ctaBg: '#6D3FD6',
     ctaFg: '#FFFFFF',
     mobile: [
       { t: 'AI agents · 2.0', href: '/agents' },
       { t: 'Features', href: '/cars#features' },
       { t: 'Inspections', href: '/cars#inspect' },
-      { t: 'Pricing', href: '/cars#pricing' },
-      { t: 'Early access', href: '/cars#access' },
+      { t: 'Get notified at launch', href: '/cars#access' },
       { t: 'Property management', href: '/property' },
       { t: 'Switch to event rental', href: '/events' },
       { t: 'Log in', href: SIGN_IN },
     ],
     footer: {
-      tagline: 'Car and vehicle rental software for fleets of every size. Now taking early-access sign-ups.',
+      tagline: 'Car and vehicle rental software for fleets of every size. Coming soon.',
       product: [
         { t: 'AI agents · 2.0', href: '/agents' },
         { t: 'Fleet calendar', href: '/cars#features' },
@@ -178,18 +188,79 @@ export const NAV: Record<Vertical, VerticalNav> = {
         { t: 'Rates & extras', href: '/cars#rates' },
         { t: 'Deposit holds', href: '/cars#rates' },
         { t: 'Maintenance', href: '/cars#features' },
-        { t: 'Pricing', href: '/cars#pricing' },
       ],
       solutions: [
         { t: 'Car rental', href: '/cars?fleet=eco#fleets' },
         { t: 'Van & truck rental', href: '/cars?fleet=truck#fleets' },
         { t: 'Luxury & exotic', href: '/cars?fleet=lux#fleets' },
         { t: 'Long-term rental', href: '/cars#fleets' },
-        { t: 'Early access', href: '/cars#access' },
+        { t: 'Get notified at launch', href: '/cars#access' },
       ],
       others: [
         { t: 'Rent event gear instead?', href: '/events', color: '#D4FF3A', vertical: 'events' },
         { t: 'Manage property instead?', href: '/property', color: '#7FE3BE' },
+      ],
+    },
+  },
+  property: {
+    home: '/property',
+    label: 'for Property',
+    icon: IC.house,
+    chipBg: '#0F6B4F',
+    chipFg: '#FFFFFF',
+    signIn: PROPERTY_SIGN_IN,
+    product: mk([
+      ['Rent & payments', 'Bill rent, record checks, take payments online.', IC.pay, '#E3F5EC', '#0B6145', '/property#tour'],
+      ['Trust accounting', 'Bank, books and ledgers matched every month.', IC.bank, '#E6F4EE', '#0F6B4F', '/property#tour'],
+      ['Owner payouts', 'Cleared money only, released by two people.', IC.hand, '#E6ECFF', '#233FB8', '/property#tour'],
+      ['Maintenance', 'Work orders, approval limits, vendor job links.', IC.wrench, '#FFF1DC', '#8A4A00', '/property#tour'],
+      ['Leasing & e-signing', 'List, apply, screen, approve, sign, move in.', IC.sign, '#F1EAFE', '#5B2DB0', '/property#tour'],
+      ['Owner & tenant portals', 'Everyone sees their part, nobody sees more.', IC.users, '#E0F2F7', '#0A5566', '/property#portals'],
+    ]),
+    solutionsLabel: 'Who it’s for',
+    solutions: mk([
+      ['Single-family homes', 'Houses managed one owner at a time.', IC.house, '#E6F4EE', '#0F6B4F', '/property#made'],
+      ['Small apartment buildings', 'Several units, several tenants, one owner.', IC.build, '#E6ECFF', '#233FB8', '/property#made'],
+      ['Brokerages with trust accounts', 'Client money held and reconciled to the cent.', IC.shield, '#FFF1DC', '#8A4A00', '/property#made'],
+      ['Owner-managers growing a portfolio', 'Your own doors now, other people’s next.', IC.rep, '#E0F2F7', '#0A5566', '/property#made'],
+    ]),
+    links: [
+      { t: 'Pricing', href: '/property#pricing', id: 'pricing' },
+      { t: 'FAQ', href: '/property#faq', id: 'faq' },
+    ],
+    cta: { t: 'Get early access', href: '/property#access' },
+    ctaBg: '#7FE3BE',
+    ctaFg: '#06231A',
+    mobile: [
+      { t: 'Rent & payments', href: '/property#tour' },
+      { t: 'Portals', href: '/property#portals' },
+      { t: 'Pricing', href: '/property#pricing' },
+      { t: 'FAQ', href: '/property#faq' },
+      { t: 'Early access', href: '/property#access' },
+      { t: 'Switch to event rental', href: '/events' },
+      { t: 'Car rental · coming soon', href: '/cars' },
+      { t: 'Log in', href: PROPERTY_SIGN_IN },
+    ],
+    footer: {
+      tagline: 'Property management software for managers who hold other people’s money.',
+      product: [
+        { t: 'Rent & payments', href: '/property#tour' },
+        { t: 'Trust accounting', href: '/property#tour' },
+        { t: 'Owner payouts', href: '/property#tour' },
+        { t: 'Maintenance', href: '/property#tour' },
+        { t: 'Leasing & e-signing', href: '/property#tour' },
+        { t: 'Owner & tenant portals', href: '/property#portals' },
+        { t: 'Pricing', href: '/property#pricing' },
+      ],
+      solutions: [
+        { t: 'Single-family homes', href: '/property#made' },
+        { t: 'Small apartment buildings', href: '/property#made' },
+        { t: 'Brokerages with trust accounts', href: '/property#made' },
+        { t: 'FAQ', href: '/property#faq' },
+      ],
+      others: [
+        { t: 'Rent event gear instead?', href: '/events', color: '#D4FF3A', vertical: 'events' },
+        { t: 'Car rental · coming soon', href: '/cars', color: '#C9B4FF', vertical: 'cars' },
       ],
     },
   },
