@@ -233,7 +233,7 @@ export const BIZ_LABEL: Record<Biz, string> = { events: 'Event rental', property
 export const BIZ_CAT_COLORS: Record<string, [string, string]> = {
   ...CAT_COLORS,
   Rent: ['#E3F5EC', '#0B6145'], Accounting: ['#E6F4EE', '#0F6B4F'], Owners: ['#E6ECFF', '#233FB8'], Maintenance: ['#FFF1DC', '#8A4A00'],
-  Leasing: ['#F1EAFE', '#5B2DB0'], Tenants: ['#E0F2F7', '#0A5566'], Fleet: ['#F1EAFE', '#5B2DB0'], Rentals: ['#E6ECFF', '#233FB8'], Returns: ['#FDE7E8', '#A31F25'],
+  Leasing: ['#F1EAFE', '#5B2DB0'], Tenants: ['#E0F2F7', '#0A5566'], Fleet: ['#F1EAFE', '#5B2DB0'], Rentals: ['#E6ECFF', '#233FB8'], Returns: ['#FDE7E8', '#A31F25'], Integrations: ['#E8F7FB', '#0A5566'],
 };
 
 type Row = [cat: string, title: string, text: string, agent: string, does: string];
@@ -275,8 +275,31 @@ const CAR_ROWS: Row[] = [
   ['Fleet', 'Rates by season', 'Daily and weekly rates with your floor and ceiling.', 'Pricing', 'Suggests rates within your limits'],
 ];
 const rows = (biz: Biz, list: Row[], soon = false): BizFeature[] => list.map(([cat, title, text, agent, does]) => ({ biz, cat, title, text, agent, does, soon }));
+/** Outside services each business can connect today (checked against the app code), plus the ones still coming. */
+type IntRow = [biz: Biz, title: string, text: string, agent: string, does: string, soon?: boolean];
+const INTEGRATION_ROWS: IntRow[] = [
+  ['events', 'Stripe', 'Cards, deposits, saved cards for the balance and refunds, through your own Stripe account.', 'Collections', 'Collects deposits and charges balances on time'],
+  ['events', 'QuickBooks Online', 'Customers, invoices, payments and refunds sync to your books, with the accounts you map.', 'Analyst', 'Checks every sync and flags what did not match'],
+  ['events', 'Zelle, Venmo & Cash App', 'Offer the apps your customers already use on every quote, with your own details and instructions.', 'Collections', 'Matches app payments to the right order'],
+  ['events', 'Twilio & Quo texts', 'Reminders and heads-up texts from your own number, with quiet hours.', 'Messaging', 'Texts customers at the right time'],
+  ['events', 'Gmail, Microsoft 365 & any mail server', 'Every email goes out from your own address, per location if you like.', 'Setup', 'Connects and tests your mail server'],
+  ['property', 'Stripe', 'Tenants pay rent online by bank transfer, with cards optional, into your trust account.', 'Rent', 'Records and clears each payment'],
+  ['property', 'Plaid bank feed', 'Link your bank once; bank lines arrive on their own, ready to match.', 'Trust Accounting', 'Matches the bank every night'],
+  ['property', 'Tenant screening', 'TransUnion ShareAble, RentPrep or MyRental, connected to your applications.', 'Leasing', 'Runs your screening checks', true],
+  ['property', '1099 filing', 'Avalara 1099 or Tax1099 for owner and vendor 1099s.', 'Owner Payout', 'Prepares 1099s from the year’s payouts', true],
+  ['cars', 'Stripe', 'Card payments and deposit holds at pickup.', 'Collections', 'Holds and releases deposits', true],
+];
+
 export const ALL_FEATURES: BizFeature[] = [
   ...FEATURES.map((x) => ({ biz: 'events' as const, cat: x.cat, title: x.title, text: x.text, agent: FEATURE_AGENTS[x.title]![0], does: FEATURE_AGENTS[x.title]![1], soon: !!x.soon })),
   ...rows('property', PROPERTY_ROWS),
   ...rows('cars', CAR_ROWS, true),
+  ...INTEGRATION_ROWS.map(([biz, title, text, agent, does, soon]) => ({ biz, cat: 'Integrations', title, text, agent, does, soon: !!soon || biz === 'cars' })),
 ];
+
+/** Names shown in the features page's "Works with" strip, per business. */
+export const WORKS_WITH: Record<Biz, string[]> = {
+  events: ['Stripe', 'QuickBooks Online', 'Zelle', 'Venmo', 'Cash App', 'Twilio', 'Quo', 'Gmail', 'Microsoft 365'],
+  property: ['Stripe', 'Plaid'],
+  cars: [],
+};
