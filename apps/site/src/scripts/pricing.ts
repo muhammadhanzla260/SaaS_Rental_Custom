@@ -29,6 +29,21 @@ function apply(c: SitePricing) {
     card.querySelectorAll('[data-if="fixed"]').forEach((x) => x.classList.toggle('rh-none', p.from));
     card.querySelectorAll('.pc-amt').forEach((x) => x.classList.toggle('small', p.from));
   });
+  // Property management and car rental: which state shows (prices, early access, coming soon) and each plan's list.
+  document.querySelectorAll<HTMLElement>('[data-vstatus]').forEach((box) => {
+    const v = c[box.dataset.vstatus as 'property' | 'cars'];
+    box.querySelectorAll<HTMLElement>('[data-if-status]').forEach((x) => x.classList.toggle('rh-none', !x.dataset.ifStatus!.split(' ').includes(v.status)));
+    v.plans.forEach((p) => {
+      const card = box.querySelector<HTMLElement>(`[data-vplan="${p.id}"]`);
+      if (!card) return;
+      card.classList.toggle('pop', p.popular);
+      card.querySelectorAll('[data-if="pop"]').forEach((x) => x.classList.toggle('rh-none', !p.popular));
+      const ul = card.querySelector('[data-vfeats]');
+      if (ul && JSON.stringify([...ul.children].map((li) => li.textContent)) !== JSON.stringify(p.features)) {
+        ul.replaceChildren(...p.features.map((f) => Object.assign(document.createElement('li'), { textContent: f })));
+      }
+    });
+  });
 }
 
 if (current) {

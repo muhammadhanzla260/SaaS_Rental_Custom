@@ -6,7 +6,7 @@
  */
 import {
   addonPrice, DEFAULT_SITE_PRICING, estimateSitePrice, normalizeSitePricing, siteAddon, sitePlan, usd,
-  type SiteAddonId, type SiteCycle, type SitePlanId, type SitePricing,
+  type SiteAddonId, type SiteCycle, type SitePlanId, type SitePricing, type SiteVerticalId,
 } from '@rental/core/site-pricing';
 
 export type PlanId = SitePlanId;
@@ -31,10 +31,25 @@ export function loadPricing(): Promise<SitePricing> {
  * Text for a price key ('' hides the element):
  * plan.<id>.<y|m>.pay | .was | plan.<id>.name|who|users|locations | offer.<id>.<y|m>
  * addon.<id>.<y|m> ("$9/user/mo") | addon.<id>.<y|m>.pay | .was | addon.<id>.name|what|on | yearlyBadge
+ * vp.<property|cars>.<plan>.<y|m> (amount) | .<y|m>.was | vp.<v>.<plan>.name|who|unit|note | vp.<v>.headline|intro
  */
 export function priceText(c: SitePricing, key: string): string {
   const [kind, id, a, b] = key.split('.');
   if (kind === 'yearlyBadge') return c.yearlyBadge;
+  if (kind === 'vp') {
+    const v = c[id as SiteVerticalId];
+    if (!v) return '';
+    if (a === 'headline' || a === 'intro') return v[a];
+    const p = v.plans.find((x) => x.id === a);
+    if (!p) return '';
+    const [field, sub] = key.split('.').slice(3);
+    if (field === 'y' || field === 'm') {
+      const pr = p[field];
+      if (sub === 'was') return pr.was === null ? '' : usd(pr.was);
+      return p.from ? `From ${usd(pr.pay)}` : usd(pr.pay);
+    }
+    return String(p[field as 'name' | 'who' | 'unit' | 'note'] ?? '');
+  }
   if (kind === 'plan') {
     const p = sitePlan(c, id as SitePlanId);
     if (a === 'y' || a === 'm') {

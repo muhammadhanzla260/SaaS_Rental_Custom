@@ -6,6 +6,7 @@
  */
 import Base from '~/layouts/Base.astro';
 import Form from '~/components/Form.astro';
+import AaasBand from '~/components/AaasBand.astro';
 import { PropertyHome, PROPERTY_FAQS } from '~/components/property/PropertyHome';
 
 const faq = {
@@ -21,6 +22,7 @@ const faq = {
   jsonLd={[faq]}
 >
   <PropertyHome client:idle>
+    <div class="pa-aaas"><AaasBand vertical="property" /></div>
     <section id="access" class="pa-sec">
       <div class="pa wrap-pa" data-form-root>
         <div class="pa-copy">
@@ -52,6 +54,7 @@ const faq = {
 </Base>
 
 <style>
+  .pa-aaas { background: #F7F8F3; padding-bottom: 80px; }
   .pa-sec { background: #0B0D12; color: #fff; padding: clamp(64px, 8vw, 104px) 0; scroll-margin-top: 76px; border-top: 1px solid #1C2A25; }
   .wrap-pa { max-width: 1240px; margin: 0 auto; padding: 0 16px; }
   .pa { display: flex; flex-wrap: wrap; gap: clamp(32px, 5vw, 72px); align-items: center; }

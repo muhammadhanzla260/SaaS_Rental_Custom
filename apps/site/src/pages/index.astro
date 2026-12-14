@@ -9,6 +9,8 @@ const confetti = Array.from({ length: 14 }, (_, i) => ({
   x: ((i * 37) % 96) + '%', w: 6 + (i % 3) * 3, c: ['#D4FF3A', '#FF5A5F', '#6E8BFF', '#F5B04C', '#3DD39A'][i % 5], t: 5 + (i % 4), d: -i * 0.6,
 }));
 const balloons = [['8%', '#FF5A5F', 9, 0], ['22%', '#F5B04C', 11, -4], ['38%', '#3DD39A', 10, -7], ['14%', '#6E8BFF', 12, -2]] as const;
+// Property art: rent coming in, as coins drifting up.
+const coins = [['10%', 30, 7, 0], ['26%', 24, 9, -3], ['42%', 34, 8, -5.5], ['18%', 22, 10, -7], ['34%', 28, 7.5, -1.5]] as const;
 ---
 <Base
   title="Rent Hatch · Software for event rental, property management and car rental"
@@ -87,7 +89,11 @@ const balloons = [['8%', '#FF5A5F', 9, 0], ['22%', '#F5B04C', 11, -4], ['38%', '
         {/* Property management: the /property page here; only "Property log in" opens the property app. */}
         <a href="/property" class="door door-p rise" data-set-vertical="property" aria-label="Property management. See property management." style="--d:400ms">
           <div class="art" aria-hidden="true">
-            <div class="house"><svg viewBox="0 0 300 240" width="100%"><path d="M40 120 L150 40 L260 120 V220 H40 Z" fill="#0F6B4F" /><path d="M20 128 L150 30 L280 128" stroke="#D4FF3A" stroke-width="14" stroke-linecap="round" stroke-linejoin="round" fill="none" /><rect x="126" y="150" width="48" height="70" rx="6" fill="#0B0D12" /><rect x="70" y="140" width="36" height="32" rx="4" fill="#7FE3BE" /><rect x="194" y="140" width="36" height="32" rx="4" fill="#7FE3BE" /><rect x="20" y="214" width="260" height="14" rx="7" fill="#D4FF3A" /></svg></div>
+            {coins.map(([x, s, t, d]) => (
+              <span class="coin" style={`left:${x};width:${s}px;height:${s}px;animation-duration:${t}s;animation-delay:${d}s`}>$</span>
+            ))}
+            <div class="house"><svg viewBox="0 0 300 240" width="100%"><path d="M40 120 L150 40 L260 120 V220 H40 Z" fill="#0F6B4F" /><path d="M20 128 L150 30 L280 128" stroke="#D4FF3A" stroke-width="14" stroke-linecap="round" stroke-linejoin="round" fill="none" /><rect x="126" y="150" width="48" height="70" rx="6" fill="#0B0D12" /><rect class="win w1" x="70" y="140" width="36" height="32" rx="4" fill="#7FE3BE" /><rect class="win w2" x="194" y="140" width="36" height="32" rx="4" fill="#7FE3BE" /><rect class="win w3" x="136" y="92" width="28" height="24" rx="4" fill="#7FE3BE" /><rect x="20" y="214" width="260" height="14" rx="7" fill="#D4FF3A" /></svg></div>
+            <div class="key"><svg width="44" height="96" viewBox="0 0 44 96"><path d="M22 0 V14" stroke="#7FE3BE" stroke-width="3" /><circle cx="22" cy="28" r="13" fill="none" stroke="#D4FF3A" stroke-width="5" /><path d="M22 41 V88 M22 70 h10 M22 80 h7" stroke="#D4FF3A" stroke-width="5" stroke-linecap="round" /></svg></div>
           </div>
           <div class="door-body">
             <span class="chip badge-prop">New · early access</span>
@@ -152,7 +158,7 @@ const balloons = [['8%', '#FF5A5F', 9, 0], ['22%', '#F5B04C', 11, -4], ['38%', '
   .door-e:is(:hover, :focus-visible) { flex-grow: 1.6; box-shadow: 0 40px 120px -30px rgba(44, 79, 224, .7); }
   .door-c:is(:hover, :focus-visible) { flex-grow: 1.6; box-shadow: 0 40px 120px -30px rgba(109, 63, 214, .7); }
   .door-p:is(:hover, :focus-visible) { flex-grow: 1.6; box-shadow: 0 40px 120px -30px rgba(15, 107, 79, .7); }
-  .house { position: absolute; top: 5%; right: 8%; width: min(48%, 210px); }
+  .house { position: absolute; top: 5%; right: 8%; width: min(48%, 210px); animation: bob 3.8s ease-in-out infinite; }
   /* The door not being chosen tucks its list away. */
   .gate:has(.door:is(:hover, :focus-visible)) .door:not(:hover, :focus-visible) .feats { display: none; }
   .art { position: absolute; inset: 0; pointer-events: none; }
@@ -198,6 +204,19 @@ const balloons = [['8%', '#FF5A5F', 9, 0], ['22%', '#F5B04C', 11, -4], ['38%', '
   .wheel span { width: 60%; height: 8%; background: #C9B4FF; }
   .door-c:hover .wheel { animation-duration: .35s; }
   .fob { position: absolute; right: 8%; top: 9%; animation: sway 2.6s ease-in-out infinite; transform-origin: 50% 0; }
+
+  /* property art */
+  .coin { position: absolute; top: 300px; display: flex; align-items: center; justify-content: center; border-radius: 50%; background: #D4FF3A; color: #0F4D3A; font: 800 15px var(--font-ui); box-shadow: inset 0 -3px 0 rgba(15, 77, 58, .35); opacity: 0; animation: coinup 8s ease-in infinite; }
+  .door-p:hover .coin { animation-duration: 3s !important; }
+  .door-p:hover .house { animation-duration: 1.6s; }
+  .win { animation: lights 5s steps(1) infinite; }
+  .w2 { animation-delay: -1.7s; }
+  .w3 { animation-delay: -3.3s; }
+  .door-p:hover .win { animation-duration: 1.6s; }
+  .key { position: absolute; left: 14%; top: 7%; animation: sway 2.8s ease-in-out infinite; transform-origin: 50% 0; }
+  .door-p:hover .key { animation-duration: 1.2s; }
+  @keyframes coinup { 0% { transform: translateY(0) scaleX(1); opacity: 0; } 15% { opacity: .95; } 30% { transform: translateY(-100px) scaleX(.4); } 45% { transform: translateY(-150px) scaleX(1); } 80% { opacity: .8; } 100% { transform: translateY(-340px) scaleX(1); opacity: 0; } }
+  @keyframes lights { 0%, 55% { fill: #7FE3BE; } 56%, 100% { fill: #F5E27A; } }
 
   @keyframes bob { 0%, 100% { transform: translateY(0) rotate(-1deg); } 50% { transform: translateY(-14px) rotate(1deg); } }
   @keyframes sway { 0%, 100% { transform: rotate(-4deg); } 50% { transform: rotate(4deg); } }

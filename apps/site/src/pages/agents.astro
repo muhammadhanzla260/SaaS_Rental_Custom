@@ -1,6 +1,7 @@
 ---
 /**
- * A1 · Rent Hatch 2.0, Agents as a Service. Shared by the event and car sites (nav follows the cookie).
+ * A1 · Rent Hatch 2.0, Agents as a Service. Shared by event rental, property management and car rental:
+ * the nav, hero, tasks, roster, story and form follow the chosen business (v-* classes), and the switcher changes it.
  * Honesty rules: agents are early access and roll out one at a time. Never "available now", never a price.
  */
 import Page from '~/layouts/Page.astro';
@@ -11,19 +12,49 @@ const ARCH = 'M12.5 36V21.5a11.5 11.5 0 0 1 23 0V36z';
 const I = { chat: 'M4 5h16v11H9l-5 4z', calc: 'M5 3h14v18H5zM8 7h8M8 11h2M12 11h2M16 11h0M8 15h2M12 15h2M8 18h8', card: 'M3 6h18v12H3zM3 10h18', mail: 'M3 6h18v12H3zM3 7l9 6 9-6', pin: 'M12 21s7-6.2 7-11.5A7 7 0 0 0 5 9.5C5 14.8 12 21 12 21z', rain: 'M7 15a4 4 0 0 1 .5-8 6 6 0 0 1 11 2 3.5 3.5 0 0 1-.5 6zM8 19l-1 2M12 19l-1 2M16 19l-1 2', wrench: 'M14.7 6.3a4 4 0 0 0-5.4 5.4L3 18l3 3 6.3-6.3a4 4 0 0 0 5.4-5.4l-2.5 2.5-2.4-.6-.6-2.4z', chart: 'M4 20V10M10 20V4M16 20v-7M22 20H2', box: 'M4 8l8-4 8 4v8l-8 4-8-4zM4 8l8 4 8-4M12 12v8', id: 'M4 5h16v14H4zM9 10a2 2 0 1 0 0 .01M6 16c.5-1.5 1.7-2 3-2s2.5.5 3 2M14 9h4M14 13h3', cam: 'M4 8h4l2-3h4l2 3h4v11H4zM12 17a4 4 0 1 0 0-8 4 4 0 0 0 0 8z', car: 'M4 16v-4l2-5h12l2 5v4M4 16h16M7 16v2M17 16v2M6.5 12h11', tag: 'M3 12V4h8l10 10-8 8zM7.5 7.5h.01' };
 const COLORS = ['#22D3EE', '#D4FF3A', '#3DD39A', '#6E8BFF', '#FF8FC7', '#F5B04C', '#A78BFA', '#22D3EE'];
 
-const ORBIT = ['Front Desk', 'Quotes', 'Collections', 'Messaging', 'Dispatch', 'Weather', 'Inventory', 'Analyst'].map((t, i) => {
+const orbit = (names: string[]) => names.map((t, i) => {
   const a = (i / 8) * Math.PI * 2 - Math.PI / 2;
   const r = i % 2 ? 46 : 33;
   return { t, x: `${(50 + Math.cos(a) * r).toFixed(2)}%`, y: `${(50 + Math.sin(a) * r).toFixed(2)}%`, d: `${-i * 0.5}s`, c: COLORS[i] };
 });
+type V = 'events' | 'property' | 'cars';
+const VERTS: [V, string][] = [['events', 'Event rental'], ['property', 'Property management'], ['cars', 'Car rental']];
+const ORBITS: Record<V, ReturnType<typeof orbit>> = {
+  events: orbit(['Front Desk', 'Quotes', 'Collections', 'Messaging', 'Dispatch', 'Weather', 'Inventory', 'Analyst']),
+  property: orbit(['Leasing', 'Rent', 'Maintenance', 'Trust Accounting', 'Owner Payouts', 'Owner Desk', 'Move-out', 'Analyst']),
+  cars: orbit(['Reservations', 'Verification', 'Inspection', 'Collections', 'Fleet', 'Pricing', 'Messaging', 'Analyst']),
+};
+const HERO_P: Record<V, string> = {
+  events: 'SaaS gives you screens to click. AaaS gives you a team of AI agents that answer leads, build quotes, chase payments, plan crews and report back, inside the rules you set.',
+  property: 'SaaS gives you screens to click. AaaS gives you a team of AI agents that chase rent, send repairs to the right vendor, match the trust account and prepare owner payouts, inside the rules you set. Money still leaves only when two people approve.',
+  cars: 'SaaS gives you screens to click. AaaS gives you a team of AI agents that take bookings, check licences, compare inspection photos, settle deposits and keep the fleet serviced, inside the rules you set.',
+};
 
 type Step = [text: string, who: string, sym: string, ib: string, ic: string];
-const TASKS: Record<string, [string, string, string, string, string[], Step[]]> = {
+type Task = [string, string, string, string, string[], Step[]];
+const ok = (t: string, w: string): Step => [t, w, '✓', '#22D3EE', '#07080B'];
+const pay = (t: string, w: string): Step => [t, w, '$', '#D4FF3A', '#07080B'];
+const warn = (t: string, w: string): Step => [t, w, '!', '#F5B04C', '#07080B'];
+const ask = (t: string, w: string): Step => [t, w, '?', '#11141B', '#D4FF3A'];
+const info = (t: string, w: string): Step => [t, w, 'i', '#11141B', '#A5F3FC'];
+const PR_TASKS: Record<string, Task> = {
+  rent: ['Late rent', 'Rent Agent', '30 min per late tenant', '0 min · 1 tap', ['Run the late-rent report on the 6th', 'Look up each lease for its late-fee rule', 'Post the late fees by hand', 'Text and email every late tenant', 'Chase again next week'], [ok('Spots 4 unpaid leases at 9:00 AM on the 6th', 'Rent Agent'), ok('Posts the late fee each lease allows and texts a pay link', 'Rent Agent'), pay('3 tenants pay $4,860 by noon; receipts sent', 'Rent Agent'), ask('Offers the 4th a payment plan for you to approve', 'Rent Agent')]],
+  repair: ['Leaking sink', 'Maintenance Agent', '3 calls and half a day', '1 tap, or none', ['Read the tenant’s message and photos', 'Decide which vendor to send', 'Call vendors until one is free', 'Check the owner’s approval limit', 'Chase the invoice afterwards'], [ok('Reads the request and photos; tags it plumbing, urgent', 'Maintenance Agent'), ok('Sends the job link to your plumber; the tenant gets a time', 'Maintenance Agent'), pay('$180 is under the owner’s $250 limit, so it goes ahead', 'Maintenance Agent'), info('Invoice matched to the work order and the owner’s ledger', 'Trust Accounting Agent')]],
+  recon: ['Bank reconciliation', 'Trust Accounting Agent', '2 days every month', '10 minutes', ['Download the bank statement', 'Tick every line against the ledger', 'Hunt for the $42.17 difference', 'Rebuild every owner balance', 'Sign off the three-way match'], [ok('Matches 412 bank lines to the ledger overnight', 'Trust Accounting Agent'), warn('Finds the $42.17 difference: a bank fee not yet booked', 'Trust Accounting Agent'), ask('Drafts the entry for you to approve', 'Trust Accounting Agent'), ok('Three-way match ready for your sign-off', 'Analyst Agent')]],
+  payout: ['Owner payouts', 'Owner Payout Agent', 'Half a day', '2 approvals', ['Work out each owner’s cleared balance', 'Hold back reserves and unpaid bills', 'Build the statements one by one', 'Enter every payout at the bank', 'Email every owner'], [ok('Builds 38 statements from cleared money only', 'Owner Payout Agent'), ok('Holds each reserve and 2 unpaid repair bills', 'Owner Payout Agent'), ask('Asks two people to release $61,240', 'Owner Payout Agent'), info('Owners get their statement and answers in their portal', 'Owner Desk Agent')]],
+};
+const CA_TASKS: Record<string, Task> = {
+  damage: ['Damage at return', 'Inspection Agent', '40 min and an argument', '1 tap', ['Walk round the car with the pickup sheet', 'Find the pickup photos', 'Argue about whether the scratch was there', 'Work out a fair charge', 'Write it up and charge the card'], [ok('Compares 24 return photos with the pickup set', 'Inspection Agent'), warn('Finds a new 4 cm scratch on the rear bumper', 'Inspection Agent'), ask('Drafts a $120 charge with both photos attached', 'Inspection Agent'), pay('You approve; the deposit covers it, the rest is released', 'Collections Agent')]],
+  licence: ['Licence check', 'Verification Agent', '10 min at the counter', 'Done before pickup', ['Ask for the licence at the counter', 'Check the expiry and age rules', 'Photocopy it', 'Add the second driver by hand', 'Hope nothing is fake'], [ok('Asks for the licence when the booking is made', 'Verification Agent'), ok('Checks expiry, age and the extra driver', 'Verification Agent'), warn('Flags one licence that expires mid-rental', 'Verification Agent'), info('Everyone else is cleared before they arrive', 'Reservations Agent')]],
+};
+const TASK_SETS: [V, Record<string, Task>][] = [];
+const TASKS: Record<string, Task> = {
   late: ['Late balance', 'Collections Agent', '25 min of your evening', '0 min · 1 tap', ['Notice the balance is overdue (if you check)', 'Look up the order and the customer', 'Write a polite payment reminder', 'Retry the card manually', 'Chase again two days later'], [['Spots the failed event-day charge at 8:01 AM', 'Collections Agent', '✓', '#22D3EE', '#07080B'], ['Retries at a better time, then texts a pay link in your voice', 'Collections Agent', '✓', '#22D3EE', '#07080B'], ['Customer pays $432.68 at 9:14 AM; receipt sent', 'Collections Agent', '$', '#D4FF3A', '#07080B'], ['Adds it to your morning summary', 'Analyst Agent', 'i', '#11141B', '#A5F3FC']]],
   lead: ['Lead at 9 PM', 'Front Desk Agent', 'Next morning, maybe', '2 min, any hour', ['See the enquiry the next morning', 'Check if the castle is free Saturday', 'Work out travel and overtime', 'Type up a quote and send it', 'Hope they have not booked someone else'], [['Replies in under 2 minutes and asks for the address and timing', 'Front Desk Agent', '✓', '#22D3EE', '#07080B'], ['Checks units, prices travel and overtime, sends the quote link', 'Quote Agent', '✓', '#22D3EE', '#07080B'], ['Customer signs and pays the deposit before 10 PM', 'Collections Agent', '$', '#D4FF3A', '#07080B'], ['Booked. You see it in the morning summary', 'Analyst Agent', 'i', '#11141B', '#A5F3FC']]],
   rain: ['Rain on Saturday', 'Weather Agent', '2 hours of phone calls', '1 tap', ['Watch the forecast yourself', 'Call every Saturday customer', 'Find new dates that are free', 'Refund or note credits by hand', 'Re-plan crews and vans'], [['Sees 80% rain 72 hours out for 6 bookings', 'Weather Agent', '!', '#F5B04C', '#07080B'], ['Offers each customer a rain check or a free date, by text', 'Weather Agent', '✓', '#22D3EE', '#07080B'], ['4 reschedule, 2 keep credit; nothing refunded', 'Collections Agent', '$', '#D4FF3A', '#07080B'], ['Asks you to approve the new Sunday route', 'Dispatch Agent', '?', '#11141B', '#D4FF3A']]],
   report: ['Month-end numbers', 'Analyst Agent', 'Half a Sunday', '30 seconds', ['Export payments and orders', 'Build pivot tables', 'Match payouts to the bank', 'Work out commissions', 'Guess what to change next month'], [['Writes your month in plain words: revenue, collected, outstanding', 'Analyst Agent', 'i', '#22D3EE', '#07080B'], ['Flags 3 unpaid orders and 1 payout mismatch', 'Analyst Agent', '!', '#F5B04C', '#07080B'], ['Suggests raising overtime on slides by $10', 'Pricing Agent', '?', '#11141B', '#D4FF3A'], ['Answers follow-up questions in chat', 'Analyst Agent', '✓', '#22D3EE', '#07080B']]],
 };
+TASK_SETS.push(['events', TASKS], ['property', PR_TASKS], ['cars', CA_TASKS]);
 const ROWS = [['Who does the work', 'You and your staff, screen by screen', 'Agents, inside rules you set'], ['When it happens', 'When someone remembers', 'The moment it is needed, 24/7'], ['After-hours leads', 'Wait until morning', 'Answered in minutes'], ['Your role', 'Operator', 'Manager: approve, adjust, decide'], ['Scaling up', 'Hire more people', 'Switch on more agents'], ['What you pay for', 'Seats and screens', 'Work that gets done']];
 
 type Agent = [id: string, name: string, mod: string, says: string, does: string[], ask: string, color: string, icon: string];
@@ -47,6 +78,18 @@ const CA: Agent[] = [
   ['pricing', 'Pricing Agent', 'Rates', 'Suggests daily and weekly rates by season and demand, within the floor and ceiling you set.', ['Demand rates', 'Weekend premium', 'Limits'], 'any rate change', '#D4FF3A', I.tag],
   ['analyst', 'Analyst Agent', 'Fleet reports', 'Utilisation, revenue per car and damage history, explained in plain words.', ['Ask anything', 'Weekly brief', 'Alerts'], 'nothing, it only reads', '#22D3EE', I.chart],
 ];
+const PR: Agent[] = [
+  ['leasing', 'Leasing Agent', 'Listings & applications', 'Answers listing enquiries, books viewings, collects applications and runs the screening checks you require.', ['24/7 enquiries', 'Viewings', 'Screening'], 'approving or declining an applicant', '#22D3EE', I.chat],
+  ['rent', 'Rent Agent', 'Rent & payments', 'Sends rent reminders, records payments, posts the late fees each lease allows and offers payment plans.', ['Reminders', 'Late fees', 'Payment plans'], 'waiving fees or agreeing a plan', '#D4FF3A', I.card],
+  ['maint', 'Maintenance Agent', 'Work orders & vendors', 'Reads tenant requests and photos, sends the job to the right vendor and keeps everyone updated until it is done.', ['Triage', 'Vendor dispatch', 'Owner limits'], 'any job over the owner’s approval limit', '#F5B04C', I.wrench],
+  ['trust', 'Trust Accounting Agent', 'Bank reconciliation', 'Matches every bank line to the ledger each night and explains any difference before month end.', ['Daily matching', 'Differences explained', 'Three-way match'], 'every correcting entry', '#3DD39A', I.calc],
+  ['payout', 'Owner Payout Agent', 'Owner statements & payouts', 'Builds owner statements and payouts from cleared money only, holding reserves and unpaid bills back.', ['Statements', 'Reserves', 'Cleared money only'], 'every payout: two people still release it', '#6E8BFF', I.chart],
+  ['owner', 'Owner Desk Agent', 'Owner portal', 'Answers owner questions about rent, repairs and statements in plain words, from the owner’s own ledger.', ['Owner questions', 'Monthly summary', 'Your tone'], 'messages outside your templates', '#FF8FC7', I.mail],
+  ['moveout', 'Move-out Agent', 'Move-out & deposits', 'Books the move-out inspection, compares photos with move-in and drafts the itemised deposit letter on time.', ['Inspections', 'Photo compare', 'Deposit letter'], 'every deduction', '#A78BFA', I.cam],
+  ['comply', 'Compliance Agent', 'Leases & documents', 'Watches lease renewals, expiring insurance and inspection dates, and sends renewal offers ahead of time.', ['Renewals', 'Insurance expiry', 'Due dates'], 'any rent change on renewal', '#22D3EE', I.id],
+  ['analyst', 'Analyst Agent', 'Reports', 'Answers questions about your portfolio in plain words: collections, vacancies, repairs and owner balances.', ['Ask anything', 'Weekly brief', 'Alerts'], 'nothing, it only reads', '#D4FF3A', I.chart],
+];
+const ROSTERS: [V, Agent[]][] = [['events', EV], ['property', PR], ['cars', CA]];
 
 const STORY = [
   ['9:02 PM', 'Customer · text', '“Hi! Is the castle bounce house free this Saturday afternoon?”', 'cust', '#8A93A3', false],
@@ -57,8 +100,37 @@ const STORY = [
   ['9:12 PM', 'Upsell · needs you', 'Customer asked for a 10% discount. Your limit is 5%. Offer 5% and a free extra hour instead?', 'ask', '#D4FF3A', true],
   ['7:30 AM', 'Analyst Agent · morning brief', '3 bookings came in overnight ($1,402 total). All deposits paid. Rain risk Saturday: low.', 'ag', '#A5F3FC', false],
 ] as const;
+type Line = readonly [string, string, string, string, string, boolean];
+const PR_STORY: Line[] = [
+  ['8:02 PM', 'Tenant · portal', '“The kitchen sink is leaking under the cabinet.” Two photos attached.', 'cust', '#8A93A3', false],
+  ['8:03 PM', 'Maintenance Agent', 'Tagged plumbing, urgent. Asked the tenant to close the valve under the sink.', 'ag', '#22D3EE', false],
+  ['8:09 PM', 'Maintenance Agent', 'Joe’s Plumbing accepted for 8 AM. Estimate $180, under the owner’s $250 limit.', 'ag', '#F5B04C', false],
+  ['11:30 PM', 'Trust Accounting Agent', '412 bank lines matched. One difference: a $42.17 bank fee, entry drafted.', 'ag', '#3DD39A', false],
+  ['11:31 PM', 'Owner Payout Agent', '38 owner statements ready. $61,240 to pay out, from cleared money only.', 'ag', '#6E8BFF', false],
+  ['11:31 PM', 'Payouts · needs two people', 'Release $61,240 to 38 owners? Needs you and one more approver.', 'ask', '#D4FF3A', true],
+  ['7:30 AM', 'Analyst Agent · morning brief', 'Rent collected 96%. 4 were late; 3 paid after reminders. 2 leases renew in 60 days.', 'ag', '#A5F3FC', false],
+];
+const CA_STORY: Line[] = [
+  ['6:40 PM', 'Customer · web', '“Need an SUV Friday to Monday, airport pickup.”', 'cust', '#8A93A3', false],
+  ['6:41 PM', 'Reservations Agent', 'Mid-size SUV free. 3 days with the airport fee: $286.40. Booking link sent.', 'ag', '#C9B4FF', false],
+  ['6:48 PM', 'Verification Agent', 'Licence checked: valid to 2029, driver is 31. Cleared for pickup.', 'ag', '#22D3EE', false],
+  ['6:49 PM', 'Collections Agent', '$300 deposit hold placed on the card.', 'ag', '#3DD39A', false],
+  ['Mon 10:12 AM', 'Inspection Agent', 'Return photos match pickup except a new 4 cm scratch on the rear bumper.', 'ag', '#FF8FC7', false],
+  ['Mon 10:13 AM', 'Damage charge · needs you', 'Charge $120 for the scratch, with pickup and return photos attached?', 'ask', '#D4FF3A', true],
+  ['Mon 10:15 AM', 'Fleet Agent', 'Oil service due in 300 miles. Booked for Tuesday 8 AM.', 'ag', '#F5B04C', false],
+];
+const STORIES: [V, string, string, readonly Line[]][] = [
+  ['events', 'A booking made while you slept', 'One enquiry at 9 PM, four agents and one decision left for you in the morning.', STORY],
+  ['property', 'A repair and a month end, overnight', 'One leak at 8 PM, the books matched by midnight, and one payout waiting for two people in the morning.', PR_STORY],
+  ['cars', 'A rental from booking to return', 'Booked, checked, held, inspected and serviced, with one charge left for you to approve.', CA_STORY],
+];
 
-const AUTO_AGENTS = [['collect', 'Collections Agent'], ['front', 'Front Desk Agent'], ['quote', 'Quote Agent'], ['msg', 'Messaging Agent'], ['dispatch', 'Dispatch Agent'], ['weather', 'Weather Agent']];
+const AUTO_SETS: Record<V, string[][]> = {
+  events: [['collect', 'Collections Agent'], ['front', 'Front Desk Agent'], ['quote', 'Quote Agent'], ['msg', 'Messaging Agent'], ['dispatch', 'Dispatch Agent'], ['weather', 'Weather Agent']],
+  property: [['rent', 'Rent Agent'], ['maint', 'Maintenance Agent'], ['leasing', 'Leasing Agent'], ['owner', 'Owner Desk Agent'], ['moveout', 'Move-out Agent'], ['comply', 'Compliance Agent']],
+  cars: [['collect', 'Collections Agent'], ['front', 'Reservations Agent'], ['verify', 'Verification Agent'], ['inspect', 'Inspection Agent'], ['fleet', 'Fleet Agent'], ['pricing', 'Pricing Agent']],
+};
+const WANTS: [V, Agent[], string[]][] = [['events', EV.slice(0, 7), ['collect', 'front']], ['property', PR.slice(0, 8), ['rent', 'maint']], ['cars', CA, ['verify', 'inspect']]];
 const LEVELS = [['suggest', 'Suggest only'], ['ask', 'Ask before acting'], ['auto', 'Autopilot']];
 const L = '<span data-lim>$250</span>';
 const BH: Record<string, [string, [string, string, string][]]> = {
@@ -71,7 +143,7 @@ const ROAD = [['1.0', 'Rent Hatch 1.0 · software', 'Live today', 'Bookings, pay
 const FAQS: [string, string][] = [
   ['What is AaaS?', 'Agents as a Service. Instead of software you operate, you get AI agents that do the work inside Rent Hatch, using the same data, rules and screens you already have. You can still do anything by hand.'],
   ['Will agents talk to my customers?', 'Only if you allow it, in your tone, during the hours you set. You can start every agent in “Suggest only” so nothing goes out without your approval.'],
-  ['Can an agent move money?', 'Only inside your limits: collecting deposits and balances that are already due. Refunds, discounts and write-offs above your limit always wait for you.'],
+  ['Can an agent move money?', 'Only inside your limits: collecting money that is already due, such as deposits, balances and rent. Refunds, discounts and write-offs above your limit always wait for you. In property management, owner payouts are always released by two people, never by an agent.'],
   ['What if an agent gets something wrong?', 'Every action is logged with the reason, can be undone, and you can take over any conversation with one tap.'],
   ['Is my data used to train other companies’ AI?', 'No. Your business data stays in your workspace and is only used to run your agents.'],
   ['When can I use it, and what does it cost?', 'Rent Hatch 2.0 rolls out agent by agent to early-access members first, starting with existing customers. Pricing is announced with the launch; early-access members get it first.'],
@@ -79,8 +151,8 @@ const FAQS: [string, string][] = [
 const arch = (c: string) => `<svg width="10" height="12" viewBox="12 9 24 28" aria-hidden="true" style="flex:none"><path d="${ARCH}" fill="${c}" /></svg>`;
 ---
 <Page
-  title="Rent Hatch 2.0 · AI agents for rental businesses (Agents as a Service)"
-  description="Rent Hatch 2.0 adds AI agents that answer leads, build quotes, chase payments, plan crews and report back, inside the rules you set. Early access, rolled out one agent at a time."
+  title="Rent Hatch 2.0 · AI agents for rental and property management businesses"
+  description="Rent Hatch 2.0 adds AI agents that answer leads, chase payments, send repairs, match the books and report back, inside the rules you set. For event rental and property management; car rental coming soon. Early access, one agent at a time."
   vertical="auto"
   nav="dark"
   active="agents"
@@ -94,25 +166,30 @@ const arch = (c: string) => `<svg width="10" height="12" viewBox="12 9 24 28" ar
       <div class="stack" style="flex:1 1 520px;min-width:0;gap:24px">
         <span class="chip rise" style="align-self:flex-start;white-space:normal;background:rgba(34,211,238,.12);color:#A5F3FC;border:1px solid rgba(34,211,238,.35)"><Fragment set:html={arch('#22D3EE')} />Rent Hatch 2.0 · Agents as a Service · early access</span>
         <h1 class="disp rise" style="--d:80ms;font-size:clamp(46px,6vw,88px)">Stop running software. <span class="ag-grad">Let agents run it for you.</span></h1>
-        <p class="rise" style="--d:160ms;margin:0;font-size:clamp(17px,1.6vw,20px);line-height:1.55;color:#A3ABB9;max-width:56ch">SaaS gives you screens to click. AaaS gives you a team of AI agents that answer leads, build quotes, chase payments, plan crews and report back, inside the rules you set.</p>
+        {VERTS.map(([v]) => <p class={`rise v-${v}`} style="--d:160ms;margin:0;font-size:clamp(17px,1.6vw,20px);line-height:1.55;color:#A3ABB9;max-width:56ch">{HERO_P[v]}</p>)}
+        <div class="rise biz" style="--d:200ms" role="group" aria-label="Show agents for">{VERTS.map(([v, t]) => <button type="button" class={`bizb bz-${v}`} data-set-vertical={v}>{t}</button>)}</div>
         <div class="rise btns" style="--d:240ms"><a href="#access" class="btn" style="background:#22D3EE;color:#07080B">Join 2.0 early access</a><a href="#compare" class="btn btn-ghost">SaaS vs AaaS →</a></div>
         <span class="rise" style="--d:300ms;font-size:13.5px;color:#8A93A3">Rent Hatch 1.0 runs today. 2.0 agents roll out one by one to early-access members.</span>
       </div>
-      <div class="rise orbit" style="--d:200ms" role="img" aria-label="Rent Hatch agents working around your business">
-        <span class="ag-core"><svg width="64" height="64" viewBox="0 0 48 48" aria-hidden="true"><path d={ARCH} fill="#07080B" /><path d="M12.5 36 21 32.6V13.3A11.5 11.5 0 0 0 12.5 21.5z" fill="#FFFFFF" fill-opacity=".35" /></svg></span>
-        <span class="ag-ring" style="width:300px;height:300px"></span><span class="ag-ring" style="width:440px;height:440px;animation-duration:60s;animation-direction:reverse"></span>
-        {ORBIT.map((o) => <span class="ag-node" style={`left:${o.x};top:${o.y};animation-delay:${o.d};border-color:${o.c}`}><Fragment set:html={arch(o.c)} />{o.t}</span>)}
-      </div>
+      {VERTS.map(([v]) => (
+        <div class={`rise orbit v-${v}`} style="--d:200ms" role="img" aria-label="Rent Hatch agents working around your business">
+          <span class="ag-core"><svg width="64" height="64" viewBox="0 0 48 48" aria-hidden="true"><path d={ARCH} fill="#07080B" /><path d="M12.5 36 21 32.6V13.3A11.5 11.5 0 0 0 12.5 21.5z" fill="#FFFFFF" fill-opacity=".35" /></svg></span>
+          <span class="ag-ring" style="width:300px;height:300px"></span><span class="ag-ring" style="width:440px;height:440px;animation-duration:60s;animation-direction:reverse"></span>
+          {ORBITS[v].map((o) => <span class="ag-node" style={`left:${o.x};top:${o.y};animation-delay:${o.d};border-color:${o.c}`}><Fragment set:html={arch(o.c)} />{o.t}</span>)}
+        </div>
+      ))}
     </div>
   </section>
 
   <!-- SAAS VS AAAS -->
-  <section id="compare" class="wrap sec" data-scope data-task="late">
-    <div class="rv head"><div class="stack" style="gap:16px;max-width:760px"><span class="eyebrow">SaaS vs AaaS</span><h2 class="h2">Same job. <span style="color:#0E7490">You stop doing it.</span></h2></div><p class="lede" style="max-width:420px">Pick a real rental moment and compare how it gets done.</p></div>
+  <div id="compare" style="scroll-margin-top:76px">
+  {TASK_SETS.map(([v, tasks]) => (
+  <section class={`wrap sec v-${v}`} data-scope>
+    <div class="rv head"><div class="stack" style="gap:16px;max-width:760px"><span class="eyebrow">SaaS vs AaaS</span><h2 class="h2">Same job. <span style="color:#0E7490">You stop doing it.</span></h2></div><p class="lede" style="max-width:420px">{v === 'property' ? 'Pick a real property management moment' : 'Pick a real rental moment'} and compare how it gets done.</p></div>
     <div class="seg rv light-seg" role="radiogroup" aria-label="Pick a task" data-choice="task" style="align-self:flex-start">
-      {Object.entries(TASKS).map(([id, t], i) => <button type="button" class="segb" role="radio" aria-checked={i === 0 ? 'true' : 'false'} data-value={id}>{t[0]}</button>)}
+      {Object.entries(tasks).map(([id, t], i) => <button type="button" class="segb" role="radio" aria-checked={i === 0 ? 'true' : 'false'} data-value={id}>{t[0]}</button>)}
     </div>
-    {Object.entries(TASKS).map(([id, t], i) => (
+    {Object.entries(tasks).map(([id, t], i) => (
       <div class="cmp" data-when={`task:${id}`} hidden={i !== 0}>
         <div class="mock cmp-a">
           <div class="between"><span class="chip" style="background:#EEF0F3;color:#3F4754">SaaS · you operate it</span><span style="font-size:13px;color:#A31F25">{t[2]}</span></div>
@@ -129,19 +206,22 @@ const arch = (c: string) => `<svg width="10" height="12" viewBox="12 9 24 28" ar
     ))}
     <div class="rv card" style="overflow-x:auto" tabindex="0" role="region" aria-label="Software versus agents, compared">
       <table class="vs"><thead><tr><th scope="col"><span class="sr-only">Aspect</span></th><th scope="col">SaaS (software as a service)</th><th scope="col" class="vs-b">AaaS (agents as a service)</th></tr></thead>
-        <tbody>{ROWS.map(([k, a, b]) => <tr><th scope="row">{k}</th><td>{a}</td><td class="vs-b">{b}</td></tr>)}</tbody></table>
+        <tbody>{ROWS.map(([k, a, b]) => <tr><th scope="row">{v === 'property' && k === 'After-hours leads' ? 'After-hours messages' : k}</th><td>{v === 'property' && k === 'After-hours leads' ? 'Tenant and owner messages wait until morning' : a}</td><td class="vs-b">{v === 'property' && k === 'After-hours leads' ? 'Answered in minutes' : b}</td></tr>)}</tbody></table>
     </div>
   </section>
+  ))}
+  </div>
 
   <!-- AGENT ROSTER -->
-  <section id="agents" class="roster-sec" data-scope data-vert="events">
+  <section id="agents" class="roster-sec">
     <div class="wrap stack" style="gap:32px">
       <div class="rv head"><div class="stack" style="gap:16px;max-width:760px"><span class="eyebrow" style="color:#8A93A3">Meet the team · Rent Hatch 2.0</span><h2 class="h2">Every feature in Rent Hatch, <span class="ag-grad">run by an agent.</span></h2></div>
-        <div class="seg vert-seg" role="radiogroup" aria-label="Business type" data-choice="vert"><button type="button" class="segb" role="radio" aria-checked="true" data-value="events">Event rental</button><button type="button" class="segb" role="radio" aria-checked="false" data-value="cars">Car rental</button></div>
+        <div class="biz" role="group" aria-label="Show agents for">{VERTS.map(([v, t]) => <button type="button" class={`bizb bz-${v}`} data-set-vertical={v}>{t}</button>)}</div>
       </div>
-      {[['events', EV], ['cars', CA]].map(([v, list]) => (
-        <div class="roster" data-when={`vert:${v}`} hidden={v !== 'events'}>
-          {(list as Agent[]).map(([, n, mod, says, does, ask, c, icon], i) => (
+      {ROSTERS.map(([v, list]) => (
+        <div class={`roster v-${v}`}>
+          {v === 'cars' && <p class="soon-note">Car rental is coming soon. These agents arrive with it.</p>}
+          {list.map(([, n, mod, says, does, ask, c, icon], i) => (
             <button type="button" class="ag-card" aria-pressed={i === 0 ? 'true' : 'false'} style={`--c:${c};animation-delay:${i * 50}ms`}>
               <span class="between" style="width:100%"><span class="ag-ic" style={`background:${c}`}><svg width="26" height="26" viewBox="0 0 24 24" aria-hidden="true"><path d={icon} fill="none" stroke="#07080B" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" /></svg></span><span style="font-size:11.5px;color:#8A93A3">replaces · {mod}</span></span>
               <strong style="font:800 22px var(--font-display)">{n}</strong>
@@ -156,12 +236,13 @@ const arch = (c: string) => `<svg width="10" height="12" viewBox="12 9 24 28" ar
   </section>
 
   <!-- WATCH IT WORK -->
-  <section class="wrap sec watch" data-feed>
-    <div class="rv stack" style="flex:1 1 380px;min-width:0;gap:18px"><span class="eyebrow">Watch it work</span><h2 class="h2">A booking made while you slept</h2><p class="lede">One enquiry at 9 PM, four agents and one decision left for you in the morning.</p><button type="button" class="btn btn-line" data-replay style="align-self:flex-start">↺ Replay</button></div>
+  {STORIES.map(([v, h, lede, story]) => (
+  <section class={`wrap sec watch v-${v}`} data-feed>
+    <div class="rv stack" style="flex:1 1 380px;min-width:0;gap:18px"><span class="eyebrow">Watch it work</span><h2 class="h2">{h}</h2><p class="lede">{lede}</p><button type="button" class="btn btn-line" data-replay style="align-self:flex-start">↺ Replay</button></div>
     <div class="rv feed">
       <div class="between" style="color:#8A93A3;font-size:13px;padding:0 4px 6px"><span>Agent activity · example</span><span style="display:inline-flex;align-items:center;gap:6px;color:#A5F3FC"><Fragment set:html={arch('#22D3EE')} /><span data-run>done · 1 decision for you</span></span></div>
       <ol class="feed-list" aria-live="polite">
-        {STORY.map(([when, who, t, kind, wc, approve]) => (
+        {story.map(([when, who, t, kind, wc, approve]) => (
           <li class:list={['fitem', kind]}>
             <span class="when">{when}</span>
             <span class="stack" style="gap:3px;flex:1"><strong style={`font-size:13px;color:${wc}`}>{who}</strong><span style="font-size:14.5px;line-height:1.45">{t}</span>{approve && <span style="display:flex;gap:8px;margin-top:6px"><span class="chip" style="background:#D4FF3A;color:#07080B;font-size:12.5px;padding:6px 12px">Approve</span><span class="chip" style="border:1px solid #2E3442;color:#fff;font-size:12.5px;padding:6px 12px">Edit</span></span>}</span>
@@ -170,13 +251,14 @@ const arch = (c: string) => `<svg width="10" height="12" viewBox="12 9 24 28" ar
       </ol>
     </div>
   </section>
+  ))}
 
   <!-- AUTONOMY -->
   <section class="wrap sec" data-scope data-lvl="ask" data-auto>
     <div class="rv stack" style="gap:16px;max-width:760px"><span class="eyebrow">You stay in charge</span><h2 class="h2">Decide how much each agent can do on its own</h2></div>
     <div class="cmp">
       <div class="card rv stack" style="flex:1 1 420px;min-width:0;padding:clamp(22px,3vw,34px);gap:18px">
-        <label class="stack lab">Agent<select data-agent class="sel">{AUTO_AGENTS.map(([id, n]) => <option value={id}>{n}</option>)}</select></label>
+        {VERTS.map(([v]) => <label class={`stack lab v-${v}`}>Agent<select data-agent class="sel">{AUTO_SETS[v].map(([id, n]) => <option value={id}>{n}</option>)}</select></label>)}
         <div class="stack" style="gap:8px"><span class="lab" id="lvl-l">Autonomy</span><div class="seg light-seg" role="radiogroup" aria-labelledby="lvl-l" data-choice="lvl">{LEVELS.map(([id, n]) => <button type="button" class="segb" role="radio" aria-checked={id === 'ask' ? 'true' : 'false'} data-value={id}>{n}</button>)}</div></div>
         <div class="stack" style="gap:6px"><div class="between" style="font-size:15px"><label for="ag-lim">Spending or refund limit per action</label><strong data-lim>$250</strong></div><input id="ag-lim" type="range" min="0" max="1000" step="25" value="250" style="width:100%;height:28px;accent-color:#0E7490" /></div>
         <label class="quiet">Quiet hours (no customer messages 9 PM – 8 AM)<input type="checkbox" checked data-quiet style="width:18px;height:18px;accent-color:#0E7490" /></label>
@@ -215,8 +297,8 @@ const arch = (c: string) => `<svg width="10" height="12" viewBox="12 9 24 28" ar
           <span style="font-size:14.5px;color:#A3ABB9;line-height:1.5">Existing customers get agents first. Pick the ones you want to try.</span>
           <label for="ag-mail" class="dl">Work email</label><input id="ag-mail" name="email" class="input" type="email" required autocomplete="email" placeholder="you@yourbusiness.com" />
           <span class="dl" id="want-l">Agents you want first</span>
-          <input type="hidden" name="agents" value="Collections, Front Desk" data-wants-out />
-          <div class="wants" role="group" aria-labelledby="want-l">{EV.slice(0, 7).map(([id, n]) => <button type="button" class="chip want" aria-pressed={id === 'collect' || id === 'front' ? 'true' : 'false'} data-want={n.replace(' Agent', '')}>{n.replace(' Agent', '')}</button>)}</div>
+          <input type="hidden" name="agents" value="" data-wants-out />
+          {WANTS.map(([v, list, on]) => <div class={`wants v-${v}`} role="group" aria-labelledby="want-l">{list.map(([id, n]) => <button type="button" class="chip want" aria-pressed={on.includes(id) ? 'true' : 'false'} data-want={n.replace(' Agent', '')}>{n.replace(' Agent', '')}</button>)}</div>)}
           <button type="submit" class="btn" style="background:#22D3EE;color:#07080B;margin-top:6px">Request early access</button>
         </Form>
         <div class="done" data-success tabindex="-1"><span class="tick">✓</span><strong style="font:800 26px var(--font-display)">You're on the 2.0 list</strong><span style="color:#A3ABB9;line-height:1.5">We'll switch on the agents you picked for you first and walk you through the guardrails.</span></div>
@@ -239,8 +321,7 @@ const arch = (c: string) => `<svg width="10" height="12" viewBox="12 9 24 28" ar
   }));
 
   // Feed: plays one line every 1.3 s once on screen; everything shows without JS or with reduced motion.
-  const feed = document.querySelector<HTMLElement>('[data-feed]');
-  if (feed && !matchMedia('(prefers-reduced-motion: reduce)').matches) {
+  if (!matchMedia('(prefers-reduced-motion: reduce)').matches) document.querySelectorAll<HTMLElement>('[data-feed]').forEach((feed) => {
     const items = [...feed.querySelectorAll<HTMLElement>('.fitem')];
     const run = feed.querySelector<HTMLElement>('[data-run]')!;
     let n = 0, iv = 0;
@@ -252,15 +333,15 @@ const arch = (c: string) => `<svg width="10" height="12" viewBox="12 9 24 28" ar
     n = 0; show();
     new IntersectionObserver((en, io) => { if (en[0]!.isIntersecting) { play(); io.disconnect(); } }, { threshold: .3 }).observe(feed);
     feed.querySelector('[data-replay]')!.addEventListener('click', play);
-  }
+  });
 
-  // Autonomy controls.
+  // Autonomy controls (one agent list per business; the visible one counts).
   const auto = document.querySelector<HTMLElement>('[data-auto]');
   if (auto) {
-    const sel = auto.querySelector<HTMLSelectElement>('[data-agent]')!;
     const lim = auto.querySelector<HTMLInputElement>('#ag-lim')!;
     const quiet = auto.querySelector<HTMLInputElement>('[data-quiet]')!;
     const sync = () => {
+      const sel = [...auto.querySelectorAll<HTMLSelectElement>('[data-agent]')].find((s) => s.offsetParent) ?? auto.querySelector<HTMLSelectElement>('[data-agent]')!;
       auto.querySelector('[data-cur]')!.textContent = sel.selectedOptions[0]!.text;
       auto.querySelector('[data-cur-lvl]')!.textContent = auto.querySelector(`[data-choice="lvl"] [data-value="${auto.dataset.lvl}"]`)!.textContent;
       auto.querySelectorAll('[data-lim]').forEach((s) => { s.textContent = `$${lim.value}`; });
@@ -269,16 +350,29 @@ const arch = (c: string) => `<svg width="10" height="12" viewBox="12 9 24 28" ar
     auto.addEventListener('input', sync);
     auto.addEventListener('change', sync);
     auto.addEventListener('rh:choice', sync);
+    document.addEventListener('click', (e) => { if ((e.target as Element).closest('[data-set-vertical]')) requestAnimationFrame(sync); });
+    sync();
   }
 
-  // Early-access agent picks feed one hidden field.
+  // Early-access agent picks feed one hidden field (only the visible business's picks count).
   const form = document.getElementById('agents-access');
-  form?.addEventListener('click', (e) => {
-    const b = (e.target as Element).closest<HTMLButtonElement>('[data-want]');
-    if (!b) return;
-    b.setAttribute('aria-pressed', String(b.getAttribute('aria-pressed') !== 'true'));
-    form.querySelector<HTMLInputElement>('[data-wants-out]')!.value = [...form.querySelectorAll<HTMLElement>('[data-want][aria-pressed="true"]')].map((x) => x.dataset.want).join(', ');
-  });
+  if (form) {
+    const out = form.querySelector<HTMLInputElement>('[data-wants-out]')!;
+    const fill = () => { out.value = [...form.querySelectorAll<HTMLElement>('[data-want][aria-pressed="true"]')].filter((x) => x.offsetParent).map((x) => x.dataset.want).join(', '); };
+    form.addEventListener('click', (e) => {
+      const b = (e.target as Element).closest<HTMLButtonElement>('[data-want]');
+      if (b) b.setAttribute('aria-pressed', String(b.getAttribute('aria-pressed') !== 'true'));
+      fill();
+    });
+    form.addEventListener('submit', fill, true);
+    document.addEventListener('click', (e) => { if ((e.target as Element).closest('[data-set-vertical]')) requestAnimationFrame(fill); });
+    fill();
+  }
+
+  // The business switcher shows which business is on.
+  const markBiz = () => document.querySelectorAll<HTMLElement>('.bizb').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.setVertical === (document.documentElement.dataset.v || 'events'))));
+  document.addEventListener('click', (e) => { if ((e.target as Element).closest('[data-set-vertical]')) requestAnimationFrame(markBiz); });
+  markBiz();
 </script>
 
 <style>
@@ -315,9 +409,12 @@ const arch = (c: string) => `<svg width="10" height="12" viewBox="12 9 24 28" ar
   .vs thead .vs-b { color: #07080B; background: #CFFAFE; border-bottom-color: #A5F3FC; }
   .vs tbody .vs-b { background: #F0FDFF; border-bottom-color: #CFFAFE; font-weight: 600; color: #10131A; }
   .roster-sec { background: #07080B; color: #fff; padding: 110px 0; margin-top: 90px; scroll-margin-top: 76px; }
-  .vert-seg .segb { height: 44px; background: transparent; color: #C9CED8; }
-  .vert-seg .segb[aria-checked="true"] { background: #D4FF3A; color: #07080B; }
-  .vert-seg .segb[data-value="cars"][aria-checked="true"] { background: #C9B4FF; }
+  .biz { display: flex; flex-wrap: wrap; gap: 6px; padding: 5px; border-radius: 999px; background: #11141B; border: 1px solid #1C2733; align-self: flex-start; }
+  .bizb { min-height: 44px; padding: 0 18px; border-radius: 999px; border: 0; background: transparent; color: #C9CED8; font: 650 14.5px var(--font-ui); cursor: pointer; }
+  .bizb[aria-pressed="true"].bz-events { background: #D4FF3A; color: #07080B; }
+  .bizb[aria-pressed="true"].bz-property { background: #7FE3BE; color: #06231A; }
+  .bizb[aria-pressed="true"].bz-cars { background: #C9B4FF; color: #1A1036; }
+  .soon-note { grid-column: 1 / -1; margin: 0; padding: 14px 18px; border-radius: 16px; background: rgba(201, 180, 255, .1); border: 1px solid rgba(201, 180, 255, .3); color: #E4DAFF; font-size: 15px; }
   .roster { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 340px), 1fr)); gap: 16px; }
   .ag-card { display: flex; flex-direction: column; align-items: flex-start; gap: 12px; padding: 24px; border-radius: 24px; border: 1.5px solid #1C2733; background: #0B0E13; text-align: left; cursor: pointer; font: inherit; color: #fff; transition: transform .25s var(--ease-out), border-color .25s, background-color .25s; animation: rise .45s both; }
   .ag-card:hover { transform: translateY(-4px); }

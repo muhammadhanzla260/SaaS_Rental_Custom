@@ -174,7 +174,7 @@ const VERTS: [string, string, string, string, string, string, boolean][] = [
   ['Car & vehicle rental', 'Cars, vans, trucks · coming soon', IC.car, `${SITE}/cars`, '#F1EAFE', '#5B2DB0', false],
   ['Property management', 'Homes you manage for other owners', IC.home, HOME, '#E6F4EE', '#0F6B4F', true],
 ];
-const MOB: [string, string][] = [['Rent & payments', P('#tour')], ['Trust accounting', P('#tour')], ['Owner payouts', P('#tour')], ['Portals', P('#portals')], ['Pricing', P('#pricing')], ['FAQ', P('#faq')], ['Early access', ACCESS], ['Switch to event rental', `${SITE}/events`], ['Car rental · coming soon', `${SITE}/cars`], ['Log in', SIGN_IN]];
+const MOB: [string, string][] = [['Rent & payments', P('#tour')], ['Trust accounting', P('#tour')], ['Owner payouts', P('#tour')], ['Portals', P('#portals')], ['AI agents · 2.0', `${SITE}/agents`], ['Pricing', `${SITE}/pricing`], ['FAQ', P('#faq')], ['Early access', ACCESS], ['Switch to event rental', `${SITE}/events`], ['Car rental · coming soon', `${SITE}/cars`], ['Log in', SIGN_IN]];
 const chev = <svg width="12" height="12" viewBox="0 0 12 12" aria-hidden="true"><path d="M2.5 4.5 6 8l3.5-3.5" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" /></svg>;
 
 function Nav() {
@@ -220,7 +220,8 @@ function Nav() {
               {open === k && <div id={`pn-${k}`} className="pn-pop" style={{ left: 0, right: 0, marginInline: 'auto', width: 'min(980px, calc(100vw - 32px))' }}><div className="pn-grid" style={{ ['--cols' as string]: cols }}>{items(list as typeof PROD)}</div></div>}
             </div>
           ))}
-          <a href={P('#pricing')} className="pn-link">Pricing</a>
+          <a href={`${SITE}/agents`} className="pn-link">Agents<span className="pn-ai">AI · 2.0</span></a>
+          <a href={`${SITE}/pricing`} className="pn-link">Pricing</a>
           <a href={P('#faq')} className="pn-link">FAQ</a>
         </nav>
         <div className="pn-acts">
@@ -258,7 +259,7 @@ function Footer() {
             <p style={{ margin: 0, fontSize: 15, lineHeight: 1.6, color: '#A3ABB9' }}>Property management software for managers who look after other people’s homes and money.</p>
           </div>
           <nav aria-label="Footer" className="pf-cols">
-            {col('Product', [['Rent & payments', P('#tour')], ['Trust accounting', P('#tour')], ['Owner payouts', P('#tour')], ['Maintenance', P('#tour')], ['Leasing & e-signing', P('#tour')], ['Owner & tenant portals', P('#portals')], ['Inspections', P('#safety')], ['Pricing', P('#pricing')]])}
+            {col('Product', [['Rent & payments', P('#tour')], ['Trust accounting', P('#tour')], ['Owner payouts', P('#tour')], ['Maintenance', P('#tour')], ['Leasing & e-signing', P('#tour')], ['Owner & tenant portals', P('#portals')], ['Inspections', P('#safety')], ['AI agents · 2.0', `${SITE}/agents`], ['Pricing', `${SITE}/pricing`]])}
             {col('Who it’s for', [['Single-family homes', P('#made')], ['Small apartment buildings', P('#made')], ['Brokerages with trust accounts', P('#made')], ['Owner-managers growing a portfolio', P('#made')], ['FAQ', P('#faq')], ['Rent event gear instead? →', `${SITE}/events`, '#D4FF3A'], ['Car rental · coming soon →', `${SITE}/cars`, '#C9B4FF']])}
             {col('Resources', [['Help center', `${SITE}/help`], ['Blog', `${SITE}/blog`], ['Security', `${SITE}/security`], ['Integrations', `${SITE}/integrations`]])}
             {col('Company', [['About', `${SITE}/about`], ['Changelog', `${SITE}/changelog`], ['Careers', `${SITE}/careers`], ['Contact sales', CONTACT]])}
@@ -524,7 +525,7 @@ export function PropertyHome({ children }: { children?: ReactNode }) {
         <section id="pricing" className="dk" style={{ background: '#0B0D12', color: '#fff', padding: 'clamp(64px, 8vw, 104px) 0', scrollMarginTop: 76 }}>
           <div className="wrap" style={{ display: 'flex', flexWrap: 'wrap', gap: 32, alignItems: 'center', justifyContent: 'space-between' }}>
             <h2 className="h2" style={{ flex: '1 1 520px' }}>Pricing that grows with<br />your doors. <span className="v">Early access is open.</span></h2>
-            <div style={{ display: 'flex', flexWrap: 'wrap', gap: 12 }}><a href={ACCESS} className="btn btn-volt">Get early access</a><a href={CONTACT} className="btn btn-ghost">Talk to us</a></div>
+            <div style={{ display: 'flex', flexWrap: 'wrap', gap: 12 }}><a href={`${SITE}/pricing`} className="btn btn-volt">See property pricing</a><a href={ACCESS} className="btn btn-ghost">Get early access</a></div>
           </div>
         </section>
 

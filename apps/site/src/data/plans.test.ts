@@ -49,3 +49,30 @@ describe('configured prices', () => {
     expect(normalizeSitePricing({ plans: [{ id: 'grow', y: { pay: -5 } }] }).plans[1]!.y.pay).toBe(69);
   });
 });
+
+describe('property and car rental pricing', () => {
+  it('an old saved config (events only) keeps the property and car defaults', () => {
+    const c = normalizeSitePricing({ plans: [{ id: 'grow', y: { pay: 59, was: null } }] });
+    expect(c.property.status).toBe('early');
+    expect(c.cars.status).toBe('soon');
+    expect(c.property.plans.map((p) => p.id)).toEqual(['essentials', 'growth', 'portfolio']);
+  });
+  it('reads a saved property config and ignores unknown plans and bad values', () => {
+    const c = normalizeSitePricing({
+      property: {
+        status: 'live', headline: 'Per door',
+        plans: [{ id: 'growth', unit: '/unit/mo', y: { pay: 3, was: 4 }, features: ['A', '', 'B', 7] }, { id: 'nope', name: 'X' }],
+      },
+      cars: { status: 'bogus' },
+    });
+    expect(c.property.status).toBe('live');
+    expect(priceText(c, 'vp.property.headline')).toBe('Per door');
+    expect(priceText(c, 'vp.property.growth.y')).toBe('$3');
+    expect(priceText(c, 'vp.property.growth.y.was')).toBe('$4');
+    expect(priceText(c, 'vp.property.growth.unit')).toBe('/unit/mo');
+    expect(c.property.plans.find((p) => p.id === 'growth')!.features).toEqual(['A', 'B']);
+    expect(priceText(c, 'vp.property.portfolio.y')).toMatch(/^From /);
+    expect(c.property.plans).toHaveLength(3);
+    expect(c.cars.status).toBe('soon');
+  });
+});

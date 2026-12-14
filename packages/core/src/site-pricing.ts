@@ -27,6 +27,29 @@ export type SitePlan = {
   m: SitePrice;
 };
 export type SiteAddon = { id: SiteAddonId; name: string; what: string; on: string; unit: 'mo' | 'user' | 'location'; y: SitePrice; m: SitePrice };
+/**
+ * Property management and car rental pricing (edited in the same console, one tab per business).
+ * status: 'live' shows the prices; 'early' shows the plans without amounts (early access, priced on a call);
+ * 'soon' shows a coming-soon panel instead of plans.
+ */
+export type SiteVerticalId = 'property' | 'cars';
+export type SiteVerticalStatus = 'live' | 'early' | 'soon';
+export type SiteVPlan = {
+  id: string;
+  name: string;
+  who: string;
+  /** Text after the amount, e.g. "/door/mo" or "/vehicle/mo". */
+  unit: string;
+  /** Small print under the price, e.g. "Minimum 25 doors". */
+  note: string;
+  popular: boolean;
+  from: boolean;
+  features: string[];
+  y: SitePrice;
+  m: SitePrice;
+};
+export type SiteVPricing = { status: SiteVerticalStatus; headline: string; intro: string; plans: SiteVPlan[] };
+
 export type SitePricing = {
   /** Badge on the Yearly toggle, e.g. "Save 20%". Empty hides it. */
   yearlyBadge: string;
@@ -34,10 +57,40 @@ export type SitePricing = {
   offerLabel: string;
   plans: SitePlan[];
   addons: SiteAddon[];
+  property: SiteVPricing;
+  cars: SiteVPricing;
   updatedAt: string | null;
 };
 
 const P = (pay: number, was: number | null = null): SitePrice => ({ pay, was });
+const vp = (id: string, name: string, who: string, unit: string, note: string, features: string[], y: SitePrice, m: SitePrice, popular = false, from = false): SiteVPlan =>
+  ({ id, name, who, unit, note, popular, from, features, y, m });
+
+/** Fixed plan ids per business; the console edits names, text and prices, not the ids. */
+export const SITE_VPLAN_IDS: Record<SiteVerticalId, string[]> = { property: ['essentials', 'growth', 'portfolio'], cars: ['start', 'fleet', 'enterprise'] };
+export const SITE_VFEATURES_MAX = 8;
+
+/** Defaults until the owner sets them in the console. Property amounts are placeholders, hidden while status is 'early'. */
+export const DEFAULT_PROPERTY_PRICING: SiteVPricing = {
+  status: 'early',
+  headline: 'Pricing that grows with your doors.',
+  intro: 'Priced per door you manage. Early-access members get their price on a short call, set up with them.',
+  plans: [
+    vp('essentials', 'Essentials', 'Owner-managers and small portfolios', '/door/mo', '', ['Rent billing and online payments', 'Owner and tenant portals', 'Work orders with vendor job links', 'Trust account matched to the bank', 'Owner statements'], P(1.5), P(2)),
+    vp('growth', 'Growth', 'Growing management companies', '/door/mo', '', ['Everything in Essentials', 'Leasing, screening and e-signing', 'Owner payouts with two-person release', 'Move-out inspections and deposit letters', 'Approval limits per owner'], P(2.5), P(3), true),
+    vp('portfolio', 'Portfolio', 'Brokerages with large trust accounts', '/door/mo', 'Priced on a call', ['Everything in Growth', 'Several trust accounts and entities', 'Custom approval rules', 'Help moving from your old system', 'Named support contact'], P(2), P(2), false, true),
+  ],
+};
+export const DEFAULT_CARS_PRICING: SiteVPricing = {
+  status: 'soon',
+  headline: 'Car rental pricing arrives with car rental.',
+  intro: 'Car and vehicle rental is coming soon. Get notified and you will see the plans first.',
+  plans: [
+    vp('start', 'Start', 'Small fleets', '/vehicle/mo', '', ['Fleet calendar', 'Licence and ID checks', 'Pickup and return inspections', 'Deposit holds'], P(5), P(6)),
+    vp('fleet', 'Fleet', 'Growing fleets with several locations', '/vehicle/mo', '', ['Everything in Start', 'Mileage, fuel and extras charged at return', 'Maintenance by mileage', 'Several locations'], P(4), P(5), true),
+    vp('enterprise', 'Enterprise', 'Large fleets and franchises', '/vehicle/mo', 'Priced on a call', ['Everything in Fleet', 'Single sign-on', 'Custom integrations', 'Named support contact'], P(3), P(3), false, true),
+  ],
+};
 
 export const DEFAULT_SITE_PRICING: SitePricing = {
   yearlyBadge: 'Save up to 20%',
@@ -55,6 +108,8 @@ export const DEFAULT_SITE_PRICING: SitePricing = {
     { id: 'del', name: 'Deliveries', what: 'Route planning, live crew GPS, “crew on the way” texts and map links', on: 'All plans', unit: 'mo', y: P(9), m: P(9) },
     { id: 'loc', name: 'Extra Location', what: 'Separate stock, availability and pickup point per location', on: 'Scale', unit: 'location', y: P(29), m: P(37) },
   ],
+  property: DEFAULT_PROPERTY_PRICING,
+  cars: DEFAULT_CARS_PRICING,
   updatedAt: null,
 };
 
@@ -73,6 +128,26 @@ const price = (v: unknown, d: SitePrice): SitePrice => {
   const was = numOrNull(v.was, d.was);
   return { pay, was: was !== null && was > pay ? was : null };
 };
+
+const STATUSES: SiteVerticalStatus[] = ['live', 'early', 'soon'];
+/** One business's pricing from untrusted JSON: unknown fields fall back to the defaults, plan ids stay fixed. */
+export function normalizeVPricing(raw: unknown, d: SiteVPricing): SiteVPricing {
+  if (!isObj(raw)) return d;
+  const list = Array.isArray(raw.plans) ? raw.plans : [];
+  return {
+    status: STATUSES.includes(raw.status as SiteVerticalStatus) ? (raw.status as SiteVerticalStatus) : d.status,
+    headline: str(raw.headline, d.headline, 120),
+    intro: str(raw.intro, d.intro, 400),
+    plans: d.plans.map((dp) => {
+      const r = (list.find((x) => isObj(x) && x.id === dp.id) as Record<string, unknown> | undefined) ?? {};
+      const feats = Array.isArray(r.features) ? r.features.filter((f): f is string => typeof f === 'string' && f.trim() !== '').map((f) => f.slice(0, 120)).slice(0, SITE_VFEATURES_MAX) : dp.features;
+      return {
+        id: dp.id, name: str(r.name, dp.name, 40), who: str(r.who, dp.who), unit: str(r.unit, dp.unit, 30), note: str(r.note, dp.note, 80),
+        popular: bool(r.popular, dp.popular), from: bool(r.from, dp.from), features: feats, y: price(r.y, dp.y), m: price(r.m, dp.m),
+      };
+    }),
+  };
+}
 
 /** Any JSON in, a complete SitePricing out: unknown or bad fields fall back to the defaults, ids stay fixed. */
 export function normalizeSitePricing(raw: unknown): SitePricing {
@@ -96,6 +171,8 @@ export function normalizeSitePricing(raw: unknown): SitePricing {
       const r = byId(raw.addons, da.id) ?? {};
       return { id: da.id, name: str(r.name, da.name, 60), what: str(r.what, da.what), on: str(r.on, da.on, 60), unit: da.unit, y: price(r.y, da.y), m: price(r.m, da.m) };
     }),
+    property: normalizeVPricing(raw.property, d.property),
+    cars: normalizeVPricing(raw.cars, d.cars),
     updatedAt: typeof raw.updatedAt === 'string' ? raw.updatedAt : null,
   };
 }

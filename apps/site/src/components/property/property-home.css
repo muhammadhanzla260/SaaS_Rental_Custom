@@ -62,6 +62,7 @@
 .ph .pn-home { display: inline-flex; align-items: center; gap: 10px; flex: none; font: 800 22px var(--disp); letter-spacing: -.03em; white-space: nowrap; }
 .ph .pn-chip { display: inline-flex; align-items: center; gap: 8px; height: 32px; padding: 0 10px 0 8px; border-radius: 999px; border: none; cursor: pointer; font: 700 12.5px var(--ui); background: #0F6B4F; color: #fff; white-space: nowrap; }
 .ph .pn-link { display: inline-flex; align-items: center; gap: 6px; height: 40px; padding: 0 12px; border-radius: 10px; border: none; background: none; font: 550 15px var(--ui); color: #C9CED8; cursor: pointer; }
+.ph .pn-ai { font: 800 10px var(--ui); letter-spacing: .06em; padding: 3px 7px; border-radius: 999px; background: linear-gradient(90deg, #D4FF3A, #22D3EE); color: #07080B; }
 .ph .pn-link:hover, .ph .pn-link[aria-expanded="true"] { background: rgba(255, 255, 255, .08); color: #fff; }
 .ph .pn-menu { display: flex; align-items: center; gap: 2px; margin-left: 6px; flex: 1; }
 .ph .pn-acts { display: flex; align-items: center; gap: 8px; }
