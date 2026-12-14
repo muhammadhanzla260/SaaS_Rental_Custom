@@ -1,5 +1,6 @@
 'use client';
 
+import { PROPERTY_CHOICE } from '@/components/auth/property-choice';
 import { useRouter } from 'next/navigation';
 import { ArrowRight } from 'lucide-react';
 import { useEffect, useState, useTransition, type FormEvent } from 'react';
@@ -93,6 +94,10 @@ export function BusinessForm({ copy, domain, vertical: initial, signedIn, choose
               </label>
             ))}
           </div>
+          <a href={PROPERTY_CHOICE.href} className="mt-2 flex min-h-11 flex-col rounded-xl border-[1.5px] border-line px-4 py-3 transition-colors hover:border-fg" data-testid="business-property">
+            <span className="font-semibold text-fg">{PROPERTY_CHOICE.label} →</span>
+            <span className="text-sm text-fg-2">{PROPERTY_CHOICE.sub}</span>
+          </a>
           {errors.rents && <p id="business-rents-error" className="mt-1.5 text-xs font-medium text-danger" role="alert">{errors.rents}</p>}
         </fieldset>
       )}

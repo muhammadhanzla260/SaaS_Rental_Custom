@@ -28,6 +28,8 @@ const cats = [
 <style>
   .cb { position: fixed; left: 50%; bottom: 16px; transform: translateX(-50%); z-index: 60; width: min(760px, calc(100% - 32px)); background: #0B0D12; color: #EEF0F4; border: 1px solid #232835; border-radius: 22px; padding: 20px 22px; box-shadow: 0 30px 60px -20px rgba(0, 0, 0, .6); display: flex; flex-direction: column; gap: 14px; animation: cbin .45s var(--ease-out) both; }
   .cb[hidden] { display: none; }
+  @media (min-width: 760px) { .cb { left: 16px; transform: none; width: min(420px, calc(100% - 32px)); animation-name: cbin-corner; } }
+  @keyframes cbin-corner { from { opacity: 0; transform: translateY(16px); } to { opacity: 1; transform: none; } }
   @keyframes cbin { from { opacity: 0; transform: translate(-50%, 20px); } to { opacity: 1; transform: translateX(-50%); } }
   .cb :focus-visible { outline-color: #D4FF3A; }
   .cb-top { display: flex; flex-wrap: wrap; gap: 14px; align-items: center; justify-content: space-between; }

@@ -83,7 +83,7 @@ export const CONSOLE_NAV: NavGroup[] = [
       { id: 'orgs', label: 'Organizations', icon: 'orgs', href: '' },
       { id: 'activity', label: 'Activity', icon: 'activity', href: '/activity' },
       { id: 'audit', label: 'Audit log', icon: 'audit', href: '/audit' },
-      { id: 'plans', label: 'Plans & pricing', icon: 'plans', phase: 6 },
+      { id: 'plans', label: 'Plans & pricing', icon: 'plans', href: '/pricing' },
       { id: 'users', label: 'Users', icon: 'users', phase: 6 },
     ],
   },

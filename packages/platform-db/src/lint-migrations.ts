@@ -12,7 +12,7 @@ import { readdirSync, readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 
 // Tables with no workspace: RLS on with no policy, reached only through definer functions (see POLICY_EXEMPT).
-const LOGIN_TABLES = new Set(['two_factors', 'webhook_events', 'auth_throttle', 'activity_events']);
+const LOGIN_TABLES = new Set(['two_factors', 'webhook_events', 'auth_throttle', 'activity_events', 'site_pricing', 'site_pricing_history']);
 
 export type LintOptions = {
   /** Migrations numbered below this are not checked (written before the rules, or generated). */

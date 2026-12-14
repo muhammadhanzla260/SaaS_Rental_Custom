@@ -2,11 +2,11 @@
 import Logo from './Logo.astro';
 import NewsletterForm from './NewsletterForm.astro';
 import { getCollection } from 'astro:content';
-import { APP_URL, NAV, SOCIAL, type Vertical } from '~/lib/site';
+import { APP_URL, NAV, SOCIAL, NAV_KEYS, type NavKey } from '~/lib/site';
 
-interface Props { vertical: Vertical | 'auto' }
+interface Props { vertical: NavKey | 'auto' }
 const { vertical } = Astro.props;
-const variants: Vertical[] = vertical === 'auto' ? ['events', 'cars'] : [vertical];
+const variants: NavKey[] = vertical === 'auto' ? NAV_KEYS : [vertical];
 const year = new Date().getFullYear();
 // The Customers page stays out of the menus until a story is approved.
 const hasStories = (await getCollection('stories', (s) => s.data.approved)).length > 0;
@@ -14,13 +14,12 @@ const hasStories = (await getCollection('stories', (s) => s.data.approved)).leng
 {variants.map((v) => {
   const n = NAV[v];
   const f = n.footer;
-  const pricing = v === 'cars' ? '/cars#pricing' : '/events#pricing';
   return (
     <footer class:list={['rh-foot', vertical === 'auto' && `v-${v}`]}>
       <div class="rh-fin">
         <div class="rh-ftop">
           <div class="rh-fbrand">
-            <a href={n.home} aria-label="Rent Hatch home" class="rh-flogo"><Logo size={38} /><span>Rent Hatch</span></a>
+            <a href="/?choose=1" aria-label="Rent Hatch start screen" class="rh-flogo"><Logo size={38} tone={v === 'cars' ? 'cars' : 'events'} /><span>Rent Hatch</span></a>
             <p>{f.tagline}</p>
             <NewsletterForm id={`news-${v}`} source="footer" dark />
           </div>
@@ -28,10 +27,10 @@ const hasStories = (await getCollection('stories', (s) => s.data.approved)).leng
             <div><h2>Product</h2>{f.product.map((l) => <a href={l.href}>{l.t}</a>)}</div>
             <div>
               <h2>{n.solutionsLabel}</h2>{f.solutions.map((l) => <a href={l.href}>{l.t}</a>)}
-              <a href={f.other.href} style={`color:${f.other.color}`} data-set-vertical={v === 'cars' ? 'events' : 'cars'}>{f.other.t} →</a>
+              {f.others.map((o) => <a href={o.href} style={`color:${o.color}`} data-set-vertical={o.vertical}>{o.t} →</a>)}
             </div>
             <div><h2>Resources</h2><a href="/help">Help center</a><a href="/blog">Blog</a><a href="/blog/switching-from-spreadsheets">Switching guide</a><a href="/integrations">API docs</a><a href="/security">Security</a></div>
-            <div><h2>Company</h2><a href="/about">About</a><a href="/changelog">Changelog</a><a href="/integrations">Integrations</a>{hasStories && <a href="/customers">Customers</a>}<a href="/contact?topic=partners">Partners</a><a href="/careers">Careers</a><a href="/demo">Contact sales</a><a href={pricing}>Pricing</a></div>
+            <div><h2>Company</h2><a href="/about">About</a><a href="/changelog">Changelog</a><a href="/integrations">Integrations</a>{hasStories && <a href="/customers">Customers</a>}<a href="/contact?topic=partners">Partners</a><a href="/careers">Careers</a><a href="/demo">Contact sales</a></div>
           </nav>
         </div>
         <div class="rh-fbot">
@@ -39,7 +38,8 @@ const hasStories = (await getCollection('stories', (s) => s.data.approved)).leng
             <span>© {year} Rent Hatch</span>
             <a href={`${APP_URL}/terms`} target="_blank" rel="noopener">Terms</a><a href={`${APP_URL}/privacy`} target="_blank" rel="noopener">Privacy</a><a href="/legal/cookies">Cookies</a><a href="/legal/dpa">DPA</a>
             <button type="button" class="rh-flink" data-cookie-settings>Cookie settings</button>
-            <span class="rh-status"><span class="dot" aria-hidden="true"></span>All systems normal</span>
+            <button type="button" class="rh-flink" data-motion-toggle aria-pressed="false">Pause animations</button>
+            <a href="#top" class="rh-top" data-top>Back to top<svg width="12" height="12" viewBox="0 0 12 12" aria-hidden="true"><path d="M6 10V2M2.5 5.5 6 2l3.5 3.5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" /></svg></a>
           </div>
           {SOCIAL.length > 0 && (
             <div class="rh-social">
@@ -52,11 +52,19 @@ const hasStories = (await getCollection('stories', (s) => s.data.approved)).leng
   );
 })}
 
+<script>
+  document.addEventListener('click', (e) => {
+    if (!(e.target as Element).closest('[data-top]')) return;
+    e.preventDefault();
+    window.scrollTo({ top: 0, behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
+  });
+</script>
+
 <style>
   .rh-foot { background: #07080B; color: #EEF0F4; padding: 72px max(16px, env(safe-area-inset-left, 0px)) 32px; }
   .rh-fin { max-width: 1240px; margin: 0 auto; display: flex; flex-direction: column; gap: 56px; }
   .rh-ftop { display: flex; flex-wrap: wrap; gap: 48px; justify-content: space-between; }
-  .rh-fbrand { flex: 1 1 300px; max-width: 380px; display: flex; flex-direction: column; gap: 18px; }
+  .rh-fbrand { min-width: 0; flex: 1 1 260px; max-width: 380px; display: flex; flex-direction: column; gap: 18px; }
   .rh-fbrand p { margin: 0; font-size: 15px; line-height: 1.6; color: #A3ABB9; }
   .rh-flogo { display: inline-flex; align-items: center; gap: 10px; color: #fff; font: 800 24px var(--font-display); letter-spacing: -.03em; }
   .rh-fcols { flex: 999 1 560px; display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 32px; }
@@ -64,14 +72,14 @@ const hasStories = (await getCollection('stories', (s) => s.data.approved)).leng
   .rh-fcols h2 { margin: 0 0 4px; font: 700 12px var(--font-ui); letter-spacing: .1em; text-transform: uppercase; color: #8A93A3; }
   .rh-foot a { color: #A3ABB9; font-size: 14px; transition: color .2s; }
   .rh-foot a:hover { color: #fff; }
+  @media (max-width: 760px) { .rh-foot nav a { display: inline-block; padding: 8px 0; min-height: 40px; } }
   .rh-foot :focus-visible { outline-color: #D4FF3A; }
   .rh-fbot { display: flex; flex-wrap: wrap; gap: 16px; justify-content: space-between; align-items: center; padding-top: 24px; border-top: 1px solid #1C212C; }
   .rh-flegal { display: flex; flex-wrap: wrap; gap: 18px; align-items: center; font-size: 13px; color: #8A93A3; }
   .rh-flegal a, .rh-flink { font-size: 13px; }
   .rh-flink { background: none; border: none; padding: 0; color: #A3ABB9; cursor: pointer; }
   .rh-flink:hover { color: #fff; }
-  .rh-status { display: inline-flex; align-items: center; gap: 6px; }
-  .rh-status .dot { width: 8px; height: 8px; border-radius: 50%; background: #3DD39A; animation: blink 1.6s ease-in-out infinite; }
+  .rh-top { display: inline-flex; align-items: center; gap: 8px; padding: 7px 12px; border: 1px solid rgba(255, 255, 255, .16); border-radius: 999px; }
   .rh-social { display: flex; gap: 10px; }
   .rh-social a { width: 36px; height: 36px; border-radius: 50%; border: 1px solid #232835; display: inline-flex; align-items: center; justify-content: center; }
 </style>

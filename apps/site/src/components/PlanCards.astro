@@ -1,0 +1,73 @@
+---
+/**
+ * Plan cards shared by the event home (E1), the car page (C1) and pricing (E4).
+ * Prices for both cycles are in the HTML; the CycleToggle in the same [data-scope] shows one.
+ * With cycle="y" only yearly prices render (car pricing). Prices come from the console (see ~/data/plans);
+ * a feature line may hold a live price token such as "{addon.loc.y.pay}".
+ */
+import Price from './Price.astro';
+import { planOf, type PlanId, type Pricing } from '~/data/plans';
+
+type Card = { id: PlanId; who?: string; feats: string[]; cta: string; href: string; external?: boolean };
+interface Props { c: Pricing; cards: Card[]; tone?: 'events' | 'cars'; popLabel?: string; cycle?: 'both' | 'y'; billedLine?: boolean; min?: number }
+const { c, cards, tone = 'events', popLabel = 'Most popular', cycle = 'both', billedLine = true, min = 260 } = Astro.props;
+const cars = tone === 'cars';
+const cycles = cycle === 'both' ? (['y', 'm'] as const) : (['y'] as const);
+const parts = (f: string) => f.split(/(\{[a-z.]+\})/).filter(Boolean);
+---
+<div class:list={['pc-grid', { cars }]} style={`--min:${min}px`}>
+  {cards.map((card, i) => {
+    const p = planOf(c, card.id);
+    const hide = (on: boolean) => ({ 'rh-none': !on });
+    return (
+      <div class:list={['pc rv', { pop: p.popular }]} style={`--d:${i * 70}ms`} data-plan-card={card.id}>
+        <span class:list={['chip pc-pop', hide(p.popular)]} data-if="pop">{popLabel}</span>
+        <strong class="pc-name"><Price c={c} k={`plan.${card.id}.name`} /></strong>
+        <span class="pc-who">{card.who ?? <Price c={c} k={`plan.${card.id}.who`} />}</span>
+        {cycles.map((cy) => (
+          <span class="pc-price" data-when={cycle === 'both' ? `cycle:${cy}` : undefined} hidden={cy === 'm' || undefined}>
+            <Price c={c} k={`offer.${card.id}.${cy}`} class="pc-offer" />
+            <Price c={c} k={`plan.${card.id}.${cy}.was`} as="s" class="pc-was" />
+            <Price c={c} k={`plan.${card.id}.${cy}.pay`} as="strong" class:list={['pc-amt', { small: p.from }]} />
+            <span class:list={['pc-per', hide(!p.from)]} data-if="fixed">/ month</span>
+          </span>
+        ))}
+        {billedLine && <>
+          <span class:list={['pc-billed', hide(p.from)]} data-if="from">yearly or monthly</span>
+          {cycle === 'both'
+            ? <><span class:list={['pc-billed', hide(!p.from)]} data-if="fixed" data-when="cycle:y">billed yearly</span><span class:list={['pc-billed', hide(!p.from)]} data-if="fixed" data-when="cycle:m" hidden>billed monthly</span></>
+            : <span class:list={['pc-billed', hide(!p.from)]} data-if="fixed">billed yearly</span>}
+        </>}
+        <a href={card.href} class="btn pc-cta" {...(card.external ? { target: '_blank', rel: 'noopener' } : {})} data-track={card.external ? 'start_trial' : undefined} data-where="plans">{card.cta}</a>
+        <ul class="pc-feats">{card.feats.map((f) => <li><span aria-hidden="true">✓</span><span class="pc-f">{parts(f).map((t) => (/^\{.+\}$/.test(t) ? <Price c={c} k={t.slice(1, -1)} /> : t))}</span></li>)}</ul>
+      </div>
+    );
+  })}
+</div>
+<style>
+  .pc-grid { --pop-bg: #0B0D12; --pop-acc: #D4FF3A; --tick: #0B7A55; display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, var(--min)), 1fr)); gap: 16px; }
+  .pc-grid.cars { --pop-bg: #1B1530; --pop-acc: #C9B4FF; --tick: #6D3FD6; }
+  .pc { position: relative; border-radius: 26px; padding: 28px; display: flex; flex-direction: column; gap: 14px; background: #fff; color: #10131A; border: 1px solid #E3E5DC; }
+  .pc.pop { background: var(--pop-bg); color: #fff; border-color: var(--pop-bg); }
+  .pc-pop { position: absolute; top: -14px; left: 28px; background: var(--pop-acc); color: var(--pop-bg); font-size: 12px; padding: 5px 12px; font-weight: 800; }
+  .pc-name { font: 800 26px var(--font-display); }
+  .pc-who { font-size: 14px; opacity: .7; line-height: 1.45; min-height: 40px; }
+  .pc-price { display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px; min-height: 58px; }
+  .pc-price[hidden] { display: none; }
+  .pc-was { font-size: 22px; opacity: .45; font-weight: 600; }
+  .pc-offer { flex-basis: 100%; align-self: flex-start; font-size: 12px; font-weight: 800; color: #0B7A55; text-transform: uppercase; letter-spacing: .04em; }
+  .pop .pc-offer { color: var(--pop-acc); }
+  .pc-amt { font-size: 52px; letter-spacing: -.03em; line-height: 1; }
+  .pc-amt.small { font-size: 34px; }
+  .pc-billed[hidden] { display: none; }
+  .pc-per { font-size: 14px; opacity: .65; }
+  .pc-billed { font-size: 13px; opacity: .6; margin-top: -8px; }
+  .pc-cta { background: #0B0D12; color: #fff; }
+  .cars .pc-cta { background: #1B1530; }
+  .pop .pc-cta { background: var(--pop-acc); color: var(--pop-bg); }
+  .pc-feats { list-style: none; margin: 4px 0 0; padding: 0; display: flex; flex-direction: column; gap: 10px; }
+  .pc-feats li { display: flex; gap: 10px; font-size: 14.5px; line-height: 1.4; }
+  .pc-feats li > span[aria-hidden] { color: var(--tick); font-weight: 800; }
+  .pc-f { color: inherit; }
+  .pop .pc-feats li > span[aria-hidden] { color: var(--pop-acc); }
+</style>

@@ -17,7 +17,7 @@ const forSide = (v: 'events' | 'cars') => arts.filter((a) => a.data.vertical ===
         <label class="search rise" style="--d:100ms"><svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true"><path d="M11 18a7 7 0 1 0 0-14 7 7 0 0 0 0 14zM20 20l-4-4" fill="none" stroke="#8A93A3" stroke-width="2" stroke-linecap="round" /></svg><span class="sr-only">Search help articles</span><input type="search" data-q placeholder="Search, e.g. connect Stripe, rain check, cleaning buffer" autocomplete="off" /></label>
         <div class="seg rise" style="--d:160ms" role="radiogroup" aria-label="Product" data-choice="prod">
           <button type="button" class="segb" role="radio" aria-checked="true" data-value="events" style="height:42px">Event rental</button>
-          <button type="button" class="segb" role="radio" aria-checked="false" data-value="cars" style="height:42px">Car rental · early access</button>
+          <button type="button" class="segb" role="radio" aria-checked="false" data-value="cars" style="height:42px">Car rental · coming soon</button>
         </div>
         <ul class="results" data-results hidden aria-live="polite">
           {arts.map((a) => <li data-art={a.data.vertical} data-text={`${a.data.title} ${a.data.description}`.toLowerCase()} hidden><a href={`/help/${a.id}`}><strong>{a.data.title}</strong><span>{a.data.category}</span></a></li>)}

@@ -79,6 +79,12 @@ export function StartForm({ copy, email: initialEmail, choice, register }: {
               </label>
             ))}
           </div>
+          {choice.link && (
+            <a href={choice.link.href} className="mt-2 flex min-h-11 flex-col rounded-xl border-[1.5px] border-line px-4 py-3 transition-colors hover:border-fg" data-testid="register-property">
+              <span className="font-semibold text-fg">{choice.link.label} →</span>
+              <span className="text-sm text-fg-2">{choice.link.sub}</span>
+            </a>
+          )}
           {errors.choice && <p id="register-choice-error" className="mt-1.5 text-xs font-medium text-danger" role="alert">{errors.choice}</p>}
         </fieldset>
       )}

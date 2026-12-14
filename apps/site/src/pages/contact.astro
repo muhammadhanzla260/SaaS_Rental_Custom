@@ -37,7 +37,7 @@ const DIRECT = [['Sales', COMPANY.emails.sales], ['Support', COMPANY.emails.supp
           <label class="field"><span>Name</span><input name="name" required autocomplete="name" /></label>
           <label class="field"><span>Work email</span><input name="email" type="email" required autocomplete="email" /></label>
           <label class="field"><span>Company</span><input name="company" autocomplete="organization" /></label>
-          <label class="field"><span>What you rent</span><select name="rents"><option>Party &amp; event gear</option><option>Tents &amp; furniture</option><option>AV &amp; staging</option><option>Tools &amp; equipment</option><option>Cars &amp; vehicles</option><option>Not a rental business</option></select></label>
+          <label class="field"><span>What you rent</span><select name="rents" required data-rents><option value="" disabled selected>Choose one</option><option>Party &amp; event gear</option><option>Tents &amp; furniture</option><option>AV &amp; staging</option><option>Tools &amp; equipment</option><option>Property management</option><option>Cars &amp; vehicles</option><option>Something else</option></select></label>
         </div>
         <label class="field"><span>Message</span><textarea name="message" rows="5" required placeholder="Tell us about your rental business" data-msg></textarea></label>
         <button type="submit" class="btn btn-ink" style="align-self:flex-start">Send message</button>
@@ -55,6 +55,10 @@ const DIRECT = [['Sales', COMPANY.emails.sales], ['Support', COMPANY.emails.supp
     root.querySelector('[data-reply-line]')!.textContent = `${r.dataset.reply}. A copy is in your inbox.`;
   };
   root.addEventListener('change', (e) => { const r = e.target as HTMLInputElement; if (r.name === 'topic-pick') set(r); });
+  // A visitor who chose property or cars on the site gets that preselected (their own choice, never a default).
+  const site = document.cookie.match(/(?:^|; )rh_vertical=(cars|property)/)?.[1];
+  const rs = root.querySelector<HTMLSelectElement>('[data-rents]');
+  if (rs && site) rs.value = site === 'property' ? 'Property management' : 'Cars & vehicles';
   const want = new URLSearchParams(location.search).get('topic');
   const pre = want && root.querySelector<HTMLInputElement>(`input[name="topic-pick"][value="${CSS.escape(want)}"]`);
   if (pre) { pre.checked = true; set(pre); }

@@ -4,8 +4,13 @@ import Page from '~/layouts/Page.astro';
 import Icon from '~/components/Icon.astro';
 import Faq from '~/components/Faq.astro';
 import { IC, SIGN_UP } from '~/lib/site';
-import PriceLine from '~/components/PriceLine.astro';
-import { offersJsonLd } from '~/data/plans';
+import PlanCards from '~/components/PlanCards.astro';
+import CycleToggle from '~/components/CycleToggle.astro';
+import AaasBand from '~/components/AaasBand.astro';
+import PricingData from '~/components/PricingData.astro';
+import { loadPricing, offersJsonLd } from '~/data/plans';
+
+const P = await loadPricing();
 
 const GEARS = [
   { id: 'party', label: 'Party & inflatables', icon: IC.event, glow: '#2C4FE0' },
@@ -72,7 +77,7 @@ const FAQS: [string, string][] = [
 ];
 const app = {
   '@context': 'https://schema.org', '@type': 'SoftwareApplication', name: 'Rent Hatch', applicationCategory: 'BusinessApplication', operatingSystem: 'Web',
-  description: 'Rental management software for party, event and equipment rental businesses.', offers: offersJsonLd(),
+  description: 'Rental management software for party, event and equipment rental businesses.', offers: offersJsonLd(P),
 };
 ---
 <Page
@@ -90,7 +95,7 @@ const app = {
     <div class="glow" style="width:420px;height:420px;background:#D4FF3A;opacity:.12;left:-120px;bottom:-160px"></div>
     <div class="wrap hero-in">
       <div class="hero-copy">
-        <a href="/events/features#crew" class="chip rise new-chip"><span>NEW</span>Crew portal with live GPS &amp; photo checklists →</a>
+        <a href="/agents" class="chip rise ai-chip"><span>2.0</span>Meet the AI agents that will run your rental business →</a>
         <h1 class="disp rise" style="--d:80ms;font-size:clamp(46px,5.6vw,80px)">Run your rental business <span class="v">without the chaos.</span></h1>
         <p class="rise hero-lede" style="--d:160ms">Quotes, bookings, e-signatures, deposits, crews and reports in one system, built for rental companies from day one.</p>
         <div class="rise stack" style="--d:240ms;gap:10px">
@@ -140,6 +145,8 @@ const app = {
     </div>
   </section>
 
+  <AaasBand vertical="events" />
+
   <!-- PAINS → FIXES -->
   <section class="wrap sec" data-scope style="padding-bottom:40px">
     <div class="rv sec-head">
@@ -151,7 +158,7 @@ const app = {
         <button type="button" class="flip rv" aria-pressed="false">
           <span class="flip-in" style="display:block">
             <span class="face" style="background:#fff;border:1px solid #E3E5DC">
-              <span class="between"><span class="chip tag-bad">✕ PROBLEM</span><span style="font-size:13px;color:#6B7383">Tap to fix →</span></span>
+              <span class="between"><span class="chip tag-bad">✕ PROBLEM</span><span style="font-size:13px;color:#6B7383">See the fix →</span></span>
               <strong class="flip-t">{pain}</strong>
               <span class="flip-s">{painSub}</span>
             </span>
@@ -310,8 +317,18 @@ const app = {
   </section>
 
   <!-- PRICING -->
-  <section id="pricing" class="wrap" style="padding-top:64px;padding-bottom:40px;scroll-margin-top:90px">
-    <PriceLine vertical="events" />
+  <section id="pricing" class="wrap" data-scope data-cycle="y" style="padding-top:100px;padding-bottom:40px;scroll-margin-top:90px;display:flex;flex-direction:column;gap:36px">
+    <div class="rv" style="display:flex;flex-wrap:wrap;gap:24px;justify-content:space-between;align-items:flex-end">
+      <div class="stack" style="gap:16px"><span class="eyebrow">Pricing</span><h2 class="h2">Simple plans that grow with your fleet</h2></div>
+      <CycleToggle c={P} />
+    </div>
+    <PricingData c={P} />
+    <PlanCards c={P} min={280} cards={[
+      { id: 'start', feats: ['Owner account · 1 location', 'Unlimited products, units and orders', 'Live availability and pricing engine', 'Online deposits and auto-charged balances', '13 automated emails and texts'], cta: 'Start free trial', href: SIGN_UP, external: true },
+      { id: 'grow', feats: ['Owner + 5 users · 8 team roles', 'Everything in Start', 'E-signed contracts on every quote', 'Crew portal with 5-phase checklists', 'All 32 reports · your own domain'], cta: 'Start free trial', href: SIGN_UP, external: true },
+      { id: 'scale', feats: ['Owner + 10 users', 'Everything in Grow', 'Extra locations from {addon.loc.y.pay}/mo each', 'Full audit log and enforced passkeys', 'Support calls'], cta: 'Start free trial', href: SIGN_UP, external: true },
+    ]} />
+    <div class="rv" style="display:flex;flex-wrap:wrap;gap:14px;justify-content:space-between;align-items:center"><span style="font-size:13.5px;color:#8A93A3">Prices in USD, per month. No commission and no setup fee. Card processing billed by Stripe at their standard rates.</span><a href="/pricing?for=events" style="font-weight:650;color:#2C4FE0">Compare every plan →</a></div>
   </section>
 
   <!-- FAQ -->
@@ -343,7 +360,7 @@ const app = {
       const bal = v.unpaid! * v.avg! * 0.7;
       const max = Math.max(fees, bal, 1);
       out('bk', String(v.bk)); out('avg', usd(v.avg!)); out('miss', `${v.miss}%`); out('unpaid', String(v.unpaid));
-      out('total', usd(fees + bal)); out('fees', usd(fees)); out('bal', usd(bal)); out('hrs', `${Math.round(v.bk! * 12 / 60)} hours / month`);
+      out('total', usd(fees + bal)); out('fees', usd(fees)); out('bal', usd(bal)); const h = Math.round(v.bk! * 12 / 60); out('hrs', `${h} ${h === 1 ? 'hour' : 'hours'} / month`);
       roi.querySelector<HTMLElement>('[data-bar="fees"]')!.style.width = `${Math.max(3, fees / max * 100)}%`;
       roi.querySelector<HTMLElement>('[data-bar="bal"]')!.style.width = `${Math.max(3, bal / max * 100)}%`;
     };
@@ -361,8 +378,8 @@ const app = {
   .hero :focus-visible { outline-color: #D4FF3A; }
   .hero-in { position: relative; display: flex; flex-wrap: wrap; gap: 56px; align-items: center; padding-top: clamp(48px, 7vw, 96px); padding-bottom: 72px; }
   .hero-copy { flex: 1 1 520px; min-width: 0; display: flex; flex-direction: column; gap: 28px; }
-  .new-chip { white-space: normal; align-self: flex-start; background: #141821; border: 1px solid #232835; color: #C9CED8; font-size: 13.5px; }
-  .new-chip span { background: #D4FF3A; color: #0B0D12; border-radius: 999px; padding: 2px 8px; font-size: 11px; font-weight: 800; }
+  .ai-chip { white-space: normal; align-self: flex-start; background: #0D1A1F; border: 1px solid #164E63; color: #CFFAFE; font-size: 13.5px; }
+  .ai-chip span { background: linear-gradient(90deg, #D4FF3A, #22D3EE); color: #0B0D12; border-radius: 999px; padding: 2px 8px; font-size: 11px; font-weight: 800; }
   .hero-lede { margin: 0; font-size: clamp(17px, 1.6vw, 20px); line-height: 1.55; color: #A3ABB9; max-width: 54ch; }
   .hint { font-size: 13px; font-weight: 600; color: #A3ABB9; }
   .btns { display: flex; flex-wrap: wrap; gap: 12px; }

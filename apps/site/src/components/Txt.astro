@@ -1,0 +1,9 @@
+---
+/** Text with live price tokens, e.g. "add more for {addon.loc.y.pay}/mo" (keys: ~/data/plans priceText). */
+import Price from './Price.astro';
+import type { Pricing } from '~/data/plans';
+interface Props { c: Pricing; t: string }
+const { c, t } = Astro.props;
+const parts = t.split(/(\{[a-zA-Z.]+\})/).filter(Boolean);
+---
+{parts.map((x) => (/^\{.+\}$/.test(x) ? <Price c={c} k={x.slice(1, -1)} /> : x))}

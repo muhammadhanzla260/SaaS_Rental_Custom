@@ -1,29 +1,38 @@
 ---
-/** E5 · Which setup fits? Four questions, auto-advance, back, a "matching" beat, then a result. */
+/**
+ * E5 · Which setup fits? First "what kind of business", which also sets the business for the whole site
+ * (property, cars and "something else" end there). Event rental then asks four event questions and recommends a plan.
+ * A visitor who already chose event rental starts at the event questions.
+ */
 import Page from '~/layouts/Page.astro';
 import Icon from '~/components/Icon.astro';
 import Form from '~/components/Form.astro';
 import { SIGN_UP } from '~/lib/site';
-import PriceLine from '~/components/PriceLine.astro';
+import PricingData from '~/components/PricingData.astro';
+import { loadPricing } from '~/data/plans';
+
+const P = await loadPricing();
 
 const I = {
-  party: 'M12 3 21 20H3zM12 3v17', tent: 'M3 20 12 5l9 15M8 20l4-7 4 7M12 5V3', av: 'M3 6h18v11H3zM8 21h8M12 17v4', tool: 'M14.7 6.3a4 4 0 0 0-5.4 5.4L3 18l3 3 6.3-6.3a4 4 0 0 0 5.4-5.4l-2.5 2.5-2.4-.6-.6-2.4z',
+  party: 'M4 20V10l2.5-3L9 10V8l3-3 3 3v2l2.5-3L20 10v10zM10 20v-4a2 2 0 0 1 4 0v4', house: 'M4 11 12 4l8 7v9H4zM10 20v-6h4v6', tent: 'M3 20 12 5l9 15M8 20l4-7 4 7M12 5V3', av: 'M3 6h18v11H3zM8 21h8M12 17v4', tool: 'M14.7 6.3a4 4 0 0 0-5.4 5.4L3 18l3 3 6.3-6.3a4 4 0 0 0 5.4-5.4l-2.5 2.5-2.4-.6-.6-2.4z',
   car: 'M4 16v-4l2-5h12l2 5v4M4 16h16M7 16v2M17 16v2M6.5 12h11', other: 'M12 5v14M5 12h14', pin: 'M12 21s7-6.2 7-11.5A7 7 0 0 0 5 9.5C5 14.8 12 21 12 21z',
   truck: 'M3 7h11v9H3zM14 10h4l3 3v3h-7M7 19a2 2 0 1 0 0-.01M17 19a2 2 0 1 0 0-.01', box: 'M4 8l8-4 8 4v8l-8 4-8-4zM4 8l8 4 8-4M12 12v8',
   hand: 'M7 11V6a2 2 0 0 1 4 0v5M11 10V4a2 2 0 0 1 4 0v6M15 10V6a2 2 0 0 1 4 0v8a7 7 0 0 1-14 0v-2a2 2 0 0 1 4 0', cal: 'M4 5h16v15H4zM4 10h16M9 3v4M15 3v4', chart: 'M4 20V10M10 20V4M16 20v-7M22 20H2',
 };
 type Opt = [id: string, label: string, sub: string, icon: string, soon?: boolean];
 const QS: { key: string; title: string; sub: string; opts: Opt[] }[] = [
-  { key: 'what', title: 'What do you rent out?', sub: 'Pick the closest match. If you rent a mix, choose what makes most of your money.', opts: [['party', 'Inflatables & party rentals', 'Bounce houses, slides, games, concessions', I.party], ['tent', 'Tents, tables & event furniture', 'Canopies, chairs, linens, staging', I.tent], ['av', 'AV, staging & lighting', 'Screens, sound, lights, dance floors', I.av], ['tools', 'Tools & equipment', 'Generators, lifts, construction gear', I.tool], ['cars', 'Cars, vans & trucks', 'Daily and weekly vehicle rental', I.car, true], ['other', 'Something else', 'Tell us on a demo call', I.other]] },
+  { key: 'biz', title: 'What kind of business do you run?', sub: 'Pick the closest match. If you run more than one, choose the one that makes most of your money.', opts: [['events', 'Party, event or equipment rental', 'Bounce houses, tents, AV, tools: rented out by the day', I.party], ['property', 'Homes I manage for other owners', 'You collect rent, handle repairs and pay the owners', I.house], ['cars', 'Cars, vans or trucks', 'Daily and weekly vehicle rental', I.car, true], ['other', 'Something else', 'Tell us about it on a short call', I.other]] },
+  { key: 'what', title: 'What do you rent out most?', sub: 'If you rent a mix, choose what makes most of your money.', opts: [['party', 'Inflatables & party rentals', 'Bounce houses, slides, games, concessions', I.party], ['tent', 'Tents, tables & event furniture', 'Canopies, chairs, linens, staging', I.tent], ['av', 'AV, staging & lighting', 'Screens, sound, lights, dance floors', I.av], ['tools', 'Tools & equipment', 'Generators, lifts, construction gear', I.tool]] },
   { key: 'locs', title: 'How many locations or depots?', sub: 'Each location gets its own timezone, tax, travel rules and mail account.', opts: [['1', 'Just one', 'One warehouse or yard', I.pin], ['2-3', '2 to 3', 'A few branches', I.pin], ['4-10', '4 to 10', 'A regional operation', I.pin], ['10+', 'More than 10', 'Franchise or national', I.pin]] },
   { key: 'crew', title: 'Do you deliver and set up?', sub: 'This decides whether we switch on the crew portal, travel fees and live GPS.', opts: [['yes', 'Yes, our crews deliver and set up', 'Drivers, setup crews, event staff', I.truck], ['some', 'Some delivery, mostly pickup', 'Drop-offs on request', I.box], ['no', 'Customers pick up and return', 'Counter or yard pickup only', I.hand]] },
   { key: 'vol', title: 'Roughly how many bookings a month?', sub: 'A busy season month is a good guide.', opts: [['<30', 'Fewer than 30', 'Getting started', I.cal], ['30-150', '30 to 150', 'Busy weekends', I.cal], ['150-500', '150 to 500', 'Every day is busy', I.chart], ['500+', 'More than 500', 'High volume', I.chart]] },
 ];
+const PROP_FEAT = ['Rent billing, checks and online payments', 'Trust accounting matched to the bank', 'Owner payouts approved by two people', 'Repairs with owner approval limits', 'Leasing, screening and e-signed leases', 'Owner and tenant portals'];
 const CAR_FEAT = ['Fleet calendar by vehicle', 'Licence & ID upload at booking', 'Pickup & return photo checks', 'Security deposit holds', 'Mileage & fuel tracking', 'Insurance & add-ons'];
 ---
 <Page
   title="Which setup fits? A 30-second quiz"
-  description="Answer four quick questions about your rental business and get the Rent Hatch setup that fits."
+  description="Not sure where to start? Answer a few quick questions and we'll show you the Rent Hatch product and setup that fits your business."
   vertical="auto"
   active="quiz"
 >
@@ -35,9 +44,9 @@ const CAR_FEAT = ['Fleet calendar by vehicle', 'Licence & ID upload at booking',
       <div class="stack q-only" style="gap:14px;max-width:760px">
         <div style="display:flex;align-items:center;gap:14px">
           <button type="button" class="chip back" data-back hidden>← Back</button>
-          <span class="eyebrow" aria-live="polite">Question <span data-qn>1</span> of 4 · about 30 seconds</span>
+          <span class="eyebrow" aria-live="polite">Question <span data-qn>1</span><span data-qt hidden> of 5</span> · about 30 seconds</span>
         </div>
-        <div class="bars" aria-hidden="true">{[0, 1, 2, 3].map(() => <span><span></span></span>)}</div>
+        <div class="bars" aria-hidden="true">{[0, 1, 2, 3, 4].map(() => <span><span></span></span>)}</div>
       </div>
 
       {QS.map((q, qi) => (
@@ -76,9 +85,50 @@ const CAR_FEAT = ['Fleet calendar by vehicle', 'Licence & ID upload at booking',
             </div>
             <div class="btns" style="position:relative;margin-top:8px"><a href={SIGN_UP} target="_blank" rel="noopener" class="btn btn-volt" data-signup data-track="start_trial" data-where="quiz">Start free trial</a><a href="/demo" class="btn btn-ghost">Book a demo</a></div>
           </div>
-          <div class="res-plan"><PriceLine vertical="events" compact /></div>
+          <div class="mock res-plan">
+            <span class="eyebrow">Recommended plan</span>
+            <strong data-plan-name style="font:800 40px var(--font-display)"></strong>
+            <PricingData c={P} />
+            <span style="display:flex;flex-wrap:wrap;align-items:baseline;gap:6px"><s data-plan-was class="rh-none" style="font-size:24px;opacity:.45"></s><strong data-plan-price style="font-size:48px;letter-spacing:-.03em"></strong><span style="color:#535C6B">/ month, billed yearly</span></span>
+            <span data-plan-why style="font-size:15px;color:#535C6B;line-height:1.5"></span>
+            <ul class="res-feats" data-plan-feats></ul>
+            <a href="/pricing?for=events" style="margin-top:auto;font-weight:650;color:#2C4FE0">Compare all plans →</a>
+          </div>
         </div>
         <button type="button" class="chip back" data-restart style="align-self:flex-start">↺ Start over</button>
+      </div>
+
+      <div class="stack" style="gap:20px" data-result="property" hidden>
+        <div class="mock prop">
+          <div class="glow" style="width:420px;height:420px;background:#0F6B4F;opacity:.55;left:-120px;bottom:-200px"></div>
+          <div class="stack" style="position:relative;flex:1 1 420px;min-width:0;gap:20px">
+            <span class="chip" style="align-self:flex-start;background:#123A2D;color:#7FE3BE">Your match · early access</span>
+            <h2 class="disp" tabindex="-1" data-result-h style="font-size:clamp(40px,5vw,64px)">Rent Hatch for <span style="color:#7FE3BE">Property Management</span></h2>
+            <p style="margin:0;font-size:18px;line-height:1.55;color:#B4CFC4;max-width:56ch">For managers who look after homes for other owners: rent in, repairs paid, owners paid and the trust account matched, every month.</p>
+            <ul class="cfeat pfeat">{PROP_FEAT.map((f) => <li><span aria-hidden="true">✓</span>{f}</li>)}</ul>
+          </div>
+          <div class="pcta stack" style="position:relative;flex:1 1 280px;min-width:0;gap:12px;justify-content:center">
+            <a href="/property#access" class="btn" data-set-vertical="property" style="background:#7FE3BE;color:#06231A">Get early access</a>
+            <a href="/property" class="btn" data-set-vertical="property" style="border:1.5px solid #2E4A40;color:#fff">See property management</a>
+            <a href="/demo?rents=property" class="btn" data-set-vertical="property" style="border:1.5px solid #2E4A40;color:#fff">Book a demo</a>
+          </div>
+        </div>
+        <div style="display:flex;flex-wrap:wrap;gap:12px;align-items:center"><button type="button" class="chip back" data-restart>↺ Start over</button></div>
+      </div>
+
+      <div class="stack" style="gap:20px" data-result="other" hidden>
+        <div class="mock other">
+          <div class="stack" style="position:relative;flex:1 1 420px;min-width:0;gap:20px">
+            <span class="chip" style="align-self:flex-start;background:#F1F2EA;color:#10131A">Let's talk it through</span>
+            <h2 class="disp" tabindex="-1" data-result-h style="font-size:clamp(40px,5vw,64px)">Tell us what you rent out</h2>
+            <p style="margin:0;font-size:18px;line-height:1.55;color:#535C6B;max-width:56ch">Rent Hatch runs event and equipment rental today, property management in early access, and car rental soon. Tell us about your business on a short call and we'll tell you honestly whether it fits.</p>
+          </div>
+          <div class="stack" style="position:relative;flex:1 1 280px;min-width:0;gap:12px;justify-content:center">
+            <a href="/demo?rents=other" class="btn btn-ink">Book a short call</a>
+            <a href="/?choose=1" class="btn btn-line">See all three products</a>
+          </div>
+        </div>
+        <div style="display:flex;flex-wrap:wrap;gap:12px;align-items:center"><button type="button" class="chip back" data-restart>↺ Start over</button></div>
       </div>
 
       <div class="stack" style="gap:20px" data-result="cars" hidden>
@@ -87,16 +137,16 @@ const CAR_FEAT = ['Fleet calendar by vehicle', 'Licence & ID upload at booking',
           <div class="stack" style="position:relative;flex:1 1 420px;min-width:0;gap:20px">
             <span class="chip" style="align-self:flex-start;background:#2A2140;color:#C9B4FF">Your match · coming soon</span>
             <h2 class="disp" tabindex="-1" data-result-h style="font-size:clamp(40px,5vw,64px)">Rent Hatch for <span style="color:#C9B4FF">Cars &amp; Vehicles</span></h2>
-            <p style="margin:0;font-size:18px;line-height:1.55;color:#B9B2D0;max-width:56ch">Car rental is in design now. It shares the core you'd expect, plus fleet calendars, licence checks, pickup and return inspections, deposit holds and mileage tracking.</p>
+            <p style="margin:0;font-size:18px;line-height:1.55;color:#B9B2D0;max-width:56ch">Car rental is coming soon. It shares the core you'd expect, plus fleet calendars, licence checks, pickup and return inspections, deposit holds and mileage tracking.</p>
             <ul class="cfeat">{CAR_FEAT.map((f) => <li><span aria-hidden="true">◷</span>{f}</li>)}</ul>
           </div>
           <div class="cform">
             <Form kind="early-access" id="quiz-access" track="join_waitlist" source="quiz" class="stack" style="gap:12px">
-              <strong style="font:800 24px var(--font-display)">Get early access</strong>
-              <span style="font-size:14.5px;color:#B9B2D0;line-height:1.5">Waitlist members try it first and lock in launch pricing.</span>
+              <strong style="font:800 24px var(--font-display)">Get notified at launch</strong>
+              <span style="font-size:14.5px;color:#B9B2D0;line-height:1.5">We email you once, when it opens.</span>
               <label for="cw-email" class="dl">Work email</label><input id="cw-email" name="email" class="input" type="email" required autocomplete="email" placeholder="you@yourfleet.com" />
               <label for="cw-fleet" class="dl">Fleet size</label><select id="cw-fleet" name="fleet_size" class="input"><option>1–10 vehicles</option><option>11–50 vehicles</option><option>51–200 vehicles</option><option>200+ vehicles</option></select>
-              <button type="submit" class="btn btn-violet" style="margin-top:6px">Join the waitlist</button>
+              <button type="submit" class="btn btn-violet" style="margin-top:6px">Get notified</button>
             </Form>
             <div class="done" data-success tabindex="-1"><span class="tick">✓</span><strong style="font:800 26px var(--font-display)">You're on the list</strong><span style="color:#B9B2D0;line-height:1.5">We'll email you once, when car rental opens. No newsletter unless you ask for it.</span></div>
           </div>
@@ -109,6 +159,25 @@ const CAR_FEAT = ['Fleet calendar by vehicle', 'Licence & ID upload at booking',
 
 <script>
   import { track } from '~/scripts/track';
+  import { planOf, priceText, type Pricing } from '~/data/plans';
+  import { onPricing } from '~/scripts/pricing';
+  import { setVertical } from '~/scripts/vertical';
+
+  let cfg: Pricing | null = null;
+  onPricing((c) => { cfg = c; });
+
+  /** Quiz answer → plan (E5). Always Start, Grow or Scale. */
+  const PL = {
+    start: ['You run one location on your own, so you get everything you need to quote, book and get paid.', ['Owner account · 1 location', 'Unlimited products, units and orders', 'Online deposits and auto-charged balances', '13 automated emails and texts']],
+    grow: ['Crews on the road and contracts to sign: you need the crew portal, e-signing and lead follow-ups.', ['Owner + 5 users · 8 team roles', 'E-signed contracts on every quote', 'Crew portal with 5-phase checklists', 'All 32 reports · your own domain']],
+    scale: ['More than one location and a bigger team: you need extra locations, the audit log and support calls.', ['Owner + 10 users', 'Extra locations from {loc}/mo each', 'Full audit log', 'Enforced passkeys and support calls']],
+  } as const;
+  function pickPlan(x: Record<string, string>): keyof typeof PL {
+    let id: keyof typeof PL = 'grow';
+    if (x.locs === '1' && x.crew !== 'yes' && (x.vol === '<30' || x.vol === '30-150')) id = 'start';
+    if (x.locs === '4-10' || x.locs === '10+' || x.vol === '500+') id = 'scale';
+    return id;
+  }
 
   const root = document.querySelector<HTMLElement>('[data-quiz]')!;
   const a: Record<string, string> = {};
@@ -122,31 +191,47 @@ const CAR_FEAT = ['Fleet calendar by vehicle', 'Licence & ID upload at booking',
     root.dataset.step = String(n);
     root.querySelectorAll<HTMLElement>('[data-q]').forEach((q) => { q.hidden = +q.dataset.q! !== n; });
     root.querySelector<HTMLElement>('[data-qn]')!.textContent = String(n + 1);
+    root.querySelector<HTMLElement>('[data-qt]')!.hidden = a.biz !== 'events';
     root.querySelector<HTMLElement>('[data-back]')!.hidden = n === 0;
     root.querySelectorAll<HTMLElement>('.bars > span > span').forEach((b, i) => { b.style.width = i < n ? '100%' : i === n ? '35%' : '0%'; });
     root.querySelector<HTMLElement>(`[data-q="${n}"] h1`)?.focus({ preventScroll: true });
   }
 
   function finish() {
-    const cars = a.what === 'cars';
-    root.dataset.done = cars ? 'cars' : 'events';
+    const kind = a.biz === 'events' || a.biz === 'property' || a.biz === 'cars' ? a.biz : 'other';
+    root.dataset.done = kind;
     root.querySelectorAll<HTMLElement>('[data-q]').forEach((q) => { q.hidden = true; });
     const thinking = root.querySelector<HTMLElement>('[data-thinking]')!;
     thinking.hidden = false;
     timer = window.setTimeout(() => {
       thinking.hidden = true;
-      const res = root.querySelector<HTMLElement>(`[data-result="${cars ? 'cars' : 'events'}"]`)!;
-      if (!cars) {
+      const res = root.querySelector<HTMLElement>(`[data-result="${kind}"]`)!;
+      if (kind === 'events') {
         res.querySelector('[data-line]')!.textContent = `Built for ${WHAT[a.what!] ?? 'your rentals'}${a.crew === 'yes' ? ', with crews that deliver and set up' : a.crew === 'no' ? ', with counter pickup and returns' : ''}. Here is the setup we recommend from your answers.`;
         const mods = ['Live availability by unit', 'E-sign + online deposits', 'Auto-charged balances'];
         if (a.crew === 'yes' || a.crew === 'some') mods.push('Travel fees by distance');
         if (a.crew === 'yes') mods.push('Crew portal + live GPS', 'Rain checks');
         if (a.locs && a.locs !== '1') mods.push('Multi-location setup');
         if (a.vol === '150-500' || a.vol === '500+') mods.push('Lead follow-ups', 'Ops board alerts');
+        const id = pickPlan(a);
+        const p = planOf(cfg!, id);
+        // data-p lets a later live price update refresh these too.
+        const set = (sel: string, key: string) => {
+          const el = res.querySelector<HTMLElement>(sel)!;
+          el.dataset.p = key;
+          el.textContent = priceText(cfg!, key);
+          el.classList.toggle('rh-none', !el.textContent);
+        };
+        set('[data-plan-name]', `plan.${id}.name`);
+        set('[data-plan-price]', `plan.${id}.y.pay`);
+        set('[data-plan-was]', `plan.${id}.y.was`);
+        res.querySelector('[data-plan-why]')!.textContent = PL[id][0];
+        res.querySelector('[data-plan-feats]')!.innerHTML = PL[id][1].map((f) => `<li>${f.replace('{loc}', priceText(cfg!, 'addon.loc.y.pay'))}</li>`).join('');
+        res.querySelector('[data-signup]')!.textContent = `Start free trial on ${p.name}`;
         res.querySelector('[data-mods]')!.innerHTML = mods.map((m, i) => `<span class="chip" style="animation-delay:${200 + i * 80}ms"><span>✓</span>${m}</span>`).join('');
-        track('quiz_result', { what: a.what!, locations: a.locs!, crews: a.crew!, bookings: a.vol! });
+        track('quiz_result', { what: a.what!, locations: a.locs!, crews: a.crew!, bookings: a.vol!, plan: id });
       } else {
-        track('quiz_result', { what: 'cars' });
+        track('quiz_result', { what: kind });
       }
       res.hidden = false;
       res.querySelector<HTMLElement>('[data-result-h]')?.focus({ preventScroll: true });
@@ -161,7 +246,9 @@ const CAR_FEAT = ['Fleet calendar by vehicle', 'Licence & ID upload at booking',
       a[key] = opt.dataset.val!;
       opt.closest('[role="radiogroup"]')!.querySelectorAll('.opt').forEach((o) => o.setAttribute('aria-checked', String(o === opt)));
       clearTimeout(timer);
-      timer = window.setTimeout(() => (key === 'what' && a.what === 'cars') || step >= 3 ? finish() : show(step + 1), reduce ? 0 : 260);
+      // The business answer is the visitor's own choice: the whole site switches to it (never for "something else").
+      if (key === 'biz' && a.biz !== 'other') setVertical(a.biz as 'events' | 'property' | 'cars');
+      timer = window.setTimeout(() => (key === 'biz' && a.biz !== 'events') || step >= 4 ? finish() : show(step + 1), reduce ? 0 : 260);
       return;
     }
     if (t.closest('[data-back]')) { clearTimeout(timer); show(Math.max(0, step - 1)); return; }
@@ -174,6 +261,13 @@ const CAR_FEAT = ['Fleet calendar by vehicle', 'Licence & ID upload at booking',
       show(0);
     }
   });
+
+  // A visitor who already chose event rental (or came from an event page) starts at the event questions.
+  if (document.documentElement.dataset.v === 'events' || /[?&]for=events/.test(location.search)) {
+    a.biz = 'events';
+    root.querySelector('[data-val="events"]')?.setAttribute('aria-checked', 'true');
+    show(1);
+  }
 </script>
 
 <style>
@@ -181,6 +275,13 @@ const CAR_FEAT = ['Fleet calendar by vehicle', 'Licence & ID upload at booking',
   .qglow { width: 560px; height: 560px; background: #D4FF3A; opacity: .22; right: -140px; top: -120px; transition: background-color .6s; }
   [data-done="events"] .qglow { background: #2C4FE0; }
   [data-done="cars"] .qglow { background: #6D3FD6; }
+  [data-done="property"] .qglow { background: #0F6B4F; }
+  [data-done="other"] .qglow { background: #F5B04C; }
+  .other { border-radius: 32px; background: #fff; border: 1px solid #E3E5DC; padding: clamp(28px, 4vw, 56px); display: flex; flex-wrap: wrap; gap: 40px; position: relative; overflow: hidden; }
+  .prop { border-radius: 32px; background: #0B1F18; color: #fff; padding: clamp(28px, 4vw, 56px); display: flex; flex-wrap: wrap; gap: 40px; position: relative; overflow: hidden; }
+  .prop :focus-visible { outline-color: #7FE3BE; }
+  .prop .pfeat li { color: #DDF3EA; }
+  .prop .pfeat li span { color: #7FE3BE; }
   [data-done] .q-only { display: none; }
   .back { border: 1px solid #E3E5DC; background: #fff; cursor: pointer; }
   .bars { display: flex; gap: 6px; }
@@ -210,7 +311,10 @@ const CAR_FEAT = ['Fleet calendar by vehicle', 'Licence & ID upload at booking',
   .mods :global(.chip) { background: #141821; border: 1px solid #2E3442; color: #fff; animation: pop .45s both; }
   .mods :global(.chip span) { color: #D4FF3A; }
   .btns { display: flex; flex-wrap: wrap; gap: 12px; }
-  .res-plan { flex: 1 1 320px; min-width: 0; display: flex; animation: rise .6s var(--ease-out) .15s both; }
+  .res-plan { flex: 1 1 320px; min-width: 0; border-radius: 32px; background: #fff; border: 1px solid #E3E5DC; padding: 32px; display: flex; flex-direction: column; gap: 14px; animation: rise .6s var(--ease-out) .15s both; }
+  .res-feats { list-style: none; margin: 6px 0 0; padding: 0; display: flex; flex-direction: column; gap: 10px; }
+  .res-feats li { display: flex; gap: 10px; font-size: 15px; }
+  .res-feats li::before { content: '✓'; color: #2C4FE0; font-weight: 800; }
   .res-plan > :global(.pl) { flex: 1; border-radius: 32px; padding: 36px; }
   .res-plan :global(.pl-line) { font-size: clamp(30px, 3.2vw, 42px); }
   .cars { border-radius: 32px; background: #120F1E; color: #fff; padding: clamp(28px, 4vw, 56px); display: flex; flex-wrap: wrap; gap: 40px; position: relative; overflow: hidden; border: 1.5px dashed #4A3A80; }

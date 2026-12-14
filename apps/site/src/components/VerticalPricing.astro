@@ -1,0 +1,96 @@
+---
+/**
+ * Pricing for property management or car rental on /pricing (the event block is the full E4 layout).
+ * What shows follows the console: 'live' = plans with prices, 'early' = plans without amounts, 'soon' = coming soon.
+ * All three states are in the HTML; src/scripts/pricing.ts switches them when the console changes.
+ */
+import Price from './Price.astro';
+import CycleToggle from './CycleToggle.astro';
+import type { Pricing } from '~/data/plans';
+
+interface Props { c: Pricing; v: 'property' | 'cars' }
+const { c, v } = Astro.props;
+const d = c[v];
+const prop = v === 'property';
+const k = (s: string) => `vp.${v}.${s}`;
+const on = (...s: string[]) => (s.includes(d.status) ? '' : 'rh-none');
+const T = prop
+  ? { eyebrow: 'Property management pricing', accent: '#0F6B4F', soft: '#E6F4EE', ink: '#06231A', btn: '#7FE3BE', cta: 'Get early access', href: '/property#access', early: 'Early-access price, set on a call', back: '/property', backT: 'See what property management does →' }
+  : { eyebrow: 'Car rental pricing', accent: '#6D3FD6', soft: '#F1EAFE', ink: '#1A1036', btn: '#C9B4FF', cta: 'Get notified', href: '/cars#access', early: 'Price shared with early-access members', back: '/cars', backT: 'See what car rental will do →' };
+---
+<div data-vstatus={v} data-scope data-cycle="y" style={`--acc:${T.accent};--soft:${T.soft};--vink:${T.ink};--vbtn:${T.btn}`}>
+  <section class="wrap vhero">
+    <span class="eyebrow rise">{T.eyebrow}</span>
+    <h1 class="disp rise" style="--d:80ms;font-size:clamp(42px,5.6vw,80px);max-width:960px"><Price c={c} k={k('headline')} /></h1>
+    <p class="lede rise" style="--d:160ms"><Price c={c} k={k('intro')} /></p>
+    <div class={`rise ${on('live')}`} data-if-status="live" style="--d:240ms"><CycleToggle c={c} /></div>
+  </section>
+
+  <section class={`wrap ${on('soon')}`} data-if-status="soon" style="padding-bottom:60px">
+    <div class="rv vsoon">
+      <span class="chip" style="align-self:flex-start;background:rgba(255,255,255,.12);color:#fff">Coming soon</span>
+      <h2 class="h2">{prop ? 'Property pricing is on its way.' : 'Plans and prices arrive with car rental.'}</h2>
+      <p>{prop ? 'Get early access and we will share your price on a short call.' : 'Tell us about your fleet and you will see the plans before anyone else.'}</p>
+      <div class="btns"><a href={T.href} class="btn" style={`background:${T.btn};color:${T.ink}`}>{T.cta}</a><a href={T.back} class="btn btn-ghost" style="color:#fff;border-color:rgba(255,255,255,.3)">{T.backT}</a></div>
+    </div>
+  </section>
+
+  <section class={`wrap vplans-sec ${on('live', 'early')}`} data-if-status="live early">
+    <div class="vplans">
+      {d.plans.map((p) => (
+        <div class:list={['rv vcard', { pop: p.popular }]} data-vplan={p.id}>
+          <span class={`vpop ${p.popular ? '' : 'rh-none'}`} data-if="pop">Most popular</span>
+          <strong class="vname"><Price c={c} k={k(`${p.id}.name`)} /></strong>
+          <Price c={c} k={k(`${p.id}.who`)} class="vwho" />
+          <div class={`vamt ${on('live')}`} data-if-status="live">
+            <span data-when="cycle:y"><Price c={c} k={k(`${p.id}.y.was`)} as="s" class="was" /> <Price c={c} k={k(`${p.id}.y`)} as="strong" class="big" /></span>
+            <span data-when="cycle:m" hidden><Price c={c} k={k(`${p.id}.m.was`)} as="s" class="was" /> <Price c={c} k={k(`${p.id}.m`)} as="strong" class="big" /></span>
+            <Price c={c} k={k(`${p.id}.unit`)} class="unit" />
+          </div>
+          <div class={`vamt ${on('early')}`} data-if-status="early"><strong class="earlyt">{T.early}</strong></div>
+          <Price c={c} k={k(`${p.id}.note`)} class="vnote" />
+          <ul class="vfeats" data-vfeats>{p.features.map((f) => <li>{f}</li>)}</ul>
+          <a href={p.from ? '/demo' : T.href} class="btn vbtn">{p.from ? 'Talk to us' : T.cta}</a>
+        </div>
+      ))}
+    </div>
+    <a href="/agents" class="rv aibar"><span class="aibar-l"><span class="aibar-b">AI · 2.0</span>{prop ? 'Rent Hatch 2.0 adds agents that chase rent, send repairs and match the trust account. Owner payouts still need two people.' : 'Car rental launches with its own agents for bookings, licence checks and inspections.'}</span><span class="aibar-r">See the agents →</span></a>
+    <div class="fine"><span>Prices in USD.{prop ? ' Your money stays in your own bank accounts; Rent Hatch keeps the records.' : ''}</span><a href="/demo" style="font-weight:650;color:var(--acc)">Questions about pricing? Talk to us →</a></div>
+  </section>
+</div>
+
+<style>
+  .vhero { padding-top: clamp(40px, 5vw, 72px); padding-bottom: 40px; display: flex; flex-direction: column; gap: 24px; align-items: center; text-align: center; }
+  .vhero .eyebrow { color: var(--acc); }
+  .vplans-sec { padding-bottom: 80px; display: flex; flex-direction: column; gap: 18px; }
+  .vplans { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 300px), 1fr)); gap: 16px; align-items: stretch; }
+  .vcard { position: relative; display: flex; flex-direction: column; gap: 12px; padding: 28px; border-radius: 28px; background: #fff; border: 1px solid #E3E5DC; }
+  .vcard.pop { background: #0B0D12; color: #fff; border-color: #0B0D12; }
+  .vpop { align-self: flex-start; padding: 4px 10px; border-radius: 999px; background: var(--vbtn); color: var(--vink); font: 700 12px var(--font-ui); }
+  .vname { font: 800 28px var(--font-display); letter-spacing: -.02em; }
+  .vwho { font-size: 15px; color: #535C6B; line-height: 1.45; }
+  .pop .vwho { color: #A3ABB9; }
+  .vamt { display: flex; align-items: baseline; gap: 6px; flex-wrap: wrap; min-height: 56px; padding: 10px 0; border-top: 1px solid #EEF0EA; border-bottom: 1px solid #EEF0EA; }
+  .pop .vamt { border-color: #1C212C; }
+  .vamt [hidden] { display: none; }
+  .big { font: 800 42px var(--font-display); letter-spacing: -.03em; }
+  .was { opacity: .5; font-size: 20px; }
+  .unit { font-size: 15px; color: #6B7383; }
+  .earlyt { font: 700 17px var(--font-ui); color: var(--acc); }
+  .pop .earlyt { color: var(--vbtn); }
+  .vnote { font-size: 13.5px; color: #6B7383; }
+  .vfeats { margin: 4px 0 8px; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 9px; font-size: 15px; line-height: 1.4; flex: 1; }
+  .vfeats li { display: flex; gap: 10px; }
+  .vfeats li::before { content: '✓'; color: var(--acc); font-weight: 800; }
+  .pop .vfeats li::before { color: var(--vbtn); }
+  .vbtn { align-self: stretch; justify-content: center; background: var(--soft); color: var(--vink); }
+  .pop .vbtn { background: var(--vbtn); }
+  .vsoon { display: flex; flex-direction: column; gap: 18px; padding: clamp(28px, 5vw, 64px); border-radius: 36px; background: linear-gradient(160deg, var(--acc), #0B0D12 80%); color: #fff; }
+  .vsoon p { margin: 0; font-size: 18px; color: rgba(255, 255, 255, .8); max-width: 56ch; line-height: 1.5; }
+  .btns { display: flex; flex-wrap: wrap; gap: 12px; }
+  .aibar { display: flex; flex-wrap: wrap; gap: 14px; align-items: center; justify-content: space-between; padding: 20px 24px; border-radius: 22px; background: #07080B; color: #fff; }
+  .aibar-l { display: flex; align-items: center; gap: 12px; font-size: 15.5px; line-height: 1.45; }
+  .aibar-b { flex: none; background: linear-gradient(90deg, #D4FF3A, #22D3EE); color: #07080B; border-radius: 999px; padding: 3px 9px; font: 800 11px var(--font-ui); }
+  .aibar-r { color: #22D3EE; font-weight: 650; font-size: 14.5px; }
+  .fine { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 12px; font-size: 13.5px; color: #6B7383; }
+</style>
