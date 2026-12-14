@@ -40,7 +40,7 @@ export type SitePricing = {
 const P = (pay: number, was: number | null = null): SitePrice => ({ pay, was });
 
 export const DEFAULT_SITE_PRICING: SitePricing = {
-  yearlyBadge: 'Save 20%',
+  yearlyBadge: 'Save up to 20%',
   offerLabel: '',
   plans: [
     { id: 'start', name: 'Start', who: 'Owner-operators getting off spreadsheets', users: 'Owner account', locations: '1', popular: false, from: false, maxUsers: 1, maxLocations: 1, includedLocations: 1, y: P(29), m: P(35) },

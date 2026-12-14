@@ -7,6 +7,11 @@ const missing = ids.filter((id) => {
   const f = new URL(`../public/video/${id}.mp4`, import.meta.url);
   return !existsSync(f) || statSync(f).size < 100_000;
 });
+const noCaptions = ids.filter((id) => !existsSync(new URL(`../public/video/${id}.vtt`, import.meta.url)));
+if (noCaptions.length) {
+  console.error(`Missing captions in apps/site/public/video/: ${noCaptions.map((m) => `${m}.vtt`).join(', ')}.`);
+  process.exit(1);
+}
 if (missing.length) {
   console.error(`Missing demo videos in apps/site/public/video/: ${missing.map((m) => `${m}.mp4`).join(', ')}.\nSee README "Product videos" to restore them before building.`);
   process.exit(1);

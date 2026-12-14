@@ -73,6 +73,7 @@ const chev = 'M2.5 4.5 6 8l3.5-3.5';
           <a href="/demo" class="rh-btn rh-outline">Book a demo</a>
           <a href={n.cta.href} {...(n.cta.href.startsWith(APP_URL) ? { target: '_blank', rel: 'noopener' } : {})} class="rh-btn" style={`background:${n.ctaBg};color:${n.ctaFg}`} data-track={v === 'events' ? 'start_trial' : undefined} data-where="nav">{n.cta.t}</a>
         </div>
+        <a href={n.cta.href} {...(n.cta.href.startsWith(APP_URL) ? { target: '_blank', rel: 'noopener' } : {})} class="rh-mob rh-btn rh-mcta" style={`background:${n.ctaBg};color:${n.ctaFg}`} data-where="nav-mobile" aria-label={n.cta.t}>{n.cta.t.replace('Start free trial', 'Free trial').replace('Get early access', 'Early access')}</a>
         <button type="button" class="rh-mob rh-link rh-burger" data-toggle={`${id}-sheet`} aria-expanded="false" aria-controls={`${id}-sheet`} aria-label="Menu">
           <Icon d="M4 7h16M4 12h16M4 17h16" size={24} class="b-open" /><Icon d="M6 6l12 12M18 6 6 18" size={24} class="b-close" />
         </button>
@@ -108,7 +109,12 @@ const chev = 'M2.5 4.5 6 8l3.5-3.5';
     }
     if (!(e.target as Element).closest('.rh-pop, .rh-mega, .rh-sheet')) close();
   });
-  document.addEventListener('keydown', (e) => { if (e.key === 'Escape') close(); });
+  document.addEventListener('keydown', (e) => {
+    if (e.key !== 'Escape') return;
+    const open = document.querySelector<HTMLButtonElement>('[data-nav] [data-toggle][aria-expanded="true"]');
+    close();
+    open?.focus();
+  });
 </script>
 
 <style>
@@ -121,7 +127,7 @@ const chev = 'M2.5 4.5 6 8l3.5-3.5';
   .rh-word { font: 800 22px var(--font-display); letter-spacing: -.03em; white-space: nowrap; }
   .rh-rel, .rh-mwrap { position: relative; }
   .rh-mwrap { position: static; }
-  .rh-link { display: inline-flex; align-items: center; gap: 6px; height: 40px; padding: 0 12px; border-radius: 10px; border: none; background: none; font: 550 15px var(--font-ui); cursor: pointer; color: var(--fg2); transition: background-color .2s, color .2s; white-space: nowrap; }
+  .rh-link { display: inline-flex; align-items: center; gap: 6px; height: 44px; padding: 0 12px; border-radius: 10px; border: none; background: none; font: 550 15px var(--font-ui); cursor: pointer; color: var(--fg2); transition: background-color .2s, color .2s; white-space: nowrap; }
   .rh-link:hover, .rh-link[aria-expanded="true"] { background: var(--hov); color: inherit; }
   .rh-link[aria-current] { color: inherit; }
   .rh-chev { transition: transform .25s var(--ease-out); }
@@ -149,7 +155,8 @@ const chev = 'M2.5 4.5 6 8l3.5-3.5';
   .rh-ai { font: 800 10px var(--font-ui); letter-spacing: .06em; padding: 3px 7px; border-radius: 999px; background: linear-gradient(90deg, #D4FF3A, #22D3EE); color: #07080B; }
   .rh-tick { color: #0B7A55; font-weight: 800; }
   .rh-back { padding: 10px 12px !important; font-size: 13.5px; color: #2C4FE0; font-weight: 600; }
-  .rh-burger { margin-left: auto; width: 44px; justify-content: center; padding: 0; color: inherit; }
+  .rh-mcta { margin-left: auto; height: 40px; padding: 0 14px; font-size: 13.5px; }
+  .rh-burger { width: 44px; justify-content: center; padding: 0; color: inherit; }
   .rh-burger :global(.b-close), .rh-burger[aria-expanded="true"] :global(.b-open) { display: none; }
   .rh-burger[aria-expanded="true"] :global(.b-close) { display: block; }
   .rh-sheet { background: #0B0D12; color: #EEF0F4; padding: 12px 16px 24px; border-top: 1px solid #232835; animation: popin .3s var(--ease-out) both; max-height: calc(100dvh - 76px); overflow-y: auto; }
@@ -159,5 +166,9 @@ const chev = 'M2.5 4.5 6 8l3.5-3.5';
   @media (max-width: 1080px) { .rh-actions .rh-outline { display: none; } }
   @media (max-width: 960px) { .rh-desk { display: none; } .rh-mob { display: inline-flex; } }
   @media (min-width: 961px) { .rh-sheet { display: none; } }
+  @media (max-width: 600px) { .rh-rel { position: static; } .rh-pop { left: 16px; right: 16px; width: auto; max-width: none; } }
+  @media (min-width: 361px) and (max-width: 480px) { .rh-word { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); } .rh-bar { gap: 10px; } }
+  @media (max-width: 420px) { .rh-mcta { padding: 0 12px; font-size: 13px; } }
+  @media (max-width: 360px) { .rh-mcta { display: none; } .rh-burger { margin-left: auto; } }
   @media (max-width: 420px) { .rh-word { font-size: 19px; } .rh-vchip { padding: 0 8px 0 7px; } }
 </style>

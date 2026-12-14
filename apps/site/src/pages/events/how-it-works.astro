@@ -64,7 +64,7 @@ const calc = demoRows(DEMO_DEFAULT);
       </div>
       <div class="rise board" style="--d:360ms" data-board>
         <div class="between" style="flex-wrap:wrap"><strong style="font-size:18px">Availability · Saturday, Nov 7</strong><span class="legend"><span><i style="background:#2C4FE0"></i>Booked</span><span><i style="background:#2E3442"></i>Cleaning buffer</span><span><i style="border:1.5px dashed #D4FF3A"></i>Quote · holds nothing</span></span></div>
-        <div class="board-scroll">
+        <div class="board-scroll" tabindex="0" role="region" aria-label="Booking board, scrolls sideways">
           <div class="board-grid">
             <div class="mono hours"><span></span>{['8 AM', '10 AM', '12 PM', '2 PM', '4 PM', '6 PM', '8 PM'].map((h) => <span>{h}</span>)}</div>
             {Object.entries(BOARD).map(([id, b], gi) => (

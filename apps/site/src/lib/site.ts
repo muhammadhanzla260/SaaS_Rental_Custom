@@ -16,7 +16,7 @@ export const VERTICAL_COOKIE = 'rh_vertical';
 
 /** 24-px stroke icon paths shared by the nav, footer and pages. */
 export const IC = {
-  event: 'M12 3 21 20H3zM12 3v17',
+  event: 'M4 20V10l2.5-3L9 10V8l3-3 3 3v2l2.5-3L20 10v10zM10 20v-4a2 2 0 0 1 4 0v4',
   car: 'M4 16v-4l2-5h12l2 5v4M4 16h16M7 16v2M17 16v2M6.5 12h11',
   book: 'M4 5h16v15H4zM4 10h16M9 3v4M15 3v4',
   pay: 'M3 6h18v12H3zM3 10h18M7 15h4',
@@ -99,7 +99,7 @@ export const NAV: Record<Vertical, VerticalNav> = {
     mobile: [
       { t: 'AI agents · 2.0', href: '/agents' },
       { t: 'Features', href: '/events/features' },
-      { t: 'Event & equipment rental', href: '/events/how-it-works' },
+      { t: 'How it works', href: '/events/how-it-works' },
       { t: 'Pricing', href: '/events/pricing' },
       { t: 'Property management', href: '/property' },
       { t: 'Switch to car rental', href: '/cars' },

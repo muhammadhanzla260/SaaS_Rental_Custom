@@ -98,7 +98,7 @@ const FAQS: [string, string][] = [
             <div class="win">
               <div class="win-bar"><span style="background:#FF5F57"></span><span style="background:#FEBC2E"></span><span style="background:#28C840"></span><span class="mono">app.renthatch.org/fleet · preview</span></div>
               <div class="stack" style="padding:22px;gap:12px">
-                <div class="between"><strong style="font-size:19px">{f.title}</strong><span class="mono" style="font-size:12px;color:#9A93B5">Mon – Sun</span></div>
+                <div class="between"><strong style="font-size:19px">{f.title}</strong><span class="mono" style="font-size:12px;color:#9A93B5;white-space:nowrap">Mon – Sun</span></div>
                 <div class="mono wk"><span></span>{['M', 'T', 'W', 'T', 'F', 'S', 'S'].map((d) => <span>{d}</span>)}</div>
                 {f.rows.map(([car, plate, blocks], i) => (
                   <div class="frow" style={`animation-delay:${150 + i * 110}ms`}>
@@ -133,7 +133,7 @@ const FAQS: [string, string][] = [
       {PAINS.map(([pain, painSub, fix, fixSub, where]) => (
         <button type="button" class="flip rv" aria-pressed="false">
           <span class="flip-in" style="display:block">
-            <span class="face" style="background:#fff;border:1px solid #E3E5DC"><span class="between"><span class="chip tag-bad">✕ PROBLEM</span><span style="font-size:13px;color:#6B7383">Tap to fix →</span></span><strong class="flip-t">{pain}</strong><span class="flip-s">{painSub}</span></span>
+            <span class="face" style="background:#fff;border:1px solid #E3E5DC"><span class="between"><span class="chip tag-bad">✕ PROBLEM</span><span style="font-size:13px;color:#6B7383">See the fix →</span></span><strong class="flip-t">{pain}</strong><span class="flip-s">{painSub}</span></span>
             <span class="face back" style="background:#1B1530;color:#fff"><span class="between"><span class="chip tag-good">✓ FIXED</span><span style="font-size:13px;color:#9A93B5">{where}</span></span><strong class="flip-t">{fix}</strong><span class="flip-s" style="color:#B9B2D0">{fixSub}</span></span>
           </span>
         </button>
@@ -234,7 +234,7 @@ const FAQS: [string, string][] = [
       { id: 'scale', who: 'Fleets across more than one branch', feats: ['Owner + 10 users', 'Everything in Grow', 'Extra locations from {addon.loc.y.pay}/mo each', 'One-way rentals', 'Full audit log and support calls'], cta: 'Join early access', href: '#access' },
       { id: 'custom', who: 'Large fleets and franchises', feats: ['Owner + 20 users, more on request', 'Everything in Scale', 'Telematics when released', 'Single sign-on and IP restrictions', 'Migration matched to the cent'], cta: 'Talk to us', href: '/demo?rents=cars' },
     ]} />
-    <span class="rv" style="font-size:13.5px;color:#8A93A3">Prices in USD, per month, billed yearly. Car rental runs on the same plans and add-ons as event rental. Card processing billed by Stripe at their standard rates.</span>
+    <span class="rv" style="font-size:13.5px;color:#5B6472">Prices in USD, per month, billed yearly. Car rental runs on the same plans and add-ons as event rental. Card processing billed by Stripe at their standard rates.</span>
   </section>
 
   <!-- EARLY ACCESS -->
@@ -376,7 +376,7 @@ const FAQS: [string, string][] = [
   .wk { display: grid; grid-template-columns: 150px repeat(7, minmax(0, 1fr)); font-size: 11px; color: #9A93B5; }
   .frow { display: grid; grid-template-columns: 150px 1fr; align-items: center; animation: slidein .5s var(--ease-out) both; }
   .flane { position: relative; height: 34px; background: #0D0A18; border-radius: 10px; border: 1px solid #2E2450; }
-  .fblk { position: absolute; top: 4px; bottom: 4px; border-radius: 7px; color: #1B1530; font: 600 11px var(--font-ui); display: flex; align-items: center; padding-left: 8px; white-space: nowrap; overflow: hidden; transform-origin: left; animation: growx .7s var(--ease-out) both; }
+  .fblk { position: absolute; top: 4px; bottom: 4px; border-radius: 7px; color: #1B1530; font: 600 11px var(--font-ui); display: flex; align-items: center; padding-left: 8px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; padding-right: 6px; transform-origin: left; animation: growx .7s var(--ease-out) both; }
   .kpis { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; margin-top: 4px; }
   .kpis > div { background: #0D0A18; border: 1px solid #2E2450; border-radius: 14px; padding: 12px; min-width: 0; }
   .float { position: absolute; display: flex; align-items: center; gap: 12px; padding: 14px 18px; border-radius: 18px; box-shadow: 0 30px 60px -20px rgba(0, 0, 0, .7); font-size: 14.5px; font-weight: 600; white-space: nowrap; z-index: 2; }
@@ -471,7 +471,9 @@ const FAQS: [string, string][] = [
   @media (max-width: 640px) {
     .hero-vis { min-height: 480px; }
     .win { inset: 10px 0 0 0; }
-    .wk, .frow { grid-template-columns: 110px 1fr; }
+    .frow { grid-template-columns: 110px 1fr; }
+    .wk { grid-template-columns: 110px repeat(7, minmax(0, 1fr)); font-size: 10px; }
+    .float { display: none; }
     .float { font-size: 13px; padding: 10px 12px; }
     .kpis .mono { font-size: 14px !important; }
     .g2 { grid-template-columns: 1fr; }

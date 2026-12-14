@@ -127,7 +127,7 @@ const arch = (c: string) => `<svg width="10" height="12" viewBox="12 9 24 28" ar
         </div>
       </div>
     ))}
-    <div class="rv card" style="overflow-x:auto">
+    <div class="rv card" style="overflow-x:auto" tabindex="0" role="region" aria-label="Software versus agents, compared">
       <table class="vs"><thead><tr><th scope="col"><span class="sr-only">Aspect</span></th><th scope="col">SaaS (software as a service)</th><th scope="col" class="vs-b">AaaS (agents as a service)</th></tr></thead>
         <tbody>{ROWS.map(([k, a, b]) => <tr><th scope="row">{k}</th><td>{a}</td><td class="vs-b">{b}</td></tr>)}</tbody></table>
     </div>

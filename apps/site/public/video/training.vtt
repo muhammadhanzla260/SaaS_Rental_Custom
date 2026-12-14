@@ -1,0 +1,885 @@
+WEBVTT
+
+1
+00:00:00.797 --> 00:00:04.966
+Welcome to Tentpole, the system that runs your rental business.
+
+2
+00:00:04.966 --> 00:00:10.193
+In the next few minutes you'll learn every part of it, step by step: customers,
+
+3
+00:00:10.193 --> 00:00:13.436
+products, orders, payments, reports and settings.
+
+4
+00:00:16.658 --> 00:00:21.155
+To sign in, type your work email and press Enter, then type your password.
+
+5
+00:00:21.155 --> 00:00:26.077
+If you ever forget it, click Forgot password, and a reset link is emailed to you.
+
+6
+00:00:26.972 --> 00:00:30.533
+This is your Home screen. The ring shows how ready your setup is.
+
+7
+00:00:30.533 --> 00:00:34.970
+The cards show your upcoming bookings, the events this week, open quotes, and how
+
+8
+00:00:34.970 --> 00:00:36.449
+much you booked this month.
+
+9
+00:00:37.492 --> 00:00:39.918
+Below that is a list of your next bookings.
+
+10
+00:00:39.918 --> 00:00:44.374
+Click one to open the order. On the right, each of your locations shows its own
+
+11
+00:00:44.374 --> 00:00:47.702
+local time, so you always know the time where the event is.
+
+12
+00:00:48.595 --> 00:00:53.857
+The menu on the left takes you everywhere. Workspace is for daily work, Catalog is
+
+13
+00:00:53.857 --> 00:00:57.258
+what you rent, and Money is for invoices and reports.
+
+14
+00:00:58.157 --> 00:01:01.980
+To jump anywhere fast, click Search, or press Control and K.
+
+15
+00:01:01.980 --> 00:01:07.269
+Type the first few letters of a page, like invoices or calendar, and press Enter to
+
+16
+00:01:07.269 --> 00:01:08.416
+go straight there.
+
+17
+00:01:09.853 --> 00:01:12.854
+Open Customers to see everyone you've worked with.
+
+18
+00:01:12.854 --> 00:01:17.776
+For each customer you see their contact details, how many orders they placed, what
+
+19
+00:01:17.776 --> 00:01:21.197
+they've spent in total, and the date of their last event.
+
+20
+00:01:22.090 --> 00:01:26.995
+Type in the search box to find someone by name, email, phone or company.
+
+21
+00:01:26.995 --> 00:01:32.105
+The buttons next to it show only people, only organizations, or only repeat
+
+22
+00:01:32.105 --> 00:01:33.105
+customers.
+
+23
+00:01:33.685 --> 00:01:38.830
+To add someone new, click Add customer. Type their first and last name, their email
+
+24
+00:01:38.830 --> 00:01:43.975
+address, and their mobile number. The email is where their quotes and receipts will
+
+25
+00:01:43.975 --> 00:01:44.975
+go.
+
+26
+00:01:45.023 --> 00:01:49.161
+Then start typing the address and pick a suggestion from the list.
+
+27
+00:01:49.161 --> 00:01:52.358
+The city, state and ZIP code fill in by themselves.
+
+28
+00:01:52.358 --> 00:01:54.051
+Click Add customer to save.
+
+29
+00:01:54.922 --> 00:01:59.945
+Click any customer to open their profile. You see their contact details and billing
+
+30
+00:01:59.945 --> 00:02:04.906
+address, and every order they've placed with you, with its date, status and total.
+
+31
+00:02:05.793 --> 00:02:10.766
+The profile also keeps saved addresses, like a park they book every year, and their
+
+32
+00:02:10.766 --> 00:02:13.761
+choices about marketing emails and text reminders.
+
+33
+00:02:14.668 --> 00:02:19.128
+Under Credits and rain checks, you can give a customer credit to use on a later
+
+34
+00:02:19.128 --> 00:02:23.192
+order. Choose the amount, write the reason, and set the date it expires.
+
+35
+00:02:24.086 --> 00:02:29.311
+Moving from another system? Click Import CSV and drop in your customer spreadsheet.
+
+36
+00:02:29.311 --> 00:02:33.654
+The columns are matched automatically, and everyone is added at once.
+
+37
+00:02:35.092 --> 00:02:40.268
+Products is everything you rent. Each one shows its photo, its category, its price
+
+38
+00:02:40.268 --> 00:02:44.245
+and how many you own. You can switch between a grid and a list.
+
+39
+00:02:45.151 --> 00:02:48.575
+On the left, click a category to see only its products.
+
+40
+00:02:48.575 --> 00:02:53.432
+Or use the search box at the top to find a product by its name, and the status
+
+41
+00:02:53.432 --> 00:02:54.739
+filter to see drafts.
+
+42
+00:02:55.627 --> 00:02:59.445
+Click Categories to add a new category, or to rename or remove one.
+
+43
+00:02:59.445 --> 00:03:03.889
+The categories you make here are the same tabs your team will see on the order
+
+44
+00:03:03.889 --> 00:03:04.889
+screen.
+
+45
+00:03:05.150 --> 00:03:10.394
+Click a product to open it. On Details, you set its name, photo, description and
+
+46
+00:03:10.394 --> 00:03:14.982
+category, and whether it's taxable or earns commission for your staff.
+
+47
+00:03:15.873 --> 00:03:20.747
+On Pricing, you set a price for each way you rent the product: with your staff on
+
+48
+00:03:20.747 --> 00:03:25.260
+site, picked up by the customer, or dropped off and collected by your crew.
+
+49
+00:03:26.117 --> 00:03:31.214
+Each price includes some hours. After that, you choose an hourly rate, or a charge
+
+50
+00:03:31.214 --> 00:03:36.311
+for each extra block of time. You can also set a different price for one location.
+
+51
+00:03:37.163 --> 00:03:41.867
+On Inventory, you enter how many you own at each location, and how many are out of
+
+52
+00:03:41.867 --> 00:03:45.252
+service. You can also add a cleaning time between bookings.
+
+53
+00:03:46.117 --> 00:03:50.800
+On Add-ons, you pick the products that are often rented together, like a generator
+
+54
+00:03:50.800 --> 00:03:55.083
+with a bounce house. They're suggested on the order screen, so nothing gets
+
+55
+00:03:55.083 --> 00:03:56.083
+forgotten.
+
+56
+00:03:56.523 --> 00:04:01.307
+To add a new product, click Add product, fill in the same tabs, and save.
+
+57
+00:04:01.307 --> 00:04:04.977
+To copy one that's similar, open it and click Duplicate.
+
+58
+00:04:06.446 --> 00:04:11.254
+The Inventory page shows your stock at a glance: units owned, the busiest day this
+
+59
+00:04:11.254 --> 00:04:15.066
+week, units in maintenance, and how much of your stock is booked.
+
+60
+00:04:15.972 --> 00:04:21.152
+The grid shows the next two weeks. Each number is how many units are still free that
+
+61
+00:04:21.152 --> 00:04:25.655
+day. Green is free, yellow is partly booked, and dark means fully booked.
+
+62
+00:04:26.535 --> 00:04:30.073
+If you have more than one warehouse, pick a location at the top.
+
+63
+00:04:30.073 --> 00:04:34.606
+The grid then shows only the stock kept there, and only the bookings that location
+
+64
+00:04:34.606 --> 00:04:35.606
+delivers.
+
+65
+00:04:36.011 --> 00:04:39.781
+At the bottom, Units and maintenance lists your individual units.
+
+66
+00:04:39.781 --> 00:04:44.304
+Send a unit to maintenance, and it can't be booked until you mark it available
+
+67
+00:04:44.304 --> 00:04:45.304
+again.
+
+68
+00:04:46.083 --> 00:04:51.617
+Now let's take a booking. Click New order. First, find the customer by typing their
+
+69
+00:04:51.617 --> 00:04:54.951
+name, email or phone, and pick them from the list.
+
+70
+00:04:55.847 --> 00:05:01.220
+Next, the event. Choose the event type, then the date, the start time and how long
+
+71
+00:05:01.220 --> 00:05:05.021
+it lasts. For a rental over several days, set an end date.
+
+72
+00:05:05.918 --> 00:05:08.778
+The event address starts as the customer's address.
+
+73
+00:05:08.778 --> 00:05:12.424
+You can type a different one, and drag the pin to the exact spot.
+
+74
+00:05:12.424 --> 00:05:15.059
+The travel fee is worked out from the distance.
+
+75
+00:05:15.965 --> 00:05:19.887
+Then add who to contact on the event day: their name and mobile number.
+
+76
+00:05:19.887 --> 00:05:24.363
+Tick the box to confirm you checked these details with the customer, because it's
+
+77
+00:05:24.363 --> 00:05:25.363
+needed to book.
+
+78
+00:05:26.070 --> 00:05:29.270
+Now the fun part. Click a product to add it to the order.
+
+79
+00:05:29.270 --> 00:05:33.931
+Each tile shows how many are still free at that time, so you can never double book.
+
+80
+00:05:34.816 --> 00:05:37.851
+The tabs along the top filter the products by category.
+
+81
+00:05:37.851 --> 00:05:42.432
+And when you add a product, the items that are usually rented with it are suggested
+
+82
+00:05:42.432 --> 00:05:43.432
+just underneath.
+
+83
+00:05:44.372 --> 00:05:49.540
+In the shopping cart, choose how each item is rented: with staff, picked up, or
+
+84
+00:05:49.540 --> 00:05:53.008
+dropped off. Add extra time if the event runs longer.
+
+85
+00:05:53.892 --> 00:05:58.748
+Under Notes, you can upload a setup map, write setup instructions for your crew, and
+
+86
+00:05:58.748 --> 00:06:02.505
+add a note that the customer will see on their quote and invoice.
+
+87
+00:06:03.381 --> 00:06:08.952
+On the right, the summary adds everything up as you go: the rental items, the travel
+
+88
+00:06:08.952 --> 00:06:11.671
+fee, the damage waiver and the sales tax.
+
+89
+00:06:12.587 --> 00:06:16.171
+Here you can add a discount or a coupon, and change the deposit.
+
+90
+00:06:16.171 --> 00:06:20.650
+The damage waiver is your decision, agreed with the customer before you send the
+
+91
+00:06:20.650 --> 00:06:21.650
+quote.
+
+92
+00:06:21.880 --> 00:06:24.975
+Click Save at any time to keep the order as a draft.
+
+93
+00:06:24.975 --> 00:06:29.617
+Nothing is reserved yet, and you can come back later, from the Orders page, to
+
+94
+00:06:29.617 --> 00:06:30.617
+finish it.
+
+95
+00:06:31.639 --> 00:06:34.192
+When the order is ready, click Payment options.
+
+96
+00:06:34.192 --> 00:06:38.591
+You can finish an order in three ways, shown as tabs along the top, and the order
+
+97
+00:06:38.591 --> 00:06:40.057
+summary stays on the right.
+
+98
+00:06:40.959 --> 00:06:46.504
+One: Send Quote Only. The customer gets an email with a link to review, sign and
+
+99
+00:06:46.504 --> 00:06:49.346
+pay. Nothing is reserved until they book.
+
+100
+00:06:50.235 --> 00:06:54.986
+Two: Submit Order Without Payment. Use this when the customer pays later, for
+
+101
+00:06:54.986 --> 00:07:00.169
+example a school paying by check. Pick the reason and the date you expect the money.
+
+102
+00:07:01.020 --> 00:07:04.571
+The order is booked straight away, and the items are reserved.
+
+103
+00:07:04.571 --> 00:07:09.096
+Until the money comes in, the order waits on the Action needed board, so nobody
+
+104
+00:07:09.096 --> 00:07:10.299
+forgets to follow up.
+
+105
+00:07:11.355 --> 00:07:16.252
+Three: Record Payment Received, when the customer pays you directly.
+
+106
+00:07:16.252 --> 00:07:22.158
+Choose the payment method: a card, cash, a check, Zelle, Venmo or a bank transfer.
+
+107
+00:07:23.054 --> 00:07:25.900
+For a card, type it into the secure card field.
+
+108
+00:07:25.900 --> 00:07:30.865
+Keep Save card ticked, and the rest of the balance is charged automatically on the
+
+109
+00:07:30.865 --> 00:07:32.137
+morning of the event.
+
+110
+00:07:33.046 --> 00:07:37.286
+Choose to collect the deposit, the full balance, or a custom amount.
+
+111
+00:07:37.286 --> 00:07:40.778
+If the customer wants to, add a tip for the party coach.
+
+112
+00:07:40.778 --> 00:07:41.900
+Then click Record.
+
+113
+00:07:42.807 --> 00:07:47.580
+The order is booked and a receipt is sent. The quote, the invoice and the receipt
+
+114
+00:07:47.580 --> 00:07:51.174
+all share the order's number, so everything is easy to track.
+
+115
+00:07:52.060 --> 00:07:57.239
+The last tab, Collect Tip, records a tip on its own, for example after the event.
+
+116
+00:07:57.239 --> 00:08:02.034
+The tip goes to the party coach, and it never changes what the order costs.
+
+117
+00:08:03.493 --> 00:08:07.996
+This is what your customer sees when they open the quote link from their email,
+
+118
+00:08:07.996 --> 00:08:12.499
+usually on a phone. It's simple, clear, and branded with your logo and colours.
+
+119
+00:08:13.387 --> 00:08:16.307
+They check the date, the address and the items.
+
+120
+00:08:16.307 --> 00:08:21.152
+If something's wrong, they tap Request changes, and your office gets an email.
+
+121
+00:08:22.023 --> 00:08:25.448
+Next, they accept your policies, tapping each one to agree.
+
+122
+00:08:25.448 --> 00:08:29.048
+Then they sign the rental agreement by typing their full name.
+
+123
+00:08:29.918 --> 00:08:33.734
+They choose to pay the deposit or the full amount, and pay by card.
+
+124
+00:08:33.734 --> 00:08:37.551
+The prices are exactly what you quoted, and they can't change them.
+
+125
+00:08:38.424 --> 00:08:42.197
+The order books itself, and the customer gets a receipt by email.
+
+126
+00:08:42.197 --> 00:08:46.144
+Back in the office, the payment shows up on the order straight away.
+
+127
+00:08:47.548 --> 00:08:52.561
+Open any order to see where it stands. The badge at the top shows its status, like
+
+128
+00:08:52.561 --> 00:08:57.392
+draft, quote or booked, and the summary shows what's paid and what's still due.
+
+129
+00:08:58.272 --> 00:09:02.809
+At the bottom, Order history lists every change, who made it and when.
+
+130
+00:09:02.809 --> 00:09:06.632
+Next to it are the order's invoice and all of its payments.
+
+131
+00:09:07.516 --> 00:09:11.627
+Copy customer link copies the customer's own quote and payment page.
+
+132
+00:09:11.627 --> 00:09:15.799
+Paste it into a text message or a chat, if they can't find the email.
+
+133
+00:09:16.678 --> 00:09:21.210
+You can change a booked order at any time: add an item, or change the time.
+
+134
+00:09:21.210 --> 00:09:25.924
+If the total changes after a payment, the amount due on the invoice updates by
+
+135
+00:09:25.924 --> 00:09:26.924
+itself.
+
+136
+00:09:27.249 --> 00:09:30.142
+If the customer cancels, click Cancel order.
+
+137
+00:09:30.142 --> 00:09:35.599
+Choose what happens to the money they paid: wallet credit for later, a refund, or a
+
+138
+00:09:35.599 --> 00:09:36.599
+rain check.
+
+139
+00:09:37.205 --> 00:09:40.253
+A rain check is for when the weather stops the event.
+
+140
+00:09:40.253 --> 00:09:45.025
+The money they paid becomes a coded credit for a new date, valid for as long as you
+
+141
+00:09:45.025 --> 00:09:46.025
+choose.
+
+142
+00:09:46.886 --> 00:09:52.414
+The Orders page lists every order. The buttons along the top show upcoming orders,
+
+143
+00:09:52.414 --> 00:09:57.606
+drafts and quotes, orders booked but unpaid, past orders, and cancelled ones.
+
+144
+00:09:58.518 --> 00:10:04.050
+To find an order, search by its number, the customer's name, the city or the street.
+
+145
+00:10:04.050 --> 00:10:08.200
+If you have several locations, pick one to see only its orders.
+
+146
+00:10:09.105 --> 00:10:13.591
+Action needed is your to-do list. The cards at the top show quotes sent this week,
+
+147
+00:10:13.591 --> 00:10:17.694
+how many quotes become bookings, and what's booked for the next seven days.
+
+148
+00:10:18.602 --> 00:10:23.828
+Below them, each card is an order that needs a person, like a deposit that's due or
+
+149
+00:10:23.828 --> 00:10:27.543
+a payment to chase. Open the order, or snooze it for a day.
+
+150
+00:10:28.404 --> 00:10:31.844
+The Calendar shows every booking by month, week or day.
+
+151
+00:10:31.844 --> 00:10:36.534
+The colours show deliveries, multi-day rentals, pickups, quotes and drafts.
+
+152
+00:10:37.415 --> 00:10:41.787
+Pick a location at the top to see only its bookings, and use the arrows to move
+
+153
+00:10:41.787 --> 00:10:44.664
+between months. Click any booking to open its order.
+
+154
+00:10:46.078 --> 00:10:50.680
+Invoices and payments shows your money. At the top you see what's outstanding,
+
+155
+00:10:50.680 --> 00:10:55.459
+what's overdue, the card charges coming up this week, and what you collected this
+
+156
+00:10:55.459 --> 00:10:56.459
+month.
+
+157
+00:10:56.875 --> 00:11:01.761
+Each order has exactly one invoice, with the same number as the order.
+
+158
+00:11:01.761 --> 00:11:05.599
+Filter by open, overdue or paid, or search by customer.
+
+159
+00:11:06.475 --> 00:11:10.055
+Click an invoice to see it, exactly as the customer does.
+
+160
+00:11:10.055 --> 00:11:15.080
+From here you can email it to the customer, download it as a PDF, or copy a link
+
+161
+00:11:15.080 --> 00:11:16.210
+they can pay from.
+
+162
+00:11:17.077 --> 00:11:22.229
+Underneath is the payment schedule: the deposit, the balance, and when each one is
+
+163
+00:11:22.229 --> 00:11:27.130
+due. Below that is a receipt for every payment, with any tip shown on its own.
+
+164
+00:11:28.055 --> 00:11:33.485
+The Payments tab lists every payment ever taken, with its method, any tip, and who
+
+165
+00:11:33.485 --> 00:11:37.458
+recorded it. Click one to see the receipt, or send it again.
+
+166
+00:11:38.856 --> 00:11:44.060
+Reports has more than thirty reports, grouped into sales, payments, customers,
+
+167
+00:11:44.060 --> 00:11:48.130
+products and employees. Type in Find a report to jump to one.
+
+168
+00:11:48.995 --> 00:11:54.372
+Choose the period at the top: this month, last month, the quarter, the year, or your
+
+169
+00:11:54.372 --> 00:11:58.212
+own dates. Then pick one location, or see them all together.
+
+170
+00:11:59.108 --> 00:12:03.338
+Each report shows its totals at the top, then a chart and the detailed rows.
+
+171
+00:12:03.338 --> 00:12:07.067
+Hover over a bar in the chart to see the exact amount for that day.
+
+172
+00:12:07.928 --> 00:12:11.231
+Export any report to a spreadsheet, or as a PDF.
+
+173
+00:12:11.231 --> 00:12:15.909
+Click Email weekly, and it lands in your inbox every Monday morning.
+
+174
+00:12:17.353 --> 00:12:20.027
+Settings is where you make the system yours.
+
+175
+00:12:20.027 --> 00:12:25.073
+Start with Workspace and brand. Upload your logo, and adjust its size and position.
+
+176
+00:12:25.957 --> 00:12:29.823
+Pick your brand colour, the sidebar style, the corners and the fonts.
+
+177
+00:12:29.823 --> 00:12:34.249
+The preview on the right shows your customer's quote page as you change things.
+
+178
+00:12:35.152 --> 00:12:40.138
+Business profile holds your company's legal and display name, your contact details,
+
+179
+00:12:40.138 --> 00:12:43.562
+your time zone, and the currency and date format you use.
+
+180
+00:12:44.446 --> 00:12:49.467
+Rental rules set the deposit to book, the damage waiver, the minimum booking,
+
+181
+00:12:49.467 --> 00:12:53.183
+overtime, and how long quotes and rain checks stay valid.
+
+182
+00:12:54.065 --> 00:12:59.266
+Agreement is the rental agreement your customers sign, and the list of policies they
+
+183
+00:12:59.266 --> 00:13:01.495
+accept, one by one, before they pay.
+
+184
+00:13:02.899 --> 00:13:08.144
+Locations are your warehouses or branches. Each one has its own time zone, sales
+
+185
+00:13:08.144 --> 00:13:11.488
+tax, travel rules, mail server and payment account.
+
+186
+00:13:12.385 --> 00:13:16.471
+Set the address, and drag the pin on the map to the exact loading spot.
+
+187
+00:13:16.471 --> 00:13:21.075
+Then add loading notes for your crew, like the gate code and what to load first.
+
+188
+00:13:21.941 --> 00:13:27.048
+On Tax and numbering, set the sales tax and the order numbers for that location.
+
+189
+00:13:27.048 --> 00:13:29.985
+On Service area, list the ZIP codes it serves.
+
+190
+00:13:30.883 --> 00:13:35.678
+Switch on Pause new orders to stop bookings at a location for a while, for example
+
+191
+00:13:35.678 --> 00:13:39.303
+out of season. The primary location is your default warehouse.
+
+192
+00:13:40.729 --> 00:13:44.648
+Email, SMS and automations is where your messages are set up.
+
+193
+00:13:44.648 --> 00:13:49.853
+The four steps at the top show what's done, and when everything is ready, sending
+
+194
+00:13:49.853 --> 00:13:50.853
+goes live.
+
+195
+00:13:51.380 --> 00:13:56.356
+Connect your own mail server, so emails come from your own address, then send a test
+
+196
+00:13:56.356 --> 00:13:59.733
+email to check it. Each location can use its own account.
+
+197
+00:14:00.627 --> 00:14:05.162
+On the right, connect a text message provider to send reminders by text.
+
+198
+00:14:05.162 --> 00:14:08.185
+Customers who reply STOP are never texted again.
+
+199
+00:14:09.039 --> 00:14:14.224
+On Automations and schedules, choose which messages go out: instantly, like quotes
+
+200
+00:14:14.224 --> 00:14:19.535
+and receipts, or on a schedule, like reminders before the event and a review request
+
+201
+00:14:19.535 --> 00:14:20.535
+after it.
+
+202
+00:14:20.980 --> 00:14:25.725
+You can also set quiet hours, so no texts or emails go out at night, and choose who
+
+203
+00:14:25.725 --> 00:14:30.184
+in your office receives alerts, like a declined card or a last-minute booking.
+
+204
+00:14:31.040 --> 00:14:35.972
+Click Edit template to change any message. Insert fields like the customer's name,
+
+205
+00:14:35.972 --> 00:14:39.099
+and see a live preview on a computer and on a phone.
+
+206
+00:14:39.975 --> 00:14:43.740
+The Message log lists every email and text that was sent.
+
+207
+00:14:43.740 --> 00:14:48.297
+Open one to see exactly what the customer received, or send it again.
+
+208
+00:14:48.297 --> 00:14:50.675
+Every message goes out exactly once.
+
+209
+00:14:52.112 --> 00:14:54.901
+Team and roles lists everyone who can sign in.
+
+210
+00:14:54.901 --> 00:14:59.934
+For each person you see their role, the locations they can work in, whether they're
+
+211
+00:14:59.934 --> 00:15:01.693
+active, and their commission.
+
+212
+00:15:02.565 --> 00:15:08.448
+Click Invite people, type their email, and pick a role: admin, manager, sales,
+
+213
+00:15:08.448 --> 00:15:11.013
+accountant, coach, crew or viewer.
+
+214
+00:15:11.902 --> 00:15:16.574
+The table below shows exactly what each role can do, like booking orders, giving
+
+215
+00:15:16.574 --> 00:15:21.187
+refunds or seeing reports. You can give one person an extra permission, without
+
+216
+00:15:21.187 --> 00:15:22.705
+changing their whole role.
+
+217
+00:15:23.673 --> 00:15:28.829
+Finally, the Activity log records every change made in the system: what changed, who
+
+218
+00:15:28.829 --> 00:15:33.738
+did it, and when. So you can always see what happened, and nothing is ever lost.
+
+219
+00:15:35.154 --> 00:15:40.032
+That's everything: customers, products, orders, payments, reports and settings.
+
+220
+00:15:40.032 --> 00:15:43.429
+You're ready to run your rental business with Tentpole.
+
+221
+00:15:43.429 --> 00:15:44.664
+Thanks for watching.

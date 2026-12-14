@@ -30,7 +30,7 @@ const IC = {
   build: 'M4 21V7l7-3v17M11 21V9l9 3v9M4 21h17M7 11h1M7 15h1M15 14h1M15 18h1',
   chart: 'M4 20V10M10 20V4M16 20v-7M22 20H2', cam: 'M4 8h4l2-3h4l2 3h4v11H4zM12 17a4 4 0 1 0 0-8 4 4 0 0 0 0 8z',
   sign: 'M4 18h16M5 14l9-9 4 4-9 9H5z', users: 'M9 11a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM3 20c.7-3 3-4.5 6-4.5s5.3 1.5 6 4.5M17 11a3 3 0 1 0 0-6M18 15.5c2 .6 3.3 2 3.5 4.5',
-  event: 'M12 3 21 20H3zM12 3v17', car: 'M4 16v-4l2-5h12l2 5v4M4 16h16M7 16v2M17 16v2M6.5 12h11',
+  event: 'M4 20V10l2.5-3L9 10V8l3-3 3 3v2l2.5-3L20 10v10zM10 20v-4a2 2 0 0 1 4 0v4', car: 'M4 16v-4l2-5h12l2 5v4M4 16h16M7 16v2M17 16v2M6.5 12h11',
   hand: 'M3 13h4l3 3h4M20 10l-6 6-2 2H3M14 10V5a1.5 1.5 0 1 1 3 0v5',
 };
 const MINT = '#7FE3BE', VOLT = '#D4FF3A', AMB = '#F5B04C', MUT = '#90A69D', GREEN = '#0F6B4F';
@@ -150,6 +150,7 @@ export const PROPERTY_FAQS: [string, string][] = [
   ['Can we move from spreadsheets or another system?', 'Yes. You can import properties, owners, tenants, leases and balances, and check the totals before you go live.'],
   ['Does it cover move-in and move-out inspections?', 'Yes, with photos, and you can put the two side by side when you work out deductions.'],
 ];
+const neg = (n: number) => (n > 0 ? `-${money(n)}` : money(0));
 const money = (n: number) => `${n < 0 ? '-$' : '$'}${Math.abs(n).toFixed(2).replace(/\B(?=(\d{3})+(?!\d))/g, ',')}`;
 
 /* ---------- nav + footer (vertical = property) ---------- */
@@ -173,14 +174,17 @@ const VERTS: [string, string, string, string, string, string, boolean][] = [
   ['Car & vehicle rental', 'Cars, vans, trucks · early access', IC.car, `${SITE}/cars`, '#F1EAFE', '#5B2DB0', false],
   ['Property management', 'Homes you manage for other owners', IC.home, HOME, '#E6F4EE', '#0F6B4F', true],
 ];
-const MOB: [string, string][] = [['Rent & payments', P('#tour')], ['Trust accounting', P('#tour')], ['Owner payouts', P('#tour')], ['Portals', P('#portals')], ['Pricing', P('#pricing')], ['FAQ', P('#faq')], ['Switch to event rental', `${SITE}/events`], ['Log in', SIGN_IN]];
+const MOB: [string, string][] = [['Rent & payments', P('#tour')], ['Trust accounting', P('#tour')], ['Owner payouts', P('#tour')], ['Portals', P('#portals')], ['Pricing', P('#pricing')], ['FAQ', P('#faq')], ['Early access', ACCESS], ['Switch to event rental', `${SITE}/events`], ['Switch to car rental', `${SITE}/cars`], ['Log in', SIGN_IN]];
 const chev = <svg width="12" height="12" viewBox="0 0 12 12" aria-hidden="true"><path d="M2.5 4.5 6 8l3.5-3.5" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" /></svg>;
 
 function Nav() {
   const [open, setOpen] = useState<string | null>(null);
   useEffect(() => {
     if (!open) return;
-    const close = (e: Event) => { if (e instanceof KeyboardEvent ? e.key === 'Escape' : !(e.target as Element).closest('[data-pn]')) setOpen(null); };
+    const close = (e: Event) => {
+      if (e instanceof KeyboardEvent) { if (e.key !== 'Escape') return; document.querySelector<HTMLElement>('[data-pn] [aria-expanded="true"]')?.focus(); setOpen(null); return; }
+      if (!(e.target as Element).closest('[data-pn]')) setOpen(null);
+    };
     document.addEventListener('click', close);
     document.addEventListener('keydown', close);
     return () => { document.removeEventListener('click', close); document.removeEventListener('keydown', close); };
@@ -192,7 +196,7 @@ function Nav() {
   return (
     <header className="pn dk" data-pn>
       <div className="wrap pn-bar">
-        <a href={HOME} className="pn-home" aria-label="Rent Hatch Property home"><Mark />Rent Hatch</a>
+        <a href={HOME} className="pn-home" aria-label="Rent Hatch Property home"><Mark /><span className="pn-word">Rent Hatch</span></a>
         <div style={{ position: 'relative' }}>
           <button type="button" className="pn-chip" aria-expanded={open === 'sw'} aria-controls="pn-sw" aria-label="for Property: switch business type" onClick={() => t('sw')}><Svg d={IC.home} size={16} w={2.2} />for Property{chev}</button>
           {open === 'sw' && (
@@ -231,7 +235,6 @@ function Nav() {
       {open === 'm' && (
         <div id="pn-sheet" className="pn-sheet">
           {MOB.map(([label, href]) => <a key={label} href={href} className="pn-row" onClick={() => setOpen(null)}>{label} <span aria-hidden="true" style={{ color: '#A3ABB9' }}>→</span></a>)}
-          <a href={`${SITE}/cars`} className="pn-row">Switch to car rental <span aria-hidden="true" style={{ color: '#A3ABB9' }}>→</span></a>
           <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10, marginTop: 18 }}>
             <a href={DEMO} className="pn-btn" style={{ justifyContent: 'center', border: '1.5px solid #2E3442' }}>Book a demo</a>
             <a href={ACCESS} className="pn-btn" style={{ justifyContent: 'center', background: VOLT, color: '#0B0D12' }}>Get early access</a>
@@ -263,7 +266,7 @@ function Footer() {
         </div>
         <div className="pf-bot">
           <span style={{ display: 'flex', flexWrap: 'wrap', gap: 18, alignItems: 'center' }}>
-            <span>© {new Date().getFullYear()} Rent Hatch</span><a href="/legal/terms">Terms</a><a href="/legal/privacy">Privacy</a><a href={`${SITE}/legal/cookies`}>Cookies</a>
+            <span>© {new Date().getFullYear()} Rent Hatch</span><a href="https://app.renthatch.org/terms" target="_blank" rel="noopener">Terms</a><a href="https://app.renthatch.org/privacy" target="_blank" rel="noopener">Privacy</a><a href={`${SITE}/legal/cookies`}>Cookies</a><a href={`${SITE}/legal/dpa`}>DPA</a><button type="button" className="pf-btn" data-cookie-settings>Cookie settings</button><button type="button" className="pf-btn" data-motion-toggle aria-pressed="false">Pause animations</button>
           </span>
           <a href="#top" onClick={(e) => { e.preventDefault(); window.scrollTo({ top: 0, behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' }); }} style={{ display: 'inline-flex', alignItems: 'center', gap: 8, padding: '7px 12px', border: '1px solid rgba(255,255,255,.16)', borderRadius: 999 }}>
             Back to top<svg width="12" height="12" viewBox="0 0 12 12" aria-hidden="true"><path d="M6 10V2M2.5 5.5 6 2l3.5 3.5" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" /></svg>
@@ -364,7 +367,7 @@ export function PropertyHome({ children }: { children?: ReactNode }) {
                     <span className="face" style={{ background: '#fff', border: '1px solid #E3E5DC' }} aria-hidden={on}>
                       <span style={{ width: 42, height: 42, borderRadius: 13, background: '#F1F2EA', display: 'inline-flex', alignItems: 'center', justifyContent: 'center' }}><Svg d={icon} stroke={GREEN} /></span>
                       <strong style={{ font: '750 21px/1.22 var(--disp)', letterSpacing: '-.01em' }}>{q}</strong>
-                      <span style={{ marginTop: 'auto', fontSize: 13.5, color: '#6B7383', display: 'inline-flex', alignItems: 'center', gap: 7 }}>Tap for the fix <Svg d="M5 12h13M13 6l6 6-6 6" size={14} w={2.4} /></span>
+                      <span style={{ marginTop: 'auto', fontSize: 13.5, color: '#6B7383', display: 'inline-flex', alignItems: 'center', gap: 7 }}>See the fix <Svg d="M5 12h13M13 6l6 6-6 6" size={14} w={2.4} /></span>
                     </span>
                     <span className="face" style={{ background: '#0F1A16', color: '#EAF3EF', transform: 'rotateY(180deg)', border: '1px solid #27463C' }} aria-hidden={!on}>
                       <span className="chip" style={{ alignSelf: 'flex-start', background: 'rgba(127,227,190,.14)', color: MINT, fontSize: 12, padding: '5px 11px' }}>{tag}</span>
@@ -481,7 +484,7 @@ export function PropertyHome({ children }: { children?: ReactNode }) {
             <div style={{ flex: '1 1 380px', minWidth: 0 }}>
               <div className="stack" style={{ borderRadius: 28, background: '#0F1217', border: '1px solid #27463C', padding: 'clamp(24px, 3vw, 34px)', gap: 18 }}>
                 <span className="eyebrow" style={{ color: MINT }}>This month</span>
-                {([['Rent collected', money(rent), '#fff', '100%', 'rgba(255,255,255,.3)'], [`Your fee, ${fee}%`, `-${money(feeAmt)}`, MINT, pct(feeAmt), MINT], ['Repairs paid', `-${money(rep)}`, AMB, pct(rep), AMB]] as const).map(([l, v, vc, w, bar]) => (
+                {([['Rent collected', money(rent), '#fff', '100%', 'rgba(255,255,255,.3)'], [`Your fee, ${fee}%`, neg(feeAmt), MINT, pct(feeAmt), MINT], ['Repairs paid', neg(rep), AMB, pct(rep), AMB]] as const).map(([l, v, vc, w, bar]) => (
                   <div key={l.split(',')[0]} className="stack" style={{ gap: 7 }}>
                     <span style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', fontSize: 15, color: '#C3D2CB' }}>{l}<strong style={{ color: vc, fontSize: 16 }}>{v}</strong></span>
                     <span style={{ display: 'block', height: 8, borderRadius: 99, background: 'rgba(255,255,255,.07)', overflow: 'hidden' }}><span className="bar" style={{ width: w, background: bar }} /></span>

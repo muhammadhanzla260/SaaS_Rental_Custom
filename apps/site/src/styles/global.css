@@ -76,7 +76,7 @@ button, input, select, textarea { font: inherit; color: inherit; }
 @keyframes cycle { 0% { opacity: 0; transform: translateY(16px) scale(.96); } 6%, 30% { opacity: 1; transform: none; } 36%, 100% { opacity: 0; transform: translateY(-10px) scale(.98); } }
 .cyc { animation: cycle 9s var(--ease-out) infinite both; animation-delay: var(--d, 0s); }
 @keyframes marquee { from { transform: translateX(0); } to { transform: translateX(-50%); } }
-@keyframes countin { from { opacity: 0; filter: blur(6px); } to { opacity: 1; filter: none; } }
+@keyframes countin { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
 @keyframes grow { from { transform: scaleY(0); } to { transform: scaleY(1); } }
 @keyframes growx { from { transform: scaleX(0); } to { transform: scaleX(1); } }
 @keyframes drawl { from { stroke-dashoffset: var(--len, 600); } to { stroke-dashoffset: 0; } }
@@ -127,3 +127,5 @@ button, input, select, textarea { font: inherit; color: inherit; }
 /* Long pages: sections after the first are laid out and painted only as they near the viewport. */
 main section ~ section { content-visibility: auto; contain-intrinsic-size: auto 900px; }
 .rh-none { display: none !important; }
+/* "Pause animations" in the footer (WCAG 2.2.2): freezes every decorative loop, remembered per browser. */
+html.rh-still *, html.rh-still *::before, html.rh-still *::after { animation-play-state: paused !important; }

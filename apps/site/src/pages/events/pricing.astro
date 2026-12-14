@@ -81,12 +81,14 @@ const DESC = `Rent Hatch pricing: ${P.plans.filter((p) => !p.from).map((p) => `$
           <label class="add"><span style="display:flex;align-items:center;gap:12px"><input type="checkbox" name={k} checked={k === 'del'} /><span class="stack"><strong style="font-size:15px"><Price c={P} k={`addon.${k}.name`} /></strong><span style="font-size:13px;color:#535C6B">{s}</span></span></span><span style="font-size:14px" data-out={`p-${k}`}></span></label>
         ))}
         <div class="est-total"><span class="stack"><strong style="font-size:15px" data-out="plan">Grow plan</strong><span style="font-size:13px;color:#535C6B" data-out="note"></span></span><strong style="font-size:40px" aria-live="polite"><span data-out="total">$78</span><span style="font-size:15px;color:#535C6B"> / mo</span></strong></div>
+        <div class="btns" style="margin-top:4px"><a href={SIGN_UP} target="_blank" rel="noopener" class="btn btn-ink" data-out="cta" data-track="start_trial" data-where="estimator">Start free trial on Grow</a><a href="/demo" class="btn btn-ghost">Book a demo</a></div>
       </div>
     </section>
 
     <section class="wrap" style="padding-top:80px;padding-bottom:40px;display:flex;flex-direction:column;gap:22px">
       <div class="rv stack" style="gap:14px"><span class="eyebrow">Compare plans</span><h2 class="h2" style="font-size:clamp(34px,4vw,52px)">Everything, side by side</h2></div>
-      <div style="overflow-x:auto">
+      <p class="swipe-hint">Swipe sideways to see Grow, Scale and Custom <span aria-hidden="true">→</span></p>
+      <div style="overflow-x:auto" tabindex="0" role="region" aria-label="Plan comparison">
         <div style="min-width:760px;display:flex;flex-direction:column;gap:10px">
           <table class="ptab"><thead><tr><th scope="col" style="text-align:left;width:34%;font:600 14px var(--font-ui);color:#535C6B">Feature</th><th scope="col">Start</th><th scope="col" style="color:#2C4FE0">Grow</th><th scope="col">Scale</th><th scope="col">Custom</th></tr></thead></table>
           {GROUPS.map(([name, rows], i) => (
@@ -161,6 +163,9 @@ const DESC = `Rent Hatch pricing: ${P.plans.filter((p) => !p.from).map((p) => `$
       out('plan', `${e.plan.name} plan`);
       out('note', `${e.plan.name} fits ${users} user${users > 1 ? 's' : ''} and ${locations} location${locations > 1 ? 's' : ''} · billed ${y ? 'yearly' : 'monthly'}${e.locations ? ` · + ${usd(e.locations)} locations` : ''}${e.addons ? ` · + ${usd(e.addons)} add-ons` : ''}`);
       out('total', usd(e.total));
+      out('cta', `Start free trial on ${e.plan.name}`);
+      val('loc').setAttribute('aria-valuetext', `${locations} location${locations > 1 ? 's' : ''}`);
+      val('usr').setAttribute('aria-valuetext', `${users} team member${users > 1 ? 's' : ''}`);
     };
     root.addEventListener('input', update);
     scope.addEventListener('rh:choice', update);
@@ -183,6 +188,8 @@ const DESC = `Rent Hatch pricing: ${P.plans.filter((p) => !p.from).map((p) => `$
   .add input { width: 18px; height: 18px; accent-color: #0B0D12; }
   .est-total { display: flex; flex-wrap: wrap; gap: 8px; justify-content: space-between; align-items: baseline; padding-top: 16px; border-top: 2px solid #10131A; }
   .was { opacity: .5; font-weight: 500; }
+  .swipe-hint { display: none; margin: 0; font-size: 13.5px; color: #535C6B; }
+  @media (max-width: 760px) { .swipe-hint { display: block; } .ptab th:first-child, .ptab th[scope="row"] { position: sticky; left: 0; z-index: 1; background: var(--paper); box-shadow: 1px 0 0 #E3E5DC; } }
   .ptab { width: 100%; border-collapse: collapse; }
   .ptab td, .ptab th { padding: 14px 16px; border-bottom: 1px solid #E3E5DC; font-size: 14.5px; text-align: center; }
   .ptab th[scope="row"] { text-align: left; font-weight: 500; color: #10131A; }
@@ -194,7 +201,7 @@ const DESC = `Rent Hatch pricing: ${P.plans.filter((p) => !p.from).map((p) => `$
   .grpd[open] .grp-c { transform: rotate(180deg); }
   .grpd[open] .ptab { animation: rise .35s both; }
   .yes { color: #0B7A55; font-weight: 800; }
-  .no { color: #8A93A3; }
+  .no { color: #5F6776; }
   .atab { border: 1px solid #E3E5DC; border-radius: 22px; overflow: hidden; background: #fff; }
   .arow { display: grid; grid-template-columns: 1.1fr .7fr .7fr .8fr 1.6fr; border-bottom: 1px solid #EFF1EA; font-size: 14.5px; align-items: center; }
   .arow > * { padding: 16px 18px; }

@@ -103,7 +103,7 @@ export function PricingConsole({ current, history, siteUrl }: { current: SitePri
           <Card className="flex flex-col gap-4 p-5">
             <h2 className="text-base font-semibold">Labels</h2>
             <div className="grid gap-4 sm:grid-cols-2">
-              <Field label="Yearly toggle badge" htmlFor="yb" hint="For example “Save 20%”. Leave blank to hide it."><Input id="yb" value={c.yearlyBadge} maxLength={40} onChange={(e) => setC({ ...c, yearlyBadge: e.target.value })} /></Field>
+              <Field label="Yearly toggle badge" htmlFor="yb" hint="For example “Save up to 20%”. Leave blank to hide it."><Input id="yb" value={c.yearlyBadge} maxLength={40} onChange={(e) => setC({ ...c, yearlyBadge: e.target.value })} /></Field>
               <Field label="Offer ribbon" htmlFor="ol" hint="Shown on every plan that has a crossed-out price, for example “Launch offer”. Optional."><Input id="ol" value={c.offerLabel} maxLength={40} onChange={(e) => setC({ ...c, offerLabel: e.target.value })} /></Field>
             </div>
           </Card>

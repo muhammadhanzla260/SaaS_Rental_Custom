@@ -64,6 +64,10 @@ const turnstile = import.meta.env.PUBLIC_TURNSTILE_SITE_KEY;
     {vertical === 'events' || vertical === 'cars' || vertical === 'property'
       ? <script is:inline define:vars={{ v: vertical }}>document.cookie='rh_vertical='+v+'; Max-Age=31536000; Path=/; SameSite=Lax'+(location.protocol==='https:'?'; Secure':'');if(v!=='property')document.documentElement.dataset.v=v;</script>
       : <script is:inline>(function(){var m=document.cookie.match(/(?:^|; )rh_vertical=(events|cars)/);if(m)document.documentElement.dataset.v=m[1];})();</script>}
+    <script is:inline>(function(){var d=document.documentElement,k='rh_still';try{if(localStorage.getItem(k)==='1')d.classList.add('rh-still');}catch(e){}
+      var sync=function(){var on=d.classList.contains('rh-still');document.querySelectorAll('[data-motion-toggle]').forEach(function(b){b.setAttribute('aria-pressed',String(on));b.textContent=on?'Play animations':'Pause animations';});};
+      document.addEventListener('DOMContentLoaded',sync);
+      document.addEventListener('click',function(e){if(!e.target.closest||!e.target.closest('[data-motion-toggle]'))return;var on=d.classList.toggle('rh-still');try{localStorage.setItem(k,on?'1':'0');}catch(x){}sync();});})();</script>
     {/* No font preloads: with font-display: swap text paints at once, and preloads would compete with first paint. */}
     <Font cssVariable="--font-display" />
     <Font cssVariable="--font-ui" />
