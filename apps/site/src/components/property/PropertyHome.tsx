@@ -223,7 +223,7 @@ function Nav() {
           <a href={`${SITE}/features`} className="pn-link">Features</a>
           <a href={`${SITE}/agents`} className="pn-link">Agents<span className="pn-ai">AI · 2.0</span></a>
           <a href={`${SITE}/pricing`} className="pn-link">Pricing</a>
-          <a href={P('#faq')} className="pn-link">FAQ</a>
+          <a href={P('#faq')} className="pn-link pn-faq">FAQ</a>
         </nav>
         <div className="pn-acts">
           <a href={SIGN_IN} className="pn-link" style={{ color: '#A9BDB4' }}>Log in</a>
