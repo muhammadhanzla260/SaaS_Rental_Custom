@@ -19,7 +19,7 @@ const hasStories = (await getCollection('stories', (s) => s.data.approved)).leng
       <div class="rh-fin">
         <div class="rh-ftop">
           <div class="rh-fbrand">
-            <a href={n.home} aria-label="Rent Hatch home" class="rh-flogo"><Logo size={38} tone={v === 'cars' ? 'cars' : 'events'} /><span>Rent Hatch</span></a>
+            <a href="/?choose=1" aria-label="Rent Hatch start screen" class="rh-flogo"><Logo size={38} tone={v === 'cars' ? 'cars' : 'events'} /><span>Rent Hatch</span></a>
             <p>{f.tagline}</p>
             <NewsletterForm id={`news-${v}`} source="footer" dark />
           </div>

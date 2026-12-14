@@ -196,7 +196,7 @@ function Nav() {
   return (
     <header className="pn dk" data-pn>
       <div className="wrap pn-bar">
-        <a href={HOME} className="pn-home" aria-label="Rent Hatch Property home"><Mark /><span className="pn-word">Rent Hatch</span></a>
+        <a href={`${SITE}/?choose=1`} className="pn-home" aria-label="Rent Hatch start screen"><Mark /><span className="pn-word">Rent Hatch</span></a>
         <div style={{ position: 'relative' }}>
           <button type="button" className="pn-chip" aria-expanded={open === 'sw'} aria-controls="pn-sw" aria-label="for Property: switch business type" onClick={() => t('sw')}><Svg d={IC.home} size={16} w={2.2} />for Property{chev}</button>
           {open === 'sw' && (
@@ -255,7 +255,7 @@ function Footer() {
       <div className="wrap">
         <div className="pf-top">
           <div style={{ flex: '1 1 300px', maxWidth: 380, display: 'flex', flexDirection: 'column', gap: 18 }}>
-            <a href={HOME} style={{ display: 'inline-flex', alignItems: 'center', gap: 10, color: '#fff', font: '800 24px var(--disp)', letterSpacing: '-.03em' }}><Mark size={38} />Rent Hatch</a>
+            <a href={`${SITE}/?choose=1`} aria-label="Rent Hatch start screen" style={{ display: 'inline-flex', alignItems: 'center', gap: 10, color: '#fff', font: '800 24px var(--disp)', letterSpacing: '-.03em' }}><Mark size={38} />Rent Hatch</a>
             <p style={{ margin: 0, fontSize: 15, lineHeight: 1.6, color: '#A3ABB9' }}>Property management software for managers who look after other people’s homes and money.</p>
           </div>
           <nav aria-label="Footer" className="pf-cols">
