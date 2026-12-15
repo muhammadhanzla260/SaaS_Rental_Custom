@@ -45,13 +45,15 @@ const parts = (f: string) => f.split(/(\{[a-z.]+\})/).filter(Boolean);
   })}
 </div>
 <style>
-  .pc-grid { --pop-bg: #0B0D12; --pop-acc: #D4FF3A; --tick: #0B7A55; display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, var(--min)), 1fr)); gap: 16px; }
+  .pc-grid { --pop-bg: #0B0D12; --pop-acc: #D4FF3A; --tick: #0B7A55; display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, var(--min)), 1fr)); gap: 16px;
+    /* The Most popular badge sits 14px above its card. Sections after the first are painted with content-visibility, which clips to the section box, so the room for the badge has to be inside it. */
+    padding-top: 16px; }
   .pc-grid.cars { --pop-bg: #1B1530; --pop-acc: #C9B4FF; --tick: #6D3FD6; }
   .pc { position: relative; border-radius: 26px; padding: 28px; display: flex; flex-direction: column; gap: 14px; background: #fff; color: #10131A; border: 1px solid #E3E5DC; }
   .pc.pop { background: var(--pop-bg); color: #fff; border-color: var(--pop-bg); }
   .pc-pop { position: absolute; top: -14px; left: 28px; background: var(--pop-acc); color: var(--pop-bg); font-size: 12px; padding: 5px 12px; font-weight: 800; }
   .pc-name { font: 800 26px var(--font-display); }
-  .pc-who { font-size: 14px; opacity: .7; line-height: 1.45; min-height: 40px; }
+  .pc-who { font-size: 14px; opacity: .7; line-height: 1.45; min-height: 2.9em; text-wrap: balance; }
   .pc-price { display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px; min-height: 58px; }
   .pc-price[hidden] { display: none; }
   .pc-was { font-size: 22px; opacity: .45; font-weight: 600; }

@@ -30,6 +30,7 @@ export function loadPricing(): Promise<SitePricing> {
 /**
  * Text for a price key ('' hides the element):
  * plan.<id>.<y|m>.pay | .was | plan.<id>.name|who|users|locations | offer.<id>.<y|m>
+ * plan.<id>.locations.<y|m>: {price} in the text becomes the Extra Location price for that cycle
  * addon.<id>.<y|m> ("$9/user/mo") | addon.<id>.<y|m>.pay | .was | addon.<id>.name|what|on | yearlyBadge
  * vp.<property|cars>.<plan>.<y|m> (amount) | .<y|m>.was | vp.<v>.<plan>.name|who|unit|note | vp.<v>.headline|intro
  */
@@ -57,7 +58,8 @@ export function priceText(c: SitePricing, key: string): string {
       if (b === 'was') return pr.was === null ? '' : usd(pr.was);
       return p.from ? `From ${usd(pr.pay)}` : usd(pr.pay);
     }
-    return String(p[a as 'name' | 'who' | 'users' | 'locations'] ?? '');
+    if (a === 'locations') return p.locations.replaceAll('{price}', usd(siteAddon(c, 'loc')[b === 'm' ? 'm' : 'y'].pay));
+    return String(p[a as 'name' | 'who' | 'users'] ?? '');
   }
   if (kind === 'offer') return sitePlan(c, id as SitePlanId)[a as SiteCycle].was === null ? '' : c.offerLabel;
   if (kind === 'addon') {

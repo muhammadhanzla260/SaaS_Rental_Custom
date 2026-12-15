@@ -20,9 +20,10 @@ const P = await loadPricing();
 const T = (k: string) => priceText(P, k);
 
 const Y = '✓', N = '—';
-const loc = (c: 'y' | 'm') => `1, add more for {addon.loc.${c}.pay}/mo`;
+/** The console's own text per plan; {price} in it follows the yearly/monthly switch. */
+const loc = (id: string) => (c: 'y' | 'm') => `{plan.${id}.locations.${c}}`;
 const GROUPS: [string, (string | ((c: 'y' | 'm') => string))[][]][] = [
-  ['Booking', [['Locations', '{plan.start.locations}', '{plan.grow.locations}', loc, '{plan.custom.locations}'], ['Team users', '{plan.start.users}', '{plan.grow.users}', '{plan.scale.users}', '{plan.custom.users}'], ['Products, units and orders', 'Unlimited', 'Unlimited', 'Unlimited', 'Unlimited'], ['Live availability that refuses double bookings', Y, Y, Y, Y], ['Pricing engine: travel, overtime, surfaces, tax', Y, Y, Y, Y], ['Edit after booking with versions', Y, Y, Y, Y], ['Booking page and embeddable widget', Y, Y, Y, Y], ['Lead follow-ups on days 1, 3 and 7', N, Y, Y, Y]]],
+  ['Booking', [['Locations', loc('start'), loc('grow'), loc('scale'), loc('custom')], ['Team users', '{plan.start.users}', '{plan.grow.users}', '{plan.scale.users}', '{plan.custom.users}'], ['Products, units and orders', 'Unlimited', 'Unlimited', 'Unlimited', 'Unlimited'], ['Live availability that refuses double bookings', Y, Y, Y, Y], ['Pricing engine: travel, overtime, surfaces, tax', Y, Y, Y, Y], ['Edit after booking with versions', Y, Y, Y, Y], ['Booking page and embeddable widget', Y, Y, Y, Y], ['Lead follow-ups on days 1, 3 and 7', N, Y, Y, Y]]],
   ['Payments', [['Online deposits through your own Stripe', Y, Y, Y, Y], ['Balances charged automatically on event day', Y, Y, Y, Y], ['One-tap rain checks and credits', Y, Y, Y, Y], ['Manual payments and POs', Y, Y, Y, Y], ['E-signed contracts on every quote link', N, Y, Y, Y]]],
   ['Messaging', [['13 automated emails and texts', Y, Y, Y, Y], ['Send from your own email server', Y, Y, Y, Y], ['Your logo and colours on everything', Y, Y, Y, Y], ['Adjustable timing and quiet hours', Y, Y, Y, Y]]],
   ['Operations', [['Ops board', Y, Y, Y, Y], ['Crew portal with 5-phase checklists', N, Y, Y, Y], ['Downtime and repair blocking', N, Y, Y, Y], ['Allow overbooking when you choose to', N, N, Y, Y]]],

@@ -3,6 +3,12 @@ import { normalizeSitePricing } from '@rental/core/site-pricing';
 import { DEFAULT_SITE_PRICING as D, estimate, priceText } from './plans';
 
 describe('plans (build spec v7 §5, defaults)', () => {
+  it('locations take any text; {price} follows the yearly/monthly switch', () => {
+    expect(priceText(D, 'plan.scale.locations.y')).toBe('1, add more for $29/mo each');
+    expect(priceText(D, 'plan.scale.locations.m')).toBe('1, add more for $37/mo each');
+    const c = normalizeSitePricing({ ...D, plans: D.plans.map((p) => (p.id === 'scale' ? { ...p, locations: 'Up to 5 sites' } : p)) });
+    expect(priceText(c, 'plan.scale.locations.y')).toBe('Up to 5 sites');
+  });
   // The spec's table is the source of truth. Note: it is not an exact 20% (35 × 0.8 = 28).
   it('matches the published price table', () => {
     expect(D.plans.map((p) => [p.name, p.y.pay, p.m.pay])).toEqual([['Start', 29, 35], ['Grow', 69, 87], ['Scale', 149, 187], ['Custom', 349, 349]]);

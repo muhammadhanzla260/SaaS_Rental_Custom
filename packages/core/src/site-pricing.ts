@@ -98,7 +98,7 @@ export const DEFAULT_SITE_PRICING: SitePricing = {
   plans: [
     { id: 'start', name: 'Start', who: 'Owner-operators getting off spreadsheets', users: 'Owner account', locations: '1', popular: false, from: false, maxUsers: 1, maxLocations: 1, includedLocations: 1, y: P(29), m: P(35) },
     { id: 'grow', name: 'Grow', who: 'Growing teams with crews and e-signed contracts', users: 'Owner + 5', locations: '1', popular: true, from: false, maxUsers: 6, maxLocations: 1, includedLocations: 1, y: P(69), m: P(87) },
-    { id: 'scale', name: 'Scale', who: 'Multi-location operators', users: 'Owner + 10', locations: '1, more as an add-on', popular: false, from: false, maxUsers: 11, maxLocations: 5, includedLocations: 1, y: P(149), m: P(187) },
+    { id: 'scale', name: 'Scale', who: 'Multi-location operators', users: 'Owner + 10', locations: '1, add more for {price}/mo each', popular: false, from: false, maxUsers: 11, maxLocations: 5, includedLocations: 1, y: P(149), m: P(187) },
     { id: 'custom', name: 'Custom', who: 'Large fleets and franchises', users: 'Owner + 20, more on request', locations: 'Custom', popular: false, from: true, maxUsers: null, maxLocations: null, includedLocations: 1, y: P(349), m: P(349) },
   ],
   addons: [

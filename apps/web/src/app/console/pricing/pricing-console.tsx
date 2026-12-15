@@ -199,12 +199,12 @@ export function PricingConsole({ current, history, siteUrl }: { current: SitePri
                 <PriceFields id={`${p.id}-m`} label="Monthly" p={p.m} onChange={(m) => setPlan(i, { m })} />
                 <div className="grid gap-4 sm:grid-cols-2">
                   <Field label="Users (comparison table)" htmlFor={`${p.id}-u`}><Input id={`${p.id}-u`} value={p.users} maxLength={80} onChange={(e) => setPlan(i, { users: e.target.value })} /></Field>
-                  <Field label="Locations (comparison table)" htmlFor={`${p.id}-l`}><Input id={`${p.id}-l`} value={p.locations} maxLength={80} onChange={(e) => setPlan(i, { locations: e.target.value })} /></Field>
+                  <Field label="Locations (comparison table)" htmlFor={`${p.id}-l`} hint="Any text. {price} shows the Extra Location price, yearly or monthly."><Input id={`${p.id}-l`} value={p.locations} maxLength={80} onChange={(e) => setPlan(i, { locations: e.target.value })} /></Field>
                 </div>
                 <div className="grid grid-cols-3 gap-3">
-                  <Field label="Estimator: max users" htmlFor={`${p.id}-mu`} hint="Blank = no limit"><Num id={`${p.id}-mu`} prefix="" nullable value={p.maxUsers} onChange={(v) => setPlan(i, { maxUsers: v })} /></Field>
-                  <Field label="Max locations" htmlFor={`${p.id}-ml`} hint="Blank = no limit"><Num id={`${p.id}-ml`} prefix="" nullable value={p.maxLocations} onChange={(v) => setPlan(i, { maxLocations: v })} /></Field>
-                  <Field label="Locations included" htmlFor={`${p.id}-il`}><Num id={`${p.id}-il`} prefix="" value={p.includedLocations} onChange={(v) => setPlan(i, { includedLocations: Math.max(1, v ?? 1) })} /></Field>
+                  <Field label="Estimator: max users" htmlFor={`${p.id}-mu`} hint="Number. Blank = no limit"><Num id={`${p.id}-mu`} prefix="" nullable value={p.maxUsers} onChange={(v) => setPlan(i, { maxUsers: v })} /></Field>
+                  <Field label="Estimator: max locations" htmlFor={`${p.id}-ml`} hint="Number. Blank = no limit"><Num id={`${p.id}-ml`} prefix="" nullable value={p.maxLocations} onChange={(v) => setPlan(i, { maxLocations: v })} /></Field>
+                  <Field label="Estimator: locations included" htmlFor={`${p.id}-il`} hint="Number, for the price sum"><Num id={`${p.id}-il`} prefix="" value={p.includedLocations} onChange={(v) => setPlan(i, { includedLocations: Math.max(1, v ?? 1) })} /></Field>
                 </div>
                 <div className="flex flex-wrap gap-5">
                   <Checkbox checked={p.popular} onChange={(v) => setPlan(i, { popular: v })}>Most popular</Checkbox>
