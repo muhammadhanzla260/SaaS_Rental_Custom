@@ -37,7 +37,13 @@ function s3Store(endpoint: string, bucket: string, accessKeyId: string, secretAc
   const url = (key: string) => `${endpoint.replace(/\/+$/, '')}/${bucket}/${key.split('/').map(encodeURIComponent).join('/')}`;
   return {
     async put(key, bytes, mime) {
-      const res = await client.fetch(url(key), { method: 'PUT', body: new Uint8Array(bytes), headers: { 'Content-Type': mime } });
+      // Sign first, then send plain headers and the bytes ourselves. Handing aws4fetch's signed Request to fetch
+      // lets Next.js (which wraps fetch on the server) turn the body into a stream: it goes out chunked, without
+      // Content-Length, and R2 refuses it (411 MissingContentLength), so no upload ever worked on Vercel.
+      const body = new Uint8Array(bytes);
+      const signed = await client.sign(url(key), { method: 'PUT', body, headers: { 'Content-Type': mime } });
+      const headers = Object.fromEntries(signed.headers.entries());
+      const res = await fetch(signed.url, { method: 'PUT', headers: { ...headers, 'Content-Length': String(body.byteLength) }, body });
       if (!res.ok) throw new Error(`File storage refused the upload (${res.status}): ${(await res.text()).slice(0, 200)}`);
     },
     async get(key) {
