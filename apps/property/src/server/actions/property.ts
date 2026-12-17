@@ -6,7 +6,7 @@ import { z } from 'zod';
 import { customerSchema } from '@rental/kernel';
 import { PROPERTY_MESSAGE_TYPES, type PropertyPermission as Permission } from '@rental/property';
 import { createCustomer, readUpload } from '@rental/platform';
-import { setVerifiedPhone } from '@rental/property/server';
+import { listOwnerLeads, setVerifiedPhone } from '@rental/property/server';
 import { type ActionResult, parseMajor } from '@rental/kernel';
 import { P, propertySettings, REQUIRED_NOTICES } from '@rental/property';
 import {
@@ -14,14 +14,14 @@ import {
   preparePayoutBatch, recordManualReceipt, returnReceipt, setPropertySetting, repayFeesToTrust, setupTrustAccounting, transferEarnedFees, unitOf, verifyPayoutAccount,
   voidPayoutBatch, offerRenewal, decideRenewal, addOwnerFee, waiveOwnerFee, collectOwnerFees,
   uploadDocument, updateDocument, removeDocument, saveVendor, DOCUMENT_SUBJECTS, DOCUMENT_KINDS, W9_STATUSES,
-  createWorkOrder, setEstimate, assignVendor, scheduleWorkOrder, completeWorkOrder, cancelWorkOrder, addWorkOrderNote, decideStaffApproval, recordOwnerApproval,
+  createWorkOrder, setEstimate, assessWorkOrder, assignVendor, scheduleWorkOrder, completeWorkOrder, cancelWorkOrder, addWorkOrderNote, decideStaffApproval, recordOwnerApproval,
   WO_CATEGORIES, WO_PRIORITIES, addBill, acceptBill, voidBill, prepareVendorPayments, approveVendorPayments, voidVendorPayments, markVendorPaymentsSent,
-  requestOwnerContribution, recordOwnerContribution, clearOwnerContribution, cancelOwnerContribution,
+  requestOwnerContribution, returnOwnerReserve, returnOwnerContribution, returnMoneyOut, MONEY_OUT_REASONS, refundPayment, resolvePaymentIssue, testDispute, voidReceipt, PAYMENT_SOURCES, recordOwnerContribution, clearOwnerContribution, cancelOwnerContribution,
   connectStripeGateway, connectTestGateway, setGatewayEnabled, testBankEvent, resumeAutopay, cancelAutopay, setCertifiedFunds,
   saveTaxProfile, mark1099Filed,
   saveListing, setListingStatus, addListingPhoto, removeListingPhoto, saveDisclosure, setApplicationFee, runScreening, decideApplication, withdrawApplication,
   leaseFromApplication, sendForSignature, recordPaperSignature, tickMoveInItem, completeMoveIn,
-  saveConnection, removeConnection, recordScreeningResult, recordDeposit, setDepositException, createOwnerLead, moveOwnerLead, updateOwnerLeadNotes, markReferralAsked, LEAD_STAGES, LEAD_SOURCES, addComplianceReview, prepareComplianceReview, approveComplianceReview, markCorrected, setFeeTerms, saveCustomField, saveCustomValues, setBookLock, setRenewalAssignee, checkImport, runImport, CUSTOM_ENTITIES, CUSTOM_KINDS,
+  saveConnection, removeConnection, recordScreeningResult, recordDeposit, setDepositException, createOwnerLead, moveOwnerLead, markOwnerLeadSigned, updateOwnerLeadNotes, markReferralAsked, LEAD_STAGES, LEAD_SOURCES, addComplianceReview, prepareComplianceReview, approveComplianceReview, markCorrected, setFeeTerms, saveCustomField, saveCustomValues, setBookLock, setRenewalAssignee, checkImport, runImport, CUSTOM_ENTITIES, CUSTOM_KINDS,
 } from '@rental/property/server';
 import { CONNECTION_KINDS, FEE_MODES, providerById } from '@rental/property';
 import { ActionError, requirePermission } from '../context';
@@ -83,11 +83,13 @@ export async function addPropertyAction(slug: string, _: unknown, f: FormData) {
       code, name: text(f, 'name'), line1: text(f, 'line1'), city: text(f, 'city'), region: text(f, 'region') || 'TX',
       managementBp: basisPoints(f, 'fee'), reserveTargetMinor: cents(f, 'reserve'), minimumMinor: cents(f, 'minimum'), startsOn: text(f, 'startsOn'),
     };
-    if (!code || !input.name || !input.line1 || !input.city || !text(f, 'ownerName') || !text(f, 'ownerEmail')) throw new ActionError('Fill in every field.');
+    const pickedOwner = text(f, 'ownerPartyId');
+    if (!code || !input.name || !input.line1 || !input.city || (!pickedOwner && (!text(f, 'ownerName') || !text(f, 'ownerEmail')))) throw new ActionError('Fill in every field, and choose the owner who signed or enter a new one.');
+    if (pickedOwner && !(await listOwnerLeads(db, ctx.tenant.id)).some((l) => l.stage === 'signed' && l.ownerPartyId === pickedOwner)) throw new ActionError('That owner has not signed an agreement.');
     // Checked before the owner is created, so a repeated code leaves nobody behind.
     if ((await listProperties(db, ctx.tenant.id)).some((p) => p.code === code)) throw new ActionError('That property code is already used.');
-    const owner = await newPerson(ctx, text(f, 'ownerName'), text(f, 'ownerEmail'));
-    await createProperty(db, ctx.tenant.id, ctx.actor, { ...input, owners: [{ partyId: owner.id, shareBp: 10_000 }] });
+    const ownerId = pickedOwner || (await newPerson(ctx, text(f, 'ownerName'), text(f, 'ownerEmail'))).id;
+    await createProperty(db, ctx.tenant.id, ctx.actor, { ...input, owners: [{ partyId: ownerId, shareBp: 10_000 }] });
     return 'Property added';
   });
 }
@@ -123,6 +125,7 @@ export async function recordPaymentAction(slug: string, _: unknown, f: FormData)
       // Made when the form was shown, so pressing twice records once.
       idempotencyKey: `manual:${text(f, 'key') || randomUUID()}`,
       receivedOn: text(f, 'receivedOn') || undefined,
+      again: f.get('again') === 'on',
     });
     return 'Payment recorded';
   });
@@ -134,6 +137,44 @@ export async function clearPaymentAction(slug: string, _: unknown, f: FormData) 
 
 export async function bouncePaymentAction(slug: string, _: unknown, f: FormData) {
   return act(slug, 'property.money', async (ctx) => ((await returnReceipt(db, ctx.tenant.id, ctx.actor, uuid(f, 'id'), 'MANUAL')) ? 'Marked bounced and reversed' : 'Nothing to change'));
+}
+
+/** Typed in by mistake: taken out of the books, with no bounced-payment fee for the tenant. */
+export async function voidPaymentAction(slug: string, _: unknown, f: FormData) {
+  return act(slug, 'property.money', async (ctx) => { await voidReceipt(db, ctx.tenant.id, ctx.actor, uuid(f, 'id'), text(f, 'reason')); return 'Payment undone. The tenant owes it again.'; });
+}
+
+/** Send an online payment, or part of it, back to the card or bank that paid. */
+export async function refundPaymentAction(slug: string, _: unknown, f: FormData) {
+  return act(slug, 'property.money', async (ctx) => {
+    const r = await refundPayment(db, ctx.tenant.id, ctx.actor, { key: uuid(f, 'key'), source: z.enum(PAYMENT_SOURCES).parse(text(f, 'source')), paymentId: uuid(f, 'id'), amountMinor: cents(f, 'amount'), reason: text(f, 'reason') });
+    return `${r.status === 'done' ? `${r.amount} refunded.` : `Refund of ${r.amount} is on its way.`}${r.topUp ? ' The fee was already in your operating account: move the same amount back to trust at the bank.' : ''}`;
+  });
+}
+
+export async function resolveIssueAction(slug: string, _: unknown, f: FormData) {
+  return act(slug, 'property.money', async (ctx) => { await resolvePaymentIssue(db, ctx.tenant.id, ctx.actor, uuid(f, 'id'), text(f, 'note')); return 'Marked as dealt with.'; });
+}
+
+/** Test processor only: pretend the payer's bank opened or decided a chargeback. */
+export async function testDisputeAction(slug: string, _: unknown, f: FormData) {
+  return act(slug, 'property.money', async (ctx) => {
+    const outcome = z.enum(['open', 'won', 'lost']).parse(text(f, 'outcome'));
+    await testDispute(db, ctx.tenant.id, ctx.actor, z.enum(PAYMENT_SOURCES).parse(text(f, 'source')), uuid(f, 'id'), outcome);
+    return { open: 'Chargeback opened (test).', won: 'Chargeback won (test). The money is back.', lost: 'Chargeback lost (test).' }[outcome];
+  });
+}
+
+/** A payment we sent came back or never left. */
+export async function moneyOutReturnAction(slug: string, _: unknown, f: FormData) {
+  return act(slug, 'property.money', async (ctx) => {
+    const r = await returnMoneyOut(db, ctx.tenant.id, ctx.actor, { kind: text(f, 'kind') as 'payout', id: uuid(f, 'id'), reason: text(f, 'reason') as keyof typeof MONEY_OUT_REASONS, note: text(f, 'note') });
+    return `${r.amount} for ${r.name} is back in the books. It can be paid again.`;
+  });
+}
+
+export async function contributionBackAction(slug: string, _: unknown, f: FormData) {
+  return act(slug, 'property.money', async (ctx) => { await returnOwnerContribution(db, ctx.tenant.id, ctx.actor, uuid(f, 'id'), { why: text(f, 'why') as 'bounced', note: text(f, 'note') }); return 'Taken back. The owner owes it again.'; });
 }
 
 export async function transferFeesAction(slug: string, _: unknown, _f: FormData) {
@@ -269,10 +310,17 @@ export async function saveSettingsAction(slug: string, _: unknown, f: FormData) 
       [P.form1099ThresholdMinor.key, cents(f, 'threshold1099')],
       [P.owners1099Misc.key, f.get('owners1099') === 'on'],
       [P.applicationFeeMinor.key, cents(f, 'applicationFee')],
+      [P.listingDepositBp.key, basisPoints(f, 'listingDepositPct')],
+      [P.autoListApproved.key, f.get('autoListApproved') === 'on'],
       [P.feeBeforeScreening.key, f.get('feeBeforeScreening') === 'on'],
       [P.screeningRequired.key, f.get('screeningRequired') === 'on'],
       [P.incomeMultipleBp.key, Math.round(Number(text(f, 'incomeMultiple') || '0') * 10_000)],
       [P.signLinkDays.key, whole('signLinkDays')],
+      [P.ownerAgreementText.key, text(f, 'ownerAgreementText').replace(/\r\n/g, '\n')],
+      [P.iabsUrl.key, text(f, 'iabsUrl')],
+      [P.reserveRefundNote.key, text(f, 'reserveRefundNote')],
+      [P.signedNextSteps.key, f.get('signedNextSteps') === 'on'],
+      [P.lateFeeAuto.key, f.get('lateFeeAuto') === 'on'],
       [P.lateFeeNoticeText.key, text(f, 'lateFeeNoticeText')],
       [P.staffMfaAll.key, f.get('staffMfaAll') === 'on'],
       [P.depositWorkingDays.key, whole('depositWorkingDays')],
@@ -531,10 +579,22 @@ export async function scheduleWorkOrderAction(slug: string, _: unknown, f: FormD
   });
 }
 
+/** The office checks a request: urgent or not, and the cost if known. The cost sets the path. */
+export async function assessWorkOrderAction(slug: string, _: unknown, f: FormData) {
+  return act(slug, 'property.manage', async (ctx) => {
+    const urgent = text(f, 'urgent');
+    if (urgent !== 'yes' && urgent !== 'no') throw new ActionError('Choose: is it urgent?');
+    const r = await assessWorkOrder(db, ctx.tenant.id, ctx.actor, uuid(f, 'id'), { urgent: urgent === 'yes', estimateMinor: optionalCents(f, 'estimate') });
+    if (r.cost === null) return 'Checked. Now send it to a vendor for a price.';
+    return r.asked.length ? `Checked. Waiting for ${r.asked.map((l) => (l === 'owner' ? 'the owner' : 'a second team member')).join(' and ')} to approve.` : 'Checked. Within the limit: send it to a vendor. The owner was emailed.';
+  });
+}
+
 export async function completeWorkOrderAction(slug: string, _: unknown, f: FormData) {
   return act(slug, 'property.manage', async (ctx) => {
-    await completeWorkOrder(db, ctx.tenant.id, ctx.actor, uuid(f, 'id'), text(f, 'note'));
-    return 'Marked done';
+    const photos = (await Promise.all(f.getAll('photos').map(readUpload))).filter((x) => x !== null);
+    await completeWorkOrder(db, ctx.tenant.id, ctx.actor, uuid(f, 'id'), text(f, 'note'), { photos, noPhotoReason: text(f, 'noPhoto') });
+    return 'Marked done. The tenant and the owner were told.';
   });
 }
 
@@ -615,16 +675,24 @@ export async function markVendorPaymentsSentAction(slug: string, _: unknown, f: 
 export async function requestContributionAction(slug: string, _: unknown, f: FormData) {
   return act(slug, 'property.money', async (ctx) => {
     await requestOwnerContribution(db, ctx.tenant.id, ctx.actor, {
-      propertyId: uuid(f, 'propertyId'), ownerPartyId: text(f, 'ownerPartyId') || null, amountMinor: cents(f, 'amount'), reason: text(f, 'reason'), workOrderId: text(f, 'workOrderId') || null,
+      propertyId: uuid(f, 'propertyId'), ownerPartyId: text(f, 'ownerPartyId') || null, amountMinor: cents(f, 'amount'), reason: text(f, 'reason'), workOrderId: text(f, 'workOrderId') || null, isReserve: f.get('isReserve') === 'on',
     });
-    return 'The owner was asked to add money';
+    return 'Sent. The owner has a link to pay it.';
+  });
+}
+
+/** The home was not rented: the reserve goes back with the next owner payout, which a second person approves. */
+export async function returnReserveAction(slug: string, _: unknown, f: FormData) {
+  return act(slug, 'property.money', async (ctx) => {
+    const r = await returnOwnerReserve(db, ctx.tenant.id, ctx.actor, uuid(f, 'id'));
+    return `${r.amount} for ${r.property} goes back to the owner in the next owner payout.`;
   });
 }
 
 export async function recordContributionAction(slug: string, _: unknown, f: FormData) {
   return act(slug, 'property.money', async (ctx) => {
-    await recordOwnerContribution(db, ctx.tenant.id, ctx.actor, uuid(f, 'id'), { amountMinor: cents(f, 'amount'), method: text(f, 'method') });
-    return 'Money from the owner recorded';
+    const r = await recordOwnerContribution(db, ctx.tenant.id, ctx.actor, uuid(f, 'id'), { amountMinor: cents(f, 'amount'), method: text(f, 'method') });
+    return r.rest ? 'Recorded. It was less than asked, so the owner was asked for the rest.' : 'Money from the owner recorded';
   });
 }
 
@@ -769,9 +837,9 @@ export async function saveDisclosureAction(slug: string, _: unknown, f: FormData
 
 export async function applicationFeeAction(slug: string, _: unknown, f: FormData) {
   return act(slug, 'property.manage', async (ctx) => {
-    const status = z.enum(['paid', 'waived']).parse(text(f, 'status'));
+    const status = z.enum(['paid', 'waived', 'due']).parse(text(f, 'status'));
     await setApplicationFee(db, ctx.tenant.id, ctx.actor, uuid(f, 'id'), status);
-    return status === 'paid' ? 'Fee marked paid.' : 'Fee waived.';
+    return status === 'paid' ? 'Fee marked paid.' : status === 'due' ? 'Undone. The fee is owed again.' : 'Fee waived.';
   });
 }
 
@@ -959,6 +1027,8 @@ export async function createOwnerLeadAction(slug: string, _: unknown, f: FormDat
     await createOwnerLead(db, ctx.tenant.id, ctx.actor, {
       name: text(f, 'name'), email: text(f, 'email'), phone: text(f, 'phone') || undefined, propertyAddress: text(f, 'propertyAddress') || undefined, homes: Number(homes),
       source: z.enum(LEAD_SOURCES).parse(text(f, 'source') || 'other'), referredBy: text(f, 'referredBy') || undefined, rentEstimateMinor: optionalCents(f, 'rentEstimate'), notes: text(f, 'notes') || undefined,
+      setup: { city: text(f, 'city'), region: text(f, 'region') },
+      beds: text(f, 'beds') ? Number(text(f, 'beds')) : null, baths: text(f, 'baths') ? Number(text(f, 'baths')) : null, sqft: text(f, 'sqft') ? Number(text(f, 'sqft').replaceAll(',', '')) : null,
     });
     return 'Lead added.';
   });
@@ -967,8 +1037,12 @@ export async function createOwnerLeadAction(slug: string, _: unknown, f: FormDat
 export async function moveOwnerLeadAction(slug: string, _: unknown, f: FormData) {
   return act(slug, 'property.manage', async (ctx) => {
     const stage = z.enum(LEAD_STAGES).parse(text(f, 'stage'));
+    if (stage === 'signed') {
+      const { propertyId } = await markOwnerLeadSigned(db, ctx.tenant.id, ctx.actor, uuid(f, 'id'));
+      return propertyId ? 'Agreement signed. The home is under Properties and the next steps have started.' : 'Agreement signed. The owner is on file: add their home under Properties.';
+    }
     await moveOwnerLead(db, ctx.tenant.id, ctx.actor, uuid(f, 'id'), { stage, lostReason: text(f, 'lostReason') || undefined, rentEstimateMinor: optionalCents(f, 'rentEstimate') });
-    return stage === 'signed' ? 'Agreement signed. The owner is on file: pick them when you add the property.' : stage === 'lost' ? 'Marked lost.' : 'Lead moved on.';
+    return stage === 'lost' ? 'Marked lost.' : 'Lead moved on.';
   });
 }
 

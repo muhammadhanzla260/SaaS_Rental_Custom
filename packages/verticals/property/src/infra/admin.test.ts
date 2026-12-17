@@ -141,7 +141,7 @@ describe('import', () => {
 
 describe('tenant repairs and renewals', () => {
   it('a tenant reports a repair that the office sees', async () => {
-    const wo = await tenantRequestRepair(db, tenantId, tenantParty, { title: 'AC not cooling', category: 'hvac', permissionToEnter: true });
+    const wo = await tenantRequestRepair(db, tenantId, tenantParty, { title: 'AC not cooling', category: 'hvac', permissionToEnter: true }, [{ bytes: Buffer.from([0xff, 0xd8, 0xff, 0xe0, 1]), mime: 'image/jpeg', filename: 'photo.jpg' }]);
     const [w] = await q<{ source: string; entry_note: string; reported_by_party: string }>(sql`select source, entry_note, reported_by_party from property.work_orders where id = ${wo.id}`);
     expect(w).toMatchObject({ source: 'tenant', reported_by_party: tenantParty });
     expect(w!.entry_note).toMatch(/permission to enter/);

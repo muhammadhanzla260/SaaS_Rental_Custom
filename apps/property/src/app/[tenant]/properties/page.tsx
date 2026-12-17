@@ -1,6 +1,6 @@
 import Link from 'next/link';
 import { P } from '@rental/property';
-import { customValuesMap, listCustomFields, listProperties, workspaceSettings } from '@rental/property/server';
+import { customValuesMap, listCustomFields, listOwnerLeads, listProperties, workspaceSettings } from '@rental/property/server';
 import { Card, EmptyState, PageTitle, Pill } from '@rental/ui';
 import { addLeaseAction, addPropertyAction, feeTermsAction, saveCustomValuesAction } from '@/server/actions/property';
 import { db } from '@/server/db';
@@ -20,7 +20,9 @@ export default async function PropertiesPage({ params, searchParams }: { params:
   const { tenant: slug } = await params;
   const openNew = (await searchParams).new === 'property';
   const ctx = await pageContext(slug, 'property.view');
-  const [properties, settings, fields, values] = await Promise.all([listProperties(db, ctx.tenant.id), workspaceSettings(db, ctx.tenant.id), listCustomFields(db, ctx.tenant.id, 'property'), customValuesMap(db, ctx.tenant.id, 'property')]);
+  const [properties, settings, fields, values, leads] = await Promise.all([listProperties(db, ctx.tenant.id), workspaceSettings(db, ctx.tenant.id), listCustomFields(db, ctx.tenant.id, 'property'), customValuesMap(db, ctx.tenant.id, 'property'), listOwnerLeads(db, ctx.tenant.id)]);
+  // Owners who signed the management agreement, one entry each.
+  const signed = [...new Map(leads.filter((l) => l.stage === 'signed' && l.ownerPartyId).map((l) => [l.ownerPartyId!, l])).values()];
   const live = fields.filter((f) => f.active);
   const base = `/${slug}`;
   const manage = ctx.can('property.manage');
@@ -34,8 +36,12 @@ export default async function PropertiesPage({ params, searchParams }: { params:
         <Text label="City" name="city" defaultValue="San Antonio" />
         <Text label="State" name="region" defaultValue="TX" maxLength={2} />
       </div>
-      <Text label="Owner's name" name="ownerName" />
-      <Text label="Owner's email" name="ownerEmail" type="email" hint="Used for their owner login and statements" />
+      <Choose label="Owner who signed" name="ownerPartyId" defaultValue={signed[0]?.ownerPartyId ?? ''}>
+        <option value="">A new owner (fill in below)</option>
+        {signed.map((l) => <option key={l.ownerPartyId!} value={l.ownerPartyId!}>{l.name}{l.propertyAddress ? ` · ${l.propertyAddress}` : ''}</option>)}
+      </Choose>
+      <Text label="New owner's name" name="ownerName" required={false} hint="Only if the owner is not in the list above" />
+      <Text label="New owner's email" name="ownerEmail" type="email" required={false} hint="Used for their owner login and statements" />
       <div className="grid grid-cols-2 gap-3">
         <Text label="Your fee %" name="fee" inputMode="decimal" defaultValue={String((settings[P.managementBp.key] as number) / 100)} hint="Of rent collected" />
         <Text label="Minimum fee $" name="minimum" inputMode="decimal" defaultValue={dollars(settings[P.minimumFeeMinor.key] as number)} hint="Per month, 0 for none" />

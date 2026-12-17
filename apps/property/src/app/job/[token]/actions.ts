@@ -47,7 +47,11 @@ export async function vendorEstimateAction(token: string, _: unknown, f: FormDat
 }
 
 export async function vendorCompleteAction(token: string, _: unknown, f: FormData) {
-  return act(token, async () => { await vendorCompleteJob(db, token, text(f, 'note')); return 'Marked done. Thank you.'; });
+  return act(token, async () => {
+    const photos = (await Promise.all(f.getAll('photos').map(readUpload))).filter((x) => x !== null);
+    await vendorCompleteJob(db, token, text(f, 'note'), photos);
+    return 'Marked done. Thank you.';
+  });
 }
 
 export async function vendorPhotoAction(token: string, _: unknown, f: FormData) {

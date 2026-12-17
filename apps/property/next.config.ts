@@ -22,6 +22,8 @@ const nextConfig: NextConfig = {
   transpilePackages: ['@rental/kernel', '@rental/auth', '@rental/edge', '@rental/platform', '@rental/platform-db', '@rental/messaging', '@rental/property', '@rental/ui'],
   serverExternalPackages: ['postgres'],
   poweredByHeader: false,
+  // Uploads are up to 4 MB a form; Next stops at 1 MB unless told otherwise (the host stops at 4.5 MB).
+  experimental: { serverActions: { bodySizeLimit: '4.5mb' } },
   headers: async () => [{ source: '/:path*', headers: securityHeaders }],
 };
 

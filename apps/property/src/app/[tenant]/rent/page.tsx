@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto';
 import Link from 'next/link';
 import { leaseChoices, listLeases, listReceipts, portalStates, trustSummary } from '@rental/property/server';
 import { Card, CardHeader, EmptyState, Notice, PageTitle, Pill } from '@rental/ui';
-import { billAction, bouncePaymentAction, clearPaymentAction, lateFeesAction, recordPaymentAction } from '@/server/actions/property';
+import { billAction, bouncePaymentAction, clearPaymentAction, lateFeesAction, recordPaymentAction, voidPaymentAction } from '@/server/actions/property';
 import { db } from '@/server/db';
 import { pageContext } from '@/server/guards';
 import { ActionForm } from '../action-form';
@@ -53,6 +53,7 @@ export default async function RentPage({ params, searchParams }: { params: Promi
             {(['check', 'money_order', 'cashiers_check', 'transfer_in'] as const).map((m) => <option key={m} value={m}>{METHOD[m]}</option>)}
           </Choose>
           <Text label="Date you received it" name="receivedOn" type="date" defaultValue={td} max={td} hint="Late fees go by this date" />
+          <label className="flex items-start gap-2 text-sm"><input type="checkbox" name="again" className="mt-1" /> <span>This is a second payment of the same amount (only needed if we warn you)</span></label>
         </Panel>
       )}
     </div>
@@ -121,11 +122,16 @@ export default async function RentPage({ params, searchParams }: { params: Promi
                 <td>{r.receivedAt}</td><td>{r.tenant}</td>
                 <td>{METHOD[r.method]}{r.source === 'processor' && ' (detected)'}</td>
                 <td className="mono">{usd(r.amount)}</td>
-                <td><Pill tone={TONE[r.status]}>{LABEL[r.status]}</Pill></td>
+                <td><Pill tone={r.returnCode === 'MISTAKE' ? 'neutral' : TONE[r.status]}>{r.returnCode === 'MISTAKE' ? 'Undone' : LABEL[r.status]}</Pill>{Number(r.refunded) > 0 && <span className="block text-xs text-fg-3">{usd(r.refunded)} given back</span>}</td>
                 <td>
                   {money && r.status !== 'returned' && (
                     <div className="flex flex-wrap justify-end gap-2">
                       {r.status === 'pending' && <ActionForm action={clearPaymentAction.bind(null, slug)} submit="Mark cleared" variant="secondary" hidden={{ id: r.id }} />}
+                      {r.source === 'manual' && (
+                        <Panel label="Undo" title={`Undo ${usd(r.amount)} from ${r.tenant}`} sub="For a payment typed in by mistake. The tenant owes it again, with no bounced-payment fee." action={voidPaymentAction.bind(null, slug)} submit="Undo payment" hidden={{ id: r.id }} variant="secondary" plus={false} testId="undo-payment">
+                          <Text label="What was wrong" name="reason" id={`undo-${r.id}`} />
+                        </Panel>
+                      )}
                       <ActionForm action={bouncePaymentAction.bind(null, slug)} submit="Mark bounced" confirm="Mark this payment bounced? Everything it paid is reversed, and this cannot be undone." variant="ghost" hidden={{ id: r.id }} />
                     </div>
                   )}

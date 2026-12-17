@@ -4,10 +4,10 @@ import { revalidatePath } from 'next/cache';
 import { redirect } from 'next/navigation';
 import { z } from 'zod';
 import { type ActionResult, parseMajor } from '@rental/kernel';
-import { cancelAutopay, portalFor, stripeAutopaySetup, stripeCheckout, syncStripePayment, tenantConfirmRepair, tenantCancelPayment, tenantEnrollAutopay, tenantRequestRepair, tenantStartPayment, tenantSubmitTestCheckout, WO_CATEGORIES } from '@rental/property/server';
+import { cancelAutopay, portalFor, stripeAutopaySetup, stripeCheckout, syncStripePayment, tenantConfirmRepair, tenantCancelPayment, tenantEnrollAutopay, tenantDecideRenewal, tenantRequestRepair, tenantStartPayment, tenantSubmitTestCheckout, WO_CATEGORIES } from '@rental/property/server';
 import { db } from '@/server/db';
 import { run } from '@/server/actions/run';
-import { readUpload } from '@rental/platform';
+import { readUpload, throttleHit } from '@rental/platform';
 import { ActionError, clientIp, getSession } from '@/server/context';
 
 const text = (f: FormData, k: string) => String(f.get(k) ?? '').trim();
@@ -58,7 +58,7 @@ async function act(slug: string, fn: (who: Awaited<ReturnType<typeof me>>) => Pr
 export async function startPaymentAction(slug: string, _: unknown, f: FormData): Promise<ActionResult> {
   let id = '';
   const r = await act(slug, async (who) => {
-    id = await tenantStartPayment(db, who.tenant_id, who.party_id, { leaseId: text(f, 'leaseId'), amountMinor: cents(f, 'amount') });
+    id = await tenantStartPayment(db, who.tenant_id, who.party_id, { leaseId: text(f, 'leaseId'), amountMinor: cents(f, 'amount'), again: f.get('again') === 'on' });
     return 'Opening checkout…';
   });
   if (r.ok && id) redirect(`/tenant/${slug}/pay/${id}`);
@@ -114,16 +114,21 @@ export async function cancelMyAutopayAction(slug: string, _: unknown, f: FormDat
   });
 }
 
-/** The tenant reports a repair, with up to three photos. */
-export async function requestRepairAction(slug: string, _: unknown, f: FormData): Promise<ActionResult> {
-  return act(slug, async (who) => {
+/** Reports a tenant may send in an hour (a resend after bad signal counts too). */
+const REPAIR_REPORTS = { limit: 20, windowSec: 3600, blockSec: 3600 };
+
+/** The tenant reports a repair, with one to three photos. Sending the same form again gives back the same ticket. */
+export async function requestRepairAction(slug: string, f: FormData): Promise<ActionResult<{ id: string; number: string }>> {
+  return actData(slug, async (who) => {
+    const wait = await throttleHit(db, `tenant-repair:${who.tenant_id}:${who.party_id}`, REPAIR_REPORTS);
+    if (wait) throw new ActionError('That is a lot of reports. Please call the office.');
     const photos = [];
     for (const p of f.getAll('photos')) { const file = await readUpload(p); if (file) photos.push(file); }
     const wo = await tenantRequestRepair(db, who.tenant_id, who.party_id, {
       title: text(f, 'title'), description: text(f, 'description') || null, category: z.enum(WO_CATEGORIES).catch('general').parse(text(f, 'category')),
-      urgent: f.get('urgent') === 'on', permissionToEnter: f.get('enter') === 'on', entryNote: text(f, 'entryNote') || null,
+      urgent: f.get('urgent') === 'on', permissionToEnter: f.get('enter') === 'on', entryNote: text(f, 'entryNote') || null, requestKey: text(f, 'requestKey') || null,
     }, photos);
-    return `Sent as ${wo.number}. The office will be in touch.`;
+    return { id: wo.id, number: wo.number };
   });
 }
 
@@ -133,5 +138,14 @@ export async function confirmRepairAction(slug: string, _: unknown, f: FormData)
     const fixed = text(f, 'fixed') === 'yes';
     await tenantConfirmRepair(db, who.tenant_id, who.party_id, z.uuid().parse(text(f, 'id')), { fixed, feedback: text(f, 'feedback') || undefined });
     return fixed ? 'Thank you. The job is closed.' : 'Thank you. The office will send someone back.';
+  });
+}
+
+/** The tenant accepts or turns down the renewal they were offered. */
+export async function renewalAnswerAction(slug: string, _: unknown, f: FormData): Promise<ActionResult> {
+  return act(slug, async (who) => {
+    const answer = z.enum(['accepted', 'declined']).parse(text(f, 'answer'));
+    await tenantDecideRenewal(db, who.tenant_id, who.party_id, text(f, 'id'), answer);
+    return answer === 'accepted' ? 'Renewed. Thank you for staying!' : 'We have let your manager know.';
   });
 }

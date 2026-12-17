@@ -3,7 +3,7 @@ import { notFound } from 'next/navigation';
 import { listBills, listDocuments, listVendors, repairOps, workOrderDetail, WO_CATEGORY_LABELS } from '@rental/property/server';
 import { Card, CardHeader, EmptyState, PageTitle, Pill } from '@rental/ui';
 import {
-  acceptBillAction, addBillAction, assignVendorAction, cancelWorkOrderAction, completeWorkOrderAction, requestContributionAction, scheduleWorkOrderAction,
+  acceptBillAction, addBillAction, assessWorkOrderAction, assignVendorAction, cancelWorkOrderAction, completeWorkOrderAction, requestContributionAction, scheduleWorkOrderAction,
   setEstimateAction, voidBillAction, workOrderNoteAction,
 } from '@/server/actions/property';
 import { acknowledgeAction, backupVendorAction, sendToBackupAction, tenantConfirmationAction } from '@/server/actions/operations';
@@ -16,6 +16,7 @@ import { APPROVAL, BILL_STATUS, PRIORITY, STATUS } from '../../maintenance-label
 import { Panel } from '../../panel';
 import { Choose, Page, Table, Text, today, usd, dollars } from '../../ui';
 import { FilePick } from '../../file-pick';
+import { PhotoGrid } from '../../repair-view';
 
 export const metadata = { title: 'Work order' };
 
@@ -31,6 +32,11 @@ export default async function WorkOrderPage({ params }: { params: Promise<{ tena
   const open = w.status !== 'completed' && w.status !== 'cancelled';
   const ap = APPROVAL[w.approval];
   const ready = vendors.filter((v) => v.active);
+  const photos = docs.filter((d) => d.kind === 'photo').reverse();
+  const photoHref = (doc: string) => `/${slug}/documents/${doc}`;
+  // A request from outside the office is checked first: urgent or not, and the cost.
+  const check = manage && open && !w.assessed && !w.vendor && (w.source === 'tenant' || w.source === 'owner') && !w.estimate;
+  const short = w.estimate !== null && Number(w.held) < Number(w.estimate);
   const when = (v: string) => new Date(v).toLocaleString(ctx.tenant.locale, { timeZone: ctx.tenant.timezone, dateStyle: 'medium', timeStyle: 'short' });
 
   return (
@@ -47,12 +53,34 @@ export default async function WorkOrderPage({ params }: { params: Promise<{ tena
 
       <div className="grid gap-5 md:grid-cols-[1fr_340px]">
         <div className="flex flex-col gap-5">
+          {check && (
+            <Card className="flex flex-col gap-4 border-warning p-5" data-testid="assess">
+              <CardHeader title="Check this request" sub={`Look at the photos, then answer two questions. Up to ${usd(w.limits.owner)} goes ahead and the owner is emailed. Above that the owner is asked first${w.limits.urgentSkips ? ', unless it is urgent' : ', even if it is urgent'}.`} />
+              {w.priority === 'emergency' && <p className="text-sm font-semibold text-danger">The {w.source} says it is urgent.</p>}
+              <ActionForm action={assessWorkOrderAction.bind(null, slug)} submit="Save and continue" size="md" hidden={{ id }} className="flex flex-col items-start gap-4" testId="assess-form">
+                <fieldset className="flex flex-col gap-2 text-sm">
+                  <legend className="mb-1 font-semibold">Is it really urgent?</legend>
+                  <label className="flex items-center gap-2"><input type="radio" name="urgent" value="yes" required /> Yes, it needs attention now</label>
+                  <label className="flex items-center gap-2"><input type="radio" name="urgent" value="no" required /> No, it can wait a few days</label>
+                </fieldset>
+                <Text label="Expected cost $" name="estimate" inputMode="decimal" required={false} hint="Not sure? Leave it empty and ask a vendor for a price." />
+              </ActionForm>
+            </Card>
+          )}
+          {photos.length > 0 && (
+            <Card className="flex flex-col gap-3 p-5" data-testid="wo-photos">
+              <CardHeader title="Photos" sub="Tap one to see it full size." />
+              <PhotoGrid photos={photos.filter((d) => !d.proof)} href={photoHref} label="The problem" />
+              {photos.some((d) => d.proof) && <><p className="text-sm font-semibold">Finished work</p><PhotoGrid photos={photos.filter((d) => d.proof)} href={photoHref} label="Finished work" /></>}
+            </Card>
+          )}
           <Card className="p-5">
             <dl className="grid gap-3 text-sm sm:grid-cols-3">
               <div><dt className="text-fg-3">Expected cost</dt><dd className="mono font-semibold">{w.estimate ? usd(w.estimate) : 'Not set'}</dd></div>
               <div><dt className="text-fg-3">Vendor</dt><dd className="font-semibold">{w.vendor ?? 'Not sent yet'}</dd></div>
               <div><dt className="text-fg-3">Date</dt><dd className="font-semibold">{w.scheduledOn ?? '-'}</dd></div>
             </dl>
+            <p className={`mt-3 text-sm ${short ? 'font-semibold text-warning' : 'text-fg-3'}`} data-testid="held">The owner has {usd(w.held)} with you for this home, repair reserve included.{short ? ' That is less than the cost: use "Ask owner for money".' : ''}</p>
             {w.description && <p className="mt-4 whitespace-pre-line text-sm">{w.description}</p>}
             {w.entryNote && <p className="mt-3 text-sm text-fg-2"><strong>Access:</strong> {w.entryNote}</p>}
             {w.completionNote && <p className="mt-3 text-sm text-fg-2"><strong>Done:</strong> {w.completionNote}</p>}
@@ -188,7 +216,7 @@ export default async function WorkOrderPage({ params }: { params: Promise<{ tena
                 <Text label="Expected cost $" name="estimate" inputMode="decimal" defaultValue={w.estimate ? dollars(w.estimate) : undefined} />
               </Panel>
               {ready.length === 0 ? <p className="text-sm text-fg-3">Add a vendor on the <Link href={`/${slug}/vendors`} className="text-accent-text hover:underline">Vendors</Link> page to send this job.</p> : (
-                <Panel label={w.vendor ? 'Send again' : 'Send to vendor'} title="Send the job to a vendor" sub="They get an email (and a text, if set up) with a private link to the job." action={assignVendorAction.bind(null, slug)} submit="Send job" hidden={{ id }} plus={false} testId="assign-form">
+                <Panel label={w.vendor ? 'Send again' : w.estimate ? 'Send to vendor' : 'Ask for a price'} title={w.estimate ? 'Send the job to a vendor' : 'Ask a vendor for a price'} sub={w.estimate ? 'They get an email (and a text, if set up) with a private link to the job and its photos.' : 'No cost is set, so they are asked for a price first and told not to start. Set the cost when it arrives; they are told to go ahead once it is agreed.'} action={assignVendorAction.bind(null, slug)} submit="Send job" hidden={{ id }} plus={false} testId="assign-form">
                   <Choose label="Vendor" name="vendorPartyId" defaultValue={w.vendorPartyId ?? undefined}>{ready.map((v) => <option key={v.partyId} value={v.partyId}>{v.name} ({v.trade}){v.insurance === 'ok' || v.insurance === 'expiring' ? '' : ' - insurance missing'}</option>)}</Choose>
                   <Text label="Date (if agreed)" name="scheduledOn" type="date" required={false} />
                 </Panel>
@@ -198,8 +226,10 @@ export default async function WorkOrderPage({ params }: { params: Promise<{ tena
                   <Text label="Date" name="scheduledOn" type="date" defaultValue={w.scheduledOn ?? undefined} />
                 </Panel>
               )}
-              <Panel label="Mark done" title="Mark the job done" sub="The tenant is told." action={completeWorkOrderAction.bind(null, slug)} submit="Mark done" hidden={{ id }} variant="secondary" plus={false}>
+              <Panel label="Mark done" title="Mark the job done" sub="The tenant and the owner are told. The owner sees the photos." action={completeWorkOrderAction.bind(null, slug)} submit="Mark done" hidden={{ id }} variant="secondary" plus={false}>
+                <FilePick name="photos" label="Photos of the finished work (up to 3)" button="Add photos" accept="image/*" multiple photo hint="The owner sees these as proof." />
                 <Text label="What was done" name="note" required={false} />
+                <Text label="No photo? Say why" name="noPhoto" required={false} hint="Only if you have none." />
               </Panel>
               {money && (
                 <Panel label="Ask owner for money" title="Ask the owner to add money" sub="When the repair costs more than the owner has with you. Split by ownership share if there are several owners." action={requestContributionAction.bind(null, slug)} submit="Send request" hidden={{ propertyId: w.propertyId, workOrderId: id }} variant="secondary" plus={false}>

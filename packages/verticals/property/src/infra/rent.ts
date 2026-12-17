@@ -25,7 +25,7 @@ const METHOD_TEXT: Record<string, string> = { ach: 'online bank payment', card: 
 type Lease = { id: string; property_id: string; tenant_party_id: string };
 type Receipt = {
   id: string; lease_id: string; method: string; amount_minor: string; status: 'pending' | 'cleared' | 'returned';
-  journal_entry_id: string | null; clear_entry_id: string | null;
+  journal_entry_id: string | null; clear_entry_id: string | null; refunded_minor: string; source: 'manual' | 'processor';
 };
 
 const who = (a: Actor) => a.userId ?? a.type;
@@ -61,7 +61,7 @@ export async function applyReceiptsTx(tx: Tx, tenantId: string, actor: Actor, le
   // Holds are lifted by clearing, not by the clock; this is only when someone should look.
   const clearingDays = await settingTx(tx, P.clearingDays, lease.property_id);
   const receipts = await tx.execute<{ id: string; status: string; free: string }>(sql`
-    select r.id, r.status, (r.amount_minor - coalesce((select sum(amount_minor) from property.allocations a where a.receipt_id = r.id and a.reversed_at is null), 0))::text as free
+    select r.id, r.status, (r.amount_minor - r.refunded_minor - coalesce((select sum(amount_minor) from property.allocations a where a.receipt_id = r.id and a.reversed_at is null), 0))::text as free
     from property.receipts r where r.lease_id = ${lease.id} and r.status <> 'returned' order by r.received_at, r.id`);
   for (const r of receipts) {
     let free = Number(r.free);
@@ -205,13 +205,28 @@ export async function recordReceiptTx(tx: Tx, tenantId: string, actor: Actor, in
   return id;
 }
 
+/** A payment of this very amount on this lease in the last 3 days: most likely the same one again. */
+export async function samePaymentTx(tx: Tx, leaseId: string, amountMinor: number): Promise<string | null> {
+  const [r] = await tx.execute<{ on: string }>(sql`select received_at::date::text as on from property.receipts where lease_id = ${leaseId} and amount_minor = ${amountMinor}
+    and status <> 'returned' and refunded_minor = 0 and received_at > now() - interval '3 days' order by received_at desc limit 1`);
+  return r?.on ?? null;
+}
+
 /** A person records money received: check, money order or bank transfer. ACH comes from the processor. */
-export function recordManualReceipt(db: Db, tenantId: string, actor: Actor, input: { leaseId: string; amountMinor: number; idempotencyKey: string; method: 'check' | 'money_order' | 'cashiers_check' | 'transfer_in'; receivedOn?: string }) {
+export function recordManualReceipt(db: Db, tenantId: string, actor: Actor, input: { leaseId: string; amountMinor: number; idempotencyKey: string; method: 'check' | 'money_order' | 'cashiers_check' | 'transfer_in'; receivedOn?: string;
+  /** They know the same amount was just recorded and mean it. */
+  again?: boolean }) {
   return run(db, tenantId, async (tx) => {
     if (actor.type !== 'user' || !actor.userId) throw new OrgError('A team member must record this payment.', 'forbidden');
     const method = z.enum(['check', 'money_order', 'cashiers_check', 'transfer_in']).parse(input.method);
     const [l] = await tx.execute<{ certified_funds_only: boolean }>(sql`select certified_funds_only from property.leases where id = ${input.leaseId}`);
     if (l?.certified_funds_only && method === 'check') throw new OrgError('This tenant pays by certified funds only (money order, cashier\'s check or bank transfer) after bounced payments.', 'invalid');
+    if (input.again === false) {
+      await lockLease(tx, input.leaseId);
+      const [done] = await tx.execute(sql`select 1 from property.receipts where idempotency_key = ${input.idempotencyKey}`);
+      const same = done ? null : await samePaymentTx(tx, input.leaseId, input.amountMinor);
+      if (same) throw new OrgError(`A payment of ${usdText(input.amountMinor)} from this tenant is already recorded for ${dateText(same)}. If this is a second payment, tick "This is a second payment" and save again.`, 'conflict');
+    }
     return recordReceiptTx(tx, tenantId, actor, { leaseId: input.leaseId, amountMinor: input.amountMinor, idempotencyKey: input.idempotencyKey, method, receivedOn: input.receivedOn });
   });
 }
@@ -253,7 +268,7 @@ export const clearReceipt = (db: Db, tenantId: string, actor: Actor, receiptId: 
   run(db, tenantId, (tx) => clearReceiptTx(tx, tenantId, actor, receiptId));
 
 /** The payment bounced: undo the allocations, the clearing and the receipt, newest effect first. */
-export async function returnReceiptTx(tx: Tx, tenantId: string, actor: Actor, receiptId: string, returnCode: string) {
+export async function returnReceiptTx(tx: Tx, tenantId: string, actor: Actor, receiptId: string, returnCode: string, opts: { mistake?: boolean } = {}) {
   const receipt = await lockReceipt(tx, receiptId);
   if (receipt.status === 'returned') return false;
   const allocations = await tx.execute<{ journal_entry_id: string }>(
@@ -261,7 +276,7 @@ export async function returnReceiptTx(tx: Tx, tenantId: string, actor: Actor, re
   const entries = [...Array.from(allocations, (a) => a.journal_entry_id), receipt.clear_entry_id, receipt.journal_entry_id].filter((e): e is string => !!e);
   for (const entryId of entries) {
     // Nobody chose this, so it may leave an owner short; the ledger records that as an exception.
-    await tx.execute(sql`select platform.reverse_entry(${entryId}, ${'Returned ' + returnCode}, ${'return:' + entryId}, ${who(actor)}, false)`);
+    await tx.execute(sql`select platform.reverse_entry(${entryId}, ${opts.mistake ? 'Entered by mistake' : 'Returned ' + returnCode}, ${'return:' + entryId}, ${who(actor)}, false)`);
   }
   await tx.execute(sql`update property.allocations set reversed_at = now() where receipt_id = ${receipt.id} and reversed_at is null`);
   await tx.execute(sql`update property.receipts set status = 'returned', returned_at = now(), return_code = ${returnCode},
@@ -269,6 +284,8 @@ export async function returnReceiptTx(tx: Tx, tenantId: string, actor: Actor, re
     deposited_on = coalesce(deposited_on, current_date) where id = ${receipt.id}`);
   await audit(tx, tenantId, actor, { type: 'receipt', id: receipt.id }, 'receipt.returned', { returnCode });
   const lease = await lockLease(tx, receipt.lease_id);
+  // Typed in by mistake: the tenant did nothing wrong, so no fee, no lock-out and no "your payment bounced" notice.
+  if (opts.mistake) { await applyReceiptsTx(tx, tenantId, actor, lease); return true; }
   const after = await bouncedPaymentTx(tx, tenantId, actor, lease, receipt.id);
   await tellTenantTx(tx, tenantId, lease, 'prop_payment_returned', `returned:${receipt.id}`, { 'payment.amount': usdText(receipt.amount_minor), reason: `code ${returnCode}`, 'payment.next': after });
   return true;
@@ -295,7 +312,7 @@ async function bouncedPaymentTx(tx: Tx, tenantId: string, actor: Actor, lease: L
   if (paused.length) notes.push('Autopay is paused until your manager turns it back on.');
   const limit = await settingTx(tx, P.certifiedAfterReturns, lease.property_id);
   if (limit > 0) {
-    const [n] = await tx.execute<{ n: number; on: boolean }>(sql`select (select count(*) from property.receipts where lease_id = ${lease.id} and status = 'returned' and returned_at > now() - interval '12 months')::int as n,
+    const [n] = await tx.execute<{ n: number; on: boolean }>(sql`select (select count(*) from property.receipts where lease_id = ${lease.id} and status = 'returned' and return_code <> 'MISTAKE' and returned_at > now() - interval '12 months')::int as n,
       (select certified_funds_only from property.leases where id = ${lease.id}) as on`);
     if (n!.n >= limit && !n!.on) {
       await tx.execute(sql`update property.leases set certified_funds_only = true, certified_funds_note = ${`${n!.n} bounced payments in 12 months`} where id = ${lease.id}`);
@@ -304,6 +321,56 @@ async function bouncedPaymentTx(tx: Tx, tenantId: string, actor: Actor, lease: L
     }
   }
   return notes.join(' ');
+}
+
+/** Undo a payment someone typed in by mistake (the wrong tenant, the wrong amount, never received). */
+export function voidReceipt(db: Db, tenantId: string, actor: Actor, receiptId: string, reason: string) {
+  return run(db, tenantId, async (tx) => {
+    if (actor.type !== 'user' || !actor.userId) throw new OrgError('A team member must do this.', 'forbidden');
+    const why = z.string().trim().min(3, 'Write what was wrong.').max(300).parse(reason);
+    const r = await lockReceipt(tx, receiptId);
+    if (r.source !== 'manual') throw new OrgError('This payment came in online, so it really happened. Refund it instead.', 'invalid');
+    if (r.status === 'returned') throw new OrgError('This payment was already taken back.', 'conflict');
+    await returnReceiptTx(tx, tenantId, actor, receiptId, 'MISTAKE', { mistake: true });
+    await audit(tx, tenantId, actor, { type: 'receipt', id: receiptId }, 'receipt.voided', { reason: why });
+  });
+}
+
+/**
+ * Give back `amount` of a cleared payment: what it paid is undone (newest charge first) until that much is
+ * free, the money leaves trust, and whatever remains pays the charges again. `chosen` money must really be
+ * there (not yet paid to the owner); money a bank takes is recorded whatever it does to a balance.
+ */
+export async function takeFromReceiptTx(tx: Tx, tenantId: string, actor: Actor, receiptId: string, amount: number, o: { key: string; memo: string; chosen: boolean }): Promise<string> {
+  const r = await lockReceipt(tx, receiptId);
+  if (r.status !== 'cleared') throw new OrgError('The bank has not confirmed this payment, or already took it back.', 'conflict');
+  const paid = Array.from(await tx.execute<{ id: string; amount: string; journal_entry_id: string }>(sql`select a.id, a.amount_minor::text as amount, a.journal_entry_id from property.allocations a
+    join property.charges c on c.id = a.charge_id and c.tenant_id = a.tenant_id where a.receipt_id = ${r.id} and a.reversed_at is null order by c.due_on desc, a.id`));
+  let free = Number(r.amount_minor) - Number(r.refunded_minor) - paid.reduce((s, a) => s + Number(a.amount), 0);
+  if (amount > Number(r.amount_minor) - Number(r.refunded_minor)) throw new OrgError('That is more than is left of this payment.', 'invalid');
+  for (const a of paid) {
+    if (free >= amount) break;
+    await tx.execute(sql`select platform.reverse_entry(${a.journal_entry_id}, ${o.memo}, ${`${o.key}:${a.id}`}, ${who(actor)}, ${o.chosen})`);
+    await tx.execute(sql`update property.allocations set reversed_at = now() where id = ${a.id}`);
+    free += Number(a.amount);
+  }
+  const book = await trustBook(tx);
+  const entry = await post(tx, {
+    bookId: book.bookId, effectiveOn: await today(tx), kind: o.chosen ? 'refund' : 'return', memo: o.memo, idempotencyKey: o.key, postedBy: who(actor), voluntary: o.chosen,
+    lines: [{ accountId: book.acc['2110']!, debit: amount, subjectType: 'lease', subjectId: r.lease_id, memo: o.memo }, { accountId: book.acc['1000']!, credit: amount }],
+  });
+  await tx.execute(sql`update property.receipts set refunded_minor = refunded_minor + ${amount} where id = ${r.id}`);
+  await audit(tx, tenantId, actor, { type: 'receipt', id: r.id }, 'receipt.given_back', { amountMinor: amount, why: o.memo });
+  await applyReceiptsTx(tx, tenantId, actor, await lockLease(tx, r.lease_id));
+  return entry;
+}
+
+/** The money stayed after all: it is there again, and pays what the lease owes. */
+export async function putBackReceiptTx(tx: Tx, tenantId: string, actor: Actor, receiptId: string, amount: number, entryId: string, why: string) {
+  const r = await lockReceipt(tx, receiptId);
+  await tx.execute(sql`select platform.reverse_entry(${entryId}, ${why}, ${`put-back:${entryId}`}, ${who(actor)}, false)`);
+  await tx.execute(sql`update property.receipts set refunded_minor = refunded_minor - ${amount} where id = ${r.id}`);
+  await applyReceiptsTx(tx, tenantId, actor, await lockLease(tx, r.lease_id));
 }
 
 /** A person lifts the certified-funds rule for a lease. */

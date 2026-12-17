@@ -95,7 +95,7 @@ Until S1-09, `packages/core` and `packages/db` count as the events vertical.
 - [x] S2-01 Property database, local: `pnpm db:migrate:property` (platform baseline, then `packages/verticals/property/migrations`), `pnpm db:check:property`, CI job `property`. Supabase project **owner**
 - [x] S2-02 `apps/property` (port 3002, own cookie prefix `rh-property`, its own sign-up, sign-in, two-step verification page and workspace frame; `pnpm dev:property`, `pnpm build:property`)
 - [x] S2-03 `packages/verticals/property` (domain, infra, books, 34 migrations after the parties folder; seeds `pnpm seed:property` and `pnpm seed:property:flows`)
-- [ ] S2-04 `apps/property-worker`
+- [x] S2-04 `apps/property-worker`
 - [ ] S2-05 Deploy (**owner**)
 - [x] S2-06 Bring in the property work from `property/phase-pm0` (staff screens, owner, tenant, applicant and vendor portals, e-sign, Plaid, processor webhook; addresses lose `/property`; `apps/property/scripts/e2e-property.mjs` 165/165, run in CI after e2e-p1)
 - [ ] S2-07 Update the property docs

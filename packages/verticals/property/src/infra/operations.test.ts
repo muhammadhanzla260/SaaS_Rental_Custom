@@ -73,6 +73,12 @@ describe('owner leads', () => {
     expect(pat.proposalAt).toBeTruthy();
     const [role] = await q<{ n: number }>(sql`select count(*)::int as n from platform.party_roles where party_id = ${pat.ownerPartyId} and role = 'owner'`);
     expect(role!.n).toBe(1);
+    // Signing also put the home on the books, owned by that person, at the workspace's default terms.
+    const [home] = await q<{ line1: string; code: string; owned: number; bp: number; reserve: string }>(sql`
+      select p.line1, p.code, (select count(*)::int from property.ownership_shares s where s.owner_party_id = ${pat.ownerPartyId}) as owned,
+        a.management_bp as bp, a.reserve_target_minor::text as reserve
+      from property.properties p join property.management_agreements a on a.property_id = p.id where p.line1 = '9 Oak St'`);
+    expect(home).toMatchObject({ line1: '9 Oak St', owned: 1, bp: 800, reserve: '50000' });
     await markReferralAsked(db, tenantId, actor, id);
     await expect(markReferralAsked(db, tenantId, actor, id)).rejects.toThrow(/Nothing/);
     const d = await operatingDashboard(db, tenantId);
@@ -147,9 +153,10 @@ describe('compliance calendar', () => {
 describe('operating dashboard', () => {
   it('counts homes, occupied days and rent collected against due', async () => {
     const d = await operatingDashboard(db, tenantId);
-    expect(d.homes).toBe(1);
+    // The leased home, plus the empty one the signed owner lead (9 Oak St) added.
+    expect(d.homes).toBe(2);
     expect(d.occupiedHomeDays.occupied).toBe(d.days);
-    expect(d.occupiedHomeDays.available).toBe(d.days);
+    expect(d.occupiedHomeDays.available).toBe(d.days * 2);
     expect(d.rent.due).toBe(180_000);
     expect(d.rent.collected).toBe(180_000);
     expect(d.statements.issued).toBe(0);

@@ -245,6 +245,7 @@ if (oak) {
   const listingSlug = listing ? (await sqlc<{ slug: string }[]>`select slug from property.listings where id = ${listing}`)[0]?.slug : undefined;
   const apply = async (first: string, last: string, tag: string, income: number) => {
     await S.submitApplication(db, SLUG, listingSlug!, { firstName: first, lastName: last, email: at(tag), phone: '210-555-0150', currentAddress: '700 Main Ave, San Antonio TX', monthlyIncomeMinor: income, occupants: 1, moveInOn: day(14), pets: tag === 'app-alice' ? 'One assistance dog' : null, acknowledged: await ackAll(), screeningConsent: true }, '127.0.0.1');
+    await sqlc`update property.applications set completed_at = created_at, decision_due_on = coalesce(decision_due_on, current_date + 7) where tenant_id = ${T} and completed_at is null`;
     return (await sqlc<{ id: string }[]>`select a.id from property.applications a join public.customers c on c.id = a.party_id where a.tenant_id = ${T} and c.email = ${at(tag)}`)[0]!.id;
   };
   if (listingSlug) {
@@ -315,7 +316,7 @@ if (elm && elmLease && terry) {
     await S.addOnCallShift(db, T, jordan, { userId: jordanU.id, startsOn: day(7), endsOn: day(13), phone: '210-555-0198' });
   });
   await step('rehearsal 4: Terry reports a water leak at night; not acknowledged; escalated', async () => {
-    const wo = await S.tenantRequestRepair(db, T, terry!, { title: 'Water leaking under the kitchen sink', description: 'Water on the floor, I turned off the valve under the sink', urgent: true, permissionToEnter: true });
+    const wo = await S.tenantRequestRepair(db, T, terry!, { title: 'Water leaking under the kitchen sink', description: 'Water on the floor, I turned off the valve under the sink', urgent: true, permissionToEnter: true }, [png('leak.png')]);
     const id = typeof wo === 'string' ? wo : (wo as { id: string }).id;
     await sqlc`update property.work_orders set after_hours = true, created_at = (current_date - 1) + time '23:10', ack_due_at = (current_date - 1) + time '23:59' where id = ${id}`;
     await S.setBackupVendor(db, T, jordan, id, vendors['vendor-handyman']!);
@@ -324,12 +325,12 @@ if (elm && elmLease && terry) {
   await step('repair done by the vendor, waiting for Terry to confirm', async () => {
     const { id } = await S.createWorkOrder(db, T, jordan, { propertyId: elm.propertyId, leaseId: elmLease!, title: 'Bathroom fan is noisy', category: 'electrical', estimateMinor: 18_000 });
     await S.assignVendor(db, T, jordan, id, { vendorPartyId: vendors['vendor-handyman']!, scheduledOn: day(0) });
-    await S.completeWorkOrder(db, T, jordan, id, 'Replaced the fan motor');
+    await S.completeWorkOrder(db, T, jordan, id, 'Replaced the fan motor', { photos: [png('fan.png')] });
   });
   await step('repair the tenant said was not fixed (reopened)', async () => {
     const { id } = await S.createWorkOrder(db, T, jordan, { propertyId: elm.propertyId, leaseId: elmLease!, title: 'Back door does not latch', category: 'general', estimateMinor: 9_500 });
     await S.assignVendor(db, T, jordan, id, { vendorPartyId: vendors['vendor-handyman']! });
-    await S.completeWorkOrder(db, T, jordan, id, 'Adjusted strike plate');
+    await S.completeWorkOrder(db, T, jordan, id, 'Adjusted strike plate', { photos: [png('door.png')] });
     await S.tenantConfirmRepair(db, T, terry!, id, { fixed: false, feedback: 'Still pops open when the AC kicks on' });
   });
 }

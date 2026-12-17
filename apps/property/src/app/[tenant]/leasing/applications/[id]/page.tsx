@@ -33,14 +33,15 @@ export default async function ApplicationPage({ params }: { params: Promise<{ te
   const income = a.income ? Number(a.income) : null;
   const ratio = income ? income / Number(a.rent) : null;
   const need = a.incomeMultipleBp / 10_000;
-  const feeBlocks = a.feeBeforeScreening && a.fee_status === 'due';
+  const feeBlocks = !a.finished || (a.feeBeforeScreening && a.fee_status === 'due');
   const id1 = { id: a.id };
 
   return (
     <Page>
       <p className="text-sm"><Link href={`/${slug}/leasing`} className="text-accent-text hover:underline">← Back to Leasing</Link></p>
       <PageTitle title={`${a.name} · ${a.number}`} sub={`${a.headline} · ${a.property} · sent ${a.submitted}`}
-        actions={<Pill tone={STATUS[a.status]![0]}>{STATUS[a.status]![1]}</Pill>} />
+        actions={!a.finished && a.status === 'submitted' ? <Pill tone="warning">Not finished</Pill> : <Pill tone={STATUS[a.status]![0]}>{STATUS[a.status]![1]}</Pill>} />
+      {!a.finished && a.status === 'submitted' && <Notice kind="warning">Not finished: the applicant filled in the form but has not paid the fee, so there is nothing to review yet. They can pay from the link in their email. If they paid you another way, press Mark paid below.</Notice>}
 
       <div className="grid gap-4 lg:grid-cols-2">
         <Card className="p-5" data-testid="application-details">
@@ -68,7 +69,7 @@ export default async function ApplicationPage({ params }: { params: Promise<{ te
       </div>
 
       {(['submitted', 'screening'].includes(a.status) && a.decision_due) && (
-        <Notice kind={a.decision_late ? 'warning' : 'info'}>{a.decision_late ? `The decision is late: it was due ${a.decision_due}.` : `Decide by ${a.decision_due}.`} Next: {a.fee_status === 'due' && Number(a.fee) > 0 ? 'mark the fee paid or waived, then enter the screening result, then decide.' : 'enter the screening result, then approve or decline.'}</Notice>
+        <Notice kind={a.decision_late ? 'warning' : 'info'}>{a.decision_late ? `The decision is late: it was due ${a.decision_due}.` : `Decide by ${a.decision_due}.`} Next: {a.fee_status === 'due' && Number(a.fee) > 0 ? 'get the fee paid (or mark it paid or waived), then enter the screening result, then decide.' : 'enter the screening result, then approve or decline.'}</Notice>
       )}
       <Card className="p-5" data-testid="application-fee">
         <CardHeader title="Application fee" sub={Number(a.fee) > 0 ? usd(Number(a.fee)) : 'No fee for this listing'} />
@@ -86,8 +87,13 @@ export default async function ApplicationPage({ params }: { params: Promise<{ te
         )}
         {Number(a.fee) > 0 && (
           <div className="mt-3 flex flex-wrap items-center gap-2">
-            <Pill tone={a.fee_status === 'due' ? 'warning' : a.refunded_at ? 'neutral' : 'success'}>{a.fee_status === 'due' ? 'Not paid' : a.refunded_at ? 'Paid, then refunded' : a.fee_status === 'paid' ? 'Paid' : 'Waived'}</Pill>
-            {manage && a.fee_status === 'due' && open && (
+            <Pill tone={a.fee_status === 'due' ? 'warning' : a.refunded_at ? 'neutral' : 'success'}>{a.fee_status === 'due' ? (a.fee_payment === 'pending' ? 'Paid online, on its way' : 'Not paid') : a.refunded_at ? 'Paid, then refunded' : a.fee_status === 'paid' ? 'Paid' : 'Waived'}</Pill>
+            {a.fee_status === 'due' && open && (a.fee_payment === 'pending' ? <span className="text-sm text-fg-3">It marks itself paid when the bank confirms the money.</span>
+              : a.fee_payment === 'returned' ? <span className="text-sm text-danger">The bank took the payment back. The applicant can pay again from their link.</span>
+              : a.feeOnline ? <span className="text-sm text-fg-3">They can pay online from the link in their email; it then marks itself paid.</span> : null)}
+            {manage && open && a.fee_status !== 'due' && a.fee_payment !== 'settled' && !a.refunded_at && <ActionForm action={applicationFeeAction.bind(null, slug)} submit="Undo" variant="ghost" hidden={{ ...id1, status: 'due' }} testId="fee-undo" confirm="Undo this? The fee will show as not paid again." />}
+            {a.fee_status === 'paid' && a.fee_payment === 'settled' && <span className="text-sm text-fg-3">Paid online</span>}
+            {manage && a.fee_status === 'due' && a.fee_payment !== 'pending' && open && (
               <>
                 <ActionForm action={applicationFeeAction.bind(null, slug)} submit="Mark paid" hidden={{ ...id1, status: 'paid' }} testId="fee-paid" />
                 <ActionForm action={applicationFeeAction.bind(null, slug)} submit="Waive" variant="ghost" hidden={{ ...id1, status: 'waived' }} testId="fee-waive" />

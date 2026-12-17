@@ -1,12 +1,13 @@
 import { DOCUMENT_KIND_LABELS, type DocumentKind } from '@rental/property/server';
 import { Card, CardHeader, EmptyState } from '@rental/ui';
+import type { ReactNode } from 'react';
 import { Table } from './ui';
 
 /** Documents the property manager shared with this owner or tenant. */
-export function PortalDocuments({ base, docs }: { base: string; docs: { id: string; title: string; kind: DocumentKind; property: string | null; at: string }[] }) {
+export function PortalDocuments({ base, docs, sub = 'Shared with you by your property manager.', action }: { base: string; sub?: string; action?: ReactNode; docs: { id: string; title: string; kind: DocumentKind; property: string | null; at: string }[] }) {
   return (
     <Card className="p-4" data-testid="portal-documents">
-      <CardHeader title="Documents" sub="Shared with you by your property manager." />
+      <div className="flex flex-wrap items-start justify-between gap-3"><CardHeader title="Documents" sub={sub} />{action}</div>
       {docs.length === 0 ? <EmptyState title="No documents shared yet" /> : (
         <Table fit head={['Document', 'Property', 'Added']}>
           {docs.map((d) => (
