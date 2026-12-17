@@ -1,0 +1,45 @@
+{
+  "tester": "Anna Martin",
+  "date": "2026-12-04",
+  "site": "https://app.renthatch.org",
+  "note": "Run interrupted: the Chrome tool disconnected from the session after the payment-method pass on one order. Nothing deleted. Cleanup is central.",
+  "orgs": [
+    {"slug": "qa1204-anna-events", "name": "QA1204-ANNA-Events", "type": "event rental", "createdBy": "user (sign-up, password and 2FA steps)", "onboardingCompletedBy": "Anna", "warehouse": "QA1204-ANNA Warehouse (Austin, code AUS, tax 8.25%)", "settingsChangedByAnna": ["Settings > Payments: Everything preset applied, Zelle switched on with pay@qa1204-anna.test", "Location tax rate 8.25%", "Business profile: phone +15125550142, customer-facing email muhammadhanzla260+qa1204-anna-bookings@gmail.com, legal name with accents", "Card mode: Manual only (no Stripe keys saved)"]}
+  ],
+  "users": [
+    {"email": "muhammadhanzla260+qa1204-anna-owner@gmail.com", "role": "owner", "org": "qa1204-anna-events", "status": "signed up by user, 2FA set by user"},
+    {"email": "muhammadhanzla260+qa1204-anna-sales@gmail.com", "role": "sales", "org": "qa1204-anna-events", "status": "invited, not accepted"},
+    {"email": "muhammadhanzla260+qa1204-anna-crew@gmail.com", "role": "crew", "org": "qa1204-anna-events", "status": "invited, not accepted"},
+    {"email": "muhammadhanzla260+qa1204-anna-admin@gmail.com", "role": "manager (admin level)", "org": "qa1204-anna-events", "status": "invited, not accepted"},
+    {"email": "muhammadhanzla260+qa1204-anna-acct@gmail.com", "role": "accountant", "org": "qa1204-anna-events", "status": "invited, not accepted"}
+  ],
+  "products": [
+    {"name": "QA1204-ANNA-Bounce House Cafe (with balloon emoji and accent)", "sku": "QA-BH1", "id": "7be663e3-73fc-44a2-aeba-49717bf00f2c", "stock": "pooled, 1 owned", "prices": "concierge 150.00, drop-off 100.00"},
+    {"name": "QA1204-ANNA-Popcorn Machine", "stock": "pooled, 3 owned", "prices": "concierge 75.33"}
+  ],
+  "customers": [
+    {"name": "QA1204-ANNA-Jose Muller-O'Brien (with accents)", "email": "muhammadhanzla1024+qa1204-anna-cust1@gmail.com", "phone": "512-555-0143"},
+    {"name": "QA1204-ANNA-Priya Nguyen", "email": "muhammadhanzla260+qa1204-anna-cust2@gmail.com", "phone": "512-555-0144", "note": "Anna used a 260 plus tag for this customer by mistake; the brief said customers use the 1024 mailbox. Mail went to the staff inbox."}
+  ],
+  "orders": [
+    {"number": "Q-AUS-00001", "id": "515080d5-1268-448f-a983-822a1bb5f56a", "customer": "QA1204-ANNA-Priya Nguyen", "event": "2027-03-13 1-6 PM", "total": "654.91", "status": "booked", "customerLink": "https://app.renthatch.org/q/IjY7P6ypqqnRwSvLrNGsEv84Y40kGjDn"}
+  ],
+  "invoices": [{"number": "Q-AUS-00001", "total": "654.91", "status": "part paid"}],
+  "payments": [
+    {"order": "Q-AUS-00001", "method": "Zelle", "amount": "100.11", "note": "entered as 100.105"},
+    {"order": "Q-AUS-00001", "method": "Check #1043", "amount": "100.00"},
+    {"order": "Q-AUS-00001", "method": "QuickBooks Payment (QB-REF-1)", "amount": "10.00"},
+    {"order": "Q-AUS-00001", "method": "Cash App ($qa1204)", "amount": "5.55"},
+    {"order": "Q-AUS-00001", "method": "ACH / bank transfer (ACH-1)", "amount": "7.07"},
+    {"order": "Q-AUS-00001", "method": "Venmo (@qa1204)", "amount": "3.33"},
+    {"order": "Q-AUS-00001", "method": "Cash", "amount": "0.01"}
+  ],
+  "paymentsTotal": "226.07",
+  "expectedBalanceAfterThese": "428.84",
+  "giftCards": [],
+  "emailsInMyMailboxes": ["Team invites x4 (sales, crew, manager, accountant)", "Quote Q-AUS-00001 to cust2 (sent more than once)", "Sign-up codes (user's own step, not opened)"],
+  "readOnlyContact": [
+    "GET /freedom-fun-demo home loaded once by redirect at the start; nothing clicked or changed.",
+    "Four unauthenticated GET requests to /register and /sign-in."
+  ]
+}

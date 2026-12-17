@@ -1,0 +1,1141 @@
+{
+  "agent": "john-gonzalez",
+  "prefix": "QA1204-JOHN-",
+  "createdAt": "2026-12-04T09:50:12.297Z",
+  "orgs": [
+    {
+      "slug": "qa1204-john-b",
+      "id": "349effaa-6337-44b6-a545-dfc056e80658",
+      "name": "QA1204-JOHN-B"
+    },
+    {
+      "slug": "qa1204-john-a",
+      "id": "2d91141d-ff17-4517-a349-904f5f578bec",
+      "name": "QA1204-JOHN-A"
+    },
+    {
+      "slug": "qa1204-john-c",
+      "id": "9ad6e0c5-bbd6-4162-950c-ba1fa4b4fa3a",
+      "name": "QA1204-JOHN-C"
+    }
+  ],
+  "users": [
+    {
+      "email": "qa1204-john-a@renthatch-qa.test",
+      "id": "s4EjFRPGdR5NhviTEsxgOPKOPLsvhJjm",
+      "memberships": [
+        "qa1204-john-a:owner"
+      ]
+    },
+    {
+      "email": "qa1204-john-b@renthatch-qa.test",
+      "id": "lVOunuNu8afbQ0cUf3MYzWe9fO88kJx6",
+      "memberships": [
+        "qa1204-john-b:owner"
+      ]
+    },
+    {
+      "email": "qa1204-john-sales-a@renthatch-qa.test",
+      "id": "5F4xOUhsckallc5jev6p9cOv9KRLA733",
+      "memberships": [
+        "qa1204-john-a:sales"
+      ]
+    },
+    {
+      "email": "qa1204-john-accountant-a@renthatch-qa.test",
+      "id": "ctedMvSGrVf11a6nIFIJ1hZETTl6X21y",
+      "memberships": [
+        "qa1204-john-a:accountant"
+      ]
+    },
+    {
+      "email": "qa1204-john-coach-a@renthatch-qa.test",
+      "id": "3jKcLAhFmmgddLVAD234zboQu37EfQN4",
+      "memberships": [
+        "qa1204-john-a:coach"
+      ]
+    },
+    {
+      "email": "qa1204-john-viewer-a@renthatch-qa.test",
+      "id": "HOpx6rOtuWm9LqeiSwkzpOdDKXP1lsxF",
+      "memberships": [
+        "qa1204-john-a:viewer"
+      ]
+    },
+    {
+      "email": "qa1204-john-manager-a@renthatch-qa.test",
+      "id": "BLRPpbXv0TQe5CCIkZbIwxPApct9w1So",
+      "memberships": [
+        "qa1204-john-a:manager"
+      ]
+    },
+    {
+      "email": "qa1204-john-c@renthatch-qa.test",
+      "id": "vp4yZFC5uxJwNsBRvPBYm4Ts8zwTfUiZ",
+      "memberships": [
+        "qa1204-john-c:owner"
+      ]
+    }
+  ],
+  "locations": [
+    {
+      "org": "qa1204-john-b",
+      "id": "fbc2b6ea-7d7b-4812-b960-20bed2da0d22",
+      "name": "QA Warehouse"
+    },
+    {
+      "org": "qa1204-john-a",
+      "id": "00a42ef8-82a2-484c-9874-e99a71fb059f",
+      "name": "QA Warehouse"
+    },
+    {
+      "org": "qa1204-john-c",
+      "id": "98083cad-b60a-4103-bc44-96dea7fe50f4",
+      "name": "Main branch"
+    }
+  ],
+  "products": [
+    {
+      "org": "qa1204-john-a",
+      "id": "45e9cf7c-cb46-4f6c-bd14-de1cbde0e32a",
+      "name": "QA1204-JOHN-Last Unit Castle",
+      "status": "archived"
+    }
+  ],
+  "customers": [
+    {
+      "org": "qa1204-john-b",
+      "id": "4ab92aa5-4469-4df4-bb1c-71dcce04cfb6",
+      "name": "QA1204-JOHN Cust-B"
+    },
+    {
+      "org": "qa1204-john-a",
+      "id": "1de6aa5f-f047-46fd-9f94-8a7142d1ee8d",
+      "name": "QA1204-JOHN Cust-A"
+    },
+    {
+      "org": "qa1204-john-c",
+      "id": "69d9dec9-2783-4a96-9a89-0663c14006e7",
+      "name": "QA1204-JOHN Driver"
+    }
+  ],
+  "orders": [
+    {
+      "org": "qa1204-john-a",
+      "id": "c7e2b11f-1fea-4b64-b803-76487da4b1e2",
+      "number": "Q-QAA-00001",
+      "status": "booked"
+    },
+    {
+      "org": "qa1204-john-a",
+      "id": "f1f7d1d0-430d-465c-8cea-e5e97d50df3c",
+      "number": "Q-QAA-00002",
+      "status": "cancelled"
+    },
+    {
+      "org": "qa1204-john-a",
+      "id": "fa4eec5c-f800-4a23-9c43-04992fb08ee8",
+      "number": "Q-QAA-00003",
+      "status": "draft"
+    },
+    {
+      "org": "qa1204-john-a",
+      "id": "beb2d00f-74b5-4456-adcf-f4ed0e744423",
+      "number": "Q-QAA-00004",
+      "status": "draft"
+    },
+    {
+      "org": "qa1204-john-a",
+      "id": "e30a0391-fe1e-43cc-9e95-bdcfa9528fc7",
+      "number": "Q-QAA-00005",
+      "status": "draft"
+    },
+    {
+      "org": "qa1204-john-a",
+      "id": "46b0eedf-15a4-4aa5-ab8d-6071dfd77932",
+      "number": "Q-QAA-00006",
+      "status": "cancelled"
+    },
+    {
+      "org": "qa1204-john-a",
+      "id": "349e06cb-c4c6-45d0-91d5-0ee4773230e6",
+      "number": "Q-QAA-00007",
+      "status": "draft"
+    },
+    {
+      "org": "qa1204-john-a",
+      "id": "27623d99-e37c-4b1b-a17a-5aee5399724e",
+      "number": "Q-QAA-00008",
+      "status": "cancelled"
+    },
+    {
+      "org": "qa1204-john-a",
+      "id": "0a49cd09-964d-4f7c-9d9d-8d9d8a7c8f95",
+      "number": "Q-QAA-00009",
+      "status": "booked"
+    },
+    {
+      "org": "qa1204-john-a",
+      "id": "5c6921c7-9721-4d6e-bf51-eba045be7aad",
+      "number": "Q-QAA-00010",
+      "status": "booked"
+    },
+    {
+      "org": "qa1204-john-a",
+      "id": "d81929e1-2e6c-42d9-9f8e-b759b06aec24",
+      "number": "Q-QAA-00011",
+      "status": "cancelled"
+    },
+    {
+      "org": "qa1204-john-a",
+      "id": "84196c84-cf31-450e-8822-78b848f7339d",
+      "number": "Q-QAA-00012",
+      "status": "draft"
+    },
+    {
+      "org": "qa1204-john-a",
+      "id": "8d00dfb0-e891-4bc8-b25c-4439c2b514ae",
+      "number": "Q-QAA-00013",
+      "status": "draft"
+    },
+    {
+      "org": "qa1204-john-a",
+      "id": "7456e2b0-a97f-4fc6-83a6-05cc39043fb9",
+      "number": "Q-QAA-00014",
+      "status": "draft"
+    },
+    {
+      "org": "qa1204-john-a",
+      "id": "b842479e-8720-4351-b951-ab9c4d77650e",
+      "number": "Q-QAA-00015",
+      "status": "draft"
+    },
+    {
+      "org": "qa1204-john-a",
+      "id": "cb19f7b0-b93e-4a2e-b376-c07c11c0cf75",
+      "number": "Q-QAA-00016",
+      "status": "draft"
+    },
+    {
+      "org": "qa1204-john-a",
+      "id": "1c1488ab-7941-4aba-9bfe-22f17dc734b8",
+      "number": "Q-QAA-00017",
+      "status": "draft"
+    },
+    {
+      "org": "qa1204-john-a",
+      "id": "afe491e9-0d59-4f90-bf1d-55802a84c044",
+      "number": "Q-QAA-00018",
+      "status": "draft"
+    },
+    {
+      "org": "qa1204-john-a",
+      "id": "ca1c4b53-2121-400d-94af-67ac198ee439",
+      "number": "Q-QAA-00019",
+      "status": "booked"
+    },
+    {
+      "org": "qa1204-john-a",
+      "id": "0a4857fc-5222-46fb-94fc-9e64ac3be567",
+      "number": "Q-QAA-00020",
+      "status": "draft"
+    },
+    {
+      "org": "qa1204-john-a",
+      "id": "cee2367a-c0a9-4933-a818-cd9cda093343",
+      "number": "Q-QAA-00021",
+      "status": "booked"
+    },
+    {
+      "org": "qa1204-john-a",
+      "id": "ac8d1bc5-36e8-4c96-8418-cea405b3e3ba",
+      "number": "Q-QAA-00022",
+      "status": "booked"
+    },
+    {
+      "org": "qa1204-john-a",
+      "id": "9bbf67ce-1b20-4866-8d75-db8e0dc6c0ec",
+      "number": "Q-QAA-00023",
+      "status": "booked"
+    },
+    {
+      "org": "qa1204-john-a",
+      "id": "77e8141f-6279-476e-b626-a73d28088306",
+      "number": "Q-QAA-00024",
+      "status": "draft"
+    },
+    {
+      "org": "qa1204-john-a",
+      "id": "ad13f98f-084e-4f03-9db2-cfc73c44ace3",
+      "number": "Q-QAA-00025",
+      "status": "draft"
+    },
+    {
+      "org": "qa1204-john-a",
+      "id": "6e6bf584-f1d8-4eb8-87e2-314da545c015",
+      "number": "Q-QAA-00026",
+      "status": "draft"
+    },
+    {
+      "org": "qa1204-john-a",
+      "id": "52d60e66-4f38-41b1-8e62-101fa4ef87cc",
+      "number": "Q-QAA-00027",
+      "status": "booked"
+    },
+    {
+      "org": "qa1204-john-a",
+      "id": "19ecab38-ef04-4f58-b80f-946a2bc72610",
+      "number": "Q-QAA-00028",
+      "status": "draft"
+    },
+    {
+      "org": "qa1204-john-a",
+      "id": "ba22446f-0bca-4f07-be02-45092f0bf97e",
+      "number": "Q-QAA-00029",
+      "status": "draft"
+    },
+    {
+      "org": "qa1204-john-a",
+      "id": "6a468292-0ef8-4d59-afaa-d91d8e7a7558",
+      "number": "Q-QAA-00030",
+      "status": "draft"
+    },
+    {
+      "org": "qa1204-john-a",
+      "id": "8ee78f55-527a-46a9-af36-6f10b8de6a63",
+      "number": "Q-QAA-00031",
+      "status": "booked"
+    },
+    {
+      "org": "qa1204-john-a",
+      "id": "7a497605-84d7-46b2-a51f-3be36b493ba0",
+      "number": "Q-QAA-00032",
+      "status": "booked"
+    },
+    {
+      "org": "qa1204-john-a",
+      "id": "41a75150-8e91-4595-bd3a-83fe5e204b54",
+      "number": "Q-QAA-00033",
+      "status": "cancelled"
+    },
+    {
+      "org": "qa1204-john-a",
+      "id": "976b4049-d75f-4a2e-80ef-a5d88347364e",
+      "number": "Q-QAA-00034",
+      "status": "cancelled"
+    },
+    {
+      "org": "qa1204-john-a",
+      "id": "e0620370-06f6-44a7-ad58-8a3761d28d50",
+      "number": "Q-QAA-00035",
+      "status": "booked"
+    },
+    {
+      "org": "qa1204-john-a",
+      "id": "bfa9938e-89aa-4d3c-aee7-e622f3622c80",
+      "number": "Q-QAA-00036",
+      "status": "booked"
+    },
+    {
+      "org": "qa1204-john-a",
+      "id": "8b8bdf2c-b1f3-40b0-9c0f-92acec50ab92",
+      "number": "Q-QAA-00037",
+      "status": "draft"
+    },
+    {
+      "org": "qa1204-john-a",
+      "id": "a7806bf6-afa7-4261-87df-7c74aa2ae943",
+      "number": "Q-QAA-00038",
+      "status": "draft"
+    },
+    {
+      "org": "qa1204-john-a",
+      "id": "92f38e71-8c5f-4ff7-a136-460bb2fbc119",
+      "number": "Q-QAA-00039",
+      "status": "draft"
+    },
+    {
+      "org": "qa1204-john-a",
+      "id": "45c58fae-5636-4574-a0a5-1e77a60850a3",
+      "number": "Q-QAA-00040",
+      "status": "draft"
+    },
+    {
+      "org": "qa1204-john-a",
+      "id": "815eaf4f-4e7e-4fd6-ab1e-ef5828477ea1",
+      "number": "Q-QAA-00041",
+      "status": "draft"
+    },
+    {
+      "org": "qa1204-john-b",
+      "id": "46d3f3e7-8c59-4955-a043-1f86dad3eaf0",
+      "number": "Q-QAB-00001",
+      "status": "booked"
+    },
+    {
+      "org": "qa1204-john-c",
+      "id": "16f42f45-7a1d-48df-b155-128bb11f2532",
+      "number": "R-AUS-00001",
+      "status": "booked"
+    },
+    {
+      "org": "qa1204-john-c",
+      "id": "b7f37fab-1c21-4c91-b30d-e0c6502afcfe",
+      "number": "R-AUS-00002",
+      "status": "cancelled"
+    },
+    {
+      "org": "qa1204-john-c",
+      "id": "759578f0-108f-4e21-9ab0-c8134af23b16",
+      "number": "R-AUS-00003",
+      "status": "completed"
+    }
+  ],
+  "invoices": [
+    {
+      "org": "qa1204-john-a",
+      "id": "6f9ee868-943d-4595-8501-7969c06aab3c",
+      "number": "Q-QAA-00001"
+    },
+    {
+      "org": "qa1204-john-b",
+      "id": "8d9175ef-9240-49c0-a64f-a9c7c2d282cc",
+      "number": "Q-QAB-00001"
+    },
+    {
+      "org": "qa1204-john-a",
+      "id": "c73bbf62-063a-46ff-900a-ea8081c0d29f",
+      "number": "Q-QAA-00006"
+    },
+    {
+      "org": "qa1204-john-a",
+      "id": "fbce8071-fe0b-454c-878f-6fe6deb281d4",
+      "number": "Q-QAA-00008"
+    },
+    {
+      "org": "qa1204-john-a",
+      "id": "ddae3094-585b-4dbb-9c41-07d99db22ca5",
+      "number": "Q-QAA-00009"
+    },
+    {
+      "org": "qa1204-john-a",
+      "id": "cf2cb692-f8c9-429b-a890-f34b107c7b66",
+      "number": "Q-QAA-00010"
+    },
+    {
+      "org": "qa1204-john-a",
+      "id": "336f31e4-783f-4bf0-95b4-12f5801fbf54",
+      "number": "Q-QAA-00011"
+    },
+    {
+      "org": "qa1204-john-a",
+      "id": "d2bfed93-2463-4ddd-8ff1-766d8dcf6288",
+      "number": "Q-QAA-00035"
+    },
+    {
+      "org": "qa1204-john-a",
+      "id": "d38e1b53-5864-4ed5-8a87-600c669f50c3",
+      "number": "Q-QAA-00019"
+    },
+    {
+      "org": "qa1204-john-a",
+      "id": "523aa71d-4ca7-4eda-b9bc-d41c33162c70",
+      "number": "Q-QAA-00021"
+    },
+    {
+      "org": "qa1204-john-a",
+      "id": "52d575de-cfb6-4b00-8762-e3b6e2593372",
+      "number": "Q-QAA-00022"
+    },
+    {
+      "org": "qa1204-john-a",
+      "id": "9e5a22a5-7684-49e0-8c84-e1fcab5432ae",
+      "number": "Q-QAA-00023"
+    },
+    {
+      "org": "qa1204-john-a",
+      "id": "1ea52288-b583-4d1f-a81a-7aa9008a159e",
+      "number": "Q-QAA-00036"
+    },
+    {
+      "org": "qa1204-john-a",
+      "id": "766783e1-ea42-4021-9d02-402744d46ee3",
+      "number": "Q-QAA-00027"
+    },
+    {
+      "org": "qa1204-john-a",
+      "id": "9e06473b-148f-4d1f-90fe-e8ed2414e4f4",
+      "number": "Q-QAA-00031"
+    },
+    {
+      "org": "qa1204-john-a",
+      "id": "31fa0488-0156-42d4-9e88-172b9548ab5d",
+      "number": "Q-QAA-00032"
+    },
+    {
+      "org": "qa1204-john-a",
+      "id": "9e7df84f-72c6-4a9b-931f-c8d278cb7b00",
+      "number": "Q-QAA-00033"
+    },
+    {
+      "org": "qa1204-john-a",
+      "id": "768353f8-5950-4849-8449-39d12563713d",
+      "number": "Q-QAA-00034"
+    }
+  ],
+  "payments": [
+    {
+      "org": "qa1204-john-b",
+      "id": "e8aa5523-9ab7-42b7-9fe9-31efbacb6e55",
+      "number": "Q-QAB-00001",
+      "method": "cash",
+      "cents": 100
+    },
+    {
+      "org": "qa1204-john-a",
+      "id": "2122a400-cbf2-4a07-8022-8ccb9b4f8ba2",
+      "number": "Q-QAA-00001",
+      "method": "cash",
+      "cents": 500
+    },
+    {
+      "org": "qa1204-john-a",
+      "id": "4187166e-03b9-419e-8ea8-19d220c0c51a",
+      "number": "Q-QAA-00001",
+      "method": "cash",
+      "cents": 500
+    },
+    {
+      "org": "qa1204-john-a",
+      "id": "333ffd97-501f-4fca-93af-bba2c15c05b1",
+      "number": "Q-QAA-00001",
+      "method": "cash",
+      "cents": 2000
+    },
+    {
+      "org": "qa1204-john-a",
+      "id": "d8e758f0-1853-4187-b476-e1161ae9087a",
+      "number": "Q-QAA-00001",
+      "method": "cash",
+      "cents": 100
+    },
+    {
+      "org": "qa1204-john-a",
+      "id": "8f075aac-0e83-4649-9fcf-51034cd554ed",
+      "number": "Q-QAA-00001",
+      "method": "cash",
+      "cents": 100
+    },
+    {
+      "org": "qa1204-john-a",
+      "id": "6d53c2f6-403e-4c5e-98fa-44007949c393",
+      "number": "Q-QAA-00001",
+      "method": "cash",
+      "cents": 100
+    },
+    {
+      "org": "qa1204-john-a",
+      "id": "9e8d74d3-2818-4b6b-b82f-24e5cc8c8533",
+      "number": "Q-QAA-00001",
+      "method": "cash",
+      "cents": 100
+    },
+    {
+      "org": "qa1204-john-a",
+      "id": "4b32e26e-a2a3-4cba-9685-a45fe0f01a53",
+      "number": "Q-QAA-00001",
+      "method": "cash",
+      "cents": 100
+    },
+    {
+      "org": "qa1204-john-a",
+      "id": "7cb62cf0-46f4-4c90-8e06-cf42daad17c2",
+      "number": "Q-QAA-00001",
+      "method": "cash",
+      "cents": 100
+    },
+    {
+      "org": "qa1204-john-a",
+      "id": "eee4685b-7af1-4eaf-ac11-fb1d7dfa40a9",
+      "number": "Q-QAA-00001",
+      "method": "cash",
+      "cents": 100
+    },
+    {
+      "org": "qa1204-john-a",
+      "id": "1a2b73a1-7478-4790-ac11-19d9840409f9",
+      "number": "Q-QAA-00001",
+      "method": "cash",
+      "cents": 100
+    },
+    {
+      "org": "qa1204-john-a",
+      "id": "eedcf1ea-a683-4478-9e85-0cc891c54b8e",
+      "number": "Q-QAA-00001",
+      "method": "cash",
+      "cents": 100
+    },
+    {
+      "org": "qa1204-john-a",
+      "id": "129df21b-0a38-4953-8b11-a6676fea89f6",
+      "number": "Q-QAA-00001",
+      "method": "cash",
+      "cents": 100
+    },
+    {
+      "org": "qa1204-john-a",
+      "id": "3c136425-9f82-4105-ba24-eabfe0652773",
+      "number": "Q-QAA-00001",
+      "method": "cash",
+      "cents": 100
+    },
+    {
+      "org": "qa1204-john-a",
+      "id": "ad5a5a53-acf5-4f36-884e-d98388df93a8",
+      "number": "Q-QAA-00002",
+      "method": "gift_card",
+      "cents": 5000
+    },
+    {
+      "org": "qa1204-john-a",
+      "id": "ee2a990f-174d-4d28-9c09-409176042f5d",
+      "number": "Q-QAA-00006",
+      "method": "cash",
+      "cents": 6000
+    },
+    {
+      "org": "qa1204-john-a",
+      "id": "e163535c-b32d-447d-8970-2cd97c8e26ab",
+      "number": "Q-QAA-00008",
+      "method": "cash",
+      "cents": 6000
+    },
+    {
+      "org": "qa1204-john-a",
+      "id": "f444decf-df74-4412-a117-b369367055a0",
+      "number": "Q-QAA-00008",
+      "method": "cash",
+      "cents": 6000
+    },
+    {
+      "org": "qa1204-john-a",
+      "id": "dfa8b7ff-7993-4ee8-b014-c517d5d36a09",
+      "number": "Q-QAA-00009",
+      "method": "cash",
+      "cents": 100
+    },
+    {
+      "org": "qa1204-john-a",
+      "id": "ace9424a-908d-4192-b252-8c47e0bfff63",
+      "number": "Q-QAA-00010",
+      "method": "cash",
+      "cents": 100
+    },
+    {
+      "org": "qa1204-john-a",
+      "id": "86ed9758-db5f-45a3-b046-527c1fae7a69",
+      "number": "Q-QAA-00010",
+      "method": "cash",
+      "cents": 4000
+    },
+    {
+      "org": "qa1204-john-a",
+      "id": "65d337bf-8032-461a-b107-a507dbd8cadb",
+      "number": "Q-QAA-00010",
+      "method": "cash",
+      "cents": 4000
+    },
+    {
+      "org": "qa1204-john-a",
+      "id": "c1f6fee2-e822-4435-8de9-bd67f0d5c67e",
+      "number": "Q-QAA-00010",
+      "method": "cash",
+      "cents": 2000
+    },
+    {
+      "org": "qa1204-john-a",
+      "id": "6e47bae1-dce9-4fec-8ff4-dbc3baf29d8f",
+      "number": "Q-QAA-00011",
+      "method": "cash",
+      "cents": 2500
+    },
+    {
+      "org": "qa1204-john-a",
+      "id": "ccf2cbce-ebbe-4d94-9818-80b56e19e155",
+      "number": "Q-QAA-00012",
+      "method": "gift_card",
+      "cents": 10000
+    },
+    {
+      "org": "qa1204-john-a",
+      "id": "a4d7a7a1-4438-4dde-ba42-70fd941867a9",
+      "number": "Q-QAA-00012",
+      "method": "gift_card",
+      "cents": 825
+    },
+    {
+      "org": "qa1204-john-a",
+      "id": "76746e03-a658-428f-8e09-abb3d1bda8a9",
+      "number": "Q-QAA-00019",
+      "method": "cash",
+      "cents": 500
+    },
+    {
+      "org": "qa1204-john-a",
+      "id": "d98b8c67-139f-44ee-ba31-331dfd7ec755",
+      "number": "Q-QAA-00021",
+      "method": "cash",
+      "cents": 500
+    },
+    {
+      "org": "qa1204-john-a",
+      "id": "5c961d92-ae7e-4d70-b3f8-a4d7d58f1fc9",
+      "number": "Q-QAA-00022",
+      "method": "cash",
+      "cents": 500
+    },
+    {
+      "org": "qa1204-john-a",
+      "id": "dceb3f9e-6fb9-4256-916c-a39318c6058d",
+      "number": "Q-QAA-00023",
+      "method": "cash",
+      "cents": 500
+    },
+    {
+      "org": "qa1204-john-a",
+      "id": "32499264-2e6f-4728-9165-9295f0b5e897",
+      "number": "Q-QAA-00027",
+      "method": "cash",
+      "cents": 4000
+    },
+    {
+      "org": "qa1204-john-a",
+      "id": "cbad4a07-1dfa-447d-90a0-303111ce16b3",
+      "number": "Q-QAA-00031",
+      "method": "cash",
+      "cents": 500
+    },
+    {
+      "org": "qa1204-john-a",
+      "id": "4f99e0e2-2025-4a09-bcd1-81a7d46dca5a",
+      "number": "Q-QAA-00031",
+      "method": "cash",
+      "cents": 10325
+    },
+    {
+      "org": "qa1204-john-a",
+      "id": "235c3523-a967-4c8c-9626-1d14c8702467",
+      "number": "Q-QAA-00031",
+      "method": "cash",
+      "cents": 10325
+    },
+    {
+      "org": "qa1204-john-a",
+      "id": "ea07eb1d-03cf-425e-a246-f1c968a19fbf",
+      "number": "Q-QAA-00032",
+      "method": "cash",
+      "cents": 100
+    },
+    {
+      "org": "qa1204-john-a",
+      "id": "5fa3b9e3-4567-44ab-85c7-9be57c13e5ce",
+      "number": "Q-QAA-00033",
+      "method": "cash",
+      "cents": 100
+    },
+    {
+      "org": "qa1204-john-a",
+      "id": "eea6e6e2-1ea3-4725-ba25-045e891ec368",
+      "number": "Q-QAA-00033",
+      "method": "cash",
+      "cents": 2000
+    },
+    {
+      "org": "qa1204-john-a",
+      "id": "d8444d24-e691-4117-a81a-2d1515824a41",
+      "number": "Q-QAA-00033",
+      "method": "cash",
+      "cents": 4000
+    },
+    {
+      "org": "qa1204-john-a",
+      "id": "8f45fdf5-f18f-4f7a-b5f7-d6bceb1889c8",
+      "number": "Q-QAA-00034",
+      "method": "cash",
+      "cents": 4000
+    },
+    {
+      "org": "qa1204-john-a",
+      "id": "305795bf-f8ec-4562-89d4-ce6150d28fbf",
+      "number": "Q-QAA-00034",
+      "method": "gift_card",
+      "cents": 3000
+    },
+    {
+      "org": "qa1204-john-a",
+      "id": "bef36708-de3e-40a8-9460-c53cf2b350a4",
+      "number": "Q-QAA-00035",
+      "method": "cash",
+      "cents": 100
+    },
+    {
+      "org": "qa1204-john-a",
+      "id": "5dd53b52-9f5f-4324-b8c2-c3da5b04de5f",
+      "number": "Q-QAA-00035",
+      "method": "cash",
+      "cents": 10011
+    },
+    {
+      "org": "qa1204-john-a",
+      "id": "6673e8ad-fd15-4566-9b44-d0e8e2ce90eb",
+      "number": "Q-QAA-00035",
+      "method": "cash",
+      "cents": 100
+    },
+    {
+      "org": "qa1204-john-a",
+      "id": "275ba24f-6e42-4f60-a454-8dc156b01a6e",
+      "number": "Q-QAA-00035",
+      "method": "cash",
+      "cents": 14
+    },
+    {
+      "org": "qa1204-john-a",
+      "id": "8867787d-dec4-4d13-956c-48b9a8e00717",
+      "number": "Q-QAA-00035",
+      "method": "cash",
+      "cents": 268
+    },
+    {
+      "org": "qa1204-john-a",
+      "id": "3a4b6de3-d571-4bc2-bbb8-986b9cdbbda4",
+      "number": "Q-QAA-00035",
+      "method": "cash",
+      "cents": 3334
+    },
+    {
+      "org": "qa1204-john-a",
+      "id": "d0b0394e-b659-4898-9a80-46098714302c",
+      "number": "Q-QAA-00035",
+      "method": "cash",
+      "cents": 1
+    },
+    {
+      "org": "qa1204-john-a",
+      "id": "9d76fe0a-ceeb-4892-bdad-2a58e1a649d1",
+      "number": "Q-QAA-00035",
+      "method": "cash",
+      "cents": 10011
+    },
+    {
+      "org": "qa1204-john-a",
+      "id": "16cb77e8-33f7-4ae8-abc9-5903535e0667",
+      "number": "Q-QAA-00035",
+      "method": "cash",
+      "cents": 100
+    },
+    {
+      "org": "qa1204-john-a",
+      "id": "919d7a8a-2ad9-4b91-aa84-b7c11bf7b9a4",
+      "number": "Q-QAA-00035",
+      "method": "quickbooks",
+      "cents": 200
+    },
+    {
+      "org": "qa1204-john-a",
+      "id": "2f1f75e9-6d2d-47bc-84b9-26042f8e1db7",
+      "number": "Q-QAA-00036",
+      "method": "cash",
+      "cents": 100
+    },
+    {
+      "org": "qa1204-john-a",
+      "id": "6e9c7816-6501-4a89-8ee6-b3b618dce7db",
+      "number": "Q-QAA-00036",
+      "method": "cash",
+      "cents": 500000
+    },
+    {
+      "org": "qa1204-john-a",
+      "id": "f16d39ea-2e7e-4c6b-8f16-ec53d42d047d",
+      "number": "Q-QAA-00037",
+      "method": "cash",
+      "cents": 100
+    }
+  ],
+  "giftCards": [
+    {
+      "org": "qa1204-john-b",
+      "id": "76bee928-9b90-4723-ae7a-d7a5defa7c08",
+      "code": "GC-W4TA-2NGH",
+      "cents": 2000,
+      "paidBy": "cash"
+    },
+    {
+      "org": "qa1204-john-a",
+      "id": "eb0b9ea5-5708-4aa0-a081-ba693a2579d3",
+      "code": "GC-3E8G-4K9X",
+      "cents": 500,
+      "paidBy": "cash"
+    },
+    {
+      "org": "qa1204-john-a",
+      "id": "0549fa11-c806-4b85-a914-fdb9a6918f75",
+      "code": "GC-4LK4-RYAU",
+      "cents": 100000,
+      "paidBy": "cash"
+    },
+    {
+      "org": "qa1204-john-a",
+      "id": "f988a242-d51b-4cd4-8e60-fccbbd2ea9a4",
+      "code": "GC-6DEG-VCB3",
+      "cents": 500,
+      "paidBy": "free"
+    },
+    {
+      "org": "qa1204-john-a",
+      "id": "0a2dac80-48c1-491b-909f-b42a1369a876",
+      "code": "GC-6SHN-Q3DH",
+      "cents": 500,
+      "paidBy": "free"
+    },
+    {
+      "org": "qa1204-john-a",
+      "id": "c5a2a02d-10ae-4cca-a825-e47b25f6e60d",
+      "code": "GC-8R8F-E9AL",
+      "cents": 10000,
+      "paidBy": "cash"
+    },
+    {
+      "org": "qa1204-john-a",
+      "id": "370d8171-148c-4e96-89b3-7bfab2c129be",
+      "code": "GC-BBU7-RD24",
+      "cents": 5000,
+      "paidBy": "cash"
+    },
+    {
+      "org": "qa1204-john-a",
+      "id": "1ce0d94d-d9ce-44c6-b00a-466d29a4e43b",
+      "code": "GC-GEKK-KFFJ",
+      "cents": 500,
+      "paidBy": "cash"
+    },
+    {
+      "org": "qa1204-john-a",
+      "id": "842b0bb4-ee9f-4c9e-ba78-1356d09d26c8",
+      "code": "GC-GNAC-JADR",
+      "cents": 500,
+      "paidBy": "cash"
+    },
+    {
+      "org": "qa1204-john-a",
+      "id": "27df0603-1e4a-46ea-a444-8c94311eae1e",
+      "code": "GC-JV7H-79CF",
+      "cents": 750,
+      "paidBy": "cash"
+    },
+    {
+      "org": "qa1204-john-a",
+      "id": "ef9edfbe-8b84-4e6b-826d-58180b16fcf2",
+      "code": "GC-LLF3-4EAK",
+      "cents": 500,
+      "paidBy": "cash"
+    },
+    {
+      "org": "qa1204-john-a",
+      "id": "d68a441c-ce49-4fca-b804-3c957afea0b4",
+      "code": "GC-P494-X36J",
+      "cents": 1250,
+      "paidBy": "cash"
+    },
+    {
+      "org": "qa1204-john-a",
+      "id": "2071eee0-7f74-4abd-a748-795b7d3d90be",
+      "code": "GC-Q5ZP-NM7S",
+      "cents": 500,
+      "paidBy": "cash"
+    },
+    {
+      "org": "qa1204-john-a",
+      "id": "622e8e76-11be-4444-8e78-d27793349f7c",
+      "code": "GC-RPR7-4WQA",
+      "cents": 700,
+      "paidBy": "cash"
+    },
+    {
+      "org": "qa1204-john-a",
+      "id": "bba0e884-7d4d-4ef2-901c-187e352eea08",
+      "code": "GC-U9QX-NTXV",
+      "cents": 3000,
+      "paidBy": "cash"
+    },
+    {
+      "org": "qa1204-john-a",
+      "id": "4bca529d-7b68-4108-9f16-0b5dd7f115fc",
+      "code": "GC-ZKY7-46FP",
+      "cents": 500,
+      "paidBy": "free"
+    },
+    {
+      "org": "qa1204-john-a",
+      "id": "0505f8b3-a5c8-4d6e-a015-eebdab4f5e53",
+      "code": "GC-ZURS-HGEC",
+      "cents": 10000,
+      "paidBy": "cash"
+    }
+  ],
+  "notes": [
+    "All orders are custom-line orders (no products created; the product form needs multipart server actions that were not driven over HTTP).",
+    "Passwords and TOTP secrets for the test users are kept outside the repo (not in this file).",
+    "Payment options (cash, check, pay_driver, zelle, venmo) were added to org A via the Everything preset.",
+    "Org A owners/B owners have two-step verification enabled with a TOTP secret held by the tester.",
+    "Cleanup: delete orgs qa1204-john-a and qa1204-john-b (cascade), then the users listed (account deletion not done by tester).",
+    "Follow-up (functional gaps): third org qa1204-john-c (car rental, user qa1204-john-c@renthatch-qa.test), 1 vehicle QA1204J, 3 car reservations, 5 car payments rows; org A got a product \"QA1204-JOHN-Last Unit Castle\" (archived), automations switched ON in org A (messages settings), cars deposit method set to \"none\" in org C. Emails to @renthatch-qa.test were attempted by the live SMTP and bounced (550), no real recipients."
+  ],
+  "refunds": [
+    {
+      "org": "qa1204-john-a",
+      "id": "6d47fd71-b2e3-4c3b-a600-9ed41ef09add",
+      "number": "RF-0002",
+      "method": "cash",
+      "cents": 6000
+    },
+    {
+      "org": "qa1204-john-a",
+      "id": "96d51c10-6fb4-4e61-8894-9aae2d4beff9",
+      "number": "RF-0003",
+      "method": "cash",
+      "cents": 4825
+    },
+    {
+      "org": "qa1204-john-a",
+      "id": "38f087d3-88be-4dc8-ad32-6d772f7f6252",
+      "number": "RF-0006",
+      "method": "cash",
+      "cents": 100
+    },
+    {
+      "org": "qa1204-john-a",
+      "id": "a4cdbe38-d9c7-4c6c-b103-6ebde15467c9",
+      "number": "RF-0001",
+      "method": "cash",
+      "cents": 6000
+    },
+    {
+      "org": "qa1204-john-a",
+      "id": "1bf41ac2-9725-462f-9d7c-729b2f2e6cb1",
+      "number": "RF-0007",
+      "method": "gift_card",
+      "cents": 3000
+    },
+    {
+      "org": "qa1204-john-a",
+      "id": "06cf2198-1395-4d29-8e1a-06c9e5447090",
+      "number": "RF-0008",
+      "method": "cash",
+      "cents": 4000
+    },
+    {
+      "org": "qa1204-john-a",
+      "id": "1d582e50-c3b6-42e9-903b-a1c97abd6258",
+      "number": "RF-0005",
+      "method": "cash",
+      "cents": 2500
+    },
+    {
+      "org": "qa1204-john-a",
+      "id": "455a8a7e-3149-41b9-9852-a41a8310d249",
+      "number": "RF-0004",
+      "method": "gift_card",
+      "cents": 5000
+    }
+  ],
+  "credits": [
+    {
+      "org": "qa1204-john-a",
+      "id": "606d692e-a677-4ff3-9333-deb88f84bdc7",
+      "code": "WC-0001",
+      "kind": "wallet",
+      "cents": 1175
+    },
+    {
+      "org": "qa1204-john-a",
+      "id": "1c4e4f8c-e881-4611-a973-117d0dca2632",
+      "code": "GW-0001",
+      "kind": "goodwill",
+      "cents": 50000
+    },
+    {
+      "org": "qa1204-john-a",
+      "id": "07d07697-ba20-447a-bfe7-f302927562f5",
+      "code": "WC-0002",
+      "kind": "wallet",
+      "cents": 5000
+    }
+  ],
+  "vehicles": [
+    {
+      "org": "qa1204-john-c",
+      "id": "fa67cb16-ec4e-462b-b045-d46e3a2dfac4",
+      "plate": "QA1204J"
+    }
+  ],
+  "carReservations": [
+    {
+      "org": "qa1204-john-c",
+      "id": "b7f37fab-1c21-4c91-b30d-e0c6502afcfe",
+      "number": "R-AUS-00002",
+      "status": "cancelled"
+    },
+    {
+      "org": "qa1204-john-c",
+      "id": "759578f0-108f-4e21-9ab0-c8134af23b16",
+      "number": "R-AUS-00003",
+      "status": "closed"
+    },
+    {
+      "org": "qa1204-john-c",
+      "id": "16f42f45-7a1d-48df-b155-128bb11f2532",
+      "number": "R-AUS-00001",
+      "status": "confirmed"
+    }
+  ],
+  "carPayments": [
+    {
+      "org": "qa1204-john-c",
+      "id": "13e995dc-6cbd-48cd-bb7a-548f30114d60",
+      "purpose": "rental",
+      "method": "cash",
+      "cents": 10000
+    },
+    {
+      "org": "qa1204-john-c",
+      "id": "2ca166ed-ffbf-4441-a3b1-68a188322095",
+      "purpose": "rental",
+      "method": "cash",
+      "cents": 3500
+    },
+    {
+      "org": "qa1204-john-c",
+      "id": "e3a6543e-9884-447f-af81-a519219ed011",
+      "purpose": "rental",
+      "method": "cash",
+      "cents": 2000
+    },
+    {
+      "org": "qa1204-john-c",
+      "id": "da40556e-a8ff-4829-95ed-1fb1ff6f1751",
+      "purpose": "rental",
+      "method": "cash",
+      "cents": 14625
+    },
+    {
+      "org": "qa1204-john-c",
+      "id": "052d3696-ebbb-4b9d-900c-c3499d8fd128",
+      "purpose": "rental",
+      "method": "cash",
+      "cents": 9000
+    }
+  ],
+  "messagesQueuedOrSkipped": 144
+}

@@ -1,0 +1,107 @@
+{
+  "agent": "alexa-collins",
+  "prefix": "QA1204-ALEXA-",
+  "date": "2026-12-04",
+  "site": "https://app.renthatch.org",
+  "note": "Created via the app only (sign-up, then server actions / pages). Nothing written to the live DB via SQL. Only SELECT on verifications (own sign-up code) and own-org lookups.",
+  "orgs": [
+    {
+      "slug": "qa1204-alexa-events",
+      "id": "35e2a5b2-3a50-4420-8e64-0f19f2d7025a",
+      "name": "QA1204-ALEXA-Events",
+      "at": "2026-12-04T09:58:08.150Z"
+    }
+  ],
+  "users": [
+    {
+      "email": "qa1204-alexa@renthatch-qa.test",
+      "id": "JUVXOZbN7wxspTWpeIUxRN1umtG4bbQX",
+      "at": "2026-12-04T09:58:08.153Z"
+    }
+  ],
+  "customers": [
+    {
+      "id": "42777ef0-dce5-499f-b0cf-0756171d44af",
+      "email": "qa1204-alexa-cust@renthatch-qa.test",
+      "org": "qa1204-alexa-events",
+      "at": "2026-12-04T10:52:46.459Z"
+    }
+  ],
+  "products": [
+    {
+      "id": "bc797e54-c44d-41bd-aa4d-050aa1ef3eb8",
+      "name": "QA1204-ALEXA-Bounce House",
+      "org": "qa1204-alexa-events",
+      "at": "2026-12-04T10:54:26.073Z"
+    }
+  ],
+  "locations": [
+    {
+      "id": "cd9b3d1f-9db5-4f5a-a311-3fcadc0ff1b5",
+      "code": "AUS",
+      "org": "qa1204-alexa-events",
+      "note": "created by onboarding",
+      "at": "2026-12-04T10:54:26.087Z"
+    }
+  ],
+  "orders": [
+    {
+      "id": "5b4ef8c5-5821-4318-a8bb-6f379b296763",
+      "number": "Q-AUS-00001",
+      "org": "qa1204-alexa-events",
+      "at": "2026-12-04T10:54:28.769Z"
+    }
+  ],
+  "payments": [],
+  "giftCards": [
+    {
+      "code": "GC-YTT3-6RX8",
+      "amount": 25,
+      "paidBy": "free",
+      "org": "qa1204-alexa-events",
+      "at": "2026-12-04T10:52:47.172Z"
+    },
+    {
+      "code": "GC-VW9Q-6CDU",
+      "amount": 26,
+      "paidBy": "free",
+      "org": "qa1204-alexa-events",
+      "at": "2026-12-04T10:52:47.845Z"
+    },
+    {
+      "code": "GC-6X55-32PZ",
+      "amount": 27,
+      "paidBy": "free",
+      "org": "qa1204-alexa-events",
+      "at": "2026-12-04T10:52:48.427Z"
+    },
+    {
+      "code": "GC-CTGY-8N4V",
+      "amount": 28,
+      "paidBy": "free",
+      "org": "qa1204-alexa-events",
+      "at": "2026-12-04T10:52:49.020Z"
+    },
+    {
+      "code": "GC-5UGD-Z9P2",
+      "amount": 29,
+      "paidBy": "free",
+      "org": "qa1204-alexa-events",
+      "at": "2026-12-04T10:52:49.907Z"
+    }
+  ],
+  "other": [],
+  "finishedAt": "2026-12-04T11:07:06.669Z",
+  "summary": {
+    "org": "qa1204-alexa-events (id 35e2a5b2-3a50-4420-8e64-0f19f2d7025a), trial, US/Central, 1 location AUS (created by onboarding), launch click did not finish within 60 s (see report AC-10)",
+    "user": "qa1204-alexa@renthatch-qa.test (email verified via code read SELECT-only from verifications; two-step verification switched on, authenticator secret kept only on my machine, not in this file)",
+    "customer": "qa1204-alexa-cust@renthatch-qa.test (QA1204 Alexa Customer)",
+    "product": "QA1204-ALEXA-Bounce House (SKU QA1204-BH)",
+    "order": "Q-AUS-00001 draft, total 330.00, 3 gift-card payments (25+26+27 = 78.00), paid 78.00; quote link opened (draft, not sent)",
+    "giftCards": "5 cards (25,26,27,28,29 USD, paid_by free); 3 redeemed (used up), 2 untouched",
+    "messages": "3 payment_partial rows were queued to the customer .test address, all status skipped (nothing sent)",
+    "liveDbWrites": "none via SQL; only SELECT on verifications, tenants, users, locations, products, customers, messages, payments, orders, gift_cards",
+    "deletionNeeded": "central cleanup: delete org qa1204-alexa-events and user qa1204-alexa@renthatch-qa.test (cascades the rest); also sessions and webhook/audit rows for that tenant",
+    "notTouched": "freedom-fun-demo, prod-test-logins.txt"
+  }
+}

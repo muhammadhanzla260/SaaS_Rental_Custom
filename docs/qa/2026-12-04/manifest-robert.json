@@ -1,0 +1,33 @@
+{
+  "agent": "Dr Robert",
+  "date": "2026-12-04",
+  "site": "https://app.renthatch.org",
+  "note": "Everything created through the live UI. No SQL writes (DB used SELECT-only to read the sign-up OTP hash and to verify rows). No orgs deleted. Passwords and authenticator seeds are NOT recorded here. Nothing was paid; no gateway was connected on live; no real email addresses were used.",
+  "users": [
+    { "email": "qa1204-robert-events@renthatch-qa.test", "role": "owner of the events org", "two_step_verification": "on" },
+    { "email": "qa1204-robert-cars@renthatch-qa.test", "role": "owner of the cars org", "two_step_verification": "on" }
+  ],
+  "orgs": [
+    { "name": "QA1204-ROBERT-Events Party Rentals", "slug": "qa1204-robert-events-party-rentals", "tenant_id": "b2da435a-b22d-443d-9c23-b2ef8330e1d9", "vertical": "events" },
+    { "name": "QA1204-ROBERT-Cars Rentals", "slug": "qa1204-robert-cars-rentals", "vertical": "cars" }
+  ],
+  "data_inside_events_org": {
+    "customers": ["QA1204-ROBERT Customer <qa1204-robert-cust@renthatch-qa.test>, (512) 555-0142"],
+    "products": ["QA1204-ROBERT Castle Bounce House (pooled, 2 owned)"],
+    "orders": [
+      { "number": "Q-AUS-00001", "id": "eb601749-d518-447c-b605-aa0a74d2e003", "event": "2027-03-20", "state": "cancelled; refund RF-0001 $165.00 (cash_app, manual)" },
+      { "number": "Q-AUS-00002", "id": "6baab81c-fef0-4c7d-afab-e91c1b6854f2", "event": "2027-03-27", "state": "quote_sent; $25.00 gift card applied; Venmo promise pending" },
+      { "number": "Q-AUS-00003", "id": "227553a0-121a-47aa-9a6e-9716c1e110d7", "event": "2027-04-03", "state": "quote_sent; signed by customer view; Zelle promise" }
+    ],
+    "customer_quote_links": ["/q/u2UHrDg9RiQjonK9jElpUvAq7h97p6ga", "/q/d7f7U8SJwVNllTN4JeuqYRtNyIKUY-h4", "/q/iuB1Go2EIMC0LF4ZPZl6VP11DuQobk7O"],
+    "gift_cards": ["GC-WA8Q-WXW5 ($25.00, used on Q-AUS-00002)"],
+    "payment_options": ["Zelle", "Venmo", "Cash", "Check", "Pay the driver", "Cash App", "Bank transfer", "Other (Cash, Check, Pay the driver via 'Everything' preset; others added by hand; placeholder bank details are fictional)"],
+    "payments": ["cash_app $165.00 recorded by staff on Q-AUS-00001 (then refunded)", "gift_card $25.00 on Q-AUS-00002"],
+    "payment_promises": 4,
+    "messages": ["quote email to qa1204-robert-cust@renthatch-qa.test (bounced, queued)", "2 payment_alert rows (skipped: no alerts email set)"]
+  },
+  "data_inside_cars_org": { "vehicles": ["Toyota Corolla, plate QA 1204 (class Economy)"], "settings": "counter payment chosen in quick start; nothing else" },
+  "verifications_rows": "email-verification-otp rows for both users (auto-expire)",
+  "emails_sent_to_real_people": "none",
+  "money": "none; no gateway connected; no card details entered anywhere"
+}
