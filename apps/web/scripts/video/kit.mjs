@@ -22,6 +22,12 @@ export async function newPage(browser, viewport) {
   page.setDefaultNavigationTimeout(90000);
   // A "leave this page?" prompt would stall the navigation: leaving is what the script wants.
   page.on('dialog', (d) => d.accept().catch(() => {}));
+  // Local recording relaxes two-step sign-in (MFA_ENFORCE=warn); its reminder banner is not part of the product tour.
+  await page.evaluateOnNewDocument(() => {
+    // Only the banner itself: a short block whose whole text is the reminder.
+    const hide = () => document.querySelectorAll('div, p').forEach((e) => { const t = e.textContent?.trim() ?? ''; if (t.length < 110 && /^Protect this workspace: turn on two-step verification/.test(t) && e.getBoundingClientRect().height < 80) e.style.display = 'none'; });
+    new MutationObserver(hide).observe(document, { childList: true, subtree: true });
+  });
   return page;
 }
 

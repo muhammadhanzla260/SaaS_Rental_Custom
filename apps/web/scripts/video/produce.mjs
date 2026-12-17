@@ -47,9 +47,22 @@ const COPY = {
     outro: ["You're all set!", 'Everything you need to run your rental business, in one place.'],
     chips: ['Customers', 'Products', 'Orders', 'Payments', 'Settings'], button: 'Book it · Get paid · Grow',
   },
+  events: {
+    bar: 'Rent Hatch · Event & equipment rental', brand: 'Rent Hatch', mark: 'RH',
+    intro: ['Run your event rental business', 'with Rent Hatch', 'The complete tour · customers, orders, payments, crews and settings'],
+    outro: ["That's Rent Hatch for event rental", 'Start your free trial at renthatch.org'],
+    chips: ['Customers', 'Products', 'Orders', 'Payments', 'Settings'], button: 'Book it · Get paid · Grow',
+  },
+  property: {
+    bar: 'Rent Hatch · Property management', brand: 'Rent Hatch', mark: 'RH',
+    intro: ['Manage the homes.', 'Never lose track of a dollar.', 'The complete tour · rent, owners, repairs, leasing and trust accounting'],
+    outro: ["That's Rent Hatch for property management", 'Get early access at renthatch.org/property'],
+    chips: ['Rent', 'Trust account', 'Owner payouts', 'Repairs', 'Leasing'], button: 'Every dollar accounted for',
+  },
 }[PROJECT];
 
 const THEMES = {
+  meadow: { voice: 'ava', bg: ['#ecf8f2', '#f3fbef'], blobs: ['#34d399', '#a3e635', '#2dd4bf'], accent: '#0f6b4f', ink: '#0f2a21', soft: '#4a665b' },
   aurora: { voice: 'ava', bg: ['#eef1ff', '#f6efff'], blobs: ['#a855f7', '#ff6ec7', '#5b8cff'], accent: '#5b4be0', ink: '#1b1d3a', soft: '#5d6180' },
   sunrise: { voice: 'jenny', bg: ['#fff5ec', '#fff0f4'], blobs: ['#ff8a3d', '#ff5d8f', '#ffc371'], accent: '#d9480f', ink: '#2a1a14', soft: '#7a5a4d' },
   lagoon: { voice: 'sonia', bg: ['#eafaf6', '#eef5ff'], blobs: ['#2dd4bf', '#38bdf8', '#818cf8'], accent: '#0d9488', ink: '#10282b', soft: '#4a6a6e' },

@@ -15,8 +15,8 @@ config({ path: resolve(import.meta.dirname, '../../../../.env'), quiet: true });
 const { db, client: app } = createDb(process.env.DATABASE_URL!, { max: 2 });
 const { client: owner } = createDb(process.env.DATABASE_URL_OWNER!, { max: 1 });
 try {
-  const [t] = await owner<{ id: string; settings: unknown }[]>`select id, settings from tenants where slug = 'freedom-fun-demo'`;
-  const [tim] = await owner<{ id: string }[]>`select id from users where email = 'tim@demo.tentpole.test'`;
+  const [t] = await owner<{ id: string; settings: unknown }[]>`select id, settings from tenants where slug = any(${['hatchville-demo', 'freedom-fun-demo']})`;
+  const [tim] = await owner<{ id: string }[]>`select id from users where email = any(${['sam.carter@hatchville.test', 'tim@demo.tentpole.test']})`;
   if (!t || !tim) throw new Error('Freedom Fun USA and Tim Masters are needed (seed-video-user.ts).');
   const actor = { type: 'user' as const, userId: tim.id };
   const prefs = parsePreferences(t.settings);
@@ -29,9 +29,11 @@ try {
     if (!c) throw new Error(`No customer ${arg}`);
     const [aus] = await owner<{ id: string }[]>`select id from locations where tenant_id = ${t.id} and code = 'AUS'`;
     const picks = await owner<{ id: string; name: string }[]>`
-      select p.id, p.name from products p where p.tenant_id = ${t.id} and p.status = 'active' and p.kind = 'rental' and p.price_staffed_cents between 15000 and 40000
-        and exists (select 1 from inventory_pools ip where ip.tenant_id = p.tenant_id and ip.product_id = p.id and ip.location_id = ${aus!.id} and ip.quantity_owned - ip.out_of_service >= 2)
-      order by p.name limit 4`;
+      select p.id, p.name from products p where p.tenant_id = ${t.id} and p.status = 'active' and p.kind = 'rental'
+        and exists (select 1 from inventory_pools ip where ip.tenant_id = p.tenant_id and ip.product_id = p.id and ip.location_id = ${aus!.id} and ip.quantity_owned - ip.out_of_service >= 1)
+      order by (p.price_staffed_cents between 15000 and 40000) desc, p.name limit 4`;
+    if (!picks.length) throw new Error('No active rental products in stock at AUS.');
+    const pick = (i: number) => picks[i % picks.length]!.id;
     const make = async (date: string, productIds: string[]) => {
       const o = await createOrder(db, t.id, actor, orderSchema.parse({
         customerId: c.id, locationId: aus!.id, eventType: 'Birthday', salespersonUserId: tim.id,
@@ -42,7 +44,7 @@ try {
       }), prefs);
       return { id: o.id, number: o.number };
     };
-    out = { b: await make('2026-11-22', [picks[2]!.id]), c: await make('2026-11-28', [picks[3]!.id, picks[0]!.id]) };
+    out = { b: await make('2026-11-22', [pick(2)]), c: await make('2026-11-28', [...new Set([pick(3), pick(0)])]) };
   } else if (cmd === 'email-invoice') {
     const [inv] = await orderInvoices(db, t.id, arg!);
     if (!inv) throw new Error('That order has no invoice yet.');

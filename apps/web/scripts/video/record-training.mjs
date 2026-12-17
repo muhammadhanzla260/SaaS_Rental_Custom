@@ -1,7 +1,7 @@
 /**
  * Records the training video's screen (training-script.md): every feature, one step per sentence, each
  * step held for as long as its sentence takes to say (speak it first: tts.mjs training ava).
- * Signed in as Tim Masters in Freedom Fun USA; the customer is a training customer, Sarah Mitchell,
+ * Signed in as Sam Carter in Hatchville Party Rentals (fictional; rebrand-demo.ts); the customer is a training customer, Sarah Mitchell,
  * and everything made for her is removed again at the end (wipe), so no test data stays behind.
  *   node apps/web/scripts/video/record-training.mjs           all chapters, then wipe
  *   node apps/web/scripts/video/record-training.mjs 5 6       some chapters (no wipe)
@@ -16,15 +16,15 @@ import { action, find, log, newPage, opts, paymentsHeading, point, recorder, set
 import { PROJECTS, VIDEO } from './script.mjs';
 
 const BASE = 'http://localhost:3000';
-const S = `${BASE}/freedom-fun-demo`;
+const S = `${BASE}/hatchville-demo`;
 const ROOT = join(VIDEO, '../..');
-const P = PROJECTS.training;
+const P = PROJECTS[process.argv.includes('events') ? 'events' : 'training'];
 const STATE = join(VIDEO, P.state);
 const W = 1440;
 const H = 810;
 const SCALE = 4 / 3;
 const CHROME = 'C:/Program Files/Google/Chrome/Application/chrome.exe';
-const CUSTOMER = { first: 'Sarah', last: 'Mitchell', email: 'muhammadhanzla260+training@gmail.com', phone: '(512) 555-0476', street: '1100 Congress Ave' };
+const CUSTOMER = { first: 'Sarah', last: 'Mitchell', email: 'sarah.mitchell@example.com', phone: '(512) 555-0476', street: '1100 Congress Ave' };
 const EVENT_DAY = '2026-11-14';
 const state = existsSync(STATE) ? JSON.parse(readFileSync(STATE, 'utf8')) : {};
 const save = () => writeFileSync(STATE, JSON.stringify(state, null, 2));
@@ -62,7 +62,7 @@ const CHAPTERS = {
     await chapter(1, 'Getting around', { desk }, async (c) => {
       await c.step('Sign in with your email and password', async () => {
         await c.shot('desk', 'full');
-        await typeIn(desk, '#si-email', 'tim@demo.tentpole.test', 40);
+        await typeIn(desk, '#si-email', 'sam.carter@hatchville.test', 40);
         await desk.keyboard.press('Enter');
         await desk.waitForSelector('#si-pass', { visible: true });
         await sleep(500);
@@ -235,7 +235,7 @@ const CHAPTERS = {
         await sleep(500);
       });
       await c.step('Details: name, photo, category, tax, commission', async () => {
-        const link = await desk.evaluateHandle(() => [...document.querySelectorAll('main a[href*="/products/"]')].find((a) => a.querySelector('img') && /Bounce/i.test(a.innerText)) ?? [...document.querySelectorAll('main a[href*="/products/"]')].find((a) => a.querySelector('img')));
+        const link = await desk.evaluateHandle(() => { const all = [...document.querySelectorAll('main a[href*="/products/"]')].filter((a) => a.offsetParent); return all.find((a) => /Bounce/i.test(a.innerText)) ?? all[0]; });
         await tap(desk, link);
         await waitText(desk, 'Pricing');
         await sleep(900);
@@ -978,7 +978,7 @@ const desk = await newPage(browser, { width: W, height: H, deviceScaleFactor: SC
 try {
   if (want.length && !want.includes(1)) {
     await desk.goto(`${BASE}/sign-in`, { waitUntil: 'networkidle2' });
-    await desk.type('#si-email', 'tim@demo.tentpole.test');
+    await desk.type('#si-email', 'sam.carter@hatchville.test');
     await desk.keyboard.press('Enter');
     await desk.waitForSelector('#si-pass', { visible: true });
     await desk.type('#si-pass', 'Tentpole-2026!');

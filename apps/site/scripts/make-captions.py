@@ -4,10 +4,17 @@ Each chapter's script is split at [pause] into segments (one TTS clip each). The
 split into speech runs with ffmpeg silencedetect; the K-1 longest gaps become segment boundaries.
 Each segment's text is then cut into short cues spread over its run by character count.
 Usage: python apps/site/scripts/make-captions.py <video-root e.g. Rental_custom/.data/video> apps/site/public/video
+   or, for a tour built from a TTS manifest (one sentence per clip, in order):
+       python apps/site/scripts/make-captions.py --manifest <tts/ava/manifest.json> <out/meadow> <out-dir> <name>
 """
 import sys, re, subprocess, pathlib, json
 
-ROOT = pathlib.Path(sys.argv[1]); OUT = pathlib.Path(sys.argv[2]); OUT.mkdir(parents=True, exist_ok=True)
+MANIFEST = sys.argv[1] == '--manifest'
+if MANIFEST:
+    ROOT = None; OUT = pathlib.Path(sys.argv[4])
+else:
+    ROOT = pathlib.Path(sys.argv[1]); OUT = pathlib.Path(sys.argv[2])
+OUT.mkdir(parents=True, exist_ok=True)
 
 def parse(md):
     chs = {}
@@ -60,8 +67,12 @@ def ts(t):
     h, r = divmod(t, 3600); m, s = divmod(r, 60)
     return f'{int(h):02d}:{int(m):02d}:{s:06.3f}'
 
+def from_manifest(path):
+    m = json.loads(pathlib.Path(path).read_text(encoding='utf-8'))
+    return {int(k[2:]): [x['text'] for x in v] for k, v in m.items()}
+
 def build(script, chdir, name):
-    segs = parse(script)
+    segs = from_manifest(script) if MANIFEST else parse(script)
     files = sorted(chdir.glob('ch*.mp4'))
     cues, off, report = [], 0.0, []
     for f in files:
@@ -85,6 +96,9 @@ def build(script, chdir, name):
     print(name, len(cues), 'cues', round(off, 1), 's', *report, sep=' | ')
     return txt
 
-for look in ('aurora', 'sunrise', 'lagoon'):
-    build(ROOT / 'narration-script.md', ROOT / 'out' / look, f'tour-{look}')
-build(ROOT / 'training-script.md', ROOT / 'training' / 'out' / 'aurora', 'training')
+if MANIFEST:
+    build(sys.argv[2], pathlib.Path(sys.argv[3]), sys.argv[5])
+else:
+    for look in ('aurora', 'sunrise', 'lagoon'):
+        build(ROOT / 'narration-script.md', ROOT / 'out' / look, f'tour-{look}')
+    build(ROOT / 'training-script.md', ROOT / 'training' / 'out' / 'aurora', 'training')

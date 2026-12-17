@@ -8,6 +8,10 @@ export const VIDEO = resolve(import.meta.dirname, '../../../../.data/video');
 export const PROJECTS = {
   walkthrough: { script: 'narration-script.md', clips: 'clips', frames: 'frames', tts: 'tts', out: 'out', state: 'state.json' },
   training: { script: 'training-script.md', clips: 'training/clips', frames: 'training/frames', tts: 'training/tts', out: 'training/out', state: 'training/state.json' },
+  /** The public website's event rental video: the training script without client names, filmed in a fictional demo business. */
+  /** The public website's property management video (property-script.md), filmed in the fictional Hatchville Property Co. */
+  property: { script: 'property-script.md', clips: 'property/clips', frames: 'property/frames', tts: 'property/tts', out: 'property/out', state: 'property/state.json' },
+  events: { script: 'web-training-script.md', clips: 'events/clips', frames: 'events/frames', tts: 'events/tts', out: 'events/out', state: 'events/state.json' },
 };
 /** The project named on the command line (walkthrough when none is). */
 export const projectArg = (args) => args.find((a) => PROJECTS[a]) ?? 'walkthrough';
