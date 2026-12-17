@@ -2,12 +2,17 @@
 
 import { usePathname, useSearchParams } from 'next/navigation';
 import { useEffect, useRef } from 'react';
+import { ACTIVE_ROW, activeMeter, MIN_ACTIVE_MS } from '@/lib/activity-human';
 
 /**
  * Sends what a signed-in person does in the browser to the platform activity log (/api/activity):
- * pages opened (and how long they stayed), clicks on buttons, links, tabs and switches (their label
+ * pages opened (and how long the person actually worked on them), clicks on buttons, links, tabs and switches (their label
  * only), every message shown on screen (toasts), browser errors and crashed pages. Typed values are
  * never read. Batched; flushed every 5 s and when the page is hidden.
+ *
+ * Only what a person does is logged. Connection drops and tab switches are not, and time on a page
+ * counts only while the tab is visible and being used (lib/activity-human.ts), so a browser left open
+ * overnight adds nothing.
  */
 
 type ClientEvent = {
@@ -50,11 +55,20 @@ export function ActivityTracker({ slug }: { slug?: string | null }) {
   const pathname = usePathname();
   const search = useSearchParams();
   const queue = useRef<ClientEvent[]>([]);
-  const page = useRef<{ path: string; title: string; since: number } | null>(null);
+  const page = useRef<{ path: string; title: string } | null>(null);
+  const meter = useRef(activeMeter());
 
   const push = (e: Omit<ClientEvent, 'at'>) => {
     if (queue.current.length >= MAX_QUEUE) return;
     queue.current.push({ at: Date.now(), path: here(), ...e });
+  };
+
+  /** One row for the time someone worked on the current page, if it was more than passing through. */
+  const reportActive = () => {
+    const ms = meter.current.take();
+    const p = page.current;
+    if (!p || ms < MIN_ACTIVE_MS) return;
+    push({ kind: 'ui', name: `${ACTIVE_ROW} ${p.title.split(' · ')[0] || p.path}`, outcome: 'info', path: p.path, durationMs: ms, meta: { title: p.title } });
   };
 
   const flush = (beacon = false) => {
@@ -70,18 +84,18 @@ export function ActivityTracker({ slug }: { slug?: string | null }) {
     if (queue.current.length) flush(beacon);
   };
 
-  // Pages: one event per address, with the time spent on the previous one.
+  // Pages: one event per address, and the active time on the previous one.
   useEffect(() => {
     const path = pathname + (search.size ? `?${search.toString()}` : '');
     const prev = page.current;
     if (prev && prev.path === path) return;
-    if (prev) push({ kind: 'page', name: 'Left page', outcome: 'info', path: prev.path, durationMs: Date.now() - prev.since, meta: { title: prev.title } });
+    if (prev) reportActive();
     // The title is set after render; read it a moment later.
-    const since = Date.now();
-    page.current = { path, title: document.title, since };
+    const current = { path, title: document.title };
+    page.current = current;
     const t = window.setTimeout(() => {
-      if (page.current?.since !== since) return;
-      page.current.title = document.title;
+      if (page.current !== current || document.visibilityState === 'hidden') return;
+      current.title = document.title;
       push({ kind: 'page', name: `Opened ${document.title.split(' · ')[0] || path}`, outcome: 'info', path, meta: { title: document.title, from: prev?.path ?? (document.referrer ? 'outside' : null) } });
     }, 400);
     return () => window.clearTimeout(t);
@@ -131,18 +145,24 @@ export function ActivityTracker({ slug }: { slug?: string | null }) {
       const message = r?.message ?? String(ev.reason ?? '');
       // Leaving the page mid-request aborts fetches: not a problem.
       if (!message || r?.name === 'AbortError') return;
+      // Background requests of a sleeping or disconnected browser fail by themselves: not a problem.
+      if ((document.visibilityState === 'hidden' || !navigator.onLine) && /failed to fetch|networkerror|load failed|network request failed/i.test(message)) return;
       push({ kind: 'client_error', name: 'Browser error (unhandled)', outcome: 'error', message: message.slice(0, 500) });
     };
-    const onOffline = () => push({ kind: 'client_error', name: 'Went offline', outcome: 'fail' });
-    const onOnline = () => push({ kind: 'ui', name: 'Back online', outcome: 'info' });
+    const onInput = (ev: Event) => {
+      if (ev.isTrusted && document.visibilityState === 'visible') meter.current.input(Date.now());
+    };
+    const INPUTS = ['pointermove', 'pointerdown', 'keydown', 'wheel', 'scroll', 'touchstart'] as const;
     const onHide = () => {
       if (document.visibilityState === 'hidden') {
-        const p = page.current;
-        if (p) push({ kind: 'page', name: 'Switched away from page', outcome: 'info', path: p.path, durationMs: Date.now() - p.since, meta: { title: p.title } });
+        reportActive();
         flush(true);
       }
     };
-    const onPageHide = () => flush(true);
+    const onPageHide = () => {
+      reportActive();
+      flush(true);
+    };
 
     document.addEventListener('click', onClick, { capture: true });
     document.addEventListener('submit', onSubmit, { capture: true });
@@ -150,8 +170,7 @@ export function ActivityTracker({ slug }: { slug?: string | null }) {
     window.addEventListener('rh:crash', onCrash);
     window.addEventListener('error', onError);
     window.addEventListener('unhandledrejection', onRejection);
-    window.addEventListener('offline', onOffline);
-    window.addEventListener('online', onOnline);
+    for (const e of INPUTS) document.addEventListener(e, onInput, { capture: true, passive: true });
     document.addEventListener('visibilitychange', onHide);
     window.addEventListener('pagehide', onPageHide);
     const timer = window.setInterval(() => flush(), 5000);
@@ -162,11 +181,11 @@ export function ActivityTracker({ slug }: { slug?: string | null }) {
       window.removeEventListener('rh:crash', onCrash);
       window.removeEventListener('error', onError);
       window.removeEventListener('unhandledrejection', onRejection);
-      window.removeEventListener('offline', onOffline);
-      window.removeEventListener('online', onOnline);
+      for (const e of INPUTS) document.removeEventListener(e, onInput, { capture: true });
       document.removeEventListener('visibilitychange', onHide);
       window.removeEventListener('pagehide', onPageHide);
       window.clearInterval(timer);
+      reportActive();
       flush(true);
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
