@@ -7,17 +7,17 @@ const prop = vertical === 'property';
 const line = prop
   ? 'In 2.0, every part of Rent Hatch runs itself. Rent, repairs, leasing, trust accounting, owner statements and move-outs each get their own agent that does the work, and you only step in to approve what matters. Payouts still need two people.'
   : cars
-  ? 'In 2.0, every feature in Rent Hatch runs itself. Reservations, licence checks, inspections, deposits, fleet servicing and pricing each get their own agent that does the work, and you only step in to approve what matters.'
+  ? 'In 2.0, every feature in Rent Hatch runs itself. Reservations, license checks, inspections, deposits, fleet servicing and pricing each get their own agent that does the work, and you only step in to approve what matters.'
   : 'In 2.0, every feature in Rent Hatch runs itself. Quotes, deposits, reminders, crews, inventory and reports each get their own agent that does the work, and you only step in to approve what matters.';
 const old = prop
   ? ['You chase late rent tenant by tenant', 'You phone vendors until one picks up', 'You tick the bank statement line by line at month end']
   : cars
-  ? ['You check licences and photos by hand at every pickup', 'You argue fuel, miles and damage at every return', 'You remember which car needs a service']
+  ? ['You check licenses and photos by hand at every pickup', 'You argue fuel, miles and damage at every return', 'You remember which car needs a service']
   : ['You chase the deposit, the card retry and the late balance', 'You answer the 9 PM enquiry the next morning', 'You build the month-end report on a Sunday'];
 const next = prop
   ? ['The Rent Agent reminds, posts late fees and takes payment', 'The Maintenance Agent sends the job to the right vendor', 'The Trust Accounting Agent matches the bank every night']
   : cars
-  ? ['The Verification Agent checks every licence before pickup', 'The Inspection Agent compares photos and drafts the charge', 'The Fleet Agent books services before they are missed']
+  ? ['The Verification Agent checks every license before pickup', 'The Inspection Agent compares photos and drafts the charge', 'The Fleet Agent books services before they are missed']
   : ['The Collections Agent gets every deposit and balance in', 'The Front Desk Agent replies in minutes and sends the quote', 'The Analyst Agent writes your month in plain words'];
 const chips = prop
   ? ['Leasing', 'Rent', 'Maintenance', 'Trust Accounting', 'Owner Payout', 'Owner Desk', 'Move-out', 'Analyst']

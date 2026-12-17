@@ -498,6 +498,13 @@
       "when": 1795329458183,
       "tag": "0071_site_pricing",
       "breakpoints": true
+    },
+    {
+      "idx": 72,
+      "version": "7",
+      "when": 1797325200000,
+      "tag": "0072_payments_received_idx",
+      "breakpoints": true
     }
   ]
 }

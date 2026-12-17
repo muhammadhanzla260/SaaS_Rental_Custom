@@ -12,7 +12,7 @@ const AGENDAS: Record<string, [string, string, string][]> = {
   any: [['5 min', 'Your business', 'What you run, how it works today and where it hurts.'], ['10 min', 'Rent Hatch, live', 'The parts that matter to you, on real examples.'], ['5 min', 'Questions', 'Anything you want to see or ask.'], ['After', 'A plan to switch', 'What we import, what it costs and how long it takes.']],
   events: [['5 min', 'Your business', 'What you rent, how you deliver, where it hurts today.'], ['10 min', 'A real order, built live', 'Pricing, availability, the quote page, deposit and reminders.'], ['5 min', 'Event day and reports', 'Crew portal, live GPS and the numbers at month end.'], ['After', 'A plan to switch', 'What we import, what it costs and how long it takes.']],
   property: [['5 min', 'Your portfolio', 'How many doors and owners, and how you run rent and repairs today.'], ['10 min', 'A month, live', 'Rent in, a repair approved, the bank matched and owner statements.'], ['5 min', 'Portals and payouts', 'What owners and tenants see, and two-person payout release.'], ['After', 'A plan to switch', 'What we import, how we match your trust account and when you go live.']],
-  cars: [['5 min', 'Your fleet', 'What you rent, how pickups and returns work today.'], ['10 min', 'The shared core', 'Bookings, payments and customers, as they run today.'], ['5 min', 'What we are building', 'Licence checks, inspections and deposits for fleets.'], ['After', 'Your feedback', 'What your fleet needs before launch.']],
+  cars: [['5 min', 'Your fleet', 'What you rent, how pickups and returns work today.'], ['10 min', 'The shared core', 'Bookings, payments and customers, as they run today.'], ['5 min', 'What we are building', 'License checks, inspections and deposits for fleets.'], ['After', 'Your feedback', 'What your fleet needs before launch.']],
 };
 const KINDS = [['party', 'Party & inflatables'], ['tents', 'Tents & furniture'], ['av', 'AV & staging'], ['tools', 'Tools & equipment'], ['property', 'Property management'], ['cars', 'Cars & vehicles'], ['other', 'Something else']];
 const ZONES = [['America/New_York', 'Eastern · New York'], ['America/Chicago', 'Central · Chicago'], ['America/Denver', 'Mountain · Denver'], ['America/Phoenix', 'Arizona · Phoenix'], ['America/Los_Angeles', 'Pacific · Los Angeles'], ['America/Anchorage', 'Alaska'], ['Pacific/Honolulu', 'Hawaii'], ['America/Toronto', 'Canada · Toronto'], ['Europe/London', 'UK · London'], ['Asia/Dubai', 'UAE · Dubai'], ['Australia/Sydney', 'Australia · Sydney']];
@@ -143,7 +143,8 @@ const ZONES = [['America/New_York', 'Eastern · New York'], ['America/Chicago', 
   // Each video shows only once its file answers, with the length read from the file itself: uploading a
   // new video into /video is enough, with no rebuild.
   const fmt = (s: number) => `${Math.floor(s / 60)}:${String(Math.round(s % 60)).padStart(2, '0')}`;
-  for (const li of vids.querySelectorAll<HTMLElement>('[data-vli]')) {
+  // Only once the section is near the screen: reading a length costs several hundred KB per video (QA AC-10).
+  const probeAll = () => { for (const li of vids.querySelectorAll<HTMLElement>('[data-vli]')) {
     const id = li.dataset.vli!;
     const probe = document.createElement('video');
     probe.preload = 'metadata'; probe.muted = true;
@@ -157,7 +158,10 @@ const ZONES = [['America/New_York', 'Eastern · New York'], ['America/Chicago', 
       probe.removeAttribute('src'); probe.load();
     }, { once: true });
     probe.src = `/video/${id}.mp4`;
-  }
+  } };
+  if ('IntersectionObserver' in window) {
+    new IntersectionObserver((es, o) => { if (es.some((e) => e.isIntersecting)) { o.disconnect(); probeAll(); } }, { rootMargin: '300px' }).observe(vids);
+  } else probeAll();
   const ownTour = front === 'property' && vids.querySelector<HTMLButtonElement>('[data-vli]:not([hidden]) button[data-front="property"]');
   if (ownTour) pickVideo(ownTour, false);
 
@@ -314,7 +318,7 @@ const ZONES = [['America/New_York', 'Eastern · New York'], ['America/Chicago', 
   .layout { position: relative; padding-top: clamp(48px, 6vw, 88px); padding-bottom: 100px; display: flex; flex-wrap: wrap; gap: 56px; align-items: flex-start; }
   .agenda { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 14px; }
   .agenda li { display: flex; gap: 14px; align-items: flex-start; }
-  .agenda .mono { width: 54px; flex: none; font-size: 13px; color: #6B7383; padding-top: 2px; }
+  .agenda .mono { width: 54px; flex: none; font-size: 13px; color: #535C6B; padding-top: 2px; }
   .self { display: flex; align-items: center; gap: 14px; padding: 18px; border-radius: 20px; background: #F1F2EA; flex-wrap: wrap; }
   .box { flex: 1 1 520px; min-width: 0; border-radius: 30px; background: #fff; border: 1px solid #E3E5DC; box-shadow: 0 50px 90px -50px rgba(11, 13, 18, .45); overflow: hidden; }
   .steps { display: flex; gap: 6px; padding: 18px 24px 0; }

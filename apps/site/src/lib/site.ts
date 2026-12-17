@@ -18,6 +18,8 @@ export const PROPERTY_APP_URL = (import.meta.env.PUBLIC_PROPERTY_APP_URL ?? 'htt
 export const PROPERTY_SIGN_UP = `${PROPERTY_APP_URL}/register`;
 export const PROPERTY_SIGN_IN = `${PROPERTY_APP_URL}/sign-in`;
 export const BRAND = 'Rent Hatch';
+/** Free trial length. The sign-up screens say the same number (packages/auth/src/ui/copy.ts, trialSub): change both. */
+export const TRIAL_DAYS = 30;
 export const VERTICAL_COOKIE = 'rh_vertical';
 
 /** 24-px stroke icon paths shared by the nav, footer and pages. */
@@ -93,7 +95,7 @@ export const NAV: Record<NavKey, VerticalNav> = {
       ['Email & SMS automations', 'From your own mail server.', IC.auto, '#FFF1DC', '#8A4A00', '/events/features#auto'],
       ['Crew portal & live GPS', '5-phase checklists, heads-up texts.', IC.crew, '#FCE8F1', '#9B2160', '/events/features#crew'],
       ['Reports', '32 ready-made reports.', IC.rep, '#E0F2F7', '#0A5566', '/events/features#reports'],
-      ['Your brand, everywhere', 'Logo, colours and your domain.', IC.brand, '#F1EAFE', '#5B2DB0', '/events/features#brand'],
+      ['Your brand, everywhere', 'Logo, colors and your domain.', IC.brand, '#F1EAFE', '#5B2DB0', '/events/features#brand'],
     ]),
     solutionsLabel: 'Solutions',
     solutions: mk([
@@ -153,7 +155,7 @@ export const NAV: Record<NavKey, VerticalNav> = {
     signIn: SIGN_IN,
     product: mk([
       ['Fleet calendar', 'Every vehicle and class, by the hour.', IC.book, '#F1EAFE', '#5B2DB0', '/cars#journey'],
-      ['Licence & ID checks', 'Customers upload before pickup.', IC.id, '#E6ECFF', '#233FB8', '/cars#journey'],
+      ['License & ID checks', 'Customers upload before pickup.', IC.id, '#E6ECFF', '#233FB8', '/cars#journey'],
       ['Pickup & return inspections', 'Tap-to-mark damage with photos.', IC.cam, '#FDE7E8', '#A31F25', '/cars#inspect'],
       ['Deposit holds', 'Held at pickup, released on return.', IC.pay, '#E3F5EC', '#0B6145', '/cars#rates'],
       ['Mileage, fuel & extras', 'Charged automatically at return.', IC.rep, '#FFF1DC', '#8A4A00', '/cars#rates'],
@@ -191,7 +193,7 @@ export const NAV: Record<NavKey, VerticalNav> = {
         { t: 'AI agents · 2.0', href: '/agents' },
         { t: 'All features', href: '/features' },
         { t: 'Fleet calendar', href: '/cars#features' },
-        { t: 'Licence & ID checks', href: '/cars#journey' },
+        { t: 'License & ID checks', href: '/cars#journey' },
         { t: 'Inspections', href: '/cars#inspect' },
         { t: 'Rates & extras', href: '/cars#rates' },
         { t: 'Deposit holds', href: '/cars#rates' },

@@ -91,7 +91,7 @@ export function StartForm({ copy, email: initialEmail, choice, register }: {
 
       <div className="mt-6 flex flex-col gap-5">
         <Field label={copy.email} htmlFor="r-email" error={errors.email}>
-          <Input id="r-email" type="email" inputMode="email" autoComplete="email" autoFocus dir="ltr" placeholder={copy.emailPlaceholder} value={email} onChange={(e) => setEmail(e.target.value)} invalid={!!errors.email} className="h-12 text-base" />
+          <Input id="r-email" type="email" inputMode="email" autoComplete="email" dir="ltr" placeholder={copy.emailPlaceholder} value={email} onChange={(e) => setEmail(e.target.value)} invalid={!!errors.email} className="h-12 text-base" />
         </Field>
         <Field label={copy.password} htmlFor="r-pass" error={errors.password}>
           <PasswordField id="r-pass" value={password} onChange={setPassword} copy={copy} isNew invalid={!!errors.password} />
@@ -104,9 +104,9 @@ export function StartForm({ copy, email: initialEmail, choice, register }: {
         <div>
           <Checkbox checked={acceptTerms} onChange={setAcceptTerms} invalid={!!errors.acceptTerms}>
             {termsBefore}
-            <a href="/terms" target="_blank" rel="noopener" className="inline-block py-2 font-medium text-accent-text underline">{copy.terms}</a>
+            <a href="/terms" target="_blank" rel="noopener" className="inline-flex min-h-11 min-w-11 items-center justify-center font-medium text-accent-text underline">{copy.terms}</a>
             {between}
-            <a href="/privacy" target="_blank" rel="noopener" className="inline-block py-2 font-medium text-accent-text underline">{copy.privacy}</a>
+            <a href="/privacy" target="_blank" rel="noopener" className="inline-flex min-h-11 items-center font-medium text-accent-text underline">{copy.privacy}</a>
             {privacyAfter}
           </Checkbox>
           {errors.acceptTerms && <p className="mt-1.5 text-xs font-medium text-danger" role="alert">{errors.acceptTerms}</p>}
@@ -117,7 +117,7 @@ export function StartForm({ copy, email: initialEmail, choice, register }: {
         {copy.continue} <ArrowRight className="size-4 rtl:rotate-180" />
       </Button>
       <p className="mt-6 text-center text-[15px] text-fg-2">
-        {copy.haveAccount} <Link href={`/sign-in${query ? `?${query}` : ''}`} className="inline-block py-2 font-semibold text-accent-text underline underline-offset-2">{copy.signIn}</Link>
+        {copy.haveAccount} <Link href={`/sign-in${query ? `?${query}` : ''}`} className="inline-flex min-h-11 items-center font-semibold text-accent-text underline underline-offset-2">{copy.signIn}</Link>
       </p>
     </form>
   );

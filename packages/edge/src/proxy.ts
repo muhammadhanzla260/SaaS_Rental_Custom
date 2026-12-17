@@ -80,7 +80,7 @@ export function createProxy(config: ProxyConfig) {
   const { routes } = config;
   const customerLinks = new Set(config.customerLinks ?? []);
   const signInPath = config.signInPath ?? '/sign-in';
-  const html = notFoundHtml(config.homeLabel ?? 'Go to my organizations');
+  const html = notFoundHtml(config.homeLabel ?? 'Go to the start page');
   const cookieOptions = { cookiePrefix: config.cookiePrefix };
   const limiter = new RateLimiter();
   const dev = process.env.NODE_ENV !== 'production';

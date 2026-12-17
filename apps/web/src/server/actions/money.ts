@@ -45,14 +45,19 @@ export async function emailInvoiceAction(slug: string, id: string): Promise<Acti
   });
 }
 
+/** At most two decimals, so the amount saved is the amount shown. */
+const wholeCents = (n: number) => Math.abs(n * 100 - Math.round(n * 100)) < 1e-6;
+const CENTS = 'Use dollars and cents, like 125.50.';
+
 const paySchema = z.object({
   invoiceId: z.string().uuid(),
   method: z.enum(['card_on_file', 'pay_link', 'cash', 'check', 'zelle', 'venmo', 'cash_app', 'ach', 'quickbooks', 'other']),
-  amount: z.coerce.number().positive('Enter the amount.').max(1_000_000),
-  tip: z.coerce.number().min(0).max(100_000).optional().default(0),
+  amount: z.coerce.number().positive('Enter the amount.').max(1_000_000).refine(wholeCents, CENTS),
+  tip: z.coerce.number().min(0).max(100_000).refine(wholeCents, CENTS).optional().default(0),
   reference: z.string().trim().max(80).optional(),
   receipt: z.boolean().default(true),
-  requestKey: z.string().uuid().optional(),
+  /** One per payment window: pressing twice never records the money twice. */
+  requestKey: z.uuid('Close this window and open it again.'),
 });
 
 export async function recordInvoicePaymentAction(slug: string, input: unknown): Promise<ActionResult<{ number: string | null }>> {

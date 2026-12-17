@@ -6,11 +6,14 @@ const PORTALS = ['owner', 'owner-invite', 'tenant', 'tenant-invite', 'job', 'ren
 /** Portals reached by an emailed or public link: they work without a session (each page checks its token or link). */
 const PUBLIC_PORTALS = ['owner-invite', 'tenant-invite', 'job', 'rentals', 'apply', 'sign'];
 
+/** Links with a secret in them: a person opens a handful, so a guesser is cut early (QA JL-05). Not the public listings. */
+const LINKS = ['owner-invite', 'tenant-invite', 'job', 'sign'];
+
 const APP_ROUTES = new Set([
-  'sign-in', 'register', 'reset-password', 'verify-email', 'account', 'api', 'privacy', 'terms', ...PORTALS, '_next', 'icon.svg', 'favicon.ico',
+  'sign-in', 'sign-up', 'register', 'reset-password', 'verify-email', 'account', 'api', 'privacy', 'terms', ...PORTALS, '_next', 'icon.svg', 'favicon.ico',
   'robots.txt', 'sitemap.xml', 'manifest.webmanifest', '.well-known',
 ]);
-const PUBLIC_ROUTES = new Set(['', 'sign-in', 'register', 'reset-password', 'verify-email', 'privacy', 'terms', 'api', ...PUBLIC_PORTALS, '_next', 'icon.svg', 'favicon.ico', 'robots.txt', 'sitemap.xml', 'manifest.webmanifest', '.well-known']);
+const PUBLIC_ROUTES = new Set(['', 'sign-in', 'sign-up', 'register', 'reset-password', 'verify-email', 'privacy', 'terms', 'api', ...PUBLIC_PORTALS, '_next', 'icon.svg', 'favicon.ico', 'robots.txt', 'sitemap.xml', 'manifest.webmanifest', '.well-known']);
 
 /** Its own sign-in cookie, so the events and property apps never share a session (decision A8). */
 export const PROPERTY_COOKIE_PREFIX = 'rh-property';
@@ -18,4 +21,4 @@ export const PROPERTY_COOKIE_PREFIX = 'rh-property';
 /** Plaid Link (bank feeds) loads its script and frame from Plaid and talks to its API. */
 const PLAID_CSP = { script: ['https://cdn.plaid.com'], connect: ['https://sandbox.plaid.com', 'https://production.plaid.com'], frame: ['https://cdn.plaid.com'] };
 
-export const propertyProxyConfig: ProxyConfig = { routes: { app: APP_ROUTES, public: PUBLIC_ROUTES }, cookiePrefix: PROPERTY_COOKIE_PREFIX, csp: PLAID_CSP };
+export const propertyProxyConfig: ProxyConfig = { routes: { app: APP_ROUTES, public: PUBLIC_ROUTES }, customerLinks: LINKS, cookiePrefix: PROPERTY_COOKIE_PREFIX, csp: PLAID_CSP };

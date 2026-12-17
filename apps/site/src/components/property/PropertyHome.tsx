@@ -117,7 +117,7 @@ const STEPS: [string, string, string, string, [string, string, string], Row[], s
     [R('Bank', 'Statement imported 1 November', '$48,260.00', { fw: 700 }), R('Books', 'Your trust ledger', '$48,260.00', { fw: 700 }), R('Owners and tenants', 'Every balance added up', '$48,260.00', { fw: 700 }), R('Difference', 'Approved by a second person', '$0.00', { vc: MINT, fw: 700, fs: 19 })],
     'The month locks once it is approved. A later correction needs a reopen request.'],
   ['Stay ready for an audit', 'Records kept, duties on a calendar, and the reports an auditor asks for.', 'Compliance calendar', 'This quarter', ['6 done, 1 due', 'rgba(127,227,190,.14)', MINT],
-    [R('Weekly', 'Deposits in the bank on time', 'Done', { vc: MINT, dc: MINT }), R('Monthly', 'Three-way match, signed off', 'Done', { vc: MINT, dc: MINT }), R('Quarterly', 'Insurance and licences', 'Due 14 Nov', { vc: AMB, dc: AMB }), R('Records kept', 'With a disposal log', '4 years', { dc: '#3F4C46' })],
+    [R('Weekly', 'Deposits in the bank on time', 'Done', { vc: MINT, dc: MINT }), R('Monthly', 'Three-way match, signed off', 'Done', { vc: MINT, dc: MINT }), R('Quarterly', 'Insurance and licenses', 'Due 14 Nov', { vc: AMB, dc: AMB }), R('Records kept', 'With a disposal log', '4 years', { dc: '#3F4C46' })],
     'Whoever prepares a review cannot be the one who signs it off.'],
 ];
 const PORT: [string, string, string, string, Row[], [string, string, string][]][] = [
@@ -268,7 +268,7 @@ function Footer() {
         </div>
         <div className="pf-bot">
           <span style={{ display: 'flex', flexWrap: 'wrap', gap: 18, alignItems: 'center' }}>
-            <span>© {new Date().getFullYear()} Rent Hatch</span><a href="https://app.renthatch.org/terms" target="_blank" rel="noopener">Terms</a><a href="https://app.renthatch.org/privacy" target="_blank" rel="noopener">Privacy</a><a href={`${SITE}/legal/cookies`}>Cookies</a><a href={`${SITE}/legal/dpa`}>DPA</a><button type="button" className="pf-btn" data-cookie-settings>Cookie settings</button><button type="button" className="pf-btn" data-motion-toggle aria-pressed="false">Pause animations</button>
+            <span>© {new Date().getFullYear()} Rent Hatch</span><a href={`${PROPERTY_APP}/terms`} target="_blank" rel="noopener">Terms</a><a href={`${PROPERTY_APP}/privacy`} target="_blank" rel="noopener">Privacy</a><a href={`${SITE}/legal/cookies`}>Cookies</a><a href={`${SITE}/legal/dpa`}>DPA</a><button type="button" className="pf-btn" data-cookie-settings>Cookie settings</button><button type="button" className="pf-btn" data-motion-toggle aria-pressed="false">Pause animations</button>
           </span>
           <a href="#top" onClick={(e) => { e.preventDefault(); window.scrollTo({ top: 0, behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' }); }} style={{ display: 'inline-flex', alignItems: 'center', gap: 8, padding: '7px 12px', border: '1px solid rgba(255,255,255,.16)', borderRadius: 999 }}>
             Back to top<svg width="12" height="12" viewBox="0 0 12 12" aria-hidden="true"><path d="M6 10V2M2.5 5.5 6 2l3.5 3.5" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" /></svg>

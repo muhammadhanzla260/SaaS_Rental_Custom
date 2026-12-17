@@ -1,6 +1,6 @@
 import Link from 'next/link';
 import { leasesForLeasing, leasingUnits, listApplications, listDisclosures, listListings } from '@rental/property/server';
-import { Card, CardHeader, EmptyState, PageTitle, Pill } from '@rental/ui';
+import { Card, CardHeader, EmptyState, Notice, PageTitle, Pill } from '@rental/ui';
 import {
   listingPhotoAction, listingStatusAction, removeListingPhotoAction, saveDisclosureAction, saveListingAction,
 } from '@/server/actions/property';
@@ -155,12 +155,16 @@ export default async function LeasingPage({ params }: { params: Promise<{ tenant
 
       <Card className="p-5" data-testid="disclosures">
         <CardHeader title="Disclosures" sub="Applicants tick each application disclosure; tenants tick each lease disclosure when they sign. Changing the wording makes a new version; what each person ticked is kept." />
+        {disclosures.some((d) => d.starter && d.active) && (
+          <Notice kind="warning" className="mt-3">Some disclosures still use our starter wording. It is not legal advice: have your attorney check each one, then open it and press Save to make it yours.</Notice>
+        )}
         <div className="mt-3 flex flex-col gap-2">
           {disclosures.map((d) => (
             <div key={d.id} className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-subtle p-3 text-sm" data-testid="disclosure-row">
               <span>
                 <span className="font-semibold">{d.title}</span>
-                <span className="block text-xs text-fg-3">{d.stage === 'application' ? 'When applying' : 'When signing the lease'} · version {d.version}{d.active ? '' : ' · off'}{d.body.includes('[Placeholder wording') ? ' · placeholder wording' : ''}</span>
+                <span className="block text-xs text-fg-3">{d.stage === 'application' ? 'When applying' : 'When signing the lease'} · version {d.version}{d.active ? '' : ' · off'}</span>
+                {d.starter && <Pill tone="warning">Starter wording, not reviewed</Pill>}
               </span>
               {admin && (
                 <Panel label="Edit" title={`Edit ${d.title}`} action={saveDisclosureAction.bind(null, slug)} submit="Save" hidden={{ id: d.id, stage: d.stage }} variant="secondary" plus={false}>

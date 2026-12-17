@@ -1,7 +1,7 @@
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import { listBookingDocuments } from '@rental/cars/server';
-import { format, money } from '@rental/kernel';
+import { format, money, taxWords } from '@rental/kernel';
 import { Card, EmptyState, Input, PageTitle, Pill } from '@rental/ui';
 import { db } from '@/server/db';
 import { pageContext } from '@/server/guards';
@@ -10,11 +10,11 @@ export const metadata = { title: 'Invoices & receipts' };
 
 const KINDS = [
   { value: '', label: 'All' },
-  { value: 'tax_invoice', label: 'Tax invoices' },
+  { value: 'tax_invoice', label: 'Invoices' },
   { value: 'credit_note', label: 'Credit notes' },
   { value: 'receipt', label: 'Receipts' },
 ] as const;
-const KIND_LABEL = { tax_invoice: 'Tax invoice', credit_note: 'Credit note', receipt: 'Receipt' } as const;
+const KIND_LABEL = { tax_invoice: 'Invoice', credit_note: 'Credit note', receipt: 'Receipt' } as const;
 const KIND_TONE = { tax_invoice: 'info', credit_note: 'warning', receipt: 'success' } as const;
 
 /** Every tax invoice, credit note and receipt issued on car bookings (they never change once issued). */
@@ -39,7 +39,7 @@ export default async function DocumentsPage({ params, searchParams }: { params: 
 
   return (
     <main id="main" className="mx-auto flex w-full max-w-[1100px] flex-col gap-5 px-[var(--gutter)] py-6">
-      <PageTitle title="Invoices & receipts" sub="Tax invoices, credit notes and receipts from car bookings. Issued documents never change; a correction is a credit note." />
+      <PageTitle title="Invoices & receipts" sub="Invoices, credit notes and receipts from car bookings. Issued documents never change; a correction is a credit note." />
       <div className="flex flex-wrap items-center justify-between gap-3">
         <nav aria-label="Document type" className="flex flex-wrap gap-1.5">
           {KINDS.map((k) => (
@@ -56,7 +56,7 @@ export default async function DocumentsPage({ params, searchParams }: { params: 
       </div>
 
       {rows.length === 0 ? (
-        <EmptyState title={q || kind ? 'Nothing matches' : 'No documents yet'} sub={q || kind ? 'Try another search or type.' : 'A tax invoice is issued when a booking is confirmed; receipts follow every payment.'} />
+        <EmptyState title={q || kind ? 'Nothing matches' : 'No documents yet'} sub={q || kind ? 'Try another search or type.' : 'An invoice is issued when a booking is confirmed; receipts follow every payment.'} />
       ) : (
         <Card className="overflow-x-auto p-0">
           <table className="w-full min-w-[720px] text-sm" data-testid="documents-table">
@@ -66,7 +66,7 @@ export default async function DocumentsPage({ params, searchParams }: { params: 
                 <th className="px-4 py-2.5 text-start font-semibold">Booking</th>
                 <th className="px-4 py-2.5 text-start font-semibold">Customer</th>
                 <th className="px-4 py-2.5 text-start font-semibold">Issued</th>
-                <th className="px-4 py-2.5 text-end font-semibold">VAT</th>
+                <th className="px-4 py-2.5 text-end font-semibold">{taxWords(ctx.tenant.country).tax}</th>
                 <th className="px-4 py-2.5 text-end font-semibold">Amount</th>
               </tr>
             </thead>

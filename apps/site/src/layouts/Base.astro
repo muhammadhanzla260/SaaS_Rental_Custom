@@ -69,9 +69,9 @@ const turnstile = import.meta.env.PUBLIC_TURNSTILE_SITE_KEY;
       var sync=function(){var on=d.classList.contains('rh-still');document.querySelectorAll('[data-motion-toggle]').forEach(function(b){b.setAttribute('aria-pressed',String(on));b.textContent=on?'Play animations':'Pause animations';});};
       document.addEventListener('DOMContentLoaded',sync);
       document.addEventListener('click',function(e){if(!e.target.closest||!e.target.closest('[data-motion-toggle]'))return;var on=d.classList.toggle('rh-still');try{localStorage.setItem(k,on?'1':'0');}catch(x){}sync();});})();</script>
-    {/* No font preloads: with font-display: swap text paints at once, and preloads would compete with first paint. */}
-    <Font cssVariable="--font-display" />
-    <Font cssVariable="--font-ui" />
+    {/* Preloaded: without it the headline font arrived late on a first visit and moved the whole first screen (QA AC-01: layout shift 0.36-0.43). */}
+    <Font cssVariable="--font-display" preload />
+    <Font cssVariable="--font-ui" preload />
     <script type="application/ld+json" set:html={JSON.stringify([org, ...jsonLd])} />
     <slot name="head" />
   </head>

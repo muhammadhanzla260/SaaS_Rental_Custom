@@ -35,7 +35,7 @@ describe('createProxy', () => {
     const res = createProxy({ routes, cookiePrefix })(req('/wp-login.php'));
     expect(res.status).toBe(404);
     expect(res.headers.get('cache-control')).toContain('public');
-    expect(await res.text()).toContain('Go to my organizations');
+    expect(await res.text()).toContain('Go to the start page');
   });
 
   it('sends pages that need a session to sign-in, keeping where they were going', () => {

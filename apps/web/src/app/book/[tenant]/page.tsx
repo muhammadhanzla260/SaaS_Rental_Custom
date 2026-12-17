@@ -11,7 +11,9 @@ export const dynamic = 'force-dynamic';
 
 export async function generateMetadata({ params }: { params: Promise<{ tenant: string }> }) {
   const t = await getTenantBySlug(db, (await params).tenant).catch(() => null);
-  return { title: t ? `Book a car · ${t.name}` : 'Book a car', robots: { index: true, follow: false } };
+  // Anything else is a "not found" page: it must not say "Book a car" in the tab.
+  if (!carsEnabled() || !t || !t.verticals.includes('cars')) return { title: 'Page not found', robots: { index: false, follow: false } };
+  return { title: `Book a car · ${t.name}`, robots: { index: true, follow: false } };
 }
 
 /** The public booking page of a car rental business (QA DR-29): no login, the business's own brand. */

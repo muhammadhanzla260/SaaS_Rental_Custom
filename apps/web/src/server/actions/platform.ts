@@ -30,8 +30,9 @@ const createSchema = z.object({
 
 const updateSchema = z.object({ ...orgFields, status: z.enum(['trial', 'active', 'past_due', 'suspended']) });
 
-/** Live "Available" check for workspace URLs (register, console). Slugs are public, so no sign-in needed. */
+/** Live "Available" check for workspace URLs in the console. Platform admins only: the answer tells which businesses exist. */
 export async function checkSlugAction(slug: string): Promise<ActionResult<{ available: boolean }>> {
+  await requirePlatformAdmin();
   const parsed = slugSchema.safeParse(slug);
   if (!parsed.success) return { ok: false, error: parsed.error.issues[0]!.message };
   return { ok: true, data: { available: await isSlugAvailable(db, parsed.data) } };

@@ -517,6 +517,8 @@ export const payments = pgTable(
     check('payments_gateway', sql`${t.gateway} in ('manual','stripe','ipos')`),
     unique('payments_gateway_ref').on(t.tenantId, t.gatewayRef),
     index('payments_order_idx').on(t.tenantId, t.orderId),
+    /** Reports by date received (QA AC-06). */
+    index('payments_received_idx').on(t.tenantId, t.receivedAt),
   ],
 );
 

@@ -62,12 +62,15 @@ describe('listings and applications', () => {
   let appId = '';
   let token = '';
 
-  it('starts with placeholder disclosures, and a wording change makes a new version', async () => {
+  it('starts with starter disclosures, marked for staff only, and a wording change makes a new version', async () => {
     const list = await listDisclosures(db, tenantId);
     expect(list.filter((d) => d.stage === 'application').length).toBeGreaterThanOrEqual(2);
+    expect(list.every((d) => d.starter)).toBe(true);
+    // What applicants and tenants read never holds a note to staff (QA QM-LIVE-03).
+    expect(list.some((d) => /placeholder|counsel/i.test(d.body))).toBe(false);
     const flood = list.find((d) => d.title === 'Flood disclosure')!;
     await saveDisclosure(db, tenantId, actor, { id: flood.id, stage: 'lease', title: flood.title, body: flood.body + ' Updated.', active: true });
-    expect((await listDisclosures(db, tenantId)).find((d) => d.id === flood.id)!.version).toBe(2);
+    expect((await listDisclosures(db, tenantId)).find((d) => d.id === flood.id)).toMatchObject({ version: 2, starter: false });
     // Both wordings are kept (QA JG-08).
     const kept = await q<{ version: number; body: string }>(sql`select version, body from property.disclosure_versions where disclosure_id = ${flood.id} order by version`);
     expect(kept.map((k) => k.version)).toEqual([1, 2]);

@@ -78,7 +78,7 @@ const coins = [['10%', 30, 7, 0], ['26%', 24, 9, -3], ['42%', 34, 8, -5.5], ['18
             <h2 class="disp door-h">Car &amp; vehicle rental</h2>
             <span class="door-sub" style="color:#D9CCFF">Cars, vans, trucks and luxury fleets. Booked online, checked out and checked back in.</span>
             <div class="feats">
-              <span><Icon d={IC.check} size={16} stroke="#C9B4FF" width={2.6} />Licence checks before the keys go out</span>
+              <span><Icon d={IC.check} size={16} stroke="#C9B4FF" width={2.6} />License checks before the keys go out</span>
               <span><Icon d={IC.check} size={16} stroke="#C9B4FF" width={2.6} />Photo inspections that end damage arguments</span>
               <span><Icon d={IC.check} size={16} stroke="#C9B4FF" width={2.6} />Mileage, fuel and deposits settled automatically</span>
             </div>
@@ -87,7 +87,7 @@ const coins = [['10%', 30, 7, 0], ['26%', 24, 9, -3], ['42%', 34, 8, -5.5], ['18
         </a>
 
         {/* Property management: the /property page here; only "Property log in" opens the property app. */}
-        <a href="/property" class="door door-p rise" data-set-vertical="property" aria-label="Property management. See property management." style="--d:400ms">
+        <a href="/property" class="door door-p rise" data-set-vertical="property" style="--d:400ms">
           <div class="art" aria-hidden="true">
             {coins.map(([x, s, t, d]) => (
               <span class="coin" style={`left:${x};width:${s}px;height:${s}px;animation-duration:${t}s;animation-delay:${d}s`}>$</span>

@@ -53,23 +53,23 @@ const TABS = [
   ['Automate', 'Quotes, confirmations, reminders and review requests go out from your own email and number.'],
   ['Dispatch crews', 'Crews follow a 5-phase checklist with photo proof. You watch them live on a map.'],
   ['See the numbers', '32 ready-made reports: sales, receivables, rain checks, commissions and more.'],
-  ['Your brand', 'Your logo, colours and domain on quotes, emails, invoices and the crew app.'],
+  ['Your brand', 'Your logo, colors and domain on quotes, emails, invoices and the crew app.'],
 ];
 const ORDER_ROWS = [['Castle Bounce House', 'Staffed · 4 h + 1 h overtime', '$325.00'], ['Popcorn Machine', 'Staffed · 5 h', '$175.00'], ['Damage waiver', '10% of rentals', '$50.00'], ['Travel fee', '8.4 mi past free zone × $2.50', '$21.00'], ['Sales tax', '8.25%', '$47.11']];
 const AUTOS = [['Quote sent', 'Sign & pay link', 'Instantly', '#fff', IC.mail], ['Booking confirmed', 'Receipt + signed agreement', 'On deposit', '#fff', IC.mail], ['Pre-event reminder', 'Arrival window & setup spot', '3 days before', '#fff', IC.mail], ['Contact check', 'Text to the on-site contact', '2 days before', '#fff', IC.chat], ['Balance charged', '$432.68 + receipt', 'Event day 8 AM', '#D4FF3A', 'M3 6h18v12H3zM3 10h18'], ['Review request', 'Links to your reviews', 'Day after', '#fff', IC.mail]];
 const PHASES = [['Pre-departure', '100%'], ['Load + photo', '100%'], ['Arrival checks', '100%'], ['Setup & start', '67%'], ['Close-out', '0%']];
 const BARS = [.42, .35, .55, .48, .62, .58, .7, .64, .78, .74, .88, 1];
 const SWATCHES = [['cobalt', '#2C4FE0'], ['emerald', '#0B7A55'], ['ember', '#C2410C'], ['berry', '#B0306A'], ['violet', '#6D3FD6'], ['teal', '#0E7490'], ['ink', '#10131A'], ['volt', '#D4FF3A']];
-const STEPS = [['1', 'Create your workspace', 'Business name, your URL and a password. That is the whole sign-up.', '2 minutes'], ['2', 'Brand it', 'Upload your logo, pick your colour and connect your email. Everything customers see looks like you.', '15 minutes'], ['3', 'Add what you rent', 'Import products, prices and units from a spreadsheet, or add them one by one.', 'An hour or so'], ['4', 'Send your first quote', 'Customers sign and pay online. Reminders, receipts and the balance take care of themselves.', 'Same day']];
+const STEPS = [['1', 'Create your workspace', 'Business name, your URL and a password. That is the whole sign-up.', '2 minutes'], ['2', 'Brand it', 'Upload your logo, pick your color and connect your email. Everything customers see looks like you.', '15 minutes'], ['3', 'Add what you rent', 'Import products, prices and units from a spreadsheet, or add them one by one.', 'An hour or so'], ['4', 'Send your first quote', 'Customers sign and pay online. Reminders, receipts and the balance take care of themselves.', 'Same day']];
 const SLIDERS = [['bk', 'Bookings per month', 5, 400, 5, 60], ['avg', 'Average order value', 100, 3000, 50, 650], ['miss', 'Orders missing a travel or overtime fee', 0, 40, 1, 15], ['unpaid', 'Balances not collected each month', 0, 30, 1, 4]] as const;
 const FACTS = [['32', 'ready-made reports, from month-to-date sales to commissions'], ['13', 'emails and texts that send themselves, on timings you set'], ['5', 'crew checklist phases with photo proof, from warehouse to close-out'], ['8', 'team roles, from owner and sales to coach and crew']];
 const SEC = [['Your data, walled off', 'Every business is isolated from every other one, enforced in the database.', IC.shield], ['Card data never touches us', 'Payments run through Stripe’s hosted fields and your own Stripe account.', 'M3 6h18v12H3zM3 10h18'], ['Passkeys & two-step sign-in', 'Modern sign-in for owners and staff. Crews only see their own jobs.', IC.lock], ['Full audit log', 'Every change to an order, payment or checklist is recorded with who and when.', 'M5 4h14v16H5zM9 8h6M9 12h6M9 16h3'], ['Encrypted secrets', 'Mail passwords and API keys are encrypted and never shown again.', 'M12 2 3 7v6c0 5 4 8 9 9 5-1 9-4 9-9V7zM9 12l2 2 4-4'], ['GPS only on the job', 'Crew location is shared only between Start En Route and arrival.', IC.crew]];
-const INTEG = ['Stripe', 'Google Workspace', 'Microsoft 365', 'Zoho Mail', 'Any SMTP server', 'SMS provider', 'Mapbox maps', 'CSV import & export', 'API & webhooks · soon'];
+const INTEG = ['Stripe', 'Google Workspace', 'Microsoft 365', 'Zoho Mail', 'Any other email', 'Zelle, Venmo, Cash App', 'Text messages', 'Mapbox maps', 'CSV import & export', 'Connect other software · soon'];
 const FAQS: [string, string][] = [
   ['Does it work for tents, AV and equipment, not just bounce houses?', 'Yes. Every product can be priced as staffed, drop-off or customer pickup, with its own included hours, overtime, cleaning buffer and number of units. Tents, chairs, AV and tools work the same way.'],
   ['Can I bring my products and customers from another system?', 'Yes. Import products, prices and customers from a spreadsheet. We can help you move your data and check that prices match your old system to the cent.'],
   ['Do I need a contract?', 'No. Pay month to month and cancel any time from your settings. Your data is yours to export.'],
-  ['Can emails come from my own address and domain?', 'Yes. Connect your own mail server once (Google Workspace, Microsoft 365, Zoho or any SMTP) and every quote, receipt and reminder comes from you. Quote and pay links can use your own domain.'],
+  ['Can emails come from my own address and domain?', 'Yes. Connect your own email once (Google Workspace, Microsoft 365, Zoho or any other provider) and every quote, receipt and reminder comes from you. Quote and pay links can use your own domain.'],
   ['Do my crews need to install an app?', 'No install needed. Crews open the crew portal on their phone browser and add it to the home screen. GPS is only on while they are driving to a job.'],
   ['How do card payments work?', 'Payments run through your own Stripe account, so money goes straight to you. Card numbers never touch our servers. Stripe charges its standard processing fees.'],
   ['Is my data safe?', 'Each business is walled off from every other one, passwords and mail credentials are encrypted, and every change is written to an audit log. Passkeys and two-step sign-in are built in.'],
@@ -245,14 +245,14 @@ const app = {
           </div>
           <div role="tabpanel" id="tour-p5" aria-labelledby="tour-t5" data-when="tab:5" hidden class="mock brand" data-scope data-swatch="cobalt">
             <div class="stack" style="gap:12px">
-              <span id="sw-l" style="color:#A3ABB9;font-size:13px;font-weight:600">Try it: pick a brand colour</span>
+              <span id="sw-l" style="color:#A3ABB9;font-size:13px;font-weight:600">Try it: pick a brand color</span>
               <div class="swatches" data-choice="swatch" role="group" aria-labelledby="sw-l">
-                {SWATCHES.map(([id, c], i) => <button type="button" data-value={id} aria-pressed={i === 0 ? 'true' : 'false'} aria-label={`${id} brand colour`} style={`background:${c}`}></button>)}
+                {SWATCHES.map(([id, c], i) => <button type="button" data-value={id} aria-pressed={i === 0 ? 'true' : 'false'} aria-label={`${id} brand color`} style={`background:${c}`}></button>)}
               </div>
             </div>
             <div class="quote">
               <div class="quote-h"><span class="lp">LP</span><strong>Lakeside Party Rentals</strong></div>
-              <div class="stack" style="padding:20px;gap:10px"><strong style="font:800 22px/1.05 var(--font-display)">Your quote is ready</strong><span style="font-size:13px;color:#535C6B">Quote Q-LAK-01001 · Saturday</span><span class="quote-btn">Sign &amp; pay deposit</span><span style="font-size:12px;color:#6B7383">quotes.lakesideparty.com · your logo, colours and domain</span></div>
+              <div class="stack" style="padding:20px;gap:10px"><strong style="font:800 22px/1.05 var(--font-display)">Your quote is ready</strong><span style="font-size:13px;color:#535C6B">Quote Q-LAK-01001 · Saturday</span><span class="quote-btn">Sign &amp; pay deposit</span><span style="font-size:12px;color:#6B7383">quotes.lakesideparty.com · your logo, colors and domain</span></div>
             </div>
           </div>
         </div>
@@ -328,7 +328,7 @@ const app = {
       { id: 'grow', feats: ['Owner + 5 users · 8 team roles', 'Everything in Start', 'E-signed contracts on every quote', 'Crew portal with 5-phase checklists', 'All 32 reports · your own domain'], cta: 'Start free trial', href: SIGN_UP, external: true },
       { id: 'scale', feats: ['Owner + 10 users', 'Everything in Grow', 'Extra locations from {addon.loc.y.pay}/mo each', 'Full audit log and enforced passkeys', 'Support calls'], cta: 'Start free trial', href: SIGN_UP, external: true },
     ]} />
-    <div class="rv" style="display:flex;flex-wrap:wrap;gap:14px;justify-content:space-between;align-items:center"><span style="font-size:13.5px;color:#8A93A3">Prices in USD, per month. No commission and no setup fee. Card processing billed by Stripe at their standard rates.</span><a href="/pricing?for=events" style="font-weight:650;color:#2C4FE0">Compare every plan →</a></div>
+    <div class="rv" style="display:flex;flex-wrap:wrap;gap:14px;justify-content:space-between;align-items:center"><span style="font-size:13.5px;color:#5F6776">Prices in USD, per month. No commission and no setup fee. Card processing billed by Stripe at their standard rates.</span><a href="/pricing?for=events" style="font-weight:650;color:#2C4FE0">Compare every plan →</a></div>
   </section>
 
   <!-- FAQ -->

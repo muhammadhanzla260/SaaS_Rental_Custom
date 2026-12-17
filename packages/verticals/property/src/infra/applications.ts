@@ -3,7 +3,8 @@
  * disclosure gate and the move-in checklist. Screening and e-sign each have a test provider that says
  * TEST everywhere until real providers are chosen; adding one changes nothing else.
  *
- * Disclosure wording is a placeholder for Texas counsel to replace (Settings → Leasing). Each applicant
+ * Disclosures start with starter wording that no lawyer has reviewed; staff see that until the workspace saves
+ * its own (Leasing page), and applicants and tenants never see a note to staff. Each applicant
  * and signer records exactly which version they acknowledged.
  */
 import { createHash, randomBytes } from 'node:crypto';
@@ -34,14 +35,14 @@ const SLUG = /^[a-z0-9-]{1,60}$/;
 
 // --- disclosures ------------------------------------------------------------------------------------
 
-const PLACEHOLDER = '\n\n[Placeholder wording: have Texas counsel review before use.]';
+/** Written by 'system' until someone in the workspace saves it: then it is their wording. */
 export const DEFAULT_DISCLOSURES: { stage: 'application' | 'lease'; title: string; body: string }[] = [
-  { stage: 'application', title: 'Tenant selection criteria', body: 'We may decline an application for: rental history (evictions or unpaid rent), criminal history, poor credit, income below the amount shown on the listing, false or incomplete information, or failure to meet our guarantor rules. If you do not meet these criteria, you may not get your application fee back.' + PLACEHOLDER },
-  { stage: 'application', title: 'Application fee', body: 'The application fee pays for processing and screening. It is not a deposit and is not refunded once screening has begun, except as the law requires.' + PLACEHOLDER },
-  { stage: 'lease', title: 'Flood disclosure', body: 'Whether the landlord knows the home is in a 100-year floodplain, and whether it has flooded in the last five years. Most renter\'s insurance does not cover flood damage.' + PLACEHOLDER },
-  { stage: 'lease', title: 'Owner and manager information', body: 'The name and address of the owner of record and of the company that manages the property, as the law requires.' + PLACEHOLDER },
-  { stage: 'lease', title: 'Security devices and smoke alarms', body: 'The home has the door locks, viewers and smoke alarms the law requires. Tell us in writing if any does not work.' + PLACEHOLDER },
-  { stage: 'lease', title: 'Lead-based paint (homes built before 1978)', body: 'Homes built before 1978 may contain lead-based paint. You receive the EPA pamphlet and any known information about lead in the home.' + PLACEHOLDER },
+  { stage: 'application', title: 'Tenant selection criteria', body: 'We may decline an application for: rental history (evictions or unpaid rent), criminal history, poor credit, income below the amount shown on the listing, false or incomplete information, or failure to meet our guarantor rules. If you do not meet these criteria, you may not get your application fee back.' },
+  { stage: 'application', title: 'Application fee', body: 'The application fee pays for processing and screening. It is not a deposit and is not refunded once screening has begun, except as the law requires.' },
+  { stage: 'lease', title: 'Flood disclosure', body: 'Whether the landlord knows the home is in a 100-year floodplain, and whether it has flooded in the last five years. Most renter\'s insurance does not cover flood damage.' },
+  { stage: 'lease', title: 'Owner and manager information', body: 'The name and address of the owner of record and of the company that manages the property, as the law requires.' },
+  { stage: 'lease', title: 'Security devices and smoke alarms', body: 'The home has the door locks, viewers and smoke alarms the law requires. Tell us in writing if any does not work.' },
+  { stage: 'lease', title: 'Lead-based paint (homes built before 1978)', body: 'Homes built before 1978 may contain lead-based paint. You receive the EPA pamphlet and any known information about lead in the home.' },
 ];
 
 async function ensureDisclosuresTx(tx: Tx, tenantId: string) {
@@ -52,10 +53,10 @@ async function ensureDisclosuresTx(tx: Tx, tenantId: string) {
   }
 }
 
-type Disclosure = { id: string; stage: 'application' | 'lease'; title: string; body: string; version: number; active: boolean };
+type Disclosure = { id: string; stage: 'application' | 'lease'; title: string; body: string; version: number; active: boolean; starter: boolean };
 async function disclosuresTx(tx: Tx, tenantId: string, stage?: 'application' | 'lease', activeOnly = true) {
   await ensureDisclosuresTx(tx, tenantId);
-  return rows<Disclosure>(tx, sql`select id, stage, title, body, version, active from property.disclosures
+  return rows<Disclosure>(tx, sql`select id, stage, title, body, version, active, updated_by = 'system' as starter from property.disclosures
     where (${stage ?? null}::text is null or stage = ${stage ?? null}) and (${!activeOnly} or active) order by stage, sort, title`);
 }
 

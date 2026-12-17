@@ -398,14 +398,19 @@ export async function transitionOrderAction(
   });
 }
 
+/** Dollars typed by staff: at most two decimals, so the amount saved is the amount shown. */
+const wholeCents = (n: number) => Math.abs(n * 100 - Math.round(n * 100)) < 1e-6;
+const CENTS = 'Use dollars and cents, like 125.50.';
+
 const paymentSchema = z.object({
   method: z.enum(['cash', 'check', 'zelle', 'venmo', 'cash_app', 'ach', 'quickbooks', 'other']),
-  amount: z.coerce.number().positive('Enter the amount received.').max(1_000_000),
-  tip: z.coerce.number().min(0).max(100_000).default(0),
+  amount: z.coerce.number().positive('Enter the amount received.').max(1_000_000).refine(wholeCents, CENTS),
+  tip: z.coerce.number().min(0).max(100_000).refine(wholeCents, CENTS).default(0),
   reference: z.string().trim().max(80).optional(),
   note: z.string().trim().max(500).optional(),
   receipt: z.boolean().default(true),
-  requestKey: z.string().uuid().optional(),
+  /** One per payment window: pressing twice never records the money twice. */
+  requestKey: z.uuid('Close this window and open it again.'),
 });
 
 export async function recordPaymentAction(slug: string, id: string, input: unknown): Promise<ActionResult<{ number: string }>> {
@@ -422,7 +427,7 @@ export async function recordPaymentAction(slug: string, id: string, input: unkno
 
 const tipSchema = z.object({
   method: z.enum(['cash', 'check', 'zelle', 'venmo', 'cash_app', 'ach', 'quickbooks', 'other']),
-  tip: z.coerce.number().positive('Enter the tip amount.').max(100_000),
+  tip: z.coerce.number().positive('Enter the tip amount.').max(100_000).refine(wholeCents, CENTS),
   reference: z.string().trim().max(80).optional(),
 });
 

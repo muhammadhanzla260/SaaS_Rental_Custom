@@ -14,7 +14,8 @@ const forSide = (v: 'events' | 'cars') => arts.filter((a) => a.data.vertical ===
       <div class="grid-bg"></div>
       <div class="wrap stack" style="position:relative;gap:22px;align-items:center;text-align:center;padding-top:clamp(56px,7vw,96px);padding-bottom:64px">
         <h1 class="disp rise" style="font-size:clamp(44px,5.6vw,76px)">How can we help?</h1>
-        <label class="search rise" style="--d:100ms"><svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true"><path d="M11 18a7 7 0 1 0 0-14 7 7 0 0 0 0 14zM20 20l-4-4" fill="none" stroke="#8A93A3" stroke-width="2" stroke-linecap="round" /></svg><span class="sr-only">Search help articles</span><input type="search" data-q placeholder="Search, e.g. connect Stripe, rain check, cleaning buffer" autocomplete="off" /></label>
+        {arts.length === 0 && <p class="rise" style="--d:60ms;margin:0;font-size:18px;color:#C9CED8;max-width:52ch">Pick a topic and tell us what you are trying to do. A person answers.</p>}
+        <label hidden={arts.length === 0} class="search rise" style="--d:100ms"><svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true"><path d="M11 18a7 7 0 1 0 0-14 7 7 0 0 0 0 14zM20 20l-4-4" fill="none" stroke="#8A93A3" stroke-width="2" stroke-linecap="round" /></svg><span class="sr-only">Search help articles</span><input type="search" data-q placeholder="Search, e.g. connect Stripe, rain check, cleaning buffer" autocomplete="off" /></label>
         <div class="seg rise" style="--d:160ms" role="radiogroup" aria-label="Product" data-choice="prod">
           <button type="button" class="segb" role="radio" aria-checked="true" data-value="events" style="height:42px">Event rental</button>
           <button type="button" class="segb" role="radio" aria-checked="false" data-value="cars" style="height:42px">Car rental · coming soon</button>
@@ -39,7 +40,7 @@ const forSide = (v: 'events' | 'cars') => arts.filter((a) => a.data.vertical ===
                   <a href={first ? `/help/${first.id}` : '/contact?topic=support'} class="card cat">
                     <span class="cic" style={`background:${bg}`}><Icon d={icon} size={22} stroke={fg} /></span>
                     <strong style="font:800 19px var(--font-display)">{name}</strong>
-                    <span style="color:#6B7383;font-size:14px">{n ? `${n} article${n > 1 ? 's' : ''}` : 'Guides coming soon'}</span>
+                    <span style="color:#6B7383;font-size:14px">{n ? `${n} article${n > 1 ? 's' : ''}` : 'Ask our team →'}</span>
                   </a>
                 );
               })}

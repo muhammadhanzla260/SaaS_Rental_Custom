@@ -28,7 +28,7 @@ const QS: { key: string; title: string; sub: string; opts: Opt[] }[] = [
   { key: 'vol', title: 'Roughly how many bookings a month?', sub: 'A busy season month is a good guide.', opts: [['<30', 'Fewer than 30', 'Getting started', I.cal], ['30-150', '30 to 150', 'Busy weekends', I.cal], ['150-500', '150 to 500', 'Every day is busy', I.chart], ['500+', 'More than 500', 'High volume', I.chart]] },
 ];
 const PROP_FEAT = ['Rent billing, checks and online payments', 'Trust accounting matched to the bank', 'Owner payouts approved by two people', 'Repairs with owner approval limits', 'Leasing, screening and e-signed leases', 'Owner and tenant portals'];
-const CAR_FEAT = ['Fleet calendar by vehicle', 'Licence & ID upload at booking', 'Pickup & return photo checks', 'Security deposit holds', 'Mileage & fuel tracking', 'Insurance & add-ons'];
+const CAR_FEAT = ['Fleet calendar by vehicle', 'License & ID upload at booking', 'Pickup & return photo checks', 'Security deposit holds', 'Mileage & fuel tracking', 'Insurance & add-ons'];
 ---
 <Page
   title="Which setup fits? A 30-second quiz"
@@ -137,7 +137,7 @@ const CAR_FEAT = ['Fleet calendar by vehicle', 'Licence & ID upload at booking',
           <div class="stack" style="position:relative;flex:1 1 420px;min-width:0;gap:20px">
             <span class="chip" style="align-self:flex-start;background:#2A2140;color:#C9B4FF">Your match · coming soon</span>
             <h2 class="disp" tabindex="-1" data-result-h style="font-size:clamp(40px,5vw,64px)">Rent Hatch for <span style="color:#C9B4FF">Cars &amp; Vehicles</span></h2>
-            <p style="margin:0;font-size:18px;line-height:1.55;color:#B9B2D0;max-width:56ch">Car rental is coming soon. It shares the core you'd expect, plus fleet calendars, licence checks, pickup and return inspections, deposit holds and mileage tracking.</p>
+            <p style="margin:0;font-size:18px;line-height:1.55;color:#B9B2D0;max-width:56ch">Car rental is coming soon. It shares the core you'd expect, plus fleet calendars, license checks, pickup and return inspections, deposit holds and mileage tracking.</p>
             <ul class="cfeat">{CAR_FEAT.map((f) => <li><span aria-hidden="true">◷</span>{f}</li>)}</ul>
           </div>
           <div class="cform">

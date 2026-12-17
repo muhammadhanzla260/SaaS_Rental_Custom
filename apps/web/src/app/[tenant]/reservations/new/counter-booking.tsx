@@ -286,7 +286,7 @@ export function CounterBooking({ slug, timezone, country, classes, locations, ex
                     ))}
                   </tbody>
                 </table>
-                <div className="flex items-baseline justify-between"><span className="text-fg-2">Total{quote.taxInclusive ? ' (VAT included)' : ''}</span><span className="mono text-lg font-semibold text-fg" data-testid="counter-total">{quote.total}</span></div>
+                <div className="flex items-baseline justify-between"><span className="text-fg-2">Total{quote.taxInclusive ? ' (tax included)' : ''}</span><span className="mono text-lg font-semibold text-fg" data-testid="counter-total">{quote.total}</span></div>
                 <div className="flex items-baseline justify-between text-[13px] text-fg-2"><span>Deposit, held at pickup</span><span className="mono">{quote.deposit}</span></div>
                 {quote.denies.map((d, i) => <Notice key={i} kind="danger">{d}</Notice>)}
                 {quote.approvals.map((a, i) => <Notice key={i} kind="warning">{a}</Notice>)}

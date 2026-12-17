@@ -1,17 +1,22 @@
 import type { ReactNode } from 'react';
 import Link from 'next/link';
 import { LegalDocument, type LegalSection } from './page';
-import { LEGAL } from './facts';
+import { LEGAL, type LegalProduct } from './facts';
 
 const law = LEGAL.governingState ? `the laws of the State of ${LEGAL.governingState}` : 'the laws of the United States state in which Rent Hatch is established';
 
-const SECTIONS: LegalSection[] = [
+const sectionsFor = (product: LegalProduct): LegalSection[] => {
+  const property = product === 'property';
+  return [
+
   { id: 'agreement', title: 'The agreement', body: <>
     <p>These Terms of Service and End-User License Agreement (the “Agreement”) are between {LEGAL.legalName || 'the operator of Rent Hatch'} (“Rent Hatch”, “we”, “us”) and the business that uses the Rent Hatch software (“you”, “Customer”). By creating an account, accepting an invitation or using the service, you agree to this Agreement and confirm that you may bind the business you act for. If you do not agree, do not use the service.</p>
     <p>The service is for business use. You must be at least 18 years old to hold an account.</p>
   </> },
   { id: 'service', title: 'The service and your license', body: <>
-    <p>Rent Hatch is hosted software for rental businesses: quotes and bookings, availability, agreements and signatures, payments, customer messaging, crew and vehicle operations, reports and optional connections to other services. Features differ by business type and plan and may change.</p>
+    <p>{property
+      ? 'Rent Hatch Property is hosted software for property managers: listings and applications, leases and signatures, rent and deposits, trust account records, owner statements and payouts, maintenance, notices, reports and optional connections to other services.'
+      : 'Rent Hatch is hosted software for rental businesses: quotes and bookings, availability, agreements and signatures, payments, customer messaging, crew and delivery operations, reports and optional connections to other services.'} Features differ by plan and may change.</p>
     <p>While this Agreement is in force, we grant you a limited, non-exclusive, non-transferable, non-sublicensable right to use the service for your own business. Rent Hatch and its licensors keep all rights in the software, design and brand.</p>
   </> },
   { id: 'accounts', title: 'Accounts and your team', body: <>
@@ -25,7 +30,7 @@ const SECTIONS: LegalSection[] = [
     <p>You are responsible for having the notices, consents and legal basis needed to collect it, including identity documents, signatures, location data and marketing messages. Our <Link href="/privacy">Privacy Policy</Link> explains how information is handled.</p>
     <p>Do not put full payment card numbers, protected health information or other data the service was not designed for into notes, files or messages.</p>
   </> },
-  { id: 'quickbooks', title: 'QuickBooks Online connection', body: <>
+  ...(property ? [] : [{ id: 'quickbooks', title: 'QuickBooks Online connection', body: <>
     <p>Where the feature is available to you, you may connect one QuickBooks Online company to your Rent Hatch workspace.</p>
     <ul>
       <li><strong>Authorization.</strong> You connect on Intuit’s own sign-in page. Rent Hatch does not receive your Intuit password. By connecting, you confirm you are allowed to authorize access to that company, and you consent to the access and transfers described here and in the Privacy Policy.</li>
@@ -35,10 +40,15 @@ const SECTIONS: LegalSection[] = [
       <li><strong>Disconnecting.</strong> You can disconnect in Settings › Accounting, or from your Intuit account. Disconnecting stops further transfers. It does not delete records already in QuickBooks.</li>
     </ul>
     <p>QuickBooks is a service of Intuit Inc., governed by your agreement with Intuit. Intuit does not provide, endorse or support Rent Hatch.</p>
-  </> },
+  </> }]),
   { id: 'third-parties', title: 'Other third-party services', body: <>
-    <p>You may connect your own payment processor (such as Stripe), email server or text-messaging provider. Their terms apply to your use of them. You are the merchant for your rentals: you are responsible for your prices, taxes, refunds, deposits, card disputes and the rental contracts with your customers. We are not a bank, payment processor, insurer or party to your rentals.</p>
-    <p>Agreement templates and default settings are starting points, not legal advice. Have your rental agreement, waivers and policies reviewed for the places you operate.</p>
+    {property ? <>
+      <p>You may connect your own payment processor, bank feed, tenant screening company, email server or text-messaging provider. Their terms apply to your use of them. You are the property manager: you are responsible for your licenses, your trust account, your leases and notices, fair housing and screening decisions, and the money you hold for owners and tenants. We are not a bank, escrow agent, payment processor, broker, screening company, insurer or party to your leases or management agreements.</p>
+      <p>Disclosures, notices, lease wording, deadlines and other default settings are starting points, not legal advice. Have them reviewed by an attorney for the places you operate.</p>
+    </> : <>
+      <p>You may connect your own payment processor (such as Stripe), email server or text-messaging provider. Their terms apply to your use of them. You are the merchant for your rentals: you are responsible for your prices, taxes, refunds, deposits, card disputes and the rental contracts with your customers. We are not a bank, payment processor, insurer or party to your rentals.</p>
+      <p>Agreement templates and default settings are starting points, not legal advice. Have your rental agreement, waivers and policies reviewed for the places you operate.</p>
+    </>}
   </> },
   { id: 'acceptable-use', title: 'Acceptable use', body: <>
     <p>You may not:</p>
@@ -64,18 +74,19 @@ const SECTIONS: LegalSection[] = [
     <p>These limits do not apply where the law does not allow them.</p>
   </> },
   { id: 'indemnity', title: 'Indemnity', body: <>
-    <p>You will defend and indemnify us against third-party claims, losses and reasonable costs arising from your rentals, equipment or vehicles, your Customer Data, your messages, or your breach of this Agreement or of law.</p>
+    <p>You will defend and indemnify us against third-party claims, losses and reasonable costs arising from {property ? 'the properties you manage, your leases and management agreements' : 'your rentals and rental items'}, your Customer Data, your messages, or your breach of this Agreement or of law.</p>
   </> },
   { id: 'general', title: 'Law, disputes and general terms', body: <>
     <p>This Agreement is governed by {law}, without regard to conflict-of-law rules. Before starting a formal claim, each party will give written notice and try in good faith for 30 days to resolve it.</p>
     <p>You may not assign this Agreement without our consent; we may assign it with a merger or sale of the business. Neither party is liable for delay caused by events beyond reasonable control. If a provision is unenforceable, the rest remains. This Agreement, the Privacy Policy and any written order are the entire agreement about the service.</p>
     <p>We may update this Agreement. The effective date above will change, and we will give reasonable notice of material changes. Continued use after they take effect means you accept them.</p>
   </> },
-];
+  ];
+};
 
-/** The Rent Hatch Terms of Service and End-User License Agreement, the same for every app; the intro names the app it is shown in. */
+/** The Rent Hatch Terms of Service and End-User License Agreement: one agreement, describing the product it is shown in. */
 export const TERMS_TITLE = "Terms of Service and End-User License Agreement";
 
-export function TermsDocument({ intro }: { intro: ReactNode }) {
-  return <LegalDocument title={TERMS_TITLE} intro={intro} sections={SECTIONS} />;
+export function TermsDocument({ intro, product }: { intro: ReactNode; product: LegalProduct }) {
+  return <LegalDocument title={TERMS_TITLE} intro={intro} sections={sectionsFor(product)} />;
 }

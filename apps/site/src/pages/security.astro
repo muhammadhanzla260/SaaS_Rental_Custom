@@ -8,7 +8,7 @@ import { COMPANY, SUBPROCESSORS } from '~/data/company';
 const PILLARS = [
   ['Every business walled off', 'Each rental business is isolated from every other one in the database itself, not just in the screens. Tested on every release.', 'M12 3 4 6v6c0 5 3.5 8 8 9 4.5-1 8-4 8-9V6z'],
   ['Card data never touches us', 'Payments run through Stripe’s hosted fields and your own Stripe account. Stripe is PCI DSS Level 1 certified.', 'M3 6h18v12H3zM3 10h18'],
-  ['Encrypted everywhere', 'TLS for everything in transit. Data, mail passwords and API keys are encrypted at rest and never shown again.', 'M8 11V8a4 4 0 0 1 8 0v3M6 11h12v10H6z'],
+  ['Encrypted everywhere', 'TLS for everything in transit. Data, email passwords and connection keys are encrypted at rest and never shown again.', 'M8 11V8a4 4 0 0 1 8 0v3M6 11h12v10H6z'],
   ['Passkeys & two-step sign-in', 'Modern sign-in for owners and staff, with roles that limit what each person can see.', 'M14 10a4 4 0 1 0-3.5 4L4 20.5V22h3v-2h2v-2h2l1.5-1.5'],
   ['Full audit log', 'Every change to an order, payment, checklist or setting is recorded with who and when.', 'M5 4h14v16H5zM9 8h6M9 12h6M9 16h3'],
   ['GPS only on the job', 'Crew location is shared only while en route to an assigned job, and deleted after 90 days.', 'M12 21s7-6.2 7-11.5A7 7 0 0 0 5 9.5C5 14.8 12 21 12 21z'],
@@ -30,7 +30,7 @@ const PILLARS = [
 
   <section class="wrap stack" style="padding-top:90px;gap:22px">
     <span class="eyebrow">Sub-processors</span><h2 class="h2">Who else touches your data</h2>
-    <div class="card" style="overflow-x:auto">
+    <div class="card" style="overflow-x:auto" tabindex="0" role="region" aria-label="Sub-processors">
       <table class="subs"><thead><tr><th scope="col">Sub-processor</th><th scope="col">What for</th><th scope="col">Where</th></tr></thead>
         <tbody>{SUBPROCESSORS.map(([n, p, l]) => <tr><th scope="row">{n}</th><td>{p}</td><td>{l}</td></tr>)}</tbody></table>
     </div>

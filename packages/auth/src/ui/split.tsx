@@ -6,6 +6,9 @@ import { LegalLinks } from '@rental/ui/legal';
 import { AUTH_COPY } from './copy';
 import { LangSwitch } from './lang-switch';
 
+/** Set NEXT_PUBLIC_AUTH_ARABIC=true for a market that needs the Arabic screens. */
+const ARABIC = process.env.NEXT_PUBLIC_AUTH_ARABIC === 'true';
+
 /**
  * Two-panel auth screen: ink story on the left (desktop), the form on the right. The language decides
  * the direction (Arabic mirrors the layout through logical CSS); the switch is on every auth screen.
@@ -27,7 +30,8 @@ export function AuthSplit({ hero, children, lang = 'en' }: { hero: ReactNode; ch
             <BrandMark size={34} dark />
             <span className="font-display text-xl font-bold tracking-[-0.01em] text-fg">{PRODUCT_NAME}</span>
           </Link>
-          <LangSwitch lang={lang} />
+          {/* US businesses are not offered Arabic; someone already reading it can always switch back (QA RL-07). */}
+          {(ARABIC || lang === 'ar') && <LangSwitch lang={lang} />}
         </div>
         <div className="mx-auto flex w-full max-w-[440px] flex-1 flex-col justify-center">{children}</div>
         <footer className="mt-8"><LegalLinks terms={AUTH_COPY[lang].terms} privacy={AUTH_COPY[lang].privacy} /></footer>

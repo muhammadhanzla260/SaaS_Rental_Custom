@@ -29,7 +29,7 @@ const HERO_P: Record<V | 'none', string> = {
   none: 'SaaS gives you screens to click. AaaS gives you a team of AI agents that do the work inside Rent Hatch, inside the rules you set. Pick your business to meet its agents.',
   events: 'SaaS gives you screens to click. AaaS gives you a team of AI agents that answer leads, build quotes, chase payments, plan crews and report back, inside the rules you set.',
   property: 'SaaS gives you screens to click. AaaS gives you a team of AI agents that chase rent, send repairs to the right vendor, match the trust account and prepare owner payouts, inside the rules you set. Money still leaves only when two people approve.',
-  cars: 'SaaS gives you screens to click. AaaS gives you a team of AI agents that take bookings, check licences, compare inspection photos, settle deposits and keep the fleet serviced, inside the rules you set.',
+  cars: 'SaaS gives you screens to click. AaaS gives you a team of AI agents that take bookings, check licenses, compare inspection photos, settle deposits and keep the fleet serviced, inside the rules you set.',
 };
 
 type Step = [text: string, who: string, sym: string, ib: string, ic: string];
@@ -47,7 +47,7 @@ const PR_TASKS: Record<string, Task> = {
 };
 const CA_TASKS: Record<string, Task> = {
   damage: ['Damage at return', 'Inspection Agent', '40 min and an argument', '1 tap', ['Walk round the car with the pickup sheet', 'Find the pickup photos', 'Argue about whether the scratch was there', 'Work out a fair charge', 'Write it up and charge the card'], [ok('Compares 24 return photos with the pickup set', 'Inspection Agent'), warn('Finds a new 4 cm scratch on the rear bumper', 'Inspection Agent'), ask('Drafts a $120 charge with both photos attached', 'Inspection Agent'), pay('You approve; the deposit covers it, the rest is released', 'Collections Agent')]],
-  licence: ['Licence check', 'Verification Agent', '10 min at the counter', 'Done before pickup', ['Ask for the licence at the counter', 'Check the expiry and age rules', 'Photocopy it', 'Add the second driver by hand', 'Hope nothing is fake'], [ok('Asks for the licence when the booking is made', 'Verification Agent'), ok('Checks expiry, age and the extra driver', 'Verification Agent'), warn('Flags one licence that expires mid-rental', 'Verification Agent'), info('Everyone else is cleared before they arrive', 'Reservations Agent')]],
+  license: ['License check', 'Verification Agent', '10 min at the counter', 'Done before pickup', ['Ask for the license at the counter', 'Check the expiry and age rules', 'Photocopy it', 'Add the second driver by hand', 'Hope nothing is fake'], [ok('Asks for the license when the booking is made', 'Verification Agent'), ok('Checks expiry, age and the extra driver', 'Verification Agent'), warn('Flags one license that expires mid-rental', 'Verification Agent'), info('Everyone else is cleared before they arrive', 'Reservations Agent')]],
 };
 const TASK_SETS: [V, Record<string, Task>][] = [];
 const TASKS: Record<string, Task> = {
@@ -69,16 +69,16 @@ const EV: Agent[] = [
   ['weather', 'Weather Agent', 'Rain checks', 'Watches forecasts 72 hours out and offers rain checks or new dates before customers call.', ['Forecast watch', 'Reschedules', 'Keeps the money'], 'bulk changes to a day', '#F5B04C', I.rain],
   ['stock', 'Inventory Agent', 'Inventory & maintenance', 'Flags damaged units from crew photos, schedules repairs and blocks them from bookings.', ['Damage triage', 'Repair queue', 'Stock alerts'], 'writing off equipment', '#A78BFA', I.wrench],
   ['analyst', 'Analyst Agent', 'Reports', 'Answers questions about your business in plain words and sends a weekly briefing.', ['Ask anything', 'Weekly brief', 'Anomaly alerts'], 'nothing, it only reads', '#22D3EE', I.chart],
-  ['setup', 'Setup Agent', 'Onboarding & import', 'Reads your spreadsheet or old system, imports products, prices and customers and checks the maths.', ['Import', 'Price check', 'Go-live plan'], 'going live', '#D4FF3A', I.box],
+  ['setup', 'Setup Agent', 'Onboarding & import', 'Reads your spreadsheet or old system, imports products, prices and customers and checks the math.', ['Import', 'Price check', 'Go-live plan'], 'going live', '#D4FF3A', I.box],
 ];
 const CA: Agent[] = [
   ['front', 'Reservations Agent', 'Bookings', 'Takes bookings by chat and web, matches the right class and handles changes and extensions.', ['24/7 bookings', 'Extensions', 'Upgrades'], 'overbooking a class', '#C9B4FF', I.chat],
-  ['verify', 'Verification Agent', 'Licence & ID checks', 'Checks licences and IDs before pickup and flags anything expired or mismatched.', ['Licence check', 'Age rules', 'Extra drivers'], 'any flagged renter', '#22D3EE', I.id],
+  ['verify', 'Verification Agent', 'License & ID checks', 'Checks licenses and IDs before pickup and flags anything expired or mismatched.', ['License check', 'Age rules', 'Extra drivers'], 'any flagged renter', '#22D3EE', I.id],
   ['inspect', 'Inspection Agent', 'Pickup & return checks', 'Compares pickup and return photos, spots new damage and drafts the charge with evidence.', ['Photo compare', 'Damage notes', 'Evidence pack'], 'every damage charge', '#FF8FC7', I.cam],
   ['collect', 'Collections Agent', 'Deposits & charges', 'Holds and releases deposits, charges fuel, miles, tolls and fines and sends receipts.', ['Deposit holds', 'Fuel & miles', 'Tolls & fines'], 'charges over your limit', '#3DD39A', I.card],
   ['fleet', 'Fleet Agent', 'Maintenance', 'Books services by mileage and date, and moves cars between locations to match demand.', ['Service due', 'Rebalancing', 'Downtime'], 'taking a car off the road', '#F5B04C', I.car],
   ['pricing', 'Pricing Agent', 'Rates', 'Suggests daily and weekly rates by season and demand, within the floor and ceiling you set.', ['Demand rates', 'Weekend premium', 'Limits'], 'any rate change', '#D4FF3A', I.tag],
-  ['analyst', 'Analyst Agent', 'Fleet reports', 'Utilisation, revenue per car and damage history, explained in plain words.', ['Ask anything', 'Weekly brief', 'Alerts'], 'nothing, it only reads', '#22D3EE', I.chart],
+  ['analyst', 'Analyst Agent', 'Fleet reports', 'Utilization, revenue per car and damage history, explained in plain words.', ['Ask anything', 'Weekly brief', 'Alerts'], 'nothing, it only reads', '#22D3EE', I.chart],
 ];
 const PR: Agent[] = [
   ['leasing', 'Leasing Agent', 'Listings & applications', 'Answers listing enquiries, books viewings, collects applications and runs the screening checks you require.', ['24/7 enquiries', 'Viewings', 'Screening'], 'approving or declining an applicant', '#22D3EE', I.chat],
@@ -87,7 +87,7 @@ const PR: Agent[] = [
   ['trust', 'Trust Accounting Agent', 'Bank reconciliation', 'Matches every bank line to the ledger each night and explains any difference before month end.', ['Daily matching', 'Differences explained', 'Three-way match'], 'every correcting entry', '#3DD39A', I.calc],
   ['payout', 'Owner Payout Agent', 'Owner statements & payouts', 'Builds owner statements and payouts from cleared money only, holding reserves and unpaid bills back.', ['Statements', 'Reserves', 'Cleared money only'], 'every payout: two people still release it', '#6E8BFF', I.chart],
   ['owner', 'Owner Desk Agent', 'Owner portal', 'Answers owner questions about rent, repairs and statements in plain words, from the owner’s own ledger.', ['Owner questions', 'Monthly summary', 'Your tone'], 'messages outside your templates', '#FF8FC7', I.mail],
-  ['moveout', 'Move-out Agent', 'Move-out & deposits', 'Books the move-out inspection, compares photos with move-in and drafts the itemised deposit letter on time.', ['Inspections', 'Photo compare', 'Deposit letter'], 'every deduction', '#A78BFA', I.cam],
+  ['moveout', 'Move-out Agent', 'Move-out & deposits', 'Books the move-out inspection, compares photos with move-in and drafts the itemized deposit letter on time.', ['Inspections', 'Photo compare', 'Deposit letter'], 'every deduction', '#A78BFA', I.cam],
   ['comply', 'Compliance Agent', 'Leases & documents', 'Watches lease renewals, expiring insurance and inspection dates, and sends renewal offers ahead of time.', ['Renewals', 'Insurance expiry', 'Due dates'], 'any rent change on renewal', '#22D3EE', I.id],
   ['analyst', 'Analyst Agent', 'Reports', 'Answers questions about your portfolio in plain words: collections, vacancies, repairs and owner balances.', ['Ask anything', 'Weekly brief', 'Alerts'], 'nothing, it only reads', '#D4FF3A', I.chart],
 ];
@@ -115,7 +115,7 @@ const PR_STORY: Line[] = [
 const CA_STORY: Line[] = [
   ['6:40 PM', 'Customer · web', '“Need an SUV Friday to Monday, airport pickup.”', 'cust', '#8A93A3', false],
   ['6:41 PM', 'Reservations Agent', 'Mid-size SUV free. 3 days with the airport fee: $286.40. Booking link sent.', 'ag', '#C9B4FF', false],
-  ['6:48 PM', 'Verification Agent', 'Licence checked: valid to 2029, driver is 31. Cleared for pickup.', 'ag', '#22D3EE', false],
+  ['6:48 PM', 'Verification Agent', 'License checked: valid to 2029, driver is 31. Cleared for pickup.', 'ag', '#22D3EE', false],
   ['6:49 PM', 'Collections Agent', '$300 deposit hold placed on the card.', 'ag', '#3DD39A', false],
   ['Mon 10:12 AM', 'Inspection Agent', 'Return photos match pickup except a new 4 cm scratch on the rear bumper.', 'ag', '#FF8FC7', false],
   ['Mon 10:13 AM', 'Damage charge · needs you', 'Charge $120 for the scratch, with pickup and return photos attached?', 'ask', '#D4FF3A', true],

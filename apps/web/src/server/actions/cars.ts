@@ -248,7 +248,7 @@ export async function testBenchAction(slug: string, raw: unknown): Promise<Actio
     const b = r.quote.blocks;
     const blocks = [b.months && `${b.months} mo`, b.weeks && `${b.weeks} wk`, b.days && `${b.days} d`].filter(Boolean).join(' + ');
     const shown = ['cars.deposit_amount', 'cars.min_driver_age', 'cars.young_driver_age', 'cars.km_per_day', 'cars.grace_minutes', 'cars.deposit_release_days', 'cars.vat_bp', 'cars.prices_include_vat'];
-    const labelFor = (k: string) => (k === 'cars.vat_bp' ? 'VAT' : carsSettings.get(k)!.label);
+    const labelFor = (k: string) => (k === 'cars.vat_bp' ? 'Tax' : carsSettings.get(k)!.label);
     return {
       ok: true,
       data: {

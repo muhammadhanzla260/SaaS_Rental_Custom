@@ -70,11 +70,11 @@ export const S = {
     schema: minor, default: 0, levels: PRICING_LEVELS, editRoles: MANAGERS, locksAtConfirm: true,
   }),
   vatBp: carsSettings.define({
-    key: 'cars.vat_bp', context: 'cars', label: 'VAT', description: 'Set by the country.',
+    key: 'cars.vat_bp', context: 'cars', label: 'Sales tax or VAT', description: 'Set by the country.',
     schema: z.number().int().min(0).max(5000), default: 0, levels: ['workspace'], editRoles: EDITORS, locksAtConfirm: true,
   }),
   pricesIncludeVat: carsSettings.define({
-    key: 'cars.prices_include_vat', context: 'cars', label: 'Prices include VAT', description: 'UAE shows VAT-inclusive prices.',
+    key: 'cars.prices_include_vat', context: 'cars', label: 'Prices include tax', description: 'UAE shows VAT-inclusive prices.',
     schema: z.boolean(), default: false, levels: ['workspace'], editRoles: EDITORS, locksAtConfirm: true,
   }),
   fuelPerEighth: carsSettings.define({

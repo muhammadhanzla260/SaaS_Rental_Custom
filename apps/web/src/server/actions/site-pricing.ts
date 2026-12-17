@@ -2,7 +2,7 @@
 
 import { revalidatePath } from 'next/cache';
 import { z } from 'zod';
-import { normalizeSitePricing, SITE_ADDON_IDS, SITE_PLAN_IDS, SITE_VFEATURES_MAX, SITE_VPLAN_IDS } from '@rental/core/site-pricing';
+import { normalizeSitePricing, SITE_ADDON_IDS, SITE_PLAN_IDS, SITE_VFEATURES_MAX, SITE_VPLAN_IDS, yearlyDearer } from '@rental/core/site-pricing';
 import { setSitePricing } from '@rental/db';
 import { invalid, type ActionResult } from '@rental/kernel';
 import { requirePlatformAdmin } from '../context';
@@ -72,6 +72,11 @@ export async function saveSitePricingAction(input: unknown): Promise<ActionResul
     if (!parsed.success) return invalid(parsed.error);
     for (const list of [parsed.data.plans, parsed.data.property.plans, parsed.data.cars.plans]) {
       if (list.filter((p) => p.popular).length > 1) return { ok: false, error: 'Mark at most one plan as most popular in each business.' };
+    }
+    // The website says yearly costs less, so it must (QA AL-04).
+    for (const list of [parsed.data.plans, parsed.data.addons, parsed.data.property.plans, parsed.data.cars.plans]) {
+      const dearer = yearlyDearer(list);
+      if (dearer.length) return { ok: false, error: `${dearer.join(', ')}: the yearly price per month is higher than the monthly price. Lower the yearly price or raise the monthly one.` };
     }
     const config = normalizeSitePricing({ ...parsed.data, updatedAt: null });
     const updatedAt = await setSitePricing(db, admin.user.id, config);

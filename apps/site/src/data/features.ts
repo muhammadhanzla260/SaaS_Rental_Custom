@@ -19,10 +19,10 @@ export const FEATURES: Feature[] = [
   f('Payments', 'E-signature', 'Versioned rental agreement, typed signature, IP and timestamp.'),
   f('Payments', 'Online deposits', 'Card deposits through your own Stripe account.'),
   f('Payments', 'Auto-charged balances', 'Saved card charged on event day, receipt sent.'),
-  f('Payments', 'Manual payments', 'Cash, checks and purchase orders with a follow-up date.'),
+  f('Payments', 'Manual payments', 'Zelle, Venmo, Cash App, cash, checks and purchase orders, recorded on the order.'),
   f('Payments', 'Rain checks & credits', 'Turn payments into credit and apply it to new orders.'),
   f('Payments', 'Refunds', 'Full or partial refunds to card, logged on the order.'),
-  f('Messaging', 'Your own SMTP', 'Gmail, Microsoft 365, Zoho or any mail server, per location.'),
+  f('Messaging', 'Send from your own email', 'Gmail, Microsoft 365, Zoho or any other provider, per location.'),
   f('Messaging', 'SMS reminders', 'Texts from your number with quiet hours.'),
   f('Messaging', 'Scheduled automations', 'Days before or after, event start or end, at a time you choose.'),
   f('Messaging', 'HTML template upload', 'Send your own HTML or XML exactly as designed.'),
@@ -39,11 +39,11 @@ export const FEATURES: Feature[] = [
   f('Growth', 'Website booking widget', 'Let customers check dates and request quotes on your site.', true),
   f('Admin', 'Multiple locations', 'Each with its own timezone, tax, numbering and mail.'),
   f('Admin', 'Roles & permissions', 'Owner, admin, manager, sales, coach, crew, accountant, viewer.'),
-  f('Admin', 'Brand & logo editor', 'Colour, logo variants, corners and custom domain.'),
+  f('Admin', 'Brand & logo editor', 'Color, logo variants, corners and custom domain.'),
   f('Admin', 'Audit log', 'Who changed what, and when, on every record.'),
   f('Admin', 'Passkeys & two-step', 'Modern sign-in for every team member.'),
   f('Admin', 'CSV import & export', 'Bring products and customers in; take your data out.'),
-  f('Admin', 'API & webhooks', 'Connect your own tools.', true),
+  f('Admin', 'Connect other software', 'Let your other tools read and update Rent Hatch.', true),
 ];
 
 type UiRow = [title: string, sub: string, value: string, valueColor: string];
@@ -52,10 +52,10 @@ export type Module = { id: string; tag: string; bg: string; fg: string; glow: st
 export const MODULES: Module[] = [
   { id: 'book', tag: 'Quotes & bookings', bg: '#E6ECFF', fg: '#2C4FE0', glow: '#2C4FE0', h: 'Quote in a minute. Never double-book again.', p: 'Live availability by unit, a pricing engine that knows rental, and an order where every field stays editable after booking.', pts: ['Availability by unit and minute', 'Overtime, travel, surface fees', 'Edit anything after booking', 'Version history on every change', 'Coupons, discounts, custom lines', 'Booking calendar by location'], ui: [['Castle Bounce House', 'Staffed · 5 h', '$325.00', '#fff'], ['Travel · 8.4 mi past free zone', 'Staffed rate $2.50 / mi', '$21.00', '#fff'], ['Third castle at 2 PM', 'All units are out', 'Refused', '#FF8A8E'], ['Order total', 'Tax 8.25% included', '$618.11', '#D4FF3A']] },
   { id: 'pay', tag: 'Payments', bg: '#E3F5EC', fg: '#0B7A55', glow: '#0B7A55', h: 'Signed, paid and booked without a phone call.', p: 'One link to review, accept policies, e-sign and pay the deposit. Balances charge on event day and receipts send themselves.', pts: ['E-signature with audit trail', 'Deposit 30 / 50 / full / custom', 'Card saved for the balance', 'Record cash, checks and POs', 'Refunds, credits and rain checks', 'Invoices with payment schedule'], ui: [['Deposit · card •4242', 'Oct 23 · receipt PAY-AUS-00412', '$185.43', '#3DD39A'], ['Agreement signed', 'Maria Gonzalez · typed signature', '✓', '#3DD39A'], ['Balance auto-charge', 'Sat, Nov 7 · 8:00 AM', '$432.68', '#D4FF3A'], ['Rain check RC-0012', 'Credit · valid 12 months', '$185.43', '#C9B4FF']] },
-  { id: 'auto', tag: 'Automations', bg: '#FFF1DC', fg: '#A85A00', glow: '#F5B04C', h: 'Set up once. Every message sends itself.', p: 'Connect your own mail server and SMS number, then pick the timings. Every message is logged and can never go out twice.', pts: ['Your own SMTP and sending number', 'Instant and scheduled messages', 'Upload your own HTML templates', 'Quiet hours for texts', 'Office alerts for declined cards', 'Message log kept 2 years'], ui: [['Quote sent', 'Sign & pay link', 'Instantly', '#D4FF3A'], ['Pre-event reminder', 'Email', '3 days before', '#D4FF3A'], ['Contact check', 'Text to the on-site contact', '2 days before', '#D4FF3A'], ['Review request', 'Email', 'Day after', '#D4FF3A']] },
+  { id: 'auto', tag: 'Automations', bg: '#FFF1DC', fg: '#A85A00', glow: '#F5B04C', h: 'Set up once. Every message sends itself.', p: 'Connect your own email and text number, then pick the timings. Every message is logged and can never go out twice.', pts: ['Your own email address and text number', 'Instant and scheduled messages', 'Upload your own HTML templates', 'Quiet hours for texts', 'Office alerts for declined cards', 'Message log kept 2 years'], ui: [['Quote sent', 'Sign & pay link', 'Instantly', '#D4FF3A'], ['Pre-event reminder', 'Email', '3 days before', '#D4FF3A'], ['Contact check', 'Text to the on-site contact', '2 days before', '#D4FF3A'], ['Review request', 'Email', 'Day after', '#D4FF3A']] },
   { id: 'crew', tag: 'Crew portal & GPS', bg: '#FCE8F1', fg: '#9B2160', glow: '#B0306A', h: 'Crews know the plan. You see them live.', p: 'A phone portal with a 5-phase checklist, photo proof and EVENT START, and an admin map that shows every crew in real time.', pts: ['5-phase checklist per job', 'Photo proof on load, setup, close-out', 'Start En Route with live GPS', 'Automatic 5-minute heads-up text', 'Damage report → maintenance flag', 'Coach ratings from checklist scores'], ui: [['Alex Kim · en route', 'Q-AUS-01043 · Cedar Park', 'ETA 6 min', '#D4FF3A'], ['Chris Doyle · event running', 'Started 11:04 · 4 min late', '80%', '#fff'], ['Eli Brooks · close-out', 'Damage reported · 2 photos', 'Flag ON', '#FF8A8E'], ['Load checklist', 'Photo of loaded equipment', '100%', '#3DD39A']] },
   { id: 'reports', tag: 'Reports', bg: '#E0F2F7', fg: '#0A5566', glow: '#0E7490', h: 'Know where the money is, without a spreadsheet.', p: '32 ready-made reports grouped the way rental owners think: sales, money, gateway, customers, products and employees.', pts: ['Month to date & sales by city', 'Receivables by age', 'Credits and rain checks', 'Gateway reconciliation', 'Sales by item and category', 'Commission by salesperson'], ui: [['Revenue · October', '86 orders', '$30,710', '#D4FF3A'], ['Collected', '72% of revenue', '$22,100', '#3DD39A'], ['Outstanding', '19 orders', '$8,610', '#F5B04C'], ['Commission · Sam O.', '5% of paid orders', '$412.30', '#fff']] },
-  { id: 'brand', tag: 'Brand & settings', bg: '#F1EAFE', fg: '#5B2DB0', glow: '#6D3FD6', h: 'It looks like your business, everywhere.', p: 'Your logo, colours and domain on every quote, email, invoice and the crew portal, with locations, roles and rules set your way.', pts: ['Logo editor with 3 variants', 'Brand colour with contrast check', 'Custom domain for customer links', 'Multiple locations & warehouses', '8 roles and fine permissions', 'Rental rules: deposits, buffers, fees'], ui: [['Brand colour', 'Berry · contrast 6.4:1 passes', '#B0306A', '#FF8FC7'], ['Custom domain', 'quotes.lakesideparty.com', 'Verified', '#3DD39A'], ['Locations', 'Austin · Dallas · Houston · Phoenix', '4', '#fff'], ['Team', 'Owner, managers, sales, coaches', '8 roles', '#fff']] },
+  { id: 'brand', tag: 'Brand & settings', bg: '#F1EAFE', fg: '#5B2DB0', glow: '#6D3FD6', h: 'It looks like your business, everywhere.', p: 'Your logo, colors and domain on every quote, email, invoice and the crew portal, with locations, roles and rules set your way.', pts: ['Logo editor with 3 variants', 'Brand color with contrast check', 'Custom domain for customer links', 'Multiple locations & warehouses', '8 roles and fine permissions', 'Rental rules: deposits, buffers, fees'], ui: [['Brand color', 'Berry · contrast 6.4:1 passes', '#B0306A', '#FF8FC7'], ['Custom domain', 'quotes.lakesideparty.com', 'Verified', '#3DD39A'], ['Locations', 'Austin · Dallas · Houston · Phoenix', '4', '#fff'], ['Team', 'Owner, managers, sales, coaches', '8 roles', '#fff']] },
 ];
 
 /** Rent Hatch 2.0: the agent that runs each module and each feature (E3). Early access; never "available now". */
@@ -135,9 +135,9 @@ export const FEATURE_AGENTS: Record<string, [agent: string, does: string]> = {
     "Collections",
     "Drafts refunds for your approval"
   ],
-  "Your own SMTP": [
+  "Send from your own email": [
     "Setup",
-    "Connects and tests your mail server"
+    "Connects and tests your email account"
   ],
   "SMS reminders": [
     "Messaging",
@@ -217,9 +217,9 @@ export const FEATURE_AGENTS: Record<string, [agent: string, does: string]> = {
   ],
   "CSV import & export": [
     "Setup",
-    "Imports your old data and checks the maths"
+    "Imports your old data and checks the math"
   ],
-  "API & webhooks": [
+  "Connect other software": [
     "Setup",
     "Connects the tools you already use"
   ]
@@ -229,7 +229,7 @@ export const FEATURE_AGENTS: Record<string, [agent: string, does: string]> = {
 export type Biz = 'events' | 'property' | 'cars';
 export type BizFeature = { biz: Biz; cat: string; title: string; text: string; agent: string; does: string; soon: boolean };
 export const BIZ_LABEL: Record<Biz, string> = { events: 'Event rental', property: 'Property management', cars: 'Car rental' };
-/** Category chip colours; property and car categories reuse the same palette. */
+/** Category chip colors; property and car categories reuse the same palette. */
 export const BIZ_CAT_COLORS: Record<string, [string, string]> = {
   ...CAT_COLORS,
   Rent: ['#E3F5EC', '#0B6145'], Accounting: ['#E6F4EE', '#0F6B4F'], Owners: ['#E6ECFF', '#233FB8'], Maintenance: ['#FFF1DC', '#8A4A00'],
@@ -258,7 +258,7 @@ const PROPERTY_ROWS: Row[] = [
   ['Leasing', 'E-signed leases', 'Approve, sign and move in, without paper.', 'Compliance', 'Sends renewal offers ahead of time'],
   ['Tenants', 'Tenant portal', 'Tenants pay rent, send requests and see their own records.', 'Rent', 'Answers rent questions any hour'],
   ['Tenants', 'Move-in and move-out inspections', 'Photo inspections, side by side when you work out deductions.', 'Move-out', 'Compares move-in and move-out photos'],
-  ['Tenants', 'Security deposits', 'Deposits held, deductions itemised and the letter sent on time.', 'Move-out', 'Drafts the itemised deposit letter'],
+  ['Tenants', 'Security deposits', 'Deposits held, deductions itemized and the letter sent on time.', 'Move-out', 'Drafts the itemized deposit letter'],
   ['Admin', 'Reports', 'Collections, vacancies, repairs and owner balances.', 'Analyst', 'Answers questions in plain words'],
   ['Admin', 'Documents and compliance dates', 'Leases, insurance and inspection dates in one place.', 'Compliance', 'Warns before anything expires'],
   ['Admin', 'Import from your old system', 'Bring properties, owners, tenants, leases and balances, and check the totals first.', 'Analyst', 'Checks the imported totals'],
@@ -266,7 +266,7 @@ const PROPERTY_ROWS: Row[] = [
 ];
 const CAR_ROWS: Row[] = [
   ['Rentals', 'Fleet calendar', 'Every vehicle and class, by the hour.', 'Reservations', 'Takes bookings and extensions'],
-  ['Rentals', 'Licence & ID checks', 'Customers upload their licence before pickup.', 'Verification', 'Checks every licence before pickup'],
+  ['Rentals', 'License & ID checks', 'Customers upload their license before pickup.', 'Verification', 'Checks every license before pickup'],
   ['Rentals', 'Long-term and subscription', 'Monthly rentals with automatic billing.', 'Collections', 'Bills every month on time'],
   ['Returns', 'Pickup & return inspections', 'Tap-to-mark damage with photos at both ends.', 'Inspection', 'Compares photos and drafts the charge'],
   ['Returns', 'Deposit holds', 'Held at pickup, released on return.', 'Collections', 'Holds and releases deposits'],
@@ -282,7 +282,7 @@ const INTEGRATION_ROWS: IntRow[] = [
   ['events', 'QuickBooks Online', 'Customers, invoices, payments and refunds sync to your books, with the accounts you map.', 'Analyst', 'Checks every sync and flags what did not match'],
   ['events', 'Zelle, Venmo & Cash App', 'Offer the apps your customers already use on every quote, with your own details and instructions.', 'Collections', 'Matches app payments to the right order'],
   ['events', 'Twilio & Quo texts', 'Reminders and heads-up texts from your own number, with quiet hours.', 'Messaging', 'Texts customers at the right time'],
-  ['events', 'Gmail, Microsoft 365 & any mail server', 'Every email goes out from your own address, per location if you like.', 'Setup', 'Connects and tests your mail server'],
+  ['events', 'Gmail, Microsoft 365 & any mail server', 'Every email goes out from your own address, per location if you like.', 'Setup', 'Connects and tests your email account'],
   ['property', 'Stripe', 'Tenants pay rent online by bank transfer, with cards optional, into your trust account.', 'Rent', 'Records and clears each payment'],
   ['property', 'Plaid bank feed', 'Link your bank once; bank lines arrive on their own, ready to match.', 'Trust Accounting', 'Matches the bank every night'],
   ['property', 'Tenant screening', 'TransUnion ShareAble, RentPrep or MyRental, connected to your applications.', 'Leasing', 'Runs your screening checks', true],

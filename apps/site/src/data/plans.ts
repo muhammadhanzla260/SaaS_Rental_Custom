@@ -5,14 +5,14 @@
  * data-p="<key>" whose text is priceText(config, key).
  */
 import {
-  addonPrice, DEFAULT_SITE_PRICING, estimateSitePrice, normalizeSitePricing, siteAddon, sitePlan, usd,
+  addonPrice, DEFAULT_SITE_PRICING, estimateSitePrice, normalizeSitePricing, siteAddon, sitePlan, usd, yearlySaves,
   type SiteAddonId, type SiteCycle, type SitePlanId, type SitePricing, type SiteVerticalId,
 } from '@rental/core/site-pricing';
 
 export type PlanId = SitePlanId;
 export type Cycle = SiteCycle;
 export type Pricing = SitePricing;
-export { DEFAULT_SITE_PRICING, estimateSitePrice as estimate, sitePlan as planOf, siteAddon as addonOf, usd };
+export { DEFAULT_SITE_PRICING, estimateSitePrice as estimate, sitePlan as planOf, siteAddon as addonOf, usd, yearlySaves };
 
 const APP = ((import.meta.env?.PUBLIC_APP_URL as string | undefined) ?? 'https://app.renthatch.org').replace(/\/$/, '');
 export const PRICING_URL = `${APP}/api/public/site-pricing`;
@@ -30,12 +30,14 @@ export function loadPricing(): Promise<SitePricing> {
 /**
  * Text for a price key ('' hides the element):
  * plan.<id>.<y|m>.pay | .was | plan.<id>.name|who|users|locations | offer.<id>.<y|m>
- * addon.<id>.<y|m> ("$9/user/mo") | addon.<id>.<y|m>.pay | .was | addon.<id>.name|what|on | yearlyBadge
+ * addon.<id>.<y|m> ("$9/user/mo") | addon.<id>.<y|m>.pay | .was | addon.<id>.name|what|on | yearlyBadge | yearlyLine
  * vp.<property|cars>.<plan>.<y|m> (amount) | .<y|m>.was | vp.<v>.<plan>.name|who|unit|note | vp.<v>.headline|intro
  */
 export function priceText(c: SitePricing, key: string): string {
   const [kind, id, a, b] = key.split('.');
-  if (kind === 'yearlyBadge') return c.yearlyBadge;
+  // Both are claims about the prices, so they show only while the prices bear them out.
+  if (kind === 'yearlyBadge') return yearlySaves(c) ? c.yearlyBadge : '';
+  if (kind === 'yearlyLine') return yearlySaves(c) ? 'Pay yearly and pay less.' : '';
   if (kind === 'vp') {
     const v = c[id as SiteVerticalId];
     if (!v) return '';

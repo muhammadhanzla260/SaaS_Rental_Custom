@@ -73,7 +73,7 @@ const chev = 'M2.5 4.5 6 8l3.5-3.5';
           <a href="/demo" class="rh-btn rh-outline">Book a demo</a>
           <a href={n.cta.href} {...(n.cta.href.startsWith(APP_URL) ? { target: '_blank', rel: 'noopener' } : {})} class="rh-btn" style={`background:${n.ctaBg};color:${n.ctaFg}`} data-track={v === 'events' ? 'start_trial' : undefined} data-where="nav">{n.cta.t}</a>
         </div>
-        <a href={n.cta.href} {...(n.cta.href.startsWith(APP_URL) ? { target: '_blank', rel: 'noopener' } : {})} class="rh-mob rh-btn rh-mcta" style={`background:${n.ctaBg};color:${n.ctaFg}`} data-where="nav-mobile" aria-label={n.cta.t}>{n.cta.t.replace('Start free trial', 'Free trial').replace('Get early access', 'Early access').replace('Get notified', 'Notify me')}</a>
+        <a href={n.cta.href} {...(n.cta.href.startsWith(APP_URL) ? { target: '_blank', rel: 'noopener' } : {})} class="rh-mob rh-btn rh-mcta" style={`background:${n.ctaBg};color:${n.ctaFg}`} data-where="nav-mobile">{n.cta.t.replace('Start free trial', 'Free trial').replace('Get early access', 'Early access').replace('Get notified', 'Notify me')}</a>
         <button type="button" class="rh-mob rh-link rh-burger" data-toggle={`${id}-sheet`} aria-expanded="false" aria-controls={`${id}-sheet`} aria-label="Menu">
           <Icon d="M4 7h16M4 12h16M4 17h16" size={24} class="b-open" /><Icon d="M6 6l12 12M18 6 6 18" size={24} class="b-close" />
         </button>

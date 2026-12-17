@@ -23,7 +23,7 @@ export function BusinessForm({ copy, domain, vertical: initial, signedIn, choose
   // It is preselected only when the person already chose it on the first screen (carried in the link).
   const [vertical, setVertical] = useState<'cars' | 'events' | null>(initial);
   const countries = vertical === 'cars' ? SIGNUP_COUNTRIES.filter((c) => CAR_COUNTRIES.includes(c.code)) : SIGNUP_COUNTRIES;
-  const [v, setV] = useState({ businessName: '', ownerName: signedIn.name.includes('@') || /^[a-z0-9._-]+$/.test(signedIn.name) ? '' : signedIn.name, phone: '', country: initial === 'cars' ? 'AE' : 'US', slug: '', city: '' });
+  const [v, setV] = useState({ businessName: '', ownerName: signedIn.name.includes('@') || /^[a-z0-9._-]+$/.test(signedIn.name) ? '' : signedIn.name, phone: '', country: 'US', slug: '', city: '' });
   const pickVertical = (next: 'cars' | 'events') => {
     setVertical(next);
     setErrors(({ rents: _r, ...rest }) => rest);

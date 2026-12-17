@@ -7,7 +7,7 @@ export function AuthHero({ vertical, lang }: { vertical: 'cars' | 'events'; lang
     return (
       <>
         <HeroTitle>{ar ? 'أدِر شركة تأجير السيارات من مكان واحد.' : 'Run your car rental business in one place.'}</HeroTitle>
-        <HeroSub>{ar ? 'الحجوزات، التأمينات، العقود والاستلام والتسليم، بالدرهم والريال.' : 'Bookings, deposits, agreements, hand-over and return. Built for the UAE, Qatar and Oman.'}</HeroSub>
+        <HeroSub>{ar ? 'الحجوزات والتأمينات والعقود والاستلام والتسليم.' : 'Bookings, deposits, agreements, pickup and return for car and vehicle rental businesses.'}</HeroSub>
         <FleetIllustration />
       </>
     );
@@ -21,18 +21,18 @@ export function AuthHero({ vertical, lang }: { vertical: 'cars' | 'events'; lang
   );
 }
 
-/** Sample fleet week: cars with bookings in AED (illustration only). */
+/** Sample fleet week: cars with their bookings (illustration only). */
 export function FleetIllustration() {
   const rows = [
-    { name: 'Nissan Sunny', meta: 'Economy · D 48213', bars: [{ id: 'R-MAR-00412', l: 4, w: 38, tone: 'accent' }, { id: 'R-MAR-00431', l: 55, w: 30, tone: 'accent' }] },
-    { name: 'Toyota Camry', meta: 'Mid-size · K 10377', bars: [{ id: 'R-MAR-00419', l: 22, w: 46, tone: 'volt' }] },
-    { name: 'Nissan Patrol', meta: 'SUV · J 90215', bars: [{ id: 'R-MAR-00428', l: 60, w: 34, tone: 'light' }] },
+    { name: 'Nissan Versa', meta: 'Economy · RHT 4821', bars: [{ id: 'R-AUS-00412', l: 4, w: 38, tone: 'accent' }, { id: 'R-AUS-00431', l: 55, w: 30, tone: 'accent' }] },
+    { name: 'Toyota Camry', meta: 'Mid-size · KLP 1037', bars: [{ id: 'R-AUS-00419', l: 22, w: 46, tone: 'volt' }] },
+    { name: 'Chevrolet Tahoe', meta: 'SUV · JTX 9021', bars: [{ id: 'R-AUS-00428', l: 60, w: 34, tone: 'light' }] },
   ];
   return (
     <figure className="anim-rise mt-14 max-w-[640px] rounded-[20px] border border-white/10 bg-white/[0.03] p-6 backdrop-blur-sm" style={{ ['--d' as string]: '240ms' }} aria-label="Illustration of a car rental fleet calendar">
       <div className="mb-4 flex items-center justify-between text-sm">
-        <span className="font-semibold">This week · Dubai Marina</span>
-        <span className="mono text-[13px] text-[#A3ABB9]">AED 18,450 booked</span>
+        <span className="font-semibold">This week · Austin</span>
+        <span className="mono text-[13px] text-[#A3ABB9]">$4,980 booked</span>
       </div>
       <div className="mono ms-[30%] grid grid-cols-7 pb-2 text-[11px] text-[#7D8594]">{['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'].map((d) => <span key={d}>{d}</span>)}</div>
       {rows.map((r) => (

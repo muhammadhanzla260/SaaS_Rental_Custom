@@ -1,5 +1,5 @@
 import Link from 'next/link';
-import { listOnCall, listProperties, listWorkOrders, pendingApprovals, repairQueue, teamMembers, WO_CATEGORIES, WO_CATEGORY_LABELS, WO_PRIORITIES } from '@rental/property/server';
+import { listOnCall, listWorkOrders, pendingApprovalsPage, propertyChoices, repairQueue, teamMembers, WO_CATEGORIES, WO_CATEGORY_LABELS, WO_PRIORITIES } from '@rental/property/server';
 import { Card, CardHeader, EmptyState, PageTitle, Pill } from '@rental/ui';
 import { createWorkOrderAction, recordOwnerApprovalAction, staffApprovalAction } from '@/server/actions/property';
 import { acknowledgeAction, addOnCallAction, removeOnCallAction } from '@/server/actions/operations';
@@ -8,16 +8,17 @@ import { pageContext } from '@/server/guards';
 import { ActionForm } from '../action-form';
 import { Panel } from '../panel';
 import { APPROVAL, PRIORITY, STATUS } from '../maintenance-labels';
-import { Choose, Page, Table, Text, today, usd } from '../ui';
+import { Choose, Page, Pager, Table, Text, today, usd } from '../ui';
 
 export const metadata = { title: 'Maintenance' };
 
 
-export default async function MaintenancePage({ params, searchParams }: { params: Promise<{ tenant: string }>; searchParams: Promise<{ show?: string }> }) {
+export default async function MaintenancePage({ params, searchParams }: { params: Promise<{ tenant: string }>; searchParams: Promise<{ show?: string; approvals?: string }> }) {
   const { tenant: slug } = await params;
-  const all = (await searchParams).show === 'all';
+  const sp = await searchParams;
+  const all = sp.show === 'all';
   const ctx = await pageContext(slug, 'property.view');
-  const [jobs, approvals, properties, queue, shifts, team] = await Promise.all([listWorkOrders(db, ctx.tenant.id, { open: !all }), pendingApprovals(db, ctx.tenant.id), listProperties(db, ctx.tenant.id),
+  const [jobs, approvals, properties, queue, shifts, team] = await Promise.all([listWorkOrders(db, ctx.tenant.id, { open: !all }), pendingApprovalsPage(db, ctx.tenant.id, { page: Number(sp.approvals) }), propertyChoices(db, ctx.tenant.id),
     repairQueue(db, ctx.tenant.id), listOnCall(db, ctx.tenant.id), teamMembers(db, ctx.tenant.id)]);
   const manage = ctx.can('property.manage');
   const approve = ctx.can('property.approve');
@@ -88,11 +89,11 @@ export default async function MaintenancePage({ params, searchParams }: { params
         </Card>
       </div>
 
-      {approvals.length > 0 && (
+      {approvals.total > 0 && (
         <Card className="p-5" data-testid="approvals">
-          <CardHeader title="Waiting for approval" sub="Owner approvals usually come from the owner portal. If the owner tells you by phone or email, record it here." />
+          <CardHeader title={`Waiting for approval (${approvals.total})`} sub="Owner approvals usually come from the owner portal. If the owner tells you by phone or email, record it here." />
           <div className="mt-3 flex flex-col divide-y divide-subtle">
-            {approvals.map((a) => (
+            {approvals.rows.map((a) => (
               <div key={a.id} className="flex flex-wrap items-center justify-between gap-3 py-3" data-testid="approval">
                 <div className="min-w-0">
                   <p className="font-semibold">{a.what} · {usd(a.amount)}</p>
@@ -117,6 +118,7 @@ export default async function MaintenancePage({ params, searchParams }: { params
               </div>
             ))}
           </div>
+          {approvals.pages > 1 && <Pager base={base} param="approvals" page={approvals.page} pages={approvals.pages} total={approvals.total} size={approvals.size} query={{ show: all ? 'all' : undefined }} testId="approvals-pager" />}
         </Card>
       )}
 

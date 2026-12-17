@@ -1,14 +1,14 @@
 'use server';
 import { headers } from 'next/headers';
 import { z } from 'zod';
-import { PASSWORD_MIN } from '@rental/kernel';
+import { PASSWORD_MIN, RESERVED_SLUGS, SLUG_RE } from '@rental/kernel';
 import { insertWorkspace, isSlugAvailable, OrgError } from '@rental/platform';
 import type { AuthActionResult } from '@rental/auth/ui';
 import { signup } from '../auth';
 import { clientIp, clientKey, forgetNoAccess, getSession } from '../context';
 import { db } from '../db';
 import { landingFor } from '../landing';
-import { COUNTRIES } from '../../lib/countries';
+import { SIGNUP_COUNTRIES } from '../../lib/countries';
 
 const fieldErrors = (e: z.ZodError) => Object.fromEntries(e.issues.map((i) => [i.path.join('.'), i.message]));
 const invalid = (e: z.ZodError) => ({ ok: false as const, error: 'Some fields need attention.', fieldErrors: fieldErrors(e) });
@@ -46,8 +46,9 @@ export async function landingAction(next?: string | null): Promise<string> {
 
 const workspaceSchema = z.object({
   name: z.string().trim().min(2, 'Enter your business name.').max(80),
-  slug: z.string().trim().toLowerCase().regex(/^[a-z0-9](?:[a-z0-9-]{1,38}[a-z0-9])$/, 'Use 3 to 40 lowercase letters, numbers or dashes.'),
-  country: z.enum(COUNTRIES.map((c) => c.code) as [string, ...string[]], { error: 'Choose your country.' }),
+  // The same rule as the proxy: a reserved word (terms, owner, sign…) would open a page of the app, not the workspace.
+  slug: z.string().trim().toLowerCase().regex(SLUG_RE, 'Use 3 to 40 lowercase letters, numbers or dashes.').refine((s) => !RESERVED_SLUGS.has(s), 'This address is reserved. Pick another one.'),
+  country: z.enum(SIGNUP_COUNTRIES.map((c) => c.code) as [string, ...string[]], { error: 'Rent Hatch Property is open to businesses in the United States for now.' }),
   timezone: z.string().min(1).max(64).refine((tz) => { try { new Intl.DateTimeFormat('en', { timeZone: tz }); return true; } catch { return false; } }, 'Unknown time zone.'),
 });
 
@@ -59,7 +60,7 @@ export async function createWorkspaceAction(input: unknown): Promise<AuthActionR
   if (!parsed.success) return invalid(parsed.error);
   const v = parsed.data;
   if (!(await isSlugAvailable(db, v.slug))) return { ok: false, error: 'That workspace URL is already taken.', fieldErrors: { slug: 'That workspace URL is already taken.' } };
-  const c = COUNTRIES.find((x) => x.code === v.country)!;
+  const c = SIGNUP_COUNTRIES.find((x) => x.code === v.country)!;
   try {
     const t = await insertWorkspace(db, { userId: session.user.id, ip: await clientIp() }, {
       slug: v.slug, name: v.name, country: c.code, timezone: v.timezone, currency: c.currency, locale: c.locale, settings: {}, verticals: ['property'],

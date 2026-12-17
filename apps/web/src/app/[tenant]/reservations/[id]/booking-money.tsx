@@ -27,7 +27,7 @@ const STATUS: Record<string, { label: string; tone: 'success' | 'warning' | 'dan
   succeeded: { label: 'Paid', tone: 'success' }, voided: { label: 'Released', tone: 'neutral' }, refunded: { label: 'Refunded', tone: 'neutral' },
   partially_refunded: { label: 'Part refunded', tone: 'warning' }, failed: { label: 'Failed', tone: 'danger' },
 };
-const DOC: Record<MoneyDocument['kind'], string> = { tax_invoice: 'Tax invoice', credit_note: 'Credit note', receipt: 'Receipt' };
+const DOC: Record<MoneyDocument['kind'], string> = { tax_invoice: 'Invoice', credit_note: 'Credit note', receipt: 'Receipt' };
 const STRATEGY: Record<string, string> = { card_hold: 'held on the card', charge_refund: 'charged, then refunded after return', surcharge: 'not taken (surcharge instead)', none: 'not taken' };
 
 /** Test mode: the gateway's test cards. Real card entry uses the gateway's hosted fields once it is connected. */

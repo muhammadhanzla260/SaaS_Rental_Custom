@@ -8,10 +8,10 @@ import { INTEGRATIONS } from '~/data/integrations';
 const CATS = ['All', 'Payments', 'Email', 'Messaging', 'Accounting', 'Coming'];
 const ORBIT = ['Stripe', 'Gmail', 'Outlook', 'SMS', 'Mapbox', 'CSV', 'QuickBooks · soon', 'Zapier · soon'];
 const slug = (s: string) => s.toLowerCase().replace(/[^a-z0-9]+/g, '-');
-const where = (v: string) => (v === 'Both' ? 'Events & cars' : v === 'Cars' ? 'Car rental' : 'Event rental');
+const where = (v: string) => (v === 'Both' ? 'Event rental' : v === 'Cars' ? 'Car rental' : 'Event rental');
 ---
-<Page title="Integrations" description="Rent Hatch works with Stripe, your own mail server (Google Workspace, Microsoft 365, Zoho or any SMTP), SMS, Mapbox and CSV, with accounting and Zapier on the way." vertical="auto" nav="dark" active="product">
-  <PageHero eyebrow="Integrations" lede="Your Stripe account, your mail server, your phone number. Money and messages stay yours.">
+<Page title="Integrations" description="Rent Hatch works with Stripe, Zelle, Venmo and Cash App, your own email (Google Workspace, Microsoft 365, Zoho and others), text messages, Mapbox and CSV, with accounting and Zapier on the way." vertical="auto" nav="dark" active="product">
+  <PageHero eyebrow="Integrations" lede="Your Stripe account, your email address, your phone number. Money and messages stay yours.">
     Works with the tools <span class="v">you already pay for.</span>
     <div slot="art" class="orbit">
       <span class="hub"><Logo size={92} /></span>
@@ -49,7 +49,7 @@ const where = (v: string) => (v === 'Both' ? 'Events & cars' : v === 'Cars' ? 'C
         <span class:list={['st', { live: x.status === 'Live' }]} style="align-self:flex-start">{x.status} · {where(x.vertical)}</span>
         <p style="margin:0;font-size:16px;line-height:1.6;color:#353C48">{x.long}</p>
         <strong>How to connect</strong>
-        <ol class="steps">{(x.status === 'Live' ? ['Open Settings → Integrations', `Choose ${x.name} and enter your details`, 'Send a test and save'] : ['Ask us for this integration', 'We email you when it is ready', 'Connect it in one click']).map((s) => <li>{s}</li>)}</ol>
+        <ol class="steps">{(x.status === 'Live' ? x.name.startsWith('Zelle') ? ['Open the order and choose Payment', 'Pick Zelle, Venmo or Cash App', 'Enter the amount and save'] : ['Open Settings → Integrations', `Choose ${x.name} and enter your details`, 'Send a test and save'] : ['Ask us for this integration', 'We email you when it is ready', 'Connect it in one click']).map((s) => <li>{s}</li>)}</ol>
         {x.status === 'Live' ? <a href="/help" class="btn btn-ink">Read the setup guides</a> : <a href="/contact?topic=partners" class="btn btn-ink">Ask for {x.name}</a>}
       </div>
     </dialog>

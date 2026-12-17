@@ -86,7 +86,7 @@ export const DEFAULT_CARS_PRICING: SiteVPricing = {
   headline: 'Car rental pricing arrives with car rental.',
   intro: 'Car and vehicle rental is coming soon. Get notified and you will see the plans first.',
   plans: [
-    vp('start', 'Start', 'Small fleets', '/vehicle/mo', '', ['Fleet calendar', 'Licence and ID checks', 'Pickup and return inspections', 'Deposit holds'], P(5), P(6)),
+    vp('start', 'Start', 'Small fleets', '/vehicle/mo', '', ['Fleet calendar', 'License and ID checks', 'Pickup and return inspections', 'Deposit holds'], P(5), P(6)),
     vp('fleet', 'Fleet', 'Growing fleets with several locations', '/vehicle/mo', '', ['Everything in Start', 'Mileage, fuel and extras charged at return', 'Maintenance by mileage', 'Several locations'], P(4), P(5), true),
     vp('enterprise', 'Enterprise', 'Large fleets and franchises', '/vehicle/mo', 'Priced on a call', ['Everything in Fleet', 'Single sign-on', 'Custom integrations', 'Named support contact'], P(3), P(3), false, true),
   ],
@@ -182,6 +182,10 @@ export const usd = (n: number) => `$${Number.isInteger(n) ? n : n.toFixed(2)}`;
 export const sitePlan = (c: SitePricing, id: SitePlanId) => c.plans.find((p) => p.id === id)!;
 export const siteAddon = (c: SitePricing, id: SiteAddonId) => c.addons.find((a) => a.id === id)!;
 const UNIT = { mo: '/mo', user: '/user/mo', location: '/location/mo' } as const;
+/** Plans where paying yearly costs more than paying monthly: the page would contradict its own "pay yearly and save". */
+export const yearlyDearer = (plans: { name: string; y: SitePrice; m: SitePrice }[]) => plans.filter((p) => p.y.pay > p.m.pay).map((p) => p.name);
+/** Every event plan with a fixed price is cheaper yearly: only then does the site say so. */
+export const yearlySaves = (c: SitePricing) => c.plans.filter((p) => !p.from).every((p) => p.y.pay < p.m.pay);
 /** "$19/mo", "$9/user/mo". */
 export const addonPrice = (a: SiteAddon, cycle: SiteCycle) => `${usd(a[cycle].pay)}${UNIT[a.unit]}`;
 

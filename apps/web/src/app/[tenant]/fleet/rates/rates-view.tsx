@@ -50,7 +50,7 @@ export function RatesView({
 
   return (
     <main id="main" className="mx-auto flex w-full max-w-[1100px] flex-col gap-6 px-[var(--gutter)] py-6">
-      <PageTitle title="Rates & extras" sub="One rate plan per class: the quote always takes the cheapest mix of monthly, weekly and daily blocks. Prices follow the workspace’s VAT setting." />
+      <PageTitle title="Rates & extras" sub="One rate plan per class: the quote always takes the cheapest mix of monthly, weekly and daily blocks. Prices follow the workspace’s tax setting." />
 
       <Card className="overflow-hidden">
         <div className="p-5 pb-3"><CardHeader title="Rate plans" /></div>

@@ -177,7 +177,7 @@ export function TestBench({ slug, timezone, classes, locations, extras, protecti
                     ))}
                   </tbody>
                   <tfoot>
-                    <tr><td className="pt-2 text-fg-2">VAT {result.taxInclusive ? '(included)' : ''}</td><td className="mono pt-2 text-end text-fg-2">{result.tax}</td></tr>
+                    <tr><td className="pt-2 text-fg-2">Tax {result.taxInclusive ? '(included)' : ''}</td><td className="mono pt-2 text-end text-fg-2">{result.tax}</td></tr>
                     <tr><td className="pt-1 text-base font-semibold text-fg">Total</td><td className="mono pt-1 text-end text-base font-semibold text-fg" data-testid="bench-total">{result.total}</td></tr>
                     <tr><td className="pt-1 text-fg-2">Deposit (held, not charged)</td><td className="mono pt-1 text-end text-fg-2">{result.deposit}</td></tr>
                   </tfoot>

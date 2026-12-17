@@ -33,7 +33,10 @@ function ctx(tenantId: string, f: ReportFilters) {
     where: sql`o.tenant_id = ${tenantId}::uuid ${f.locationId ? sql`and o.location_id = ${f.locationId}::uuid` : sql``}`,
     local,
     event: local(sql`o.event_starts_at`),
-    inPeriod: (col: SQL) => sql`${local(col)} between ${f.from}::date and ${f.to}::date`,
+    // The exact test is the local date. The plain range before it, a day wider on each side than any time zone can
+    // shift, is what lets Postgres use an index on the column (QA AC-06).
+    inPeriod: (col: SQL) => sql`(${col} >= (${f.from}::date - 1)::timestamp at time zone 'UTC' and ${col} < (${f.to}::date + 2)::timestamp at time zone 'UTC'
+      and ${local(col)} between ${f.from}::date and ${f.to}::date)`,
     confirmed: sql`o.status in ('booked','completed')`,
   };
 }

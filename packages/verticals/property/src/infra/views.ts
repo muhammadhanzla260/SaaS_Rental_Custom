@@ -46,8 +46,7 @@ export function listMoneyProblems(db: Db, tenantId: string): Promise<MoneyProble
 
 export type PropertyRow = { id: string; code: string; name: string; line1: string; city: string; owners: { name: string; shareBp: number }[]; tenant: string | null; managementBp: number; feeMode: 'percent' | 'flat' | 'flat_plus_percent' | 'greater_of'; feeFlat: number; reserve: number; leaseId: string | null };
 
-export function listProperties(db: Db, tenantId: string) {
-  return run(db, tenantId, (tx) => rows<PropertyRow>(tx, sql`
+const PROPERTY_SELECT = sql`
     select p.id, p.code, p.name, p.line1, p.city,
       coalesce((select json_agg(json_build_object('name', c.display_name, 'shareBp', s.share_bp)) from property.ownership_sets o
         join property.ownership_shares s on s.ownership_set_id = o.id and s.tenant_id = o.tenant_id
@@ -60,7 +59,15 @@ export function listProperties(db: Db, tenantId: string) {
       (select id from property.leases l where l.property_id = p.id and l.status = 'active' limit 1) as "leaseId",
       (select c.display_name from property.leases l join public.customers c on c.id = l.tenant_party_id and c.tenant_id = l.tenant_id
         where l.property_id = p.id and l.status = 'active' limit 1) as tenant
-    from property.properties p order by p.code limit 500`));
+    from property.properties p`;
+
+export function listProperties(db: Db, tenantId: string) {
+  return run(db, tenantId, (tx) => rows<PropertyRow>(tx, sql`${PROPERTY_SELECT} order by p.code limit 500`));
+}
+
+/** Every home for a pick list: names only, so it stays quick with many homes (QA AC-07). */
+export function propertyChoices(db: Db, tenantId: string): Promise<{ id: string; name: string }[]> {
+  return run(db, tenantId, (tx) => rows<{ id: string; name: string }>(tx, sql`select id, name from property.properties order by code limit 5000`));
 }
 
 export type LeaseRow = { tenantPartyId: string; id: string; number: string; property: string; tenant: string; rent: number; owed: number; credit: number; startsOn: string; endsOn: string | null };
@@ -79,6 +86,17 @@ function paging(o: PageOpts, fallback: number) {
 }
 const paged = <T>(rows: T[], total: number, p: ReturnType<typeof paging>): Paged<T> =>
   ({ rows, total, page: p.page, pages: Math.max(Math.ceil(total / p.size), 1), q: p.q });
+
+/** Homes a page at a time, searchable by name, code, street or city (QA AC-07). */
+export function listPropertiesPage(db: Db, tenantId: string, opts: PageOpts = {}): Promise<Paged<PropertyRow>> {
+  const p = paging(opts, 24);
+  return run(db, tenantId, async (tx) => {
+    const where = sql`(${p.q} = '' or p.name ilike ${p.like} or p.code::text ilike ${p.like} or p.line1 ilike ${p.like} or p.city ilike ${p.like})`;
+    const [n] = await rows<{ n: number }>(tx, sql`select count(*)::int as n from property.properties p where ${where}`);
+    const r = await rows<PropertyRow>(tx, sql`${PROPERTY_SELECT} where ${where} order by p.code limit ${p.size} offset ${p.offset}`);
+    return paged(r, n!.n, p);
+  });
+}
 
 /** Active leases with what each tenant owes, a page at a time, searchable by tenant, property or lease number. */
 export function listLeases(db: Db, tenantId: string, opts: PageOpts = {}): Promise<Paged<LeaseRow>> {

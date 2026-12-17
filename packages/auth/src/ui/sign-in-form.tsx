@@ -163,7 +163,7 @@ export function SignInForm({ copy, next, email: initialEmail, linkError, expired
             <>
               <p className="mt-8 text-[15px] text-fg">
                 {copy.newBusiness}{' '}
-                <Link href={`/register${query ? `?${query}` : ''}`} className="inline-block py-2 font-semibold text-accent-text underline underline-offset-2">
+                <Link href={`/register${query ? `?${query}` : ''}`} className="inline-flex min-h-11 items-center font-semibold text-accent-text underline underline-offset-2">
                   {copy.startTrial}
                 </Link>
               </p>

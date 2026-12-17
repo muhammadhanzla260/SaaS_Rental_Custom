@@ -14,7 +14,7 @@
     "@astrojs/react": "7.1.10",
     "@astrojs/sitemap": "3.7.4",
     "@rental/core": "workspace:*",
-    "astro": "7.4.5",
+    "astro": "7.4.7",
     "react": "19.3.0",
     "react-dom": "19.3.0"
   },

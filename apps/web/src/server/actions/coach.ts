@@ -202,7 +202,7 @@ const collectInput = z.object({
   amount: dollarsField({ required: 'Enter the amount you collected.', max: 1_000_000, maxMessage: 'That amount is too large. Check it.' }),
   reference: z.string().trim().max(80).optional(),
   /** One per Collect form: a retry of the same tap returns the first payment; a new tap records a new one (QA AM-D4). */
-  requestKey: z.uuid().optional(),
+  requestKey: z.uuid('Refresh the page and try again.'),
 });
 
 /**

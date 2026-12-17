@@ -1,7 +1,7 @@
 import { notFound } from 'next/navigation';
 import { withTenant } from '@rental/db';
 import { getIssuedDocument, OrgError, verifyDocument } from '@rental/platform';
-import { type Corners, format, money, percentLabel, themeCss } from '@rental/kernel';
+import { type Corners, format, money, percentLabel, taxWords, themeCss, type TaxWords } from '@rental/kernel';
 import { PrintShell } from '@/components/money/print-shell';
 import { fileUrl } from '@/lib/urls';
 import { db } from '@/server/db';
@@ -12,31 +12,34 @@ export const metadata = { title: 'Document', robots: { index: false, follow: fal
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
-/** English and Arabic side by side (UAE, Qatar and Oman tax documents). */
-const TITLE = {
-  tax_invoice: { en: 'Tax invoice', ar: 'فاتورة ضريبية' },
-  credit_note: { en: 'Tax credit note', ar: 'إشعار دائن ضريبي' },
+/** English and Arabic side by side for the UAE, Qatar and Oman; English only, in the country's own tax words, elsewhere. */
+const titles = (w: TaxWords) => ({
+  tax_invoice: { en: w.arabic ? 'Tax invoice' : 'Invoice', ar: 'فاتورة ضريبية' },
+  credit_note: { en: w.arabic ? 'Tax credit note' : 'Credit note', ar: 'إشعار دائن ضريبي' },
   receipt: { en: 'Payment receipt', ar: 'إيصال دفع' },
-} as const;
-const L = {
+});
+const labels = (w: TaxWords) => ({
   number: { en: 'Number', ar: 'الرقم' },
   date: { en: 'Date of issue', ar: 'تاريخ الإصدار' },
   seller: { en: 'From', ar: 'من' },
   buyer: { en: 'Bill to', ar: 'إلى' },
-  trn: { en: 'TRN', ar: 'الرقم الضريبي' },
+  trn: { en: w.taxId, ar: 'الرقم الضريبي' },
   item: { en: 'Description', ar: 'الوصف' },
   qty: { en: 'Qty', ar: 'الكمية' },
   net: { en: 'Net', ar: 'المبلغ الصافي' },
-  vat: { en: 'VAT', ar: 'ضريبة القيمة المضافة' },
+  vat: { en: w.tax, ar: 'ضريبة القيمة المضافة' },
   gross: { en: 'Total', ar: 'الإجمالي' },
-  totalNet: { en: 'Total excluding VAT', ar: 'الإجمالي غير شامل الضريبة' },
-  totalVat: { en: 'VAT', ar: 'ضريبة القيمة المضافة' },
-  total: { en: 'Total including VAT', ar: 'الإجمالي شامل الضريبة' },
+  totalNet: { en: `Total excluding ${taxInText(w)}`, ar: 'الإجمالي غير شامل الضريبة' },
+  totalVat: { en: w.tax, ar: 'ضريبة القيمة المضافة' },
+  total: { en: `Total including ${taxInText(w)}`, ar: 'الإجمالي شامل الضريبة' },
   received: { en: 'Amount received', ar: 'المبلغ المستلم' },
   corrects: { en: 'Corrects invoice', ar: 'تصحيح للفاتورة' },
-} as const;
+});
+/** "Sales tax" in the middle of a sentence is lower case; "VAT" stays as it is. */
+const taxInText = (w: TaxWords) => (/^[A-Z][a-z]/.test(w.tax) ? w.tax.toLowerCase() : w.tax);
 
-function Both({ k, className = '' }: { k: { en: string; ar: string }; className?: string }) {
+function Label({ k, arabic, className = '' }: { k: { en: string; ar: string }; arabic: boolean; className?: string }) {
+  if (!arabic) return <span className={className}>{k.en}</span>;
   return (
     <span className={className}>
       {k.en} <span className="text-fg-3"> · </span><span lang="ar" dir="rtl" className="text-fg-3">{k.ar}</span>
@@ -53,7 +56,9 @@ export default async function IssuedDocumentPage({ params }: { params: Promise<{
   if (!d) notFound();
   const corrects = d.correctsId ? await withTenant(db, ctx.tenant.id, (tx) => getIssuedDocument(tx, d.correctsId!), { verticals: 'all' }).catch(() => null) : null;
   const fm = (n: number) => format(money(n, d.currency), ctx.tenant.locale);
-  const t = TITLE[d.kind];
+  const w = taxWords(ctx.tenant.country);
+  const L = labels(w);
+  const t = titles(w)[d.kind];
   const intact = verifyDocument(d);
   const logo = fileUrl(ctx.tenant.id, ctx.tenant.logoFileId);
   const issued = d.issuedAt.toLocaleString(ctx.tenant.locale, { timeZone: ctx.tenant.timezone, day: 'numeric', month: 'short', year: 'numeric', hour: 'numeric', minute: '2-digit' });
@@ -70,38 +75,38 @@ export default async function IssuedDocumentPage({ params }: { params: Promise<{
               <div>
                 <p className="text-[16px] font-bold">{d.seller.legalName || d.seller.name}</p>
                 {d.seller.address && <p className="text-fg-2">{d.seller.address}</p>}
-                {d.seller.taxId && <p className="text-fg-2"><Both k={L.trn} />: <span className="mono">{d.seller.taxId}</span></p>}
+                {d.seller.taxId && <p className="text-fg-2"><Label arabic={w.arabic} k={L.trn} />: <span className="mono">{d.seller.taxId}</span></p>}
               </div>
             </div>
             <div className="text-end">
               <h1 className="text-[22px] font-bold">{t.en}</h1>
-              <p lang="ar" dir="rtl" className="text-[18px] font-semibold text-fg-2">{t.ar}</p>
+              {w.arabic && <p lang="ar" dir="rtl" className="text-[18px] font-semibold text-fg-2">{t.ar}</p>}
             </div>
           </header>
 
           <section className="grid gap-4 sm:grid-cols-2">
             <div>
-              <p className="text-[11px] font-bold uppercase tracking-[0.12em] text-fg-3"><Both k={L.buyer} /></p>
+              <p className="text-[11px] font-bold uppercase tracking-[0.12em] text-fg-3"><Label arabic={w.arabic} k={L.buyer} /></p>
               <p className="font-semibold">{d.buyer.legalName || d.buyer.name}</p>
-              {d.buyer.taxId && <p className="text-fg-2"><Both k={L.trn} />: <span className="mono">{d.buyer.taxId}</span></p>}
+              {d.buyer.taxId && <p className="text-fg-2"><Label arabic={w.arabic} k={L.trn} />: <span className="mono">{d.buyer.taxId}</span></p>}
               {d.buyer.email && <p className="text-fg-2">{d.buyer.email}</p>}
               {d.buyer.phone && <p className="text-fg-2">{d.buyer.phone}</p>}
             </div>
             <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1 sm:justify-self-end">
-              <dt className="text-fg-3"><Both k={L.number} /></dt><dd className="mono font-semibold">{d.number}</dd>
-              <dt className="text-fg-3"><Both k={L.date} /></dt><dd>{issued}</dd>
-              {corrects && (<><dt className="text-fg-3"><Both k={L.corrects} /></dt><dd className="mono">{corrects.number}</dd></>)}
+              <dt className="text-fg-3"><Label arabic={w.arabic} k={L.number} /></dt><dd className="mono font-semibold">{d.number}</dd>
+              <dt className="text-fg-3"><Label arabic={w.arabic} k={L.date} /></dt><dd>{issued}</dd>
+              {corrects && (<><dt className="text-fg-3"><Label arabic={w.arabic} k={L.corrects} /></dt><dd className="mono">{corrects.number}</dd></>)}
             </dl>
           </section>
 
           <table className="w-full text-[13px]">
             <thead>
               <tr className="border-b border-strong text-[11px] uppercase tracking-wide text-fg-3">
-                <th className="py-2 text-start font-semibold"><Both k={L.item} /></th>
-                {!isReceipt && <th className="py-2 text-end font-semibold"><Both k={L.qty} /></th>}
-                {!isReceipt && <th className="py-2 text-end font-semibold"><Both k={L.net} /></th>}
-                {!isReceipt && <th className="py-2 text-end font-semibold"><Both k={L.vat} /></th>}
-                <th className="py-2 text-end font-semibold"><Both k={L.gross} /></th>
+                <th className="py-2 text-start font-semibold"><Label arabic={w.arabic} k={L.item} /></th>
+                {!isReceipt && <th className="py-2 text-end font-semibold"><Label arabic={w.arabic} k={L.qty} /></th>}
+                {!isReceipt && <th className="py-2 text-end font-semibold"><Label arabic={w.arabic} k={L.net} /></th>}
+                {!isReceipt && <th className="py-2 text-end font-semibold"><Label arabic={w.arabic} k={L.vat} /></th>}
+                <th className="py-2 text-end font-semibold"><Label arabic={w.arabic} k={L.gross} /></th>
               </tr>
             </thead>
             <tbody>
@@ -120,16 +125,16 @@ export default async function IssuedDocumentPage({ params }: { params: Promise<{
           <dl className="ms-auto grid w-full max-w-[360px] grid-cols-[1fr_auto] gap-x-6 gap-y-1">
             {!isReceipt && (
               <>
-                <dt className="text-fg-2"><Both k={L.totalNet} /></dt><dd className="mono text-end">{fm(d.net)}</dd>
-                <dt className="text-fg-2"><Both k={L.totalVat} /> {percentLabel(d.taxRateBp)}</dt><dd className="mono text-end">{fm(d.tax)}</dd>
+                <dt className="text-fg-2"><Label arabic={w.arabic} k={L.totalNet} /></dt><dd className="mono text-end">{fm(d.net)}</dd>
+                <dt className="text-fg-2"><Label arabic={w.arabic} k={L.totalVat} /> {percentLabel(d.taxRateBp)}</dt><dd className="mono text-end">{fm(d.tax)}</dd>
               </>
             )}
-            <dt className="border-t border-strong pt-2 font-bold"><Both k={isReceipt ? L.received : L.total} /></dt>
+            <dt className="border-t border-strong pt-2 font-bold"><Label arabic={w.arabic} k={isReceipt ? L.received : L.total} /></dt>
             <dd className="mono border-t border-strong pt-2 text-end text-[16px] font-bold" data-testid="doc-total">{d.kind === 'credit_note' ? '−' : ''}{fm(d.gross)}</dd>
           </dl>
 
           <footer className="border-t border-subtle pt-3 text-[11px] text-fg-3">
-            {d.currency} · {d.pricesIncludeTax ? 'Prices include VAT' : 'VAT added to prices'} · Fingerprint <span className="mono">{d.contentHash.slice(0, 16)}</span>
+            {d.currency} · {d.pricesIncludeTax ? `Prices include ${taxInText(w)}` : `${w.tax} added to prices`} · Fingerprint <span className="mono">{d.contentHash.slice(0, 16)}</span>
             {intact ? ' · unchanged since issue' : ' · WARNING: this document does not match its fingerprint'}
           </footer>
         </article>

@@ -365,9 +365,22 @@ const APPROVAL_SELECT = sql`
   from property.spend_approvals a join property.properties p on p.id = a.property_id and p.tenant_id = a.tenant_id
   left join public.users u on u.id = a.requested_by`;
 
-/** Approvals waiting for a decision. */
+/** Approvals waiting for a decision, oldest first. */
 export function pendingApprovals(db: Db, tenantId: string) {
-  return run(db, tenantId, async (tx) => Array.from(await tx.execute<ApprovalRow>(sql`${APPROVAL_SELECT} where a.status = 'pending' order by a.requested_at`)));
+  return run(db, tenantId, async (tx) => Array.from(await tx.execute<ApprovalRow>(sql`${APPROVAL_SELECT} where a.status = 'pending' order by a.requested_at limit 500`)));
+}
+
+/** One page of them, with how many wait in all: a busy month must not build a page with thousands of forms (QA AC-07). */
+export function pendingApprovalsPage(db: Db, tenantId: string, opts: { page?: number; size?: number } = {}) {
+  const size = Math.min(Math.max(Math.trunc(opts.size ?? 20), 1), 100);
+  return run(db, tenantId, async (tx) => {
+    const [n] = await tx.execute<{ n: number }>(sql`select count(*)::int as n from property.spend_approvals where status = 'pending'`);
+    const pages = Math.max(Math.ceil(n!.n / size), 1);
+    // Deciding the last one on the last page leads to the page before it, not to an empty page.
+    const page = Math.min(Math.max(Math.trunc(Number(opts.page) || 1), 1), pages);
+    const rows = Array.from(await tx.execute<ApprovalRow>(sql`${APPROVAL_SELECT} where a.status = 'pending' order by a.requested_at, a.id limit ${size} offset ${(page - 1) * size}`));
+    return { rows, total: n!.n, page, size, pages };
+  });
 }
 
 // --- the vendor's job link ------------------------------------------------------------------------

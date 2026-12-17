@@ -10,6 +10,7 @@ export * from './theme';
 export * from './safety';
 export * from './roles';
 export * from './phone';
+export * from './tax-words';
 export * from './person';
 export * from './observability';
 export * from './result';

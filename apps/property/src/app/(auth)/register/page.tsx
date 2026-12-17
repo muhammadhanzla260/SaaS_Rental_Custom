@@ -3,7 +3,7 @@ import { authLang } from '@rental/auth/ui/server';
 import { PropertyHero } from '@/components/hero';
 import { getSession } from '@/server/context';
 import { registerStartAction } from '@/server/actions/auth';
-import { COUNTRIES } from '@/lib/countries';
+import { SIGNUP_COUNTRIES } from '@/lib/countries';
 import { WorkspaceForm } from './workspace-form';
 
 export const metadata = { title: 'Start your free trial' };
@@ -16,7 +16,7 @@ export default async function RegisterPage({ searchParams }: { searchParams: Pro
   return (
     <AuthSplit lang={lang} hero={<PropertyHero />}>
       {session?.user.emailVerified ? (
-        <WorkspaceForm countries={COUNTRIES.map((c) => ({ code: c.code, name: c.name }))} email={session.user.email} />
+        <WorkspaceForm countries={SIGNUP_COUNTRIES.map((c) => ({ code: c.code, name: c.name }))} email={session.user.email} />
       ) : (
         <StartForm copy={copy} email={sp.email ?? ''} register={registerStartAction} />
       )}

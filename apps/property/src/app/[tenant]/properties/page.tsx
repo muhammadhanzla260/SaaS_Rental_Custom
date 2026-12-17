@@ -1,12 +1,12 @@
 import Link from 'next/link';
 import { P } from '@rental/property';
-import { customValuesMap, listCustomFields, listProperties, workspaceSettings } from '@rental/property/server';
+import { customValuesMap, listCustomFields, listPropertiesPage, workspaceSettings } from '@rental/property/server';
 import { Card, EmptyState, PageTitle, Pill } from '@rental/ui';
 import { addLeaseAction, addPropertyAction, feeTermsAction, saveCustomValuesAction } from '@/server/actions/property';
 import { db } from '@/server/db';
 import { pageContext } from '@/server/guards';
 import { Panel } from '../panel';
-import { Choose, Page, Text, today, usd, dollars } from '../ui';
+import { Choose, ListSearch, Page, Pager, Text, today, usd, dollars } from '../ui';
 
 const feeText = (p: { feeMode: string; managementBp: number; feeFlat: number }) => {
   const pct = `${p.managementBp / 100}%`;
@@ -16,13 +16,15 @@ const feeText = (p: { feeMode: string; managementBp: number; feeFlat: number }) 
 
 export const metadata = { title: 'Properties' };
 
-export default async function PropertiesPage({ params, searchParams }: { params: Promise<{ tenant: string }>; searchParams: Promise<{ new?: string }> }) {
+export default async function PropertiesPage({ params, searchParams }: { params: Promise<{ tenant: string }>; searchParams: Promise<{ new?: string; q?: string; page?: string }> }) {
   const { tenant: slug } = await params;
-  const openNew = (await searchParams).new === 'property';
+  const sp = await searchParams;
+  const openNew = sp.new === 'property';
   const ctx = await pageContext(slug, 'property.view');
-  const [properties, settings, fields, values] = await Promise.all([listProperties(db, ctx.tenant.id), workspaceSettings(db, ctx.tenant.id), listCustomFields(db, ctx.tenant.id, 'property'), customValuesMap(db, ctx.tenant.id, 'property')]);
+  const [list, settings, fields, values] = await Promise.all([listPropertiesPage(db, ctx.tenant.id, { q: sp.q, page: Number(sp.page) }), workspaceSettings(db, ctx.tenant.id), listCustomFields(db, ctx.tenant.id, 'property'), customValuesMap(db, ctx.tenant.id, 'property')]);
   const live = fields.filter((f) => f.active);
   const base = `/${slug}`;
+  const properties = list.rows;
   const manage = ctx.can('property.manage');
 
   const addProperty = manage && (
@@ -48,8 +50,9 @@ export default async function PropertiesPage({ params, searchParams }: { params:
   return (
     <Page>
       <PageTitle title="Properties" sub="The homes you manage, who owns them and who rents them." actions={addProperty} />
+      {(list.q || list.total > 24) && <ListSearch base={`${base}/properties`} name="q" value={list.q} placeholder="Find a home by name, code, street or city" testId="property-search" />}
       {properties.length === 0 ? (
-        <Card className="p-0"><EmptyState title="No properties yet" sub="Add your first home to start collecting rent." /></Card>
+        <Card className="p-0">{list.q || list.page > 1 ? <EmptyState title="No homes found" sub="Try a shorter search." /> : <EmptyState title="No properties yet" sub="Add your first home to start collecting rent." />}</Card>
       ) : (
         <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
           {properties.map((p) => (
@@ -130,6 +133,7 @@ export default async function PropertiesPage({ params, searchParams }: { params:
           ))}
         </div>
       )}
+      {list.pages > 1 && <Pager base={`${base}/properties`} param="page" page={list.page} pages={list.pages} total={list.total} size={24} query={{ q: list.q || undefined }} testId="properties-pager" />}
     </Page>
   );
 }

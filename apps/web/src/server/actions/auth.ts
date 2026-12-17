@@ -20,8 +20,10 @@ const appUrl = () => (process.env.BETTER_AUTH_URL ?? process.env.APP_URL ?? '').
 
 /** What the business rents out. Required: it decides which app the workspace becomes, so it is never guessed. */
 const RENTS = z.enum(['events', 'cars'], { error: CHOOSE_RENT }).optional()
-  .transform((r) => (carsEnabled() ? r : 'events'))
-  .refine((r) => r !== undefined, { error: CHOOSE_RENT });
+  // With car rental switched off there is only one kind, so the screens do not ask; a sent "cars" is still refused.
+  .transform((r) => r ?? (carsEnabled() ? undefined : ('events' as const)))
+  .refine((r) => r !== undefined, { error: CHOOSE_RENT })
+  .refine((r) => r !== 'cars' || carsEnabled(), { error: 'Car rental is not open for sign-up yet.' });
 
 const startSchema = z.object({
   email: z.email('Enter a valid email, like you@company.com.').transform((e) => e.trim().toLowerCase()),
@@ -59,6 +61,8 @@ export async function resendCodeAction(email: string): Promise<ActionResult> {
   });
 }
 
+const PHONE_EXAMPLE: Record<string, string> = { AE: '+971 50 123 4567', QA: '+974 3312 3456', OM: '+968 9123 4567', GB: '+44 20 7946 0000', CA: '+1 416 555 0100' };
+
 /** The first branch of a new car business (the owner adds the street later in Settings › Locations). */
 const MAIN_CITY: Record<string, { name: string; code: string; tz: string }> = {
   AE: { name: 'Dubai', code: 'DXB', tz: 'Asia/Dubai' },
@@ -94,7 +98,7 @@ export async function registerBusinessAction(input: unknown): Promise<ActionResu
     let phone: string | null = null;
     if (v.phone) {
       phone = normalizePhone(v.phone, v.country);
-      if (!phone) return { ok: false, error: 'Check the phone number.', fieldErrors: { phone: 'Enter a phone number, like +971 50 123 4567.' } };
+      if (!phone) return { ok: false, error: 'Check the phone number.', fieldErrors: { phone: `Enter a phone number, like ${PHONE_EXAMPLE[v.country] ?? '+1 512 555 0100'}.` } };
     }
     let slug: string;
     if (v.slug) {
