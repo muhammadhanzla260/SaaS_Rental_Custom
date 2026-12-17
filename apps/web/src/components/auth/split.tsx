@@ -16,7 +16,7 @@ export function AuthSplit({ hero, children }: { hero: ReactNode; children: React
       </aside>
       <main id="main" className="flex min-w-0 flex-col bg-canvas px-[var(--gutter)] pb-10 pt-[max(1.5rem,env(safe-area-inset-top))]">
         <Link href="/sign-in" className="mb-10 inline-flex items-center gap-2.5 self-start lg:hidden">
-          <BrandMark size={34} dark />
+          <BrandMark size={34} />
           <span className="font-display text-xl font-bold tracking-[-0.01em] text-fg">{PRODUCT_NAME}</span>
         </Link>
         <div className="mx-auto flex w-full max-w-[440px] flex-1 flex-col justify-center">{children}</div>

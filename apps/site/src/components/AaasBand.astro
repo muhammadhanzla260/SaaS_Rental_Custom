@@ -5,7 +5,7 @@
  */
 interface Props { oldPts: string[]; newPts: string[]; chips: { t: string; c: string }[] }
 const { oldPts, newPts, chips } = Astro.props;
-const glyph = (c: string) => `<svg width="11" height="11" viewBox="0 0 24 24" aria-hidden="true" style="flex:none"><g fill="${c}"><rect x="2" y="2" width="9" height="9" rx="2.4"/><rect x="13" y="2" width="9" height="9" rx="2.4"/><rect x="2" y="13" width="9" height="9" rx="2.4"/><rect x="13" y="13" width="9" height="9" rx="2.4" transform="rotate(24 13 22)"/></g></svg>`;
+const glyph = (c: string) => `<svg width="10" height="12" viewBox="12 9 24 28" aria-hidden="true" style="flex:none"><path d="M12.5 36V21.5a11.5 11.5 0 0 1 23 0V36z" fill="${c}"/></svg>`;
 ---
 <section class="wrap" style="padding-top:100px;padding-bottom:20px">
   <div class="rv ag-band">

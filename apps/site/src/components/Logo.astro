@@ -1,10 +1,11 @@
 ---
-/** The "open slot" mark: a 2x2 grid of tiles, the last one rotated open. */
-interface Props { size?: number; animate?: boolean }
-const { size = 34, animate = false } = Astro.props;
+/**
+ * The "open hatch" mark: a lit doorway with the door swung open. The light beam is dropped at 32 px
+ * and below. Each copy gets its own gradient id, because a hidden copy's gradient can't be borrowed.
+ */
+interface Props { size?: number }
+const { size = 34 } = Astro.props;
+const beam = size > 32;
+const id = `rh-beam-${Math.random().toString(36).slice(2, 8)}`;
 ---
-<svg width={size} height={size} viewBox="0 0 24 24" aria-hidden="true"><rect width="24" height="24" rx="6.5" fill="#D4FF3A" /><g fill="#0B0D12"><rect x="5" y="5" width="6.2" height="6.2" rx="1.7" /><rect x="12.8" y="5" width="6.2" height="6.2" rx="1.7" /><rect x="5" y="12.8" width="6.2" height="6.2" rx="1.7" /><rect x="12.8" y="12.8" width="6.2" height="6.2" rx="1.7" transform="rotate(24 12.8 19)" class:list={[{ 'logo-lid': animate }]} /></g></svg>
-<style>
-  .logo-lid { transform-origin: 16px 19px; animation: lid 3s ease-in-out infinite; }
-  @keyframes lid { 0%, 100% { transform: rotate(24deg); } 50% { transform: rotate(14deg); } }
-</style>
+<svg width={size} height={size} viewBox="0 0 48 48" aria-hidden="true"><rect width="48" height="48" rx="12" fill="#0B0D12" />{beam && <Fragment><defs><linearGradient id={id} x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#D4FF3A" stop-opacity=".5" /><stop offset="1" stop-color="#D4FF3A" stop-opacity="0" /></linearGradient></defs><path d="M12.5 36h23l6 8h-35z" fill={`url(#${id})`} /></Fragment>}<path d="M12.5 36V21.5a11.5 11.5 0 0 1 23 0V36z" fill="#D4FF3A" /><path d="M12.5 36 21 32.6V13.3A11.5 11.5 0 0 0 12.5 21.5z" fill="#3A4A10" /></svg>

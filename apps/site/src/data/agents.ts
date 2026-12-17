@@ -41,6 +41,30 @@ export const STORY: StoryRow[] = [
 ['7:30 AM', 'Analyst Agent · morning brief', '3 bookings came in overnight ($1,402 total). All deposits paid. Rain risk Saturday: low.', '#0D1A1F', '#E2E8F0', '#164E63', '#A5F3FC', false]
 ];
 export const AGENT_NAMES: Record<string, string> = { collect: 'Collections Agent', front: 'Front Desk Agent', quote: 'Quote Agent', msg: 'Messaging Agent', dispatch: 'Dispatch Agent', weather: 'Weather Agent' };
+
+// The car rental side of /agents: same layout, car rental moments and agents.
+const DONE = ['✓', '#22D3EE', '#07080B'] as const;
+const PAID = ['$', '#D4FF3A', '#07080B'] as const;
+const INFO = ['i', '#11141B', '#A5F3FC'] as const;
+const WARN = ['!', '#F5B04C', '#07080B'] as const;
+const ASK = ['?', '#11141B', '#D4FF3A'] as const;
+export const CAR_TASKS: Record<string, Task> = {
+  late: ['Late return', 'Reservations Agent', '40 min of phone tag', '0 min · 1 tap', ['Notice the car is not back (if you check)', 'Look up the renter and the next booking', 'Call and text until someone answers', 'Work out the extra day by hand', 'Find another car for the next renter'], [['Spots the car is overdue and checks who has it next', 'Reservations Agent', ...DONE], ['Texts the renter and offers a paid extension', 'Reservations Agent', ...DONE], ['Renter extends one day; $64 charged, receipt sent', 'Collections Agent', ...PAID], ['Moves the next renter to another SUV and adds it to your summary', 'Fleet Agent', ...INFO]]],
+  lead: ['Booking at 9 PM', 'Reservations Agent', 'Next morning, maybe', '2 min, any hour', ['See the enquiry the next morning', 'Check which cars are free for those dates', 'Work out the rate, extras and deposit', 'Type up a quote and send it', 'Hope they have not booked someone else'], [['Replies in under 2 minutes and asks for dates and pickup time', 'Reservations Agent', ...DONE], ['Matches the right class, prices it and sends the booking link', 'Reservations Agent', ...DONE], ['Checks the renter’s licence and ID before pickup', 'Verification Agent', ...DONE], ['Deposit held. You see it in the morning summary', 'Collections Agent', ...PAID]]],
+  damage: ['Damage on return', 'Inspection Agent', 'An hour of photos and emails', '1 tap', ['Walk around the car with the pickup photos', 'Compare every panel by eye', 'Look up a repair price', 'Write up the charge and attach evidence', 'Argue it with the renter by email'], [['Compares pickup and return photos and finds a new bumper scratch', 'Inspection Agent', ...WARN], ['Drafts the damage note and evidence pack', 'Inspection Agent', ...DONE], ['Asks you to approve the $180 charge', 'Inspection Agent', ...ASK], ['Takes it from the $300 hold and releases the rest', 'Collections Agent', ...PAID]]],
+  report: ['Month-end numbers', 'Analyst Agent', 'Half a Sunday', '30 seconds', ['Export bookings and payments', 'Build utilisation tables by hand', 'Match payouts to the bank', 'Add up fuel, tolls and fines', 'Guess which cars earn their keep'], [['Writes your month in plain words: revenue, utilisation, outstanding', 'Analyst Agent', ...DONE], ['Flags 3 unpaid toll charges and 1 payout mismatch', 'Analyst Agent', ...WARN], ['Suggests raising weekend rates on SUVs by $8', 'Pricing Agent', ...ASK], ['Answers follow-up questions in chat', 'Analyst Agent', ...DONE]]],
+};
+const AGENT_ROW = ['#0D1A1F', '#E2E8F0', '#164E63'] as const;
+export const CAR_STORY: StoryRow[] = [
+  ['9:02 PM', 'Customer · text', '“Hi! Do you have an SUV free from Friday to Monday?”', '#11141B', '#fff', '#1C2733', '#8A93A3', false],
+  ['9:03 PM', 'Reservations Agent', 'We do! Midsize SUV, Friday 10 AM to Monday 10 AM, with a child seat: $204. Booking link sent.', ...AGENT_ROW, '#C9B4FF', false],
+  ['9:08 PM', 'Verification Agent', 'Licence and ID checked: valid, name matches, age rule met.', ...AGENT_ROW, '#22D3EE', false],
+  ['9:11 PM', 'Collections Agent', 'Agreement signed. $300 deposit hold placed. Rental balance scheduled for pickup.', ...AGENT_ROW, '#D4FF3A', false],
+  ['9:12 PM', 'Fleet Agent', 'Assigned SUV 14 for Friday. Service isn’t due for 1,200 miles. Cleaning booked for Thursday.', ...AGENT_ROW, '#F5B04C', false],
+  ['9:12 PM', 'Upsell · needs you', 'Customer asked for 10% off. Your limit is 5%. Offer 5% and a free additional driver instead?', '#141A0A', '#fff', '#3F4F12', '#D4FF3A', true],
+  ['7:30 AM', 'Analyst Agent · morning brief', '3 bookings came in overnight ($846 total). All licences checked and deposits held. 1 car is due for service Saturday.', ...AGENT_ROW, '#A5F3FC', false],
+];
+export const CAR_AGENT_NAMES: Record<string, string> = { front: 'Reservations Agent', verify: 'Verification Agent', inspect: 'Inspection Agent', collect: 'Collections Agent', fleet: 'Fleet Agent', pricing: 'Pricing Agent' };
 export const LEVELS: Record<string, string> = { suggest: 'Suggest only', ask: 'Ask before acting', auto: 'Autopilot' };
 export const FAQS: [string, string][] = [
 ['What is AaaS?', 'Agents as a Service. Instead of software you operate, you get AI agents that do the work inside Rent Hatch, using the same data, rules and screens you already have. You can still do anything by hand.'],

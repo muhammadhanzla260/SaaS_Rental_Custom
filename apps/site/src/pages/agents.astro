@@ -3,15 +3,22 @@
 import Page from '~/layouts/Page.astro';
 import Form from '~/components/Form.astro';
 import Glyph from '~/components/Glyph.astro';
-import { AGENT_NAMES, CA, COMPARE, EV, FAQS, GUARDS, LEVELS, ROAD, STORY, TASKS } from '~/data/agents';
+import { AGENT_NAMES, CA, CAR_STORY, CAR_TASKS, COMPARE, EV, FAQS, GUARDS, LEVELS, ROAD, STORY, TASKS } from '~/data/agents';
 
-const ORBIT = ['Front Desk', 'Quotes', 'Collections', 'Messaging', 'Dispatch', 'Weather', 'Inventory', 'Analyst'].map((t, i) => {
-  const a = (i / 8) * Math.PI * 2 - Math.PI / 2;
+// The page is shared: `.v-events` / `.v-cars` content shows for the business the visitor is on (see Base).
+const COLORS = ['#22D3EE', '#D4FF3A', '#3DD39A', '#6E8BFF', '#FF8FC7', '#F5B04C', '#A78BFA', '#22D3EE'];
+const orbit = (v: string, names: string[]) => names.map((t, i) => {
+  const a = (i / names.length) * Math.PI * 2 - Math.PI / 2;
   const r = i % 2 ? 46 : 33;
-  return { t, x: `${50 + Math.cos(a) * r}%`, y: `${50 + Math.sin(a) * r}%`, d: `${-i * 0.5}s`, c: ['#22D3EE', '#D4FF3A', '#3DD39A', '#6E8BFF', '#FF8FC7', '#F5B04C', '#A78BFA', '#22D3EE'][i]! };
+  return { v, t, x: `${50 + Math.cos(a) * r}%`, y: `${50 + Math.sin(a) * r}%`, d: `${-i * 0.5}s`, c: COLORS[i]! };
 });
+const ORBIT = [
+  ...orbit('events', ['Front Desk', 'Quotes', 'Collections', 'Messaging', 'Dispatch', 'Weather', 'Inventory', 'Analyst']),
+  ...orbit('cars', ['Reservations', 'Verification', 'Inspection', 'Collections', 'Fleet', 'Pricing', 'Analyst']),
+];
+const SIDES = [['events', TASKS, STORY], ['cars', CAR_TASKS, CAR_STORY]] as const;
 const ROSTERS = [['events', 'Event rental', EV], ['cars', 'Car rental', CA]] as const;
-const WANTS = EV.slice(0, 7);
+const WANTS = [...EV.slice(0, 7).map((a) => ['events', a] as const), ...CA.map((a) => ['cars', a] as const)];
 ---
 <Page
   title="Rent Hatch 2.0 · AI agents that run your rental business"
@@ -28,25 +35,26 @@ const WANTS = EV.slice(0, 7);
       <div class="hero-copy">
         <span class="chip rise hero-chip"><Glyph color="#22D3EE" />Rent Hatch 2.0 · Agents as a Service · early access</span>
         <h1 class="disp rise" style="--d:80ms;font-size:clamp(46px,6vw,88px)">Stop running software. <span class="grad">Let agents run it for you.</span></h1>
-        <p class="rise hero-lede" style="--d:160ms">SaaS gives you screens to click. AaaS gives you a team of AI agents that answer leads, build quotes, chase payments, plan crews and report back, inside the rules you set.</p>
+        <p class="rise hero-lede" style="--d:160ms">SaaS gives you screens to click. AaaS gives you a team of AI agents that <span class="v-events">answer leads, build quotes, chase payments, plan crews</span><span class="v-cars">take bookings, check licences, inspect returns, settle deposits</span> and report back, inside the rules you set.</p>
         <div class="rise btns" style="--d:240ms"><a href="#access" class="btn btn-cyan">Join 2.0 early access</a><a href="#compare" class="btn btn-ghost">SaaS vs AaaS →</a></div>
         <span class="rise" style="--d:300ms;font-size:13.5px;color:#8A93A3">Rent Hatch 1.0 runs today. 2.0 agents roll out one by one to early-access members.</span>
       </div>
       <div class="rise orbit" style="--d:200ms" role="img" aria-label="Rent Hatch agents working around your business">
-        <span class="core"><svg width="64" height="64" viewBox="0 0 24 24" aria-hidden="true"><g fill="#07080B"><rect x="4" y="4" width="7.2" height="7.2" rx="1.9" /><rect x="12.8" y="4" width="7.2" height="7.2" rx="1.9" /><rect x="4" y="12.8" width="7.2" height="7.2" rx="1.9" /><rect x="12.8" y="12.8" width="7.2" height="7.2" rx="1.9" transform="rotate(24 12.8 20)" /></g></svg></span>
+        <span class="core"><svg width="64" height="64" viewBox="0 0 48 48" aria-hidden="true"><path d="M12.5 36V21.5a11.5 11.5 0 0 1 23 0V36z" fill="#07080B" /><path d="M12.5 36 21 32.6V13.3A11.5 11.5 0 0 0 12.5 21.5z" fill="#FFFFFF" fill-opacity=".35" /></svg></span>
         <span class="ring r1"></span><span class="ring r2"></span>
-        {ORBIT.map((o) => <span class="node" style={`left:${o.x};top:${o.y};animation-delay:${o.d};border-color:${o.c}`}><Glyph color={o.c} />{o.t}</span>)}
+        {ORBIT.map((o) => <span class:list={['node', `v-${o.v}`]} style={`left:${o.x};top:${o.y};animation-delay:${o.d};border-color:${o.c}`}><Glyph color={o.c} />{o.t}</span>)}
       </div>
     </div>
   </section>
 
   <section id="compare" class="wrap sec stack" style="gap:32px" data-scope data-task="late">
     <div class="rv head"><div class="stack" style="gap:16px;max-width:760px"><span class="eyebrow">SaaS vs AaaS</span><h2 class="h2">Same job. <span style="color:#0E9AB0">You stop doing it.</span></h2></div><p class="lede" style="max-width:420px">Pick a real rental moment and compare how it gets done.</p></div>
-    <div class="seg light rv" role="radiogroup" aria-label="Pick a task" data-choice="task" style="align-self:flex-start">
-      {Object.entries(TASKS).map(([id, t], i) => <button type="button" class="segb" role="radio" aria-checked={i === 0 ? 'true' : 'false'} data-value={id} style="height:44px">{t[0]}</button>)}
+    {SIDES.map(([side, tasks]) => (<Fragment>
+    <div class:list={['seg light rv', `v-${side}`]} role="radiogroup" aria-label="Pick a task" data-choice="task" style="align-self:flex-start">
+      {Object.entries(tasks).map(([id, t], i) => <button type="button" class="segb" role="radio" aria-checked={i === 0 ? 'true' : 'false'} data-value={id} style="height:44px">{t[0]}</button>)}
     </div>
-    {Object.entries(TASKS).map(([id, t], i) => (
-      <div class="two" data-when={`task:${id}`} hidden={i !== 0}>
+    {Object.entries(tasks).map(([id, t], i) => (
+      <div class:list={['two', `v-${side}`]} data-when={`task:${id}`} hidden={i !== 0}>
         <div class="mock saas">
           <div class="between"><span class="chip" style="background:#EEF0F3;color:#3F4754">SaaS · you operate it</span><span class="mono" style="font-size:13px;color:#A31F25">{t[2]}</span></div>
           {t[4].map((x, n) => <div class="step" style={`animation-delay:${n * 80}ms`}><span class="mono num">{n + 1}</span>{x}</div>)}
@@ -60,6 +68,7 @@ const WANTS = EV.slice(0, 7);
         </div>
       </div>
     ))}
+    </Fragment>))}
     <div class="rv card" style="overflow-x:auto" tabindex="0" role="region" aria-label="SaaS and AaaS compared">
       <table>
         <thead><tr><th scope="col"><span class="sr-only">Compare</span></th><th scope="col">SaaS (software as a service)</th><th scope="col" class="cy-h">AaaS (agents as a service)</th></tr></thead>
@@ -96,8 +105,8 @@ const WANTS = EV.slice(0, 7);
     <div class="rv stack" style="flex:1 1 380px;min-width:0;gap:18px;align-items:flex-start"><span class="eyebrow">Watch it work</span><h2 class="h2">A booking made while you slept</h2><p class="lede">One enquiry at 9 PM, four agents and one decision left for you in the morning.</p><button type="button" class="btn btn-line" data-replay>↺ Replay</button></div>
     <div class="feed" aria-label="Example of agents handling a booking">
       <div class="between" style="color:#8A93A3;font-size:13px;padding:0 4px 6px"><span class="mono">Agent activity · example</span><span style="display:inline-flex;align-items:center;gap:6px;color:#A5F3FC"><Glyph color="#22D3EE" /><span data-feed-status>agents working</span></span></div>
-      {STORY.map(([when, who, t, bg, fg, bd, wc, approve]) => (
-        <div class="fitem" data-feed-item style={`background:${bg};color:${fg};border:1px solid ${bd}`}>
+      {SIDES.flatMap(([side, , story]) => story.map((row) => [side, row] as const)).map(([side, [when, who, t, bg, fg, bd, wc, approve]]) => (
+        <div class:list={['fitem', `v-${side}`]} data-feed-item={side} style={`background:${bg};color:${fg};border:1px solid ${bd}`}>
           <span class="mono when">{when}</span>
           <span class="stack" style="gap:3px;flex:1;min-width:0"><strong style={`font-size:13px;color:${wc}`}>{who}</strong><span style="font-size:14.5px;line-height:1.45">{t}</span>{approve && <span style="display:flex;gap:8px;margin-top:6px"><span class="chip mini" style="background:#D4FF3A;color:#07080B">Approve</span><span class="chip mini" style="border:1px solid #2E3442;color:#fff">Edit</span></span>}</span>
         </div>
@@ -145,7 +154,7 @@ const WANTS = EV.slice(0, 7);
           <input id="ag-mail" name="email" class="input" type="email" required autocomplete="email" placeholder="you@yourbusiness.com" style="border-color:#164E63;background:#07080B" />
           <span class="dl" id="want-l">Agents you want first</span>
           <div class="wants" role="group" aria-labelledby="want-l" data-wants>
-            {WANTS.map(([id, n]) => <button type="button" class="chip want" aria-pressed={id === 'collect' || id === 'front' ? 'true' : 'false'} data-name={n}>{n.replace(' Agent', '')}</button>)}
+            {WANTS.map(([side, [id, n]]) => <button type="button" class:list={['chip want', `v-${side}`]} aria-pressed={id === 'collect' || id === 'front' ? 'true' : 'false'} data-side={side} data-name={n}>{n.replace(' Agent', '')}</button>)}
           </div>
           <input type="hidden" name="agents" data-wants-value />
           <button type="submit" class="btn btn-cyan" style="margin-top:6px">Request early access</button>
@@ -164,7 +173,16 @@ const WANTS = EV.slice(0, 7);
 </Page>
 
 <script>
-  import { AGENT_NAMES, LEVELS, STORY, behaviour } from '~/data/agents';
+  import { AGENT_NAMES, CAR_AGENT_NAMES, LEVELS, behaviour } from '~/data/agents';
+  import { choose } from '~/scripts/ui';
+
+  // Which business the visitor is on; the car side opens on the car roster and car agents.
+  const side = document.documentElement.dataset.v === 'cars' ? 'cars' : 'events';
+  const NAMES = side === 'cars' ? CAR_AGENT_NAMES : AGENT_NAMES;
+  if (side === 'cars') {
+    choose(document.querySelector<HTMLElement>('#agents')!, 'vert', 'cars', false);
+    document.querySelector('[data-a-agent]')!.replaceChildren(...Object.entries(NAMES).map(([id, n]) => new Option(n, id)));
+  }
 
   // Roster: highlight the card that was picked.
   document.querySelectorAll<HTMLElement>('[data-pick-group]').forEach((g) => g.addEventListener('click', (e) => {
@@ -174,7 +192,7 @@ const WANTS = EV.slice(0, 7);
 
   // "Watch it work": the feed plays once it scrolls into view.
   const feed = document.querySelector<HTMLElement>('[data-feed]')!;
-  const items = [...feed.querySelectorAll<HTMLElement>('[data-feed-item]')];
+  const items = [...feed.querySelectorAll<HTMLElement>(`[data-feed-item="${side}"]`)];
   const status = feed.querySelector<HTMLElement>('[data-feed-status]')!;
   const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
   let timer = 0;
@@ -185,7 +203,7 @@ const WANTS = EV.slice(0, 7);
     status.textContent = 'agents working';
     timer = window.setInterval(() => {
       items[n++]!.hidden = false;
-      if (n >= STORY.length) { clearInterval(timer); status.textContent = 'done · 1 decision for you'; }
+      if (n >= items.length) { clearInterval(timer); status.textContent = 'done · 1 decision for you'; }
     }, 1300);
   };
   if (still) status.textContent = 'done · 1 decision for you';
@@ -205,7 +223,7 @@ const WANTS = EV.slice(0, 7);
     const [head, pts] = behaviour(level, lim);
     const all = $<HTMLInputElement>('[data-a-quiet]').checked ? [...pts, ['☾', 'No customer messages between 9 PM and 8 AM', '#A5F3FC'] as const] : pts;
     $('[data-a-show]').textContent = lim;
-    $('[data-a-label]').textContent = `${AGENT_NAMES[agent]} · ${LEVELS[level]}`;
+    $('[data-a-label]').textContent = `${NAMES[agent]} · ${LEVELS[level]}`;
     $('[data-a-head]').textContent = head;
     $('[data-a-points]').replaceChildren(...all.map(([sym, text, color], i) => {
       const row = document.createElement('div');
@@ -230,7 +248,7 @@ const WANTS = EV.slice(0, 7);
   // Early-access form: the chips travel as one comma-separated field.
   const wants = document.querySelector<HTMLElement>('[data-wants]')!;
   const value = document.querySelector<HTMLInputElement>('[data-wants-value]')!;
-  const sync = () => { value.value = [...wants.querySelectorAll<HTMLElement>('[aria-pressed="true"]')].map((b) => b.dataset.name!).join(', '); };
+  const sync = () => { value.value = [...wants.querySelectorAll<HTMLElement>(`[aria-pressed="true"][data-side="${side}"]`)].map((b) => b.dataset.name!).join(', '); };
   wants.addEventListener('click', (e) => {
     const b = (e.target as Element).closest('.want');
     if (!b) return;

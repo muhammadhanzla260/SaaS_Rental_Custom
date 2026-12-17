@@ -11,7 +11,7 @@ export const VERTICAL_COOKIE = 'rh_vertical';
 
 /** 24-px stroke icon paths shared by the nav, footer and pages. */
 export const IC = {
-  event: 'M12 3 21 20H3zM12 3v17',
+  event: 'M12 2.5a6.5 6.5 0 0 0-6.5 6.7c0 3.9 3.2 6.8 6.5 6.8s6.5-2.9 6.5-6.8A6.5 6.5 0 0 0 12 2.5zM10.6 18h2.8L12 16zM12 18c0 1.4 1.2 1.6 1.2 3.5',
   car: 'M4 16v-4l2-5h12l2 5v4M4 16h16M7 16v2M17 16v2M6.5 12h11',
   book: 'M4 5h16v15H4zM4 10h16M9 3v4M15 3v4',
   pay: 'M3 6h18v12H3zM3 10h18M7 15h4',

@@ -44,20 +44,8 @@ LOOK = {
 }
 
 def logo(size):
-    """The Rent Hatch mark: "the open slot", a 2x2 grid of ink tiles on volt, the last tile rotated open."""
-    s = size / 24
-    im = Image.new('RGBA', (size, size), (0, 0, 0, 0))
-    d = ImageDraw.Draw(im)
-    d.rounded_rectangle([0, 0, size - 1, size - 1], radius=int(6.5 * s), fill=(212, 255, 58))
-    t = 6.2 * s
-    r = int(1.7 * s)
-    for x, y in [(5, 5), (12.8, 5), (5, 12.8)]:
-        d.rounded_rectangle([x * s, y * s, x * s + t, y * s + t], radius=r, fill=(11, 13, 18))
-    tile = Image.new('RGBA', (size, size), (0, 0, 0, 0))
-    ImageDraw.Draw(tile).rounded_rectangle([12.8 * s, 12.8 * s, 12.8 * s + t, 12.8 * s + t], radius=r, fill=(11, 13, 18))
-    tile = tile.rotate(-24, center=(12.8 * s + t / 2, 19 * s), resample=Image.BICUBIC)
-    im.alpha_composite(tile)
-    return im
+    """The Rent Hatch "open hatch" mark, from the master PNG rendered from brand/rent-hatch-mark.svg."""
+    return Image.open(os.path.join(os.path.dirname(os.path.abspath(__file__)), 'logo-mark.png')).convert('RGBA').resize((size, size), Image.LANCZOS)
 
 def wrap(draw, text, font, width):
     lines, cur = [], ''
