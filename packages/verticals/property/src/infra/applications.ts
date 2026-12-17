@@ -631,12 +631,14 @@ export async function signLease(db: Db, token: string, input: { name: string; ac
     if (!e) throw new OrgError('Not found.', 'not_found');
     if (e.status !== 'sent') throw new OrgError('This lease was already signed.', 'conflict');
     if (!doc || createHash('sha256').update(doc.bytes).digest('hex') !== e.document_sha256) throw new OrgError('The lease changed after it was sent. Ask for a new link.', 'conflict');
-    const lastName = e.tenant.trim().split(/\s+/).at(-1)!.toLowerCase();
-    if (!name.toLowerCase().includes(lastName)) throw new OrgError(`Type your full name as it appears on the lease (${e.tenant}).`, 'invalid');
+    // QA F-36: every part of the name on the lease must be typed (a middle name may be added), ignoring case and punctuation.
+    const words = (s: string) => s.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase().replace(/[^a-z0-9\s'-]/g, ' ').split(/\s+/).filter(Boolean);
+    const typed = new Set(words(name));
+    if (!words(e.tenant).every((w) => typed.has(w))) throw new OrgError(`Type your full name as it appears on the lease (${e.tenant}).`, 'invalid');
     const disclosures = acknowledge(await disclosuresTx(tx, ref.tenant_id, 'lease'), input.acknowledged);
     const at = new Date().toISOString();
     const pdf = renderPdf({
-      title: 'Signature certificate', subtitle: [`${e.business} · lease ${e.number} · ${e.property}`, 'TEST e-sign provider: for trying the steps; not a production signature service.'],
+      title: 'Signature certificate', subtitle: [`${e.business} · lease ${e.number} · ${e.property}`, 'Signed electronically with Rent Hatch: the signer agreed to sign electronically, typed their name and ticked to sign.'],
       footer: `Certificate for ${e.title}`,
       blocks: [
         { kind: 'pairs', pairs: [['Document', e.title], ['Document fingerprint (SHA-256)', `${e.document_sha256.slice(0, 32)}…`], ['Signed by', name], ['Signer on file', e.tenant], ['Signed at (UTC)', at.replace('T', ' ').slice(0, 19)], ['IP address', input.ip ?? 'not recorded']] },

@@ -180,6 +180,8 @@ describe('signing and move-in', () => {
     expect(view).toMatchObject({ status: 'sent', property: 'Elm A' });
     const all = view!.disclosures.map((d) => d.id);
     await expect(signLease(db, token, { name: 'Someone Else', acknowledged: all, agree: true, ip: null })).rejects.toThrow(/full name/);
+    // QA F-36: the right surname with someone else's first name is refused.
+    await expect(signLease(db, token, { name: 'Zed Smith', acknowledged: all, agree: true, ip: null })).rejects.toThrow(/full name/);
     await expect(signLease(db, token, { name: 'Terry Smith', acknowledged: all.slice(1), agree: true, ip: null })).rejects.toThrow(/Please read and tick/);
     await signLease(db, token, { name: 'Terry Smith', acknowledged: all, agree: true, ip: '203.0.113.9' });
     await expect(signLease(db, token, { name: 'Terry Smith', acknowledged: all, agree: true, ip: null })).rejects.toThrow(/already signed/);

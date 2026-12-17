@@ -57,8 +57,10 @@ export async function syncInvoices(tx: Tx, tenantId: string, orderId: string) {
     if (!inv) return [];
     // Cancelled with money in: the invoice shows what was paid and nothing more is due. Otherwise it is void.
     const keep = o.status === 'cancelled' && paidIn > 0;
-    const set = keep ? { amountCents: paidIn, paidCents: paidIn, status: 'paid' as const, paidAt: inv.paidAt ?? new Date() } : { status: 'void' as const };
-    if (keep ? inv.amountCents !== paidIn || inv.status !== 'paid' : inv.status !== 'void' && inv.paidCents === 0) {
+    // QA F-35: a cancelled order refunded in full has nothing paid any more, so its invoice is void
+    // even though it once recorded a payment (it no longer counts in Outstanding).
+    const set = keep ? { amountCents: paidIn, paidCents: paidIn, status: 'paid' as const, paidAt: inv.paidAt ?? new Date() } : { status: 'void' as const, paidCents: 0 };
+    if (keep ? inv.amountCents !== paidIn || inv.paidCents !== paidIn || inv.status !== 'paid' : inv.status !== 'void') {
       await tx.update(invoices).set(set).where(and(eq(invoices.tenantId, tenantId), eq(invoices.id, inv.id)));
     }
     return all();

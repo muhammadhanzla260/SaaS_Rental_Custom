@@ -238,6 +238,18 @@ describe('card payments', () => {
     const [x] = await q<{ method: string; status: string }>(sql`select x.method, x.status from property.receipts x join property.payment_requests r on r.receipt_id = x.id where r.provider_ref = ${pi}`);
     expect(x).toEqual({ method: 'card', status: 'cleared' });
   });
+
+  it('a declined card is a failed attempt, not a bounce: no fee, no lock-out (QA F-61)', async () => {
+    const h = await home();
+    await setPropertySetting(db, tenantId, actor, P.paymentMethods.key, ['ach', 'card', 'check'], h.propertyId);
+    const { id, pi } = await pay(h);
+    setStatus(pi, 'requires_payment_method', { payment_method: { id: 'pm_card_x', type: 'card' }, last_payment_error: { type: 'card_error', code: 'card_declined', decline_code: 'generic_decline' } });
+    await deliver('payment_intent.payment_failed', intents.get(pi));
+    expect((await q<{ status: string }>(sql`select status from property.payment_requests where id = ${id}`))[0]!.status).toBe('failed');
+    expect(await q(sql`select id from property.receipts where lease_id = ${h.leaseId}`)).toHaveLength(0);
+    expect(await leaseBalance(db, tenantId, h.leaseId)).toBe(150_000);
+    expect((await q<{ c: boolean }>(sql`select certified_funds_only as c from property.leases where id = ${h.leaseId}`))[0]!.c).toBe(false);
+  });
 });
 
 describe('autopay with a saved bank account', () => {

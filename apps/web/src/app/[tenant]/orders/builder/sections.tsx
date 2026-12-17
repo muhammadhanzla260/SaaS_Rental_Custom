@@ -96,7 +96,7 @@ export function CustomerSection({
             <Field label="Second phone" htmlFor="ob-bill-phone2" optional><Input id="ob-bill-phone2" type="tel" value={d.billing.phone2} onChange={(e) => set((x) => ({ billing: { ...x.billing, phone2: e.target.value } }))} /></Field>
           </div>
           <p className="text-[13px] font-semibold text-fg">Billing address</p>
-          <AddressBlock s={billingScope} showMap={false} compact />
+          <AddressBlock s={billingScope} showMap={false} requireStreet requireAll />
         </div>
       )}
 

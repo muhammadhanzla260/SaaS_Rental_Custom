@@ -2,7 +2,7 @@ import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import { leadFile } from '@rental/property/server';
 import { Card, CardHeader, EmptyState, PageTitle, Pill } from '@/components/kit/core';
-import { addCompAction, issueProposalAction, leadIabsAction, removeCompAction, saveLeadDetailsAction } from '@/server/actions/operations';
+import { addCompAction, issueProposalAction, leadIabsAction, removeCompAction, saveLeadContactAction, saveLeadDetailsAction } from '@/server/actions/operations';
 import { db } from '@/server/db';
 import { pageContext } from '@/server/guards';
 import { ActionForm } from '../../action-form';
@@ -29,6 +29,18 @@ export default async function OwnerLeadPage({ params }: { params: Promise<{ tena
         <PageTitle title={l.name} sub={[l.propertyAddress, l.email, l.phone].filter(Boolean).join(' · ') || undefined} />
         <Pill tone={l.stage === 'signed' ? 'success' : l.stage === 'lost' ? 'danger' : 'info'}>{STAGE[l.stage] ?? l.stage}</Pill>
       </div>
+
+      {manage && (
+        <Card className="flex flex-col gap-3 p-5" data-testid="lead-contact">
+          <CardHeader title="Contact details" sub="Fix a wrong name, email or phone here. The phone must be valid before the agreement can be signed." />
+          <ActionForm action={saveLeadContactAction.bind(null, slug)} submit="Save contact details" variant="secondary" hidden={hidden} className="flex flex-wrap items-end gap-3" testId="save-lead-contact">
+            <Text label="Name" name="name" defaultValue={l.name} />
+            <Text label="Email" name="email" type="email" required={false} defaultValue={l.email ?? ''} />
+            <Text label="Phone" name="phone" type="tel" required={false} defaultValue={l.phone ?? ''} />
+            <Text label="Property address" name="propertyAddress" required={false} defaultValue={l.propertyAddress ?? ''} />
+          </ActionForm>
+        </Card>
+      )}
 
       <Card className="flex flex-col gap-3 p-5" data-testid="lead-details">
         <CardHeader title="The home" sub="Size drives the rent recommendation; the make-ready estimate goes on the proposal." />

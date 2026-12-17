@@ -87,8 +87,9 @@ export function intentEvent(pi: Stripe.PaymentIntent, tenantId: string, method?:
     case 'processing': return fromIntent(pi, tenantId, 'payment.pending', undefined, method);
     case 'succeeded': return fromIntent(pi, tenantId, 'payment.settled', undefined, method);
     case 'requires_payment_method':
-      // The bank refused the debit (or the tenant never finished): only a refusal is a bounce.
-      return pi.last_payment_error ? fromIntent(pi, tenantId, 'payment.returned', pi.last_payment_error.decline_code ?? pi.last_payment_error.code ?? 'failed', method) : null;
+      // Refused (or the tenant never finished). A refused bank debit is a bounce; a declined card is only
+      // a failed attempt: no money moved, so no returned-payment fee and no lock-out (QA F-61).
+      return pi.last_payment_error ? fromIntent(pi, tenantId, (method ?? methodOfIntent(pi)) === 'card' || pi.last_payment_error.type === 'card_error' ? 'payment.failed' : 'payment.returned', pi.last_payment_error.decline_code ?? pi.last_payment_error.code ?? 'failed', method) : null;
     default: return null;
   }
 }

@@ -152,6 +152,12 @@ export async function receiveProcessorWebhook(db: Db, tenantId: string, provider
 
 async function applyEvent(db: Db, tenantId: string, provider: string, event: ProcessorEvent) {
   const r = await handleProcessorEvent(db, tenantId, provider, event);
+  if (r.status === 'failed') {
+    // Nothing was paid: the request fails with the reason and the tenant can try again. No fee, no lock-out.
+    await run(db, tenantId, (tx) => tx.execute(sql`update property.payment_requests set status = 'failed', failure = ${`Declined: ${r.reason}`.slice(0, 300)}, updated_at = now()
+      where provider = ${provider} and ref = ${event.ref} and status not in ('returned', 'cancelled', 'settled')`));
+    return r;
+  }
   await run(db, tenantId, (tx) => tx.execute(sql`update property.payment_requests set receipt_id = ${r.receiptId}, updated_at = now(),
     status = case ${r.status} when 'returned' then 'returned' when 'cleared' then 'settled' else 'pending' end
     where provider = ${provider} and ref = ${event.ref} and status not in ('returned', 'cancelled')`));

@@ -31,7 +31,7 @@ async function depositAccounts(tx: Tx) {
 const heldFor = async (tx: Tx, leaseId: string) => Number((await rows<{ n: string }>(tx, sql`
   select coalesce(sum(b.balance_minor), 0)::text as n from platform.ledger_balances b
   join platform.ledger_accounts a on a.id = b.account_id and a.tenant_id = b.tenant_id and a.code = '2100'
-  where split_part(b.dim_key, ':', 4) = ${leaseId}`))[0]!.n);
+  where b.subject_id = ${leaseId}`))[0]!.n);
 
 export function recordMoveOut(db: Db, tenantId: string, actor: Actor, input: { leaseId: string; surrenderedOn: string; forwardingAddress?: string }) {
   const on = z.iso.date('Pick the move-out date.').parse(input.surrenderedOn);
@@ -167,7 +167,7 @@ export function listMoveOuts(db: Db, tenantId: string) {
       d.held_minor::text as held, d.applied_minor::text as applied, d.refund_minor::text as refund, d.balance_due_minor::text as "balanceDue",
       d.lines, d.prepared_by as "preparedBy", d.sent_at is not null as sent,
       coalesce((select sum(b.balance_minor) from platform.ledger_balances b join platform.ledger_accounts a on a.id = b.account_id and a.code = '2100'
-        where split_part(b.dim_key, ':', 4) = l.id::text), 0)::text as "heldNow"
+        where b.subject_id = l.id::text), 0)::text as "heldNow"
     from property.deposit_dispositions d
     join property.leases l on l.id = d.lease_id and l.tenant_id = d.tenant_id
     join property.properties p on p.id = l.property_id and p.tenant_id = l.tenant_id

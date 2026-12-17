@@ -24,9 +24,11 @@ describe('Stripe rent events', () => {
   it('turns a succeeded payment into "settled"', () => {
     expect(intentEvent(intent('succeeded'), TENANT)?.type).toBe('payment.settled');
   });
-  it('turns a bank refusal into a bounce with the reason', () => {
+  it('turns a bank refusal into a bounce with the reason, and a card decline into a failed attempt', () => {
     const e = intentEvent(intent('requires_payment_method', { last_payment_error: { code: 'payment_intent_payment_attempt_failed', decline_code: 'insufficient_funds' } }), TENANT);
     expect(e).toMatchObject({ type: 'payment.returned', returnCode: 'insufficient_funds' });
+    const card = intentEvent(intent('requires_payment_method', { last_payment_error: { type: 'card_error', code: 'card_declined', decline_code: 'generic_decline' } }), TENANT, 'card');
+    expect(card).toMatchObject({ type: 'payment.failed', method: 'card', returnCode: 'generic_decline' });
   });
   it('does not call an unfinished checkout a bounce', () => {
     expect(intentEvent(intent('requires_payment_method'), TENANT)).toBeNull();

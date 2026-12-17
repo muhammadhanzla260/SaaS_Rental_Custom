@@ -45,7 +45,7 @@ async function ownerFreeTx(tx: Tx, propertyId: string) {
   const rows = await tx.execute<{ owner: string; free: string }>(sql`
     select split_part(split_part(b.dim_key, '|', 1), ':', 2) as owner,
       (b.balance_minor - coalesce((select sum(h.amount_minor) from platform.fund_holds h where h.account_id = b.account_id and h.dim_key = b.dim_key and h.released_at is null), 0))::text as free
-    from platform.ledger_balances b where b.account_id = ${acc['2000']!} and split_part(b.dim_key, ':', 4) = ${propertyId}`);
+    from platform.ledger_balances b where b.account_id = ${acc['2000']!} and b.subject_id = ${propertyId}`);
   return new Map(Array.from(rows, (r) => [r.owner, Number(r.free)]));
 }
 

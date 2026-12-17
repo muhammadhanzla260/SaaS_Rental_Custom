@@ -10,7 +10,7 @@ import { LangSwitch } from './lang-switch';
  * Two-panel auth screen: ink story on the left (desktop), the form on the right. The language decides
  * the direction (Arabic mirrors the layout through logical CSS); the switch is on every auth screen.
  */
-export function AuthSplit({ hero, children, lang = 'en' }: { hero: ReactNode; children: ReactNode; lang?: AuthLang }) {
+export function AuthSplit({ hero, children, lang = 'en', arabic = false }: { hero: ReactNode; children: ReactNode; lang?: AuthLang; arabic?: boolean }) {
   return (
     <div lang={lang} dir={lang === 'ar' ? 'rtl' : 'ltr'} className="grid min-h-dvh grid-cols-1 lg:grid-cols-[minmax(0,1.08fr)_minmax(0,1fr)]">
       <aside className="ink-grid relative hidden overflow-hidden text-white lg:flex lg:flex-col lg:px-[clamp(40px,4.5vw,88px)] lg:py-14">
@@ -27,7 +27,7 @@ export function AuthSplit({ hero, children, lang = 'en' }: { hero: ReactNode; ch
             <BrandMark size={34} dark />
             <span className="font-display text-xl font-bold tracking-[-0.01em] text-fg">{PRODUCT_NAME}</span>
           </Link>
-          <LangSwitch lang={lang} />
+          {arabic && <LangSwitch lang={lang} />}
         </div>
         <div className="mx-auto flex w-full max-w-[440px] flex-1 flex-col justify-center">{children}</div>
         <footer className="mt-8"><LegalLinks terms={AUTH_COPY[lang].terms} privacy={AUTH_COPY[lang].privacy} /></footer>
@@ -36,9 +36,21 @@ export function AuthSplit({ hero, children, lang = 'en' }: { hero: ReactNode; ch
   );
 }
 
-/** The hero for the auth screens: car businesses see cars, event businesses see their calendar (DR-07). */
-export function AuthHero({ vertical, lang }: { vertical: 'cars' | 'events'; lang: AuthLang }) {
+/**
+ * The hero for the auth screens: car businesses see cars, event businesses see their calendar (DR-07);
+ * with no product chosen, one line for everything Rent Hatch runs (QA F-01).
+ */
+export function AuthHero({ vertical, lang }: { vertical: 'cars' | 'events' | 'any'; lang: AuthLang }) {
   const ar = lang === 'ar';
+  if (vertical === 'any') {
+    return (
+      <>
+        <HeroTitle>Run your rental business in one place.</HeroTitle>
+        <HeroSub>Event and equipment rentals, property management and car rentals: bookings, payments, documents and reminders together.</HeroSub>
+        <CalendarIllustration />
+      </>
+    );
+  }
   if (vertical === 'cars') {
     return (
       <>

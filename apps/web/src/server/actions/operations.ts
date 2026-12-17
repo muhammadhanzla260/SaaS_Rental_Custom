@@ -9,7 +9,7 @@ import {
   addAccommodationRequest, addInspectionPhoto, addOnCallShift, addRentComp, acknowledgeWorkOrder, approveChecklist, assignSupervision, assignVendor, closeComplaint, decideAccommodation,
   decideMonthReopen, endSupervision, finalizeInspection, getInspection, issueProposal, logComplaint, logDisposal, markFeeRefunded, openDispute, placeLegalHold, prepareDisposition,
   recordKeysAndPossession, recordLeadIabs, recordNoticeDelivery, recordTenantConfirmation, releaseLegalHold, removeOnCallShift, removeRentComp, requestMonthReopen, resolveDispute,
-  respondComplaint, saveInspection, saveLeadDetails, saveLicense, saveMoveInDetails, setBackupVendor, startInspection, startOwnerOnboarding, tickChecklistItem, uploadDocument,
+  respondComplaint, saveInspection, saveLeadContact, saveLeadDetails, saveLicense, saveMoveInDetails, setBackupVendor, startInspection, startOwnerOnboarding, tickChecklistItem, uploadDocument,
   getChecklist, repairOps, CONDITIONS, DEDUCTION_CATEGORIES, INSPECTION_KINDS, LICENSE_KINDS, SUPERVISION_ROLES, COMPLAINT_SOURCES, NOTICES, DISPUTE_SUBJECTS,
 } from '@rental/property/server';
 import type { ActionResult } from '@/lib/result';
@@ -59,6 +59,15 @@ export async function saveLeadDetailsAction(slug: string, _: unknown, f: FormDat
       beds: num(f, 'beds'), baths: num(f, 'baths'), sqft: int(f, 'sqft'), makeReadyMinor: cents(f, 'makeReady', false), makeReadyDays: int(f, 'makeReadyDays'), makeReadyNote: text(f, 'makeReadyNote'),
     });
     return 'Saved';
+  });
+}
+
+export async function saveLeadContactAction(slug: string, _: unknown, f: FormData) {
+  return act(slug, 'property.manage', async (ctx) => {
+    await saveLeadContact(db, ctx.tenant.id, ctx.actor, uuid(f, 'id'), {
+      name: text(f, 'name') ?? '', email: text(f, 'email') ?? '', phone: text(f, 'phone') ?? '', propertyAddress: text(f, 'propertyAddress') ?? '',
+    });
+    return 'Contact details saved';
   });
 }
 

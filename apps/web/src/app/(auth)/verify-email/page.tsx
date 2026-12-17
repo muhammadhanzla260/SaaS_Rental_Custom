@@ -3,7 +3,7 @@ import { AuthHero, AuthSplit } from '@/components/auth/split';
 import { authLang } from '@/components/auth/lang';
 import { getSession } from '@/server/context';
 import { VerifyForm } from './verify-form';
-import { pickVertical } from '@/lib/features';
+import { authHeroFor, pickVertical } from '@/lib/features';
 
 export const metadata = { title: 'Check your email' };
 
@@ -15,9 +15,10 @@ export default async function VerifyEmailPage({ searchParams }: { searchParams: 
   if (session?.user.emailVerified) redirect(`/register${vertical === 'events' ? '?vertical=events' : ''}`);
   const email = (sp.email ?? '').trim().toLowerCase();
   if (!/^\S+@\S+\.\S+$/.test(email)) redirect('/register');
-  const { lang, copy } = await authLang();
+  const hero = authHeroFor(sp.rents);
+  const { lang, copy } = await authLang(hero === 'cars');
   return (
-    <AuthSplit lang={lang} hero={<AuthHero vertical={vertical} lang={lang} />}>
+    <AuthSplit lang={lang} arabic={hero === 'cars'} hero={<AuthHero vertical={hero} lang={lang} />}>
       <VerifyForm copy={copy} email={email} vertical={vertical} />
     </AuthSplit>
   );

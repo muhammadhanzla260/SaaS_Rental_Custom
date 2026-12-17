@@ -18,7 +18,6 @@ export default async function SignPage({ params }: { params: Promise<{ token: st
   return (
     <main id="main" className="mx-auto flex w-full max-w-[680px] flex-col gap-4 px-4 py-8">
       <PageTitle title={signed ? 'Lease signed' : 'Sign your lease'} sub={`${v.property} · ${v.business}`} />
-      {v.provider === 'test' && <Notice kind="warning">Test signing: for trying the steps. A real e-sign service is still to be chosen.</Notice>}
       <Card className="flex flex-col gap-2 p-5">
         <CardHeader title={v.title} sub={`For ${v.tenant}`} />
         <a href={`/sign/${token}/document`} target="_blank" rel="noopener" className="self-start font-semibold text-accent-text hover:underline" data-testid="sign-document">Open the lease to read it</a>

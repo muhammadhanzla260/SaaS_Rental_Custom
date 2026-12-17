@@ -36,7 +36,14 @@ const L = {
   corrects: { en: 'Corrects invoice', ar: 'تصحيح للفاتورة' },
 } as const;
 
-function Both({ k, className = '' }: { k: { en: string; ar: string }; className?: string }) {
+/** US wording for event and property businesses (QA F-10): sales tax, not VAT; no Arabic. */
+const US: Record<string, string> = {
+  'Tax invoice': 'Invoice', 'Tax credit note': 'Credit note', TRN: 'Tax ID', VAT: 'Tax', 'Total excluding VAT': 'Subtotal', 'Total including VAT': 'Total',
+};
+
+/** English, plus Arabic for a car rental business (UAE, Qatar and Oman tax documents). */
+function Both({ k, gulf, className = '' }: { k: { en: string; ar: string }; gulf: boolean; className?: string }) {
+  if (!gulf) return <span className={className}>{US[k.en] ?? k.en}</span>;
   return (
     <span className={className}>
       {k.en} <span className="text-fg-3"> · </span><span lang="ar" dir="rtl" className="text-fg-3">{k.ar}</span>
@@ -58,10 +65,11 @@ export default async function IssuedDocumentPage({ params }: { params: Promise<{
   const logo = fileUrl(ctx.tenant.id, ctx.tenant.logoFileId);
   const issued = d.issuedAt.toLocaleString(ctx.tenant.locale, { timeZone: ctx.tenant.timezone, day: 'numeric', month: 'short', year: 'numeric', hour: 'numeric', minute: '2-digit' });
   const isReceipt = d.kind === 'receipt';
+  const gulf = ctx.tenant.verticals.includes('cars');
   return (
     <>
       <style dangerouslySetInnerHTML={{ __html: themeCss(ctx.tenant.brandColor, ctx.tenant.radius as Corners) }} />
-      <PrintShell title={`${t.en} ${d.number}`}>
+      <PrintShell title={`${gulf ? t.en : US[t.en] ?? t.en} ${d.number}`}>
         <article className="flex flex-col gap-6 text-[14px]" data-testid="issued-document">
           <header className="flex flex-wrap items-start justify-between gap-4">
             <div className="flex items-center gap-3">
@@ -70,38 +78,38 @@ export default async function IssuedDocumentPage({ params }: { params: Promise<{
               <div>
                 <p className="text-[16px] font-bold">{d.seller.legalName || d.seller.name}</p>
                 {d.seller.address && <p className="text-fg-2">{d.seller.address}</p>}
-                {d.seller.taxId && <p className="text-fg-2"><Both k={L.trn} />: <span className="mono">{d.seller.taxId}</span></p>}
+                {d.seller.taxId && <p className="text-fg-2"><Both gulf={gulf} k={L.trn} />: <span className="mono">{d.seller.taxId}</span></p>}
               </div>
             </div>
             <div className="text-end">
-              <h1 className="text-[22px] font-bold">{t.en}</h1>
-              <p lang="ar" dir="rtl" className="text-[18px] font-semibold text-fg-2">{t.ar}</p>
+              <h1 className="text-[22px] font-bold">{gulf ? t.en : US[t.en] ?? t.en}</h1>
+              {gulf && <p lang="ar" dir="rtl" className="text-[18px] font-semibold text-fg-2">{t.ar}</p>}
             </div>
           </header>
 
           <section className="grid gap-4 sm:grid-cols-2">
             <div>
-              <p className="text-[11px] font-bold uppercase tracking-[0.12em] text-fg-3"><Both k={L.buyer} /></p>
+              <p className="text-[11px] font-bold uppercase tracking-[0.12em] text-fg-3"><Both gulf={gulf} k={L.buyer} /></p>
               <p className="font-semibold">{d.buyer.legalName || d.buyer.name}</p>
-              {d.buyer.taxId && <p className="text-fg-2"><Both k={L.trn} />: <span className="mono">{d.buyer.taxId}</span></p>}
+              {d.buyer.taxId && <p className="text-fg-2"><Both gulf={gulf} k={L.trn} />: <span className="mono">{d.buyer.taxId}</span></p>}
               {d.buyer.email && <p className="text-fg-2">{d.buyer.email}</p>}
               {d.buyer.phone && <p className="text-fg-2">{d.buyer.phone}</p>}
             </div>
             <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1 sm:justify-self-end">
-              <dt className="text-fg-3"><Both k={L.number} /></dt><dd className="mono font-semibold">{d.number}</dd>
-              <dt className="text-fg-3"><Both k={L.date} /></dt><dd>{issued}</dd>
-              {corrects && (<><dt className="text-fg-3"><Both k={L.corrects} /></dt><dd className="mono">{corrects.number}</dd></>)}
+              <dt className="text-fg-3"><Both gulf={gulf} k={L.number} /></dt><dd className="mono font-semibold">{d.number}</dd>
+              <dt className="text-fg-3"><Both gulf={gulf} k={L.date} /></dt><dd>{issued}</dd>
+              {corrects && (<><dt className="text-fg-3"><Both gulf={gulf} k={L.corrects} /></dt><dd className="mono">{corrects.number}</dd></>)}
             </dl>
           </section>
 
           <table className="w-full text-[13px]">
             <thead>
               <tr className="border-b border-strong text-[11px] uppercase tracking-wide text-fg-3">
-                <th className="py-2 text-start font-semibold"><Both k={L.item} /></th>
-                {!isReceipt && <th className="py-2 text-end font-semibold"><Both k={L.qty} /></th>}
-                {!isReceipt && <th className="py-2 text-end font-semibold"><Both k={L.net} /></th>}
-                {!isReceipt && <th className="py-2 text-end font-semibold"><Both k={L.vat} /></th>}
-                <th className="py-2 text-end font-semibold"><Both k={L.gross} /></th>
+                <th className="py-2 text-start font-semibold"><Both gulf={gulf} k={L.item} /></th>
+                {!isReceipt && <th className="py-2 text-end font-semibold"><Both gulf={gulf} k={L.qty} /></th>}
+                {!isReceipt && <th className="py-2 text-end font-semibold"><Both gulf={gulf} k={L.net} /></th>}
+                {!isReceipt && <th className="py-2 text-end font-semibold"><Both gulf={gulf} k={L.vat} /></th>}
+                <th className="py-2 text-end font-semibold"><Both gulf={gulf} k={L.gross} /></th>
               </tr>
             </thead>
             <tbody>
@@ -120,11 +128,11 @@ export default async function IssuedDocumentPage({ params }: { params: Promise<{
           <dl className="ms-auto grid w-full max-w-[360px] grid-cols-[1fr_auto] gap-x-6 gap-y-1">
             {!isReceipt && (
               <>
-                <dt className="text-fg-2"><Both k={L.totalNet} /></dt><dd className="mono text-end">{fm(d.net)}</dd>
-                <dt className="text-fg-2"><Both k={L.totalVat} /> {percentLabel(d.taxRateBp)}</dt><dd className="mono text-end">{fm(d.tax)}</dd>
+                <dt className="text-fg-2"><Both gulf={gulf} k={L.totalNet} /></dt><dd className="mono text-end">{fm(d.net)}</dd>
+                <dt className="text-fg-2"><Both gulf={gulf} k={L.totalVat} /> {percentLabel(d.taxRateBp)}</dt><dd className="mono text-end">{fm(d.tax)}</dd>
               </>
             )}
-            <dt className="border-t border-strong pt-2 font-bold"><Both k={isReceipt ? L.received : L.total} /></dt>
+            <dt className="border-t border-strong pt-2 font-bold"><Both gulf={gulf} k={isReceipt ? L.received : L.total} /></dt>
             <dd className="mono border-t border-strong pt-2 text-end text-[16px] font-bold" data-testid="doc-total">{d.kind === 'credit_note' ? '−' : ''}{fm(d.gross)}</dd>
           </dl>
 

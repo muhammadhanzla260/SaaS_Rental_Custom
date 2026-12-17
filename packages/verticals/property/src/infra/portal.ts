@@ -78,7 +78,7 @@ export function ownerOverview(db: Db, tenantId: string, partyId: string) {
     properties: await rows<{ id: string; name: string; line1: string; city: string; balance: string; clearing: string }>(tx, sql`
       with funds as (select id from platform.ledger_accounts where code = '2000')
       select p.id, p.name, p.line1, p.city,
-        coalesce((select sum(balance_minor) from platform.ledger_balances b where b.account_id in (select id from funds) and b.dim_key like ${'p:' + partyId + '|%'} and split_part(b.dim_key, ':', 4) = p.id::text), 0)::text as balance,
+        coalesce((select sum(balance_minor) from platform.ledger_balances b where b.account_id in (select id from funds) and b.dim_key like ${'p:' + partyId + '|%'} and b.subject_id = p.id::text), 0)::text as balance,
         coalesce((select sum(amount_minor) from platform.fund_holds h where h.released_at is null and h.account_id in (select id from funds) and split_part(h.dim_key, ':', 4) = p.id::text), 0)::text as clearing
       from property.properties p order by p.name`),
     payouts: await rows<{ date: string; property: string; amount: string; status: string }>(tx, sql`
@@ -108,7 +108,7 @@ export function tenantOverview(db: Db, tenantId: string, partyId: string) {
         (coalesce((select sum(amount_minor) from property.charges c where c.lease_id = l.id), 0)
           - coalesce((select sum(a.amount_minor) from property.allocations a join property.charges c on c.id = a.charge_id where c.lease_id = l.id and a.reversed_at is null), 0))::text as owed,
         coalesce((select sum(b.balance_minor) from platform.ledger_balances b
-          where b.account_id in (select id from platform.ledger_accounts where code = '2100') and split_part(b.dim_key, ':', 4) = l.id::text), 0)::text as deposit
+          where b.account_id in (select id from platform.ledger_accounts where code = '2100') and b.subject_id = l.id::text), 0)::text as deposit
       from property.leases l join property.properties p on p.id = l.property_id where l.status = 'active' order by l.number`),
     // Only once approved: a draft can still change. "Sent" only once the office marks it sent (QA AM-G-12).
     deposits: await rows<{ movedOut: string; held: string; applied: string; refund: string; sentOn: string | null; lines: { description: string; amountMinor: number }[] }>(tx, sql`

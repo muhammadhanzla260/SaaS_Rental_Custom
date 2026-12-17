@@ -3,7 +3,7 @@ import { getTenantBySlug } from '@rental/db';
 import { findPortalInvite, type PortalKind } from '@rental/property/server';
 import { AuthHero, AuthSplit, PortalHero } from '@/components/auth/split';
 import { authLang } from '@/components/auth/lang';
-import { pickVertical } from '@/lib/features';
+import { authHeroFor, pickVertical } from '@/lib/features';
 import { getSession } from '@/server/context';
 import { db } from '@/server/db';
 import { landingFor } from '@/server/landing';
@@ -34,11 +34,12 @@ export default async function SignInPage({ searchParams }: { searchParams: Promi
   const sp = await searchParams;
   const session = await getSession();
   if (session?.user.emailVerified) redirect(await landingFor(session.user.id, sp.next));
-  const { lang, copy } = await authLang();
+  const hero = authHeroFor(sp.vertical);
+  const { lang, copy } = await authLang(hero === 'cars');
   const vertical = pickVertical(sp.vertical);
   const portal = await portalFor(sp.next);
   return (
-    <AuthSplit lang={lang} hero={portal ? <PortalHero {...portal} /> : <AuthHero vertical={vertical} lang={lang} />}>
+    <AuthSplit lang={lang} arabic={hero === 'cars' && !portal} hero={portal ? <PortalHero {...portal} /> : <AuthHero vertical={hero} lang={lang} />}>
       <SignInForm copy={copy} next={sp.next ?? null} email={sp.email ?? ''} linkError={sp.error ?? null} expired={!portal && (sp.reason === 'expired' || !!sp.next)} vertical={vertical} portal={portal} />
     </AuthSplit>
   );

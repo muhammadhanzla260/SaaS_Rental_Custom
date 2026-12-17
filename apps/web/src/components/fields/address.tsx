@@ -14,7 +14,7 @@ import { fid, type Scope } from './scope';
  * are measured from it, and its time zone becomes the location's clock.
  */
 export function AddressBlock({
-  s, requireStreet, showMap = true, near, bbox, compact,
+  s, requireStreet, requireAll, showMap = true, near, bbox, compact,
 }: {
   s: Scope;
   requireStreet?: boolean;
@@ -23,6 +23,8 @@ export function AddressBlock({
   bbox?: string | null;
   /** Hide line 2 / region / country (design's onboarding warehouse: street, city, ZIP). */
   compact?: boolean;
+  /** State and ZIP are needed too (a billing address to book: QA F-19), so they show as required. */
+  requireAll?: boolean;
 }) {
   const countries = useMemo(() => countryOptions(), []);
   const token = useMapboxToken();
@@ -88,8 +90,8 @@ export function AddressBlock({
       </Field>
       {!compact && text('line2', 'Suite, unit', 'address-line2', true, 'sm:col-span-2')}
       {text('city', 'City', 'address-level2', !requireStreet, compact ? 'sm:col-span-3' : 'sm:col-span-2')}
-      {!compact && text('region', 'State / region', 'address-level1', true, 'sm:col-span-2')}
-      {text('postalCode', 'ZIP / postcode', 'postal-code', true, compact ? 'sm:col-span-3' : 'sm:col-span-2')}
+      {!compact && text('region', 'State / region', 'address-level1', !requireAll, 'sm:col-span-2')}
+      {text('postalCode', 'ZIP / postcode', 'postal-code', !requireAll, compact ? 'sm:col-span-3' : 'sm:col-span-2')}
       {!compact && (
         <Field label="Country" htmlFor={fid(s, 'country')} className="sm:col-span-3">
           <Select id={fid(s, 'country')} value={a.country ?? 'US'} onChange={(e) => s.set('country', e.target.value)}>

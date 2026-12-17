@@ -11,7 +11,8 @@ import { run } from './run';
 import { clearReceiptTx, lockLease, recordReceiptTx, returnReceiptTx } from './rent';
 
 export const processorEventSchema = z.object({
-  type: z.enum(['payment.pending', 'payment.settled', 'payment.returned']),
+  /** failed: refused before any money moved (a declined card, a debit that never started): no receipt, no fee. */
+  type: z.enum(['payment.pending', 'payment.settled', 'payment.returned', 'payment.failed']),
   ref: z.string().min(1).max(100),
   leaseId: z.uuid(),
   amountMinor: z.number().int().positive().max(Number.MAX_SAFE_INTEGER),
@@ -51,7 +52,14 @@ const system: Actor = { type: 'system' };
 
 /** Apply a verified event: payments are detected and posted without anyone typing them. */
 export async function handleProcessorEvent(db: Db, tenantId: string, gateway: string, event: ProcessorEvent) {
-  const e = processorEventSchema.parse(event);
+  const parsed = processorEventSchema.parse(event);
+  let e = parsed;
+  if (parsed.type === 'payment.failed') {
+    // QA F-61: a refusal is a bounce only when the money was already reported on its way (a receipt exists).
+    const [had] = await run(db, tenantId, (tx) => tx.execute<{ id: string }>(sql`select id from property.receipts where idempotency_key = ${`${gateway}:${parsed.ref}`}`));
+    if (!had) return { receiptId: null as string | null, status: 'failed', reason: parsed.returnCode ?? 'declined' };
+    e = { ...parsed, type: 'payment.returned' };
+  }
   const record = (tx: Tx) => recordReceiptTx(tx, tenantId, system, {
     leaseId: e.leaseId, amountMinor: e.amountMinor, method: e.method,
     idempotencyKey: `${gateway}:${e.ref}`, processor: { gateway, ref: e.ref },
@@ -71,6 +79,6 @@ export async function handleProcessorEvent(db: Db, tenantId: string, gateway: st
     if (e.type === 'payment.settled') await clearReceiptTx(tx, tenantId, system, receiptId);
     if (e.type === 'payment.returned') await returnReceiptTx(tx, tenantId, system, receiptId, e.returnCode ?? 'UNKNOWN');
     const [r] = await tx.execute<{ status: string }>(sql`select status from property.receipts where id = ${receiptId}`);
-    return { receiptId, status: r!.status };
+    return { receiptId: receiptId as string | null, status: r!.status, reason: undefined as string | undefined };
   });
 }

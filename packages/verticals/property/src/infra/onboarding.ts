@@ -45,6 +45,25 @@ export function saveLeadDetails(db: Db, tenantId: string, actor: Actor, leadId: 
   });
 }
 
+const leadContactSchema = z.object({
+  name: z.string().trim().min(1, 'Enter the name.').max(200),
+  email: z.union([z.literal(''), z.email('Enter a valid email address.')]).optional(),
+  phone: z.union([z.literal(''), z.string().trim().regex(/^\+?[0-9 ()-]{7,25}$/, 'Enter a valid phone number, digits only, with the country code if it is not a US number (for example +92 309 1234567).')]).optional(),
+  propertyAddress: z.string().trim().max(300).optional(),
+});
+
+/** Fix a lead's contact details (a wrong phone number otherwise blocks signing). */
+export function saveLeadContact(db: Db, tenantId: string, actor: Actor, leadId: string, input: z.input<typeof leadContactSchema>) {
+  const d = leadContactSchema.parse(input);
+  return run(db, tenantId, async (tx) => {
+    member(actor);
+    const r = await tx.execute(sql`update property.owner_leads set name = ${d.name}, email = ${d.email || null}, phone = ${d.phone || null},
+      property_address = ${d.propertyAddress || null}, updated_at = now() where id = ${z.uuid().parse(leadId)} returning id`);
+    if (!r.length) throw new OrgError('Lead not found.', 'not_found');
+    await audit(tx, tenantId, actor, { type: 'owner_lead', id: leadId }, 'owner_lead.contact');
+  });
+}
+
 const compSchema = z.object({
   address: z.string().trim().min(3, 'Enter the address of the comparable home.').max(300),
   beds: z.number().min(0).max(20).nullish(),

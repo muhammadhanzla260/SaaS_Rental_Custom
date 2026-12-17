@@ -144,13 +144,13 @@ type Available = { ownerPartyId: string; propertyId: string; amountMinor: number
 async function availableTx(tx: Tx): Promise<Available[]> {
   const trust = await accounts(tx, 'trust');
   const rows = await tx.execute<{ owner: string; property: string; free: string }>(sql`
-    select split_part(split_part(b.dim_key, '|', 1), ':', 2) as owner, split_part(b.dim_key, ':', 4) as property,
+    select split_part(split_part(b.dim_key, '|', 1), ':', 2) as owner, b.subject_id as property,
       (b.balance_minor
         - coalesce((select sum(h.amount_minor) from platform.fund_holds h where h.account_id = b.account_id and h.dim_key = b.dim_key and h.released_at is null), 0)
         - coalesce((select (m.reserve_target_minor * s.share_bp) / 10000 from property.management_agreements m
              join property.ownership_sets o on o.property_id = m.property_id and o.tenant_id = m.tenant_id and o.effective @> current_date
              join property.ownership_shares s on s.ownership_set_id = o.id and s.tenant_id = o.tenant_id
-             where m.property_id = split_part(b.dim_key, ':', 4)::uuid and m.status = 'active' and m.term @> current_date
+             where m.property_id = b.subject_id::uuid and m.status = 'active' and m.term @> current_date
                and s.owner_party_id = split_part(split_part(b.dim_key, '|', 1), ':', 2)::uuid), 0))::text as free
     from platform.ledger_balances b where b.account_id = ${trust.acc['2000']!} order by 2, 1`);
   return Array.from(rows, (r) => ({ ownerPartyId: r.owner, propertyId: r.property, amountMinor: Math.max(0, Number(r.free)) }));

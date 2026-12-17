@@ -408,6 +408,7 @@ export function OrderBuilder({ data, coach = null, accounting = null }: { data: 
             <div role="status" className="rounded-[var(--radius-card)] border border-warning-mark/40 bg-warning-bg p-3 text-[13px] text-warning-fg">
               <p className="font-semibold">Still required to book:</p>
               <ul className="mt-1 list-disc ps-5">{missing.map((m) => <li key={m}>{m}</li>)}</ul>
+              {missing.some((m) => ['Billing address', 'City', 'State', 'ZIP code'].includes(m)) && <p className="mt-1.5 text-[12px]">Add the billing address with Edit billing, in the Customer section.</p>}
               <p className="mt-1.5 text-[12px] opacity-95">You can still save a draft or send the quote.</p>
             </div>
           ) : (

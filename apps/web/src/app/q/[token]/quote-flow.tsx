@@ -337,7 +337,9 @@ function Pay({ view: v, onPaid }: { view: QuoteView; onPaid: (p: { number: strin
     );
   }
   const full = plan === 'full';
-  const choose = !booked && v.order.fullCents > v.order.depositCents && v.order.depositCents > 0;
+  // QA F-18: with no card payments and no other way set up, there is nothing to choose between: say how to pay instead.
+  const noWayToPay = !v.gateway && v.options.length === 0;
+  const choose = !noWayToPay && !booked && v.order.fullCents > v.order.depositCents && v.order.depositCents > 0;
   return (
     <>
       <h1 className="font-display text-[28px] font-extrabold tracking-tight text-fg sm:text-[34px]">{booked ? 'Pay the balance' : 'Pay to book'}</h1>
@@ -361,7 +363,15 @@ function Pay({ view: v, onPaid }: { view: QuoteView; onPaid: (p: { number: strin
       {promise && !changing ? (
         <PromiseCard view={{ ...v, promise }} onChange={() => setChanging(true)} />
       ) : !v.gateway ? (
-        v.options.length ? null : <Notice className="mt-6">{v.brand.name} hasn’t switched on card payments yet. Please call {v.brand.phone ?? 'the office'} to pay and book.</Notice>
+        v.options.length ? null : (
+          <div className="mt-6 rounded-[var(--radius-card)] border-2 border-[var(--qb)] p-5" data-testid="pay-offline">
+            <p className="font-semibold text-fg">{booked ? 'How to pay' : 'To book, contact ' + v.brand.name}</p>
+            <p className="mt-1 text-[15px] text-fg-2">
+              {v.brand.name} takes payment directly rather than online. {booked ? `Contact them to pay ${v.due.amount}.` : `Contact them to pay the ${v.order.depositCents > 0 ? `${v.order.deposit} deposit` : v.order.full} and they will confirm your booking.`}
+            </p>
+            {v.brand.phone && <a href={`tel:${v.brand.phone.replace(/[^\d+]/g, '')}`} className="mt-3 inline-flex min-h-11 items-center rounded-[var(--radius-control)] bg-[var(--qb)] px-4 font-semibold text-[var(--qon)]">Call {v.brand.phone}</a>}
+          </div>
+        )
       ) : !intent ? (
         <div className="mt-6 flex flex-col gap-4">
           {!booked && !full && (

@@ -68,7 +68,7 @@ async function build(tx: Tx, key: ReportKey, p: ReportParams): Promise<Report> {
           (coalesce((select sum(amount_minor) from property.charges x where x.lease_id = l.id), 0)
             - coalesce((select sum(a.amount_minor) from property.allocations a join property.charges x on x.id = a.charge_id and x.tenant_id = a.tenant_id where x.lease_id = l.id and a.reversed_at is null), 0)) as balance,
           coalesce((select sum(b.balance_minor) from platform.ledger_balances b join platform.ledger_accounts ac on ac.id = b.account_id and ac.tenant_id = b.tenant_id and ac.code = '2100'
-            where split_part(b.dim_key, ':', 4) = l.id::text), 0) as deposit
+            where b.subject_id = l.id::text), 0) as deposit
         from property.leases l join property.units u on u.id = l.unit_id and u.tenant_id = l.tenant_id
         join property.properties p on p.id = l.property_id and p.tenant_id = l.tenant_id
         join public.customers c on c.id = l.tenant_party_id and c.tenant_id = l.tenant_id
@@ -136,7 +136,7 @@ async function build(tx: Tx, key: ReportKey, p: ReportParams): Promise<Report> {
       const r = await rows<ReportRow>(tx, sql`
         select p.name as property, c.display_name as tenant, l.number as lease, case l.status when 'active' then 'Living there' else 'Moved out' end as status, b.balance_minor as held
         from platform.ledger_balances b join platform.ledger_accounts ac on ac.id = b.account_id and ac.tenant_id = b.tenant_id and ac.code = '2100'
-        join property.leases l on l.id::text = split_part(b.dim_key, ':', 4) and l.tenant_id = b.tenant_id
+        join property.leases l on l.id::text = b.subject_id and l.tenant_id = b.tenant_id
         join property.properties p on p.id = l.property_id and p.tenant_id = l.tenant_id
         join public.customers c on c.id = l.tenant_party_id and c.tenant_id = l.tenant_id
         where b.balance_minor <> 0 order by p.name, c.display_name`);
@@ -149,7 +149,7 @@ async function build(tx: Tx, key: ReportKey, p: ReportParams): Promise<Report> {
     case 'owner_balances': {
       const r = await rows<ReportRow>(tx, sql`
         with b as (
-          select substr(split_part(b.dim_key, '|', 1), 3) as party, split_part(b.dim_key, ':', 4) as property, b.dim_key, b.balance_minor, b.account_id
+          select substr(split_part(b.dim_key, '|', 1), 3) as party, b.subject_id as property, b.dim_key, b.balance_minor, b.account_id
           from platform.ledger_balances b join platform.ledger_accounts ac on ac.id = b.account_id and ac.tenant_id = b.tenant_id and ac.code = '2000'
           join platform.books k on k.id = ac.book_id and k.tenant_id = ac.tenant_id and k.kind = 'trust')
         select c.display_name as owner, p.name as property, b.balance_minor as balance,
