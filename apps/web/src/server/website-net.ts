@@ -22,6 +22,7 @@ export function isPrivateIp(ip: string): boolean {
     const x = ip.toLowerCase();
     if (x === '::' || x === '::1') return true;
     if (x.startsWith('::ffff:')) return isPrivateIp(x.slice(7));
+    if (x.startsWith('64:ff9b:') || x.startsWith('2002:') || x.startsWith('2001:db8') || x.startsWith('100:')) return true; // NAT64, 6to4, documentation, discard
     return /^f[cd]/.test(x) || /^fe[89ab]/.test(x) || x.startsWith('ff');
   }
   return true;
@@ -41,6 +42,7 @@ export function parseSyncUrl(input: string): { ok: true; url: URL } | { ok: fals
   const host = url.hostname.toLowerCase();
   if (!host.includes('.') && !isIP(host.replace(/^\[|\]$/g, ''))) return { ok: false, error: 'Enter a public website address.' };
   if (host === 'localhost' || host.endsWith('.localhost') || host.endsWith('.local') || host.endsWith('.internal')) return { ok: false, error: 'Enter a public website address.' };
+  if (url.port && url.port !== '443') return { ok: false, error: 'Use the standard https port (leave the :port out).' };
   url.hash = '';
   return { ok: true, url };
 }

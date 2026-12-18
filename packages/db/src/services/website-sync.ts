@@ -1,4 +1,4 @@
-import { and, asc, eq, gte, ne } from 'drizzle-orm';
+import { and, asc, eq, gte } from 'drizzle-orm';
 import { parsePreferences, type WebsiteSync } from '@rental/core';
 import { audit, OrgError, type Actor } from '@rental/platform';
 import { decryptSecret, encryptSecret } from '@rental/platform-db';
@@ -54,7 +54,9 @@ export function saveWebsiteConnection(db: Db, tenantId: string, actor: Actor, in
 
 export function disconnectWebsite(db: Db, tenantId: string, actor: Actor) {
   return withTenant(db, tenantId, async (tx) => {
-    await write(tx, tenantId, { url: '', keyEnc: '', since: null, lastSyncAt: null, lastSummary: null });
+    // `since` stays: reconnecting later still sends what was added in between.
+    const w = (await read(tx, tenantId)).website;
+    await write(tx, tenantId, { url: '', keyEnc: '', since: w.since, lastSyncAt: null, lastSummary: null });
     await audit(tx, tenantId, actor, { type: 'tenant', id: tenantId }, 'website.disconnected', {});
   });
 }
@@ -66,7 +68,7 @@ export function recordWebsiteSync(db: Db, tenantId: string, summary: string) {
   });
 }
 
-/** What the website receives: rentable items added since the website was connected (add-ons, fees and services are not catalog pages). */
+/** What the website receives: rentable items added since the website was connected (add-ons, fees and services are not catalog pages). Archived ones are sent too, as status "archived", so the website hides them.. */
 export type WebsiteProduct = { id: string; name: string; description: string | null; status: 'active' | 'draft' | 'archived'; imageFileId: string | null };
 
 export function productsForWebsite(db: Db, tenantId: string): Promise<WebsiteProduct[]> {
@@ -75,7 +77,7 @@ export function productsForWebsite(db: Db, tenantId: string): Promise<WebsitePro
     const rows = await tx
       .select({ id: products.id, name: products.name, description: products.description, status: products.status, imageFileId: products.imageFileId })
       .from(products)
-      .where(and(eq(products.tenantId, tenantId), eq(products.kind, 'rental'), ne(products.status, 'archived'), since ? gte(products.createdAt, new Date(since)) : undefined))
+      .where(and(eq(products.tenantId, tenantId), eq(products.kind, 'rental'), since ? gte(products.createdAt, new Date(since)) : undefined))
       .orderBy(asc(products.sort), asc(products.name));
     return rows.map((r) => ({ ...r, status: r.status as WebsiteProduct['status'] }));
   });

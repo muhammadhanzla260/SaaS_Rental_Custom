@@ -34,8 +34,10 @@ Return `200` with `{ "ok": true }`. Change nothing. Rent Hatch calls this when t
 
 ### Rules Rent Hatch follows
 - https only; the address must resolve to a public host (private, loopback and link-local addresses are refused). Redirects are not followed, so give the final address.
-- One request at a time, 25 seconds each. A `401/403/404` stops the run (the same answer would repeat for every product). Large catalogs stop before the serverless time limit and say how many are left; pressing Sync again continues.
-- Only rental products are sent (not add-ons, fees or services); archived products are not sent.
+- One request at a time, 20 seconds each. A `401/403/404` stops the run (the same answer would repeat for every product). Each press stops after about 25 seconds and says how many are left; pressing Sync again continues.
+- Only rental products are sent (not add-ons, fees or services). Draft and archived products are sent with that `status` so you can hide them.
+- Keep your reply small (JSON under 64 KB): Rent Hatch ignores anything larger. Photos over 8 MB, or that are not images, are not sent (the owner is told).
+- The sync address must use the standard https port (443).
 - Only products **added after the website was first connected** are sent. Products that already existed are left alone, so a website that was filled in by hand is never overwritten.
 
 ## Reference implementation

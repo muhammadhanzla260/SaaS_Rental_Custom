@@ -71,6 +71,7 @@ export function WebsiteSettingsView({ slug, readOnly, connection }: { slug: stri
               {!readOnly && <Button icon={<RefreshCw className="size-4" />} pending={pending} onClick={sync}>Sync to website</Button>}
               {connection.lastSyncAt && <span className="text-[13px] text-fg-2">Last sync {new Date(connection.lastSyncAt).toLocaleString()}: {connection.lastSummary}</span>}
             </div>
+            {report && report.notes.length > 0 && <Notice kind="info">{report.notes.map((n) => <div key={n}>{n}</div>)}</Notice>}
             {report && report.failed.length > 0 && (
               <Notice kind="warning">
                 {report.failed.map((f) => <div key={f.name}><b>{f.name}</b>: {f.error}</div>)}

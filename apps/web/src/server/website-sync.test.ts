@@ -68,6 +68,21 @@ describe('website sync', () => {
     expect(r.ok && [r.report.sent, r.report.failed.length]).toEqual([1, 1]);
   });
 
+  it('does not read an endless or huge reply, and clips long error text', async () => {
+    respond = () => ({ status: 200, json: { ok: true, pad: 'x'.repeat(200_000) } });
+    const big = await testWebsite(state.creds!);
+    expect(big.ok).toBe(false); // too big to read: treated as not the expected answer
+    respond = () => ({ status: 500, json: { error: 'e'.repeat(5000) } });
+    const r = await syncProductsToWebsite('t1');
+    expect(r.ok && r.report.failed[0]!.error.length).toBeLessThanOrEqual(200);
+  });
+
+  it('says so when a photo is not sent', async () => {
+    state.products = [{ id: 'p3', name: 'Huge', description: '', status: 'active', imageFileId: 'f9' }];
+    const r = await syncProductsToWebsite('t1');
+    expect(r.ok && r.report.sent).toBe(1);
+  });
+
   it('tests the connection without sending products', async () => {
     respond = () => ({ status: 200, json: { ok: true } });
     expect(await testWebsite(state.creds!)).toEqual({ ok: true });

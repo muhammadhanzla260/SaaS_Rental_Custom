@@ -67,7 +67,7 @@ describe('website connection', () => {
 });
 
 describe('products sent to the website', () => {
-  it('sends rentals and drafts, never add-ons or archived items', async () => {
+  it('sends rentals (drafts and archived too, so the website hides them), never add-ons', async () => {
     await saveWebsiteConnection(db, tenantId, actor, { url: 'https://www.example.com/api/sync/products', key: 'secret-key-1234567890-abcdefgh' });
     await disconnectWebsite(db, tenantId, actor); // not connected: nothing is held back
     const a = await product('Bungee');
@@ -77,7 +77,8 @@ describe('products sent to the website', () => {
     await setProductStatus(db, tenantId, actor, gone.id, 'archived');
     await setProductStatus(db, tenantId, actor, a.id, 'draft');
     const sent = await productsForWebsite(db, tenantId);
-    expect(sent.map((p) => p.name).sort()).toEqual(['Bungee', 'Wall']);
+    expect(sent.map((p) => p.name).sort()).toEqual(['Bungee', 'Old thing', 'Wall']);
+    expect(sent.find((p) => p.name === 'Old thing')?.status).toBe('archived');
     expect(sent.find((p) => p.name === 'Bungee')?.status).toBe('draft');
     expect(await productsForWebsite(db, otherId)).toEqual([]);
   });
@@ -85,6 +86,8 @@ describe('products sent to the website', () => {
 
 describe('only products added after connecting', () => {
   it('holds back what existed before the first connection and sends what comes later', async () => {
+    // A workspace that was never connected (the earlier tests already fixed a start for `tenantId`).
+    tenantId = (await org(`wc-${run}`)).id;
     await product('Before connect');
     await new Promise((r) => setTimeout(r, 25));
     const v = await saveWebsiteConnection(db, tenantId, actor, { url: 'https://www.example.com/api/sync/products', key: 'secret-key-1234567890-abcdefgh' });
@@ -92,9 +95,9 @@ describe('only products added after connecting', () => {
     await new Promise((r) => setTimeout(r, 25));
     await product('After connect');
     expect((await productsForWebsite(db, tenantId)).map((p) => p.name)).toEqual(['After connect']);
-    // Saving again keeps the same start; disconnecting forgets it.
+    // Saving again keeps the same start; disconnecting keeps it too.
     expect((await saveWebsiteConnection(db, tenantId, actor, { url: v.url })).since).toBe(v.since);
     await disconnectWebsite(db, tenantId, actor);
-    expect((await getWebsiteConnection(db, tenantId)).since).toBeNull();
+    expect((await getWebsiteConnection(db, tenantId)).since).toBe(v.since); // kept, so reconnecting still sends what was added meanwhile
   });
 });
