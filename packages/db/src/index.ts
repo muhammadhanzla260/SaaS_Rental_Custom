@@ -21,3 +21,4 @@ export * from './services/reports';
 export * from './services/coach';
 export * from './services/coach-admin';
 export * from './services/commerce-events';
+export * from './services/website-sync';
