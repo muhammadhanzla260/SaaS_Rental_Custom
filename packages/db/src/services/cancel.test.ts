@@ -18,7 +18,7 @@ import { recordGatewayPayment } from './money';
 import { actionNeeded } from './ops';
 import {
   cancelOrder, createOrder, getOrder, markRefundSent, owedRefund, planRefund, prepareCardRefunds, refundablePayments, rescheduleOrder, resolveOverpayment,
-  orderInputFrom, recordPayment, settleOwedRefund, settleStalePendingRefund, transitionOrder, updateOrder,
+  orderInputFrom, recordPayment, recordTip, settleOwedRefund, settleStalePendingRefund, transitionOrder, updateOrder,
 } from './orders';
 import { setupOrganization, updatePreferences } from './organizations';
 
@@ -110,6 +110,33 @@ describe('cancel with a money outcome', () => {
     expect(r.refunds[0]).toMatchObject({ amountCents: 18543, method: 'check', gateway: 'manual' });
     expect(r.refunds[0]!.number).toMatch(/^RF-\d{4}$/);
     expect(await refundablePayments(db, tenantId, o.id)).toEqual([]);
+  });
+
+  it('refund after a tip: the tip-only payment (0 paid) is skipped, so the cancel goes through (live QA 18 Dec)', async () => {
+    const o = await bookedWithDeposit(day(90));
+    // A tip is its own receipt with no amount. It sorts first (newest), and used to make a 0-cent refund row that the database refuses.
+    await recordTip(db, tenantId, actor, o.id, prefs, { method: 'check', tip: 12.5 });
+    const r = await cancelOrder(db, tenantId, actor, o.id, prefs, { reason: 'Other', outcome: 'refund', amount: 185.43 });
+    expect(r.order).toMatchObject({ status: 'cancelled', cancelOutcome: 'refund', paidCents: 0 });
+    expect(r.refunds).toHaveLength(1);
+    expect(r.refunds[0]).toMatchObject({ amountCents: 18543, method: 'check', gateway: 'manual' });
+  });
+
+  it('a refund never hands back money already refunded or owed on the same payment', async () => {
+    const o = await bookedWithDeposit(day(91));
+    await recordPayment(db, tenantId, actor, o.id, prefs, { method: 'check', amount: (o.totalCents - o.paidCents) / 100 + 50 });
+    await resolveOverpayment(db, tenantId, actor, o.id, 'refund'); // $50 owed back, paid_cents is now the total
+    const now = (await getOrder(db, tenantId, o.id))!;
+    // Cancelling and refunding everything paid hands back the rest, not the $50 twice.
+    const r = await cancelOrder(db, tenantId, actor, o.id, prefs, { reason: 'Other', outcome: 'refund', amount: now.paidCents / 100 });
+    expect(r.refunds.reduce((s, x) => s + x.amountCents, 0)).toBe(now.paidCents);
+  });
+
+  it('a rain check cannot be issued already expired (live QA 17 Dec, AM-22)', async () => {
+    const o = await bookedWithDeposit(day(92));
+    await expect(cancelOrder(db, tenantId, actor, o.id, prefs, { reason: 'Weather', outcome: 'rain_check', amount: 185.43, validUntil: '2020-01-01' })).rejects.toThrow(/past|future|today/i);
+    const ok = await cancelOrder(db, tenantId, actor, o.id, prefs, { reason: 'Weather', outcome: 'rain_check', amount: 185.43, validUntil: day(200) });
+    expect(ok.credit).toMatchObject({ kind: 'rain_check', validUntil: day(200) });
   });
 
   it('card refunds are written before the gateway is asked; a retry reuses them and the cancel confirms them (QA B-15)', async () => {
