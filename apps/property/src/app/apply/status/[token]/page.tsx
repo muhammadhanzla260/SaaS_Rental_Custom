@@ -53,7 +53,7 @@ export default async function ApplicationStatusPage({ params, searchParams }: { 
                   <Notice kind="warning">TEST MODE. No money moves and no bank is contacted.</Notice>
                   <ActionForm action={feePayAction.bind(null, token)} submit={`Pay ${amount}`} size="lg" testId="fee-pay-form" className="flex flex-col gap-4 [&>button]:self-start">
                     <Text label="Last 4 digits of your bank account" name="last4" inputMode="numeric" maxLength={4} />
-                    <label className="flex items-start gap-3 text-sm"><input type="checkbox" name="agree" required className="mt-1" /> <span>I authorise {a.business} to debit {amount} from this bank account once.</span></label>
+                    <label className="flex items-start gap-3 text-sm"><input type="checkbox" name="agree" required className="mt-0.5 size-5 shrink-0" /> <span>I authorize {a.business} to debit {amount} from this bank account once.</span></label>
                   </ActionForm>
                 </>
               )}

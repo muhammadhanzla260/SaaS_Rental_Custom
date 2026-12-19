@@ -69,6 +69,7 @@ export const PROPERTY_TEMPLATE_FIELDS = [
   { key: 'job.when', label: 'Job date', sample: 'Jan 6, 2027' },
   { key: 'job.status', label: 'Job news', sample: 'is scheduled for Jan 6, 2027' },
   { key: 'job.note', label: 'What to do first (vendor)', sample: 'Please send us your price first. Do not start until we tell you to go ahead.' },
+  { key: 'job.steps', label: 'What to do on the job page (vendor)', sample: 'Open the job to see the details and photos and send your price' },
   { key: 'job_link', label: 'Link to the job (vendor)', sample: 'https://property.renthatch.org/job/…' },
   { key: 'repair.amount', label: 'Repair cost', sample: '$450.00' },
   { key: 'contribution.amount', label: 'Amount the owner is asked to add', sample: '$250.00' },
@@ -90,7 +91,7 @@ export const PROPERTY_TEMPLATE_FIELDS = [
 /** The fields a property management message can use (shared fields such as org.name included). */
 export const PROPERTY_TEMPLATE_FIELD_KEYS: readonly string[] = [
   'customer.first_name', 'customer.name', 'property.name', 'lease.number', 'rent.amount', 'rent.due_date', 'balance.due', 'payment.amount', 'payment.detail', 'payment.next', 'late_fee.text',
-  'payout.amount', 'statement.period', 'job.number', 'job.title', 'job.address', 'job.when', 'job.status', 'job.note', 'job_link', 'repair.amount', 'contribution.amount', 'pay_link', 'refund.text', 'application.number', 'listing.headline', 'status_link', 'decision.text', 'sign_link', 'sign.days', 'agreement_link', 'iabs.text', 'invite_link', 'renewal.rent', 'renewal.term', 'renewal.expires', 'portal_link', 'alert.what', 'alert.link', 'reason', 'org.name', 'org.phone', 'org.email',
+  'payout.amount', 'statement.period', 'job.number', 'job.title', 'job.address', 'job.when', 'job.status', 'job.note', 'job.steps', 'job_link', 'repair.amount', 'contribution.amount', 'pay_link', 'refund.text', 'application.number', 'listing.headline', 'status_link', 'decision.text', 'sign_link', 'sign.days', 'agreement_link', 'iabs.text', 'invite_link', 'renewal.rent', 'renewal.term', 'renewal.expires', 'portal_link', 'alert.what', 'alert.link', 'reason', 'org.name', 'org.phone', 'org.email',
 ];
 
 type Default = { subject: string; body: string; buttonText: string; button: null };
@@ -121,7 +122,7 @@ export const PROPERTY_DEFAULT_TEMPLATES: Record<PropertyMessageType, Partial<Rec
   prop_job_assigned: {
     sms: sms('{org.name}: new job {job.number} at {job.address}: {job.title}. Details: {job_link}'),
     email: { subject: 'New job {job.number}: {job.title}', button: null, buttonText: '',
-      body: 'Hi {customer.first_name},\n\nWe have a job for you at {job.address}: {job.title}.\n\n{job.note}\n\nOpen the job to see the details and photos, set the date, mark it done and send your invoice: {job_link}\n\nQuestions? Call {org.phone}.' } },
+      body: 'Hi {customer.first_name},\n\nWe have a job for you at {job.address}: {job.title}.\n\n{job.note}\n\n{job.steps}: {job_link}\n\nQuestions? Call {org.phone}.' } },
   prop_repair_approval: { email: { subject: 'Please approve a repair at {property.name}', button: null, buttonText: '',
     body: 'Hi {customer.first_name},\n\nA repair at {property.name} needs your approval: {job.title}, about {repair.amount}.\n\nApprove or decline it in your owner portal: {portal_link}\n\nQuestions? Reply to this email or call {org.phone}.' } },
   prop_repair_owner: { email: { subject: 'Repair at {property.name}: {job.title}', button: null, buttonText: '',

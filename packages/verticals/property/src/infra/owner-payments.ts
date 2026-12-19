@@ -105,7 +105,7 @@ async function testDeliver(db: Db, tenantId: string, event: ProcessorEvent) {
 
 export async function ownerSubmitTestCheckout(db: Db, tenantId: string, partyId: string, id: string, input: { accountLast4: string; agree: boolean }) {
   last4.parse(input.accountLast4);
-  if (!input.agree) throw new OrgError('Tick the box to authorise the payment.', 'invalid');
+  if (!input.agree) throw new OrgError('Tick the box to authorize the payment.', 'invalid');
   const { p } = await run(db, tenantId, async (tx) => {
     const r = await readyTx(tx, tenantId, partyId, id);
     if (r.p.provider !== 'test') throw new OrgError('Finish this payment on the processor page.', 'invalid');
@@ -134,11 +134,18 @@ export async function ownerStripeCheckout(db: Db, tenantId: string, partyId: str
 }
 
 /** Ask Stripe itself what happened, so the page is right before the webhook arrives. Safe to repeat. */
-export async function syncOwnerPayment(db: Db, tenantId: string, partyId: string, id: string) {
+export async function syncOwnerPayment(db: Db, tenantId: string, partyId: string, id: string, force = false) {
   const p = await run(db, tenantId, (tx) => mineTx(tx, partyId, id));
   if (p.provider !== 'stripe' || !p.provider_ref) return;
+  // At most one Stripe call per payment every 30 seconds, however often the page is opened (QA QM-27-04).
+  // `force`: the check right after Stripe's form says it is paid (its own action is rate limited).
+  const claimed = await run(db, tenantId, (tx) => tx.execute(sql`update property.owner_payments set synced_at = now() where id = ${p.id}
+    and (${force} or synced_at is null or synced_at < now() - interval '30 seconds') returning id`));
+  if (!claimed.length) return;
   const event = intentEvent(await readIntent(await stripeOf(db, tenantId), p.provider_ref), tenantId);
-  if (event) await applyOwnerPaymentEvent(db, tenantId, 'stripe', event);
+  // Through applyEvent like every other Stripe sync (QA JG-03), so a wrong amount goes on the payments desk
+  // instead of being booked as paid. Imported on use: online.ts imports this file.
+  if (event) await (await import('./online')).applyEvent(db, tenantId, 'stripe', event);
 }
 
 export function ownerCancelPayment(db: Db, tenantId: string, partyId: string, id: string) {
@@ -176,6 +183,10 @@ export async function applyOwnerPaymentEvent(db: Db, tenantId: string, provider:
         await set('failed', `Declined: ${why}`);
         return result('failed');
       }
+      // QA JG-01: a "failed" after the money settled is late or out-of-order news of an earlier refused try
+      // (Stripe can deliver events in any order), so nothing is undone. A failure while the money was still on
+      // its way is real and is reversed below; once settled, only a bank return takes money back.
+      if (event.type === 'payment.failed' && (p.status === 'settled' || p.clear_entry_id)) return result(p.status);
       for (const entry of [p.clear_entry_id, p.journal_entry_id]) {
         // Nobody chose this, so it may leave the owner short; the ledger records that as an exception.
         if (entry) await tx.execute(sql`select platform.reverse_entry(${entry}, ${`Returned ${why}`}, ${`return:${entry}`}, 'system', false)`);

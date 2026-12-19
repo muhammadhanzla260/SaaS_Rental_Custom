@@ -106,7 +106,7 @@ export default async function TenantPage({ params }: { params: Promise<{ tenant:
                 <Choose label="Day of the month" name="day" defaultValue="1">{Array.from({ length: 28 }, (_, i) => <option key={i + 1} value={i + 1}>{i + 1}</option>)}</Choose>
                 <Text label="Most to take in a month $" name="max" inputMode="decimal" defaultValue={Math.ceil((l.rent * 1.1) / 100)} hint="At least one month of rent" />
                 <Text label="Last 4 digits of your bank account" name="last4" inputMode="numeric" maxLength={4} />
-                <label className="flex items-start gap-2 text-sm"><input type="checkbox" name="agree" className="mt-1" /> <span>I authorise {me.business} to debit this bank account on the day above each month for the rent and charges then due, up to my limit, until I cancel autopay here. A cancellation at least 3 business days before the debit day stops that month&apos;s payment.</span></label>
+                <label className="flex items-start gap-2 text-sm"><input type="checkbox" name="agree" className="mt-1" /> <span>I authorize {me.business} to debit this bank account on the day above each month for the rent and charges then due, up to my limit, until I cancel autopay here. A cancellation at least 3 business days before the debit day stops that month&apos;s payment.</span></label>
               </Panel>
             )}
           </Card>

@@ -65,15 +65,15 @@ export default async function ProposalPage({ params }: { params: Promise<{ token
               <Text label="Your full name" name="name" autoComplete="name" placeholder={t.name} />
               <Text label="Your title (only if a company or trust owns the home)" name="title" required={false} placeholder="For example: Trustee" />
               <label className="flex items-start gap-3 text-sm">
-                <input type="checkbox" name="agree" required className="mt-1" />
+                <input type="checkbox" name="agree" required className="mt-0.5 size-5 shrink-0" />
                 <span>I have read the proposal and the management agreement. I own this home or may sign for its owner, and I agree to sign electronically.</span>
               </label>
               {t.reserveMinor > 0 && <p className="text-sm text-fg-2">After signing you pay a repair reserve of {usd(t.reserveMinor)}. {v.refund}</p>}
             </Card>
           </ActionForm>
           <details className="rounded-xl border border-subtle p-4 text-sm">
-            <summary className="cursor-pointer font-semibold">No thanks, this is not for me</summary>
-            <ActionForm action={declineAgreementAction.bind(null, token)} submit="Say no to this proposal" variant="secondary" testId="agreement-decline" className="stack mt-3 flex flex-col gap-3 [&>button]:self-start" confirm="Say no to this proposal? The link stops working for signing.">
+            <summary className="flex min-h-11 cursor-pointer items-center font-semibold">No thanks, this is not for me</summary>
+            <ActionForm action={declineAgreementAction.bind(null, token)} submit="Say no to this proposal" variant="secondary" size="lg" testId="agreement-decline" className="stack mt-3 flex flex-col gap-3 [&>button]:self-start" confirm="Say no to this proposal? The link stops working for signing.">
               <Text label="What made you decide?" name="reason" maxLength={450} />
             </ActionForm>
           </details>

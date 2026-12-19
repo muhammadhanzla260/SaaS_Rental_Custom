@@ -80,8 +80,11 @@ export async function handleProcessorEvent(db: Db, tenantId: string, gateway: st
   let e = { ...parsed, leaseId: parsed.leaseId };
   if (parsed.type === 'payment.failed') {
     // QA F-61: a refusal is a bounce only when the money was already reported on its way (a receipt exists).
-    const [had] = await run(db, tenantId, (tx) => tx.execute<{ id: string }>(sql`select id from property.receipts where idempotency_key = ${`${gateway}:${parsed.ref}`}`));
+    const [had] = await run(db, tenantId, (tx) => tx.execute<{ id: string; status: string }>(sql`select id, status from property.receipts where idempotency_key = ${`${gateway}:${parsed.ref}`}`));
     if (!had) return { receiptId: null as string | null, status: 'failed', reason: parsed.returnCode ?? 'declined' };
+    // QA JG-01: once the money settled, a "failed" is late or out-of-order news (Stripe can deliver events in
+    // any order), not a bounce; only a bank return ("payment.returned") takes settled money back.
+    if (had.status !== 'pending') return { receiptId: had.id as string | null, status: had.status, reason: undefined as string | undefined };
     e = { ...e, type: 'payment.returned' };
   }
   const record = (tx: Tx) => recordReceiptTx(tx, tenantId, system, {

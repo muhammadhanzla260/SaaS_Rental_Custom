@@ -178,11 +178,11 @@ async function sendRefund(db: Db, tenantId: string, id: string, retry = false) {
   if (t.provider === 'test') { await testTakeback(db, tenantId, { ...base, ref: `tr_${id}`, status: 'done' }); return; }
   try {
     const r = (retry ? await findRefund(g.keys!, p.provider_ref!, id) : null) ?? await createRefund(g.keys!, { intent: p.provider_ref!, amountMinor: Number(t.amount), refundId: id, tenantId });
-    await applyTakeback(db, tenantId, 'stripe', { ...base, ref: r.id, status: r.status, ...(r.reason ? { reason: r.reason } : {}) });
+    await applyTakeback(db, tenantId, 'stripe', { ...base, ref: r.id, status: r.status, ...(r.reason ? { reason: r.reason } : {}) }, { onScreen: !retry });
   } catch (e) {
     // A clear "no" puts the money back in the books. No answer at all: it may have worked, so the worker asks again.
     if (!isFinalRefusal(e)) return;
-    await applyTakeback(db, tenantId, 'stripe', { ...base, ref: `refused_${id}`, status: 'failed', reason: e instanceof Error ? e.message : 'refused' });
+    await applyTakeback(db, tenantId, 'stripe', { ...base, ref: `refused_${id}`, status: 'failed', reason: e instanceof Error ? e.message : 'refused' }, { onScreen: !retry });
   }
 }
 
@@ -197,8 +197,12 @@ export async function finishRefunds(db: Db, tenantId: string) {
 
 const STEP: Record<string, number> = { sending: 0, warning: 0, pending: 1, open: 1, done: 2, won: 3, lost: 3, failed: 3 };
 
-/** A refund or a chargeback, as the processor reports it (ours, or made on the processor's own site). */
-export function applyTakeback(db: Db, tenantId: string, provider: string, e: TakebackEvent): Promise<{ receiptId: null; status: string }> {
+/**
+ * A refund or a chargeback, as the processor reports it (ours, or made on the processor's own site).
+ * `onScreen`: the answer to a refund someone is waiting for on the screen, which tells them itself. Not part of
+ * the event, so a webhook can never claim it.
+ */
+export function applyTakeback(db: Db, tenantId: string, provider: string, e: TakebackEvent, opts: { onScreen?: boolean } = {}): Promise<{ receiptId: null; status: string }> {
   return run(db, tenantId, async (tx) => {
     await lockMoneyOut(tx);
     const out = (status: string) => ({ receiptId: null, status });
@@ -241,8 +245,9 @@ export function applyTakeback(db: Db, tenantId: string, provider: string, e: Tak
       if (e.status === 'won' && was) await tell(was.journal_entry_id ? `Chargeback won: ${money} from ${p.name} is back in the books` : `${p.name}'s bank closed its question about ${money}. Nothing was taken`);
       if (e.status === 'lost') await tell(`Chargeback lost: ${money} from ${p.name} (${p.what}) will not come back`);
     } else if (e.status === 'failed') {
-      // Refused at once: told on the screen. Failed later: the person still has to be paid back, another way.
-      if (was && was.status !== 'sending') await raiseIssueTx(tx, tenantId, { kind: 'refund_failed', ref: t!.id, amountMinor: e.amountMinor, what: `The refund of ${money} to ${p.name} did not go through (${e.reason ?? 'their bank refused it'}). Send it another way, such as a check` });
+      // The person still has to be paid back, another way. Refused at once: the screen says so. Any other time
+      // (QA JG-02: the worker retrying a refund whose first answer was lost) nobody is watching, so it goes on the desk.
+      if (was && !(was.status === 'sending' && opts.onScreen)) await raiseIssueTx(tx, tenantId, { kind: 'refund_failed', ref: t!.id, amountMinor: e.amountMinor, what: `The refund of ${money} to ${p.name} did not go through (${e.reason ?? 'their bank refused it'}). Send it another way, such as a check` });
     } else {
       await markFeeRefundedTx(tx, p);
       if (!was) await tell(`A refund of ${money} to ${p.name} (${p.what}) was made outside Rent Hatch. It is now in the books`);

@@ -34,6 +34,8 @@ export default async function RentPage({ params, searchParams }: { params: Promi
   const leaseQuery = { q: sp.q, page: sp.page };
   const payQuery = { pq: sp.pq, pp: sp.pp, status: sp.status };
   const money = ctx.can('property.money');
+  // Refunds, undo, bounced and came-back are for admins only (the owner's rule, 19 Dec 2026).
+  const approve = ctx.can('property.approve');
   const options = choices.map((l) => <option key={l.id} value={l.id}>{l.tenant} · {l.property}</option>);
   const td = today(ctx.tenant.timezone);
 
@@ -127,12 +129,12 @@ export default async function RentPage({ params, searchParams }: { params: Promi
                   {money && r.status !== 'returned' && (
                     <div className="flex flex-wrap justify-end gap-2">
                       {r.status === 'pending' && <ActionForm action={clearPaymentAction.bind(null, slug)} submit="Mark cleared" variant="secondary" hidden={{ id: r.id }} />}
-                      {r.source === 'manual' && (
+                      {approve && r.source === 'manual' && (
                         <Panel label="Undo" title={`Undo ${usd(r.amount)} from ${r.tenant}`} sub="For a payment typed in by mistake. The tenant owes it again, with no bounced-payment fee." action={voidPaymentAction.bind(null, slug)} submit="Undo payment" hidden={{ id: r.id }} variant="secondary" plus={false} testId="undo-payment">
                           <Text label="What was wrong" name="reason" id={`undo-${r.id}`} />
                         </Panel>
                       )}
-                      <ActionForm action={bouncePaymentAction.bind(null, slug)} submit="Mark bounced" confirm="Mark this payment bounced? Everything it paid is reversed, and this cannot be undone." variant="ghost" hidden={{ id: r.id }} />
+                      {approve && <ActionForm action={bouncePaymentAction.bind(null, slug)} submit="Mark bounced" confirm="Mark this payment bounced? Everything it paid is reversed, and this cannot be undone." variant="ghost" hidden={{ id: r.id }} />}
                     </div>
                   )}
                 </td>

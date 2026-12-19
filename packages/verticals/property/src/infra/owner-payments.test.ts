@@ -106,6 +106,29 @@ describe('an owner pays online', () => {
     expect(await ownerStartPayment(db, T, a.party, a.id)).not.toBe(pay);
   });
 
+  it('ignores a late "failed" once the money settled, but undoes a failure while it was on its way (QA JG-01)', async () => {
+    // Settled, then a stale "failed" (Stripe delivers events in any order): nothing is undone, nobody is asked again.
+    const a = await ask();
+    const pay = await ownerStartPayment(db, T, a.party, a.id);
+    await ownerSubmitTestCheckout(db, T, a.party, pay, bank);
+    await settle();
+    const [p] = await q<{ ref: string }>(sql`select ref from property.owner_payments where id = ${pay}`);
+    const failed = { type: 'payment.failed' as const, ref: p!.ref, contributionId: a.id, amountMinor: 50_000, currency: 'USD' as const, returnCode: 'card_declined' };
+    expect((await applyOwnerPaymentEvent(db, T, 'test', failed)).status).toBe('settled');
+    expect(await row(a.id)).toMatchObject({ status: 'received', cleared: true });
+    expect(await books(a.propertyId)).toEqual({ owner: 50_000, held: 0 });
+    expect(await q(sql`select 1 from public.messages where type = 'prop_owner_contribution' and meta->>'partyId' = ${a.party}`)).toHaveLength(1);
+
+    // On its way, then "failed": the bank debit did not go through, so the money comes out and the owner is asked again.
+    const b = await ask();
+    const pay2 = await ownerStartPayment(db, T, b.party, b.id);
+    await ownerSubmitTestCheckout(db, T, b.party, pay2, bank);
+    const [p2] = await q<{ ref: string }>(sql`select ref from property.owner_payments where id = ${pay2}`);
+    expect((await applyOwnerPaymentEvent(db, T, 'test', { ...failed, ref: p2!.ref, contributionId: b.id })).status).toBe('returned');
+    expect(await row(b.id)).toMatchObject({ status: 'requested', received: null });
+    expect(await books(b.propertyId)).toEqual({ owner: 0, held: 0 });
+  });
+
   it('keeps the request open when the bank refuses before any money moved', async () => {
     const a = await ask();
     const pay = await ownerStartPayment(db, T, a.party, a.id);

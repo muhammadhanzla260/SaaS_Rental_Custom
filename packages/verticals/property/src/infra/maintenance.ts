@@ -326,7 +326,9 @@ export function assignVendor(db: Db, tenantId: string, actor: Actor, id: string,
     const link = `${appUrl()}/job/${token}`;
     await notifyPartyTx(tx, tenantId, { type: 'prop_job_assigned', partyId: input.vendorPartyId, key: `job:${id}:${hash(token).slice(0, 12)}`, propertyId: w.property_id, portal: null,
       fields: { 'job.number': w.number, 'job.title': w.title, 'job.address': w.address, job_link: link, 'property.name': w.property,
-        'job.note': w.estimate_minor === null ? 'Please send us your price first, on the job page. Do not start the work until we tell you to go ahead.' : '' } });
+        // One instruction per email (QA DR-06): price first, or go ahead; never both.
+        'job.note': w.estimate_minor === null ? 'Please send us your price first, on the job page. Do not start the work until we tell you to go ahead.' : '',
+        'job.steps': w.estimate_minor === null ? 'Open the job to see the details and photos and send your price' : 'Open the job to see the details and photos, set the date, mark it done and send your invoice' } });
     if (scheduled) await tellBookedTx(tx, tenantId, w, scheduled);
     await audit(tx, tenantId, actor, { type: 'work_order', id }, 'work_order.assigned', { vendor: input.vendorPartyId });
     return link;

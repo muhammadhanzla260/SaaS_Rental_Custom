@@ -381,6 +381,16 @@ describe('with Stripe', () => {
     expect(issues.map((i) => i.kind).sort()).toEqual(['mismatch', 'unmatched', 'unmatched']);
     await resolvePaymentIssue(db, T, me, issues[0]!.id, 'Refunded in Stripe');
     await expect(resolvePaymentIssue(db, T, me, issues[0]!.id, 'Again')).rejects.toThrow(/already/);
+
+    // A refund that timed out, then is refused when the worker tries again, is put in front of a person (QA JG-02).
+    mode = 'timeout';
+    expect((await refund(id, 5_000)).status).toBe('sending');
+    refunds.pop(); // the lost answer was a "no": Stripe made nothing
+    mode = 'refuse';
+    await owner.client`update property.payment_takebacks set created_at = now() - interval '5 minutes' where tenant_id = ${T} and status = 'sending'`;
+    await finishRefunds(db, T);
+    mode = 'ok';
+    expect((await paymentDesk(db, T)).issues.map((i) => i.kind)).toContain('refund_failed');
   });
 });
 

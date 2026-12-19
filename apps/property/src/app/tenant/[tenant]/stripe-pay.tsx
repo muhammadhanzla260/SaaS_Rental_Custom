@@ -102,7 +102,7 @@ export function StripeAutopay({ slug, leaseId, rentCents, business }: { slug: st
         <span className="text-xs text-fg-3">At least one month of rent</span>
       </label>
       <label className="flex items-start gap-2"><input type="checkbox" checked={agree} onChange={(e) => setAgree(e.target.checked)} className="mt-1" name="agree" />
-        <span>I authorise {business} to debit my bank account on the day above each month for the rent and charges then due, up to my limit, until I cancel autopay here. A cancellation at least 3 business days before the debit day stops that month&apos;s payment.</span></label>
+        <span>I authorize {business} to debit my bank account on the day above each month for the rent and charges then due, up to my limit, until I cancel autopay here. A cancellation at least 3 business days before the debit day stops that month&apos;s payment.</span></label>
       <Button disabled={!agree} pending={busy} onClick={begin} variant="secondary" data-testid="stripe-autopay-continue">Continue: add my bank</Button>
       {error && <Notice kind="danger">{error}</Notice>}
     </div>

@@ -21,7 +21,7 @@ export default async function ApplyPage({ params }: { params: Promise<{ slug: st
     <main id="main" className="mx-auto flex w-full max-w-[680px] flex-col gap-4 px-4 py-8">
       <p className="text-sm"><Link href={`/rentals/${slug}/${l.slug}`} className="text-accent-text hover:underline">← Back to the home</Link></p>
       <PageTitle title={`Apply for ${l.headline}`} sub={`${usd(Number(l.rent))} a month · ${found.business}`} />
-      <ActionForm action={applyAction.bind(null, slug, l.slug)} submit={found.feeOnline ? 'Continue to payment' : 'Send application'} testId="apply-form" className="stack flex flex-col gap-4 [&>button]:self-start">
+      <ActionForm action={applyAction.bind(null, slug, l.slug)} submit={found.feeOnline ? 'Continue to payment' : 'Send application'} size="lg" testId="apply-form" className="stack flex flex-col gap-4 [&>button]:self-start">
         <Card className="flex flex-col gap-3 p-5">
           <CardHeader title="About you" />
           <div className="grid gap-3 sm:grid-cols-2">
@@ -49,13 +49,13 @@ export default async function ApplyPage({ params }: { params: Promise<{ slug: st
           <CardHeader title="Please read and tick each one" />
           {found.disclosures.map((d) => (
             <label key={d.id} className="flex items-start gap-3 rounded-lg border border-subtle p-3 text-sm">
-              <input type="checkbox" name="ack" value={`${d.id}:${d.version}`} required className="mt-1" />
+              <input type="checkbox" name="ack" value={`${d.id}:${d.version}`} required className="mt-0.5 size-5 shrink-0" />
               <span><span className="font-semibold">{d.title}</span><span className="mt-1 block whitespace-pre-line text-fg-2">{d.body}</span></span>
             </label>
           ))}
           {found.screening && (
             <label className="flex items-start gap-3 rounded-lg border border-subtle p-3 text-sm">
-              <input type="checkbox" name="screeningConsent" required className="mt-1" />
+              <input type="checkbox" name="screeningConsent" required className="mt-0.5 size-5 shrink-0" />
               <span><span className="font-semibold">Screening consent</span><span className="mt-1 block text-fg-2">{SCREENING_CONSENT}</span></span>
             </label>
           )}

@@ -16,6 +16,7 @@ import { requestOwnerContributionTx } from './bills';
 import { payLinkTx, refundTextTx } from './owner-pay-link';
 import { settingTx } from './config';
 import { appUrl, notifyApproversTx } from './notices';
+import { onlineBlockTx } from './online';
 import { createChecklistTx, issueProposalTx, recordLeadIabsTx, type Proposal } from './onboarding';
 import { type LeadSetup, moveOwnerLeadTx, SETUP_DEFAULTS } from './owner-leads';
 import { renderPdf } from './pdf';
@@ -40,6 +41,9 @@ type LeadRow = { name: string; email: string | null; phone: string | null; addre
 const leadTx = async (tx: Tx, id: string) => (await rows<LeadRow>(tx, sql`select name, email, phone, property_address as address, stage, property_setup as setup, iabs_given_at is not null as iabs
   from property.owner_leads where id = ${z.uuid().parse(id)} for update`))[0];
 
+/** The line the starting wording ends with; counsel's wording replaces it. */
+export const PLACEHOLDER_MARK = '[Placeholder wording';
+
 const sendSchema = z.object({ rentMinor: z.number().int().positive().nullish() });
 
 /** Make the proposal with the agreement in it and email the owner a private link. A new one replaces the last. */
@@ -59,6 +63,11 @@ export function sendOwnerAgreement(db: Db, tenantId: string, actor: Actor, leadI
     if (!person.success) throw new OrgError(`${person.error.issues[0]?.message ?? 'Check the contact details.'} Fix it under Contact and property first.`, 'invalid');
 
     const text = await settingTx(tx, P.ownerAgreementText);
+    // QA DR (PR 27): an owner must never be sent the starting wording, nor asked for money they cannot send.
+    if (text.includes(PLACEHOLDER_MARK)) throw new OrgError('The management agreement still has its starting wording. Have your lawyer approve it, then put the final wording in Settings, under Signing up owners, before sending.', 'invalid');
+    if ((await onlineBlockTx(tx, tenantId, { property_id: '', certified_funds_only: false })) && !(await settingTx(tx, P.payInstructions)).trim()) {
+      throw new OrgError('The owner needs to know how to pay the repair reserve. Turn on online payments, or add how to pay you by check or bank transfer in Settings, under Signing up owners.', 'invalid');
+    }
     const iabsUrl = (await settingTx(tx, P.iabsUrl)) || null;
     const s = l.setup ?? {};
     const { fileId, bytes, proposal } = await issueProposalTx(tx, tenantId, actor, leadId, { sentVia: 'email', rentMinor: p.rentMinor }, text);

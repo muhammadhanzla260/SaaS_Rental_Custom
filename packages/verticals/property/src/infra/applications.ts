@@ -259,7 +259,7 @@ export async function publicListing(db: Db, slug: string, listingSlug: string) {
 
 // --- applications -----------------------------------------------------------------------------------
 
-export const SCREENING_CONSENT = 'I authorise the landlord and its screening company to obtain my credit report, rental and eviction history, and criminal background report to decide on this application, and to verify the information I gave.';
+export const SCREENING_CONSENT = 'I authorize the landlord and its screening company to obtain my credit report, rental and eviction history, and criminal background report to decide on this application, and to verify the information I gave.';
 
 const applySchema = z.object({
   firstName: z.string().trim().min(1, 'Enter your first name.').max(80),

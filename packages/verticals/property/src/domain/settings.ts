@@ -273,6 +273,10 @@ export const P = {
     ...base, key: 'property.owner_agreement_text', label: 'Management agreement wording', description: 'The terms an owner signs from the proposal link, after the rent and fee schedule. Have counsel approve it.',
     schema: z.string().trim().min(50, 'Write the agreement terms.').max(30_000), default: DEFAULT_OWNER_AGREEMENT, levels: ['workspace'],
   }),
+  payInstructions: propertySettings.define({
+    ...base, key: 'property.pay_instructions', label: 'How to pay you by check or bank transfer', description: 'Who checks are made out to, where to mail them, and your bank transfer details. Shown to owners on the payment page when online payment is off. Needed before a proposal can be sent without online payment.',
+    schema: z.string().trim().max(1000), default: '', levels: ['workspace'],
+  }),
   iabsUrl: propertySettings.define({
     ...base, key: 'property.iabs_url', label: 'Link to your IABS notice', description: 'Your filled-in Information About Brokerage Services form. When set, it goes out with every proposal and is recorded as given.',
     schema: z.union([z.literal(''), z.url({ protocol: /^https$/, error: 'Enter a link that starts with https://.' }).max(500)]), default: '', levels: ['workspace'],

@@ -136,17 +136,17 @@ export async function clearPaymentAction(slug: string, _: unknown, f: FormData) 
 }
 
 export async function bouncePaymentAction(slug: string, _: unknown, f: FormData) {
-  return act(slug, 'property.money', async (ctx) => ((await returnReceipt(db, ctx.tenant.id, ctx.actor, uuid(f, 'id'), 'MANUAL')) ? 'Marked bounced and reversed' : 'Nothing to change'));
+  return act(slug, 'property.approve', async (ctx) => ((await returnReceipt(db, ctx.tenant.id, ctx.actor, uuid(f, 'id'), 'MANUAL')) ? 'Marked bounced and reversed' : 'Nothing to change'));
 }
 
 /** Typed in by mistake: taken out of the books, with no bounced-payment fee for the tenant. */
 export async function voidPaymentAction(slug: string, _: unknown, f: FormData) {
-  return act(slug, 'property.money', async (ctx) => { await voidReceipt(db, ctx.tenant.id, ctx.actor, uuid(f, 'id'), text(f, 'reason')); return 'Payment undone. The tenant owes it again.'; });
+  return act(slug, 'property.approve', async (ctx) => { await voidReceipt(db, ctx.tenant.id, ctx.actor, uuid(f, 'id'), text(f, 'reason')); return 'Payment undone. The tenant owes it again.'; });
 }
 
 /** Send an online payment, or part of it, back to the card or bank that paid. */
 export async function refundPaymentAction(slug: string, _: unknown, f: FormData) {
-  return act(slug, 'property.money', async (ctx) => {
+  return act(slug, 'property.approve', async (ctx) => {
     const r = await refundPayment(db, ctx.tenant.id, ctx.actor, { key: uuid(f, 'key'), source: z.enum(PAYMENT_SOURCES).parse(text(f, 'source')), paymentId: uuid(f, 'id'), amountMinor: cents(f, 'amount'), reason: text(f, 'reason') });
     return `${r.status === 'done' ? `${r.amount} refunded.` : `Refund of ${r.amount} is on its way.`}${r.topUp ? ' The fee was already in your operating account: move the same amount back to trust at the bank.' : ''}`;
   });
@@ -167,14 +167,14 @@ export async function testDisputeAction(slug: string, _: unknown, f: FormData) {
 
 /** A payment we sent came back or never left. */
 export async function moneyOutReturnAction(slug: string, _: unknown, f: FormData) {
-  return act(slug, 'property.money', async (ctx) => {
+  return act(slug, 'property.approve', async (ctx) => {
     const r = await returnMoneyOut(db, ctx.tenant.id, ctx.actor, { kind: text(f, 'kind') as 'payout', id: uuid(f, 'id'), reason: text(f, 'reason') as keyof typeof MONEY_OUT_REASONS, note: text(f, 'note') });
     return `${r.amount} for ${r.name} is back in the books. It can be paid again.`;
   });
 }
 
 export async function contributionBackAction(slug: string, _: unknown, f: FormData) {
-  return act(slug, 'property.money', async (ctx) => { await returnOwnerContribution(db, ctx.tenant.id, ctx.actor, uuid(f, 'id'), { why: text(f, 'why') as 'bounced', note: text(f, 'note') }); return 'Taken back. The owner owes it again.'; });
+  return act(slug, 'property.approve', async (ctx) => { await returnOwnerContribution(db, ctx.tenant.id, ctx.actor, uuid(f, 'id'), { why: text(f, 'why') as 'bounced', note: text(f, 'note') }); return 'Taken back. The owner owes it again.'; });
 }
 
 export async function transferFeesAction(slug: string, _: unknown, _f: FormData) {
@@ -318,6 +318,7 @@ export async function saveSettingsAction(slug: string, _: unknown, f: FormData) 
       [P.signLinkDays.key, whole('signLinkDays')],
       [P.ownerAgreementText.key, text(f, 'ownerAgreementText').replace(/\r\n/g, '\n')],
       [P.iabsUrl.key, text(f, 'iabsUrl')],
+      [P.payInstructions.key, text(f, 'payInstructions').replace(/\r\n/g, '\n')],
       [P.reserveRefundNote.key, text(f, 'reserveRefundNote')],
       [P.signedNextSteps.key, f.get('signedNextSteps') === 'on'],
       [P.lateFeeAuto.key, f.get('lateFeeAuto') === 'on'],

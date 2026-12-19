@@ -20,7 +20,7 @@ export type DocumentKind = (typeof DOCUMENT_KINDS)[number];
 
 export const DOCUMENT_KIND_LABELS: Record<DocumentKind, string> = {
   lease: 'Lease', agreement: 'Agreement', inspection: 'Inspection', photo: 'Photo', invoice: 'Invoice', receipt: 'Receipt',
-  w9: 'W-9', insurance: 'Insurance', license: 'Licence', notice: 'Notice', id: 'ID', other: 'Other',
+  w9: 'W-9', insurance: 'Insurance', license: 'License', notice: 'Notice', id: 'ID', other: 'Other',
 };
 
 /** What may be uploaded. SVG and HTML are not: they can carry scripts. */

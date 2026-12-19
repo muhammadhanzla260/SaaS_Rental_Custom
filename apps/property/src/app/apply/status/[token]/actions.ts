@@ -34,5 +34,5 @@ export async function feeStripeAction(token: string) {
 }
 
 export async function feeSyncAction(token: string) {
-  return pay(token, async () => { await applicationFeeSync(db, token); return { ok: true as const, data: true }; });
+  return pay(token, async () => { await applicationFeeSync(db, token, true); return { ok: true as const, data: true }; });
 }

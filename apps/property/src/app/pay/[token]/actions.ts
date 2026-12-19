@@ -34,5 +34,5 @@ export async function stripeAction(token: string) {
 }
 
 export async function syncAction(token: string) {
-  return pay(token, async () => { await payLinkSync(db, token); return { ok: true as const, data: true }; });
+  return pay(token, async () => { await payLinkSync(db, token, true); return { ok: true as const, data: true }; });
 }

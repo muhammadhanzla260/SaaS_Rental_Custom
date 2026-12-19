@@ -116,6 +116,11 @@ await step('trust accounting', () => S.setupTrustAccounting(db, T, jordan, {
 await step('application fee $60 (Mark, 6 Dec)', () => S.setPropertySetting(db, T, jordan, P.applicationFeeMinor.key, 6_000));
 await step('online payment fee paid by the tenant (Mark, 6 Dec; online payments stay off until a processor is chosen)', () => S.setPropertySetting(db, T, jordan, P.onlineFeePayer.key, 'tenant'));
 await step('payout by check', () => S.setPropertySetting(db, T, jordan, P.payoutMethod.key, 'check'));
+// A proposal cannot go out with the starting placeholder wording, or without a way for the owner to pay (PR 27 QA).
+await step('sample agreement wording (replace with counsel-approved wording before real use)', () => S.setPropertySetting(db, T, jordan, P.ownerAgreementText.key,
+  P.ownerAgreementText.default.replace(/\n*\[Placeholder wording[^\]]*\]\s*$/, '\n\nSAMPLE WORDING FOR THE DEMO ONLY. Replace it with the wording your Texas lawyer approved.')));
+await step('how owners pay by check (sample)', () => S.setPropertySetting(db, T, jordan, P.payInstructions.key,
+  'Make checks out to: M&G Property Trust Account\nMail to: 100 Sample St, San Antonio, TX 78205\nWrite the home\'s address on the memo line.'));
 
 const vendors: Record<string, string> = {};
 for (const [first, last, tag, trade, ins] of [

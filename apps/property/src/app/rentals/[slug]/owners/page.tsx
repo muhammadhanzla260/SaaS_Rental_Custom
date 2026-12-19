@@ -20,7 +20,7 @@ export default async function OwnerInquiryPage({ params }: { params: Promise<{ s
     <main id="main" className="mx-auto flex w-full max-w-[680px] flex-col gap-4 px-4 py-8">
       <p className="text-sm"><Link href={`/rentals/${slug}`} className="text-accent-text hover:underline">← Homes for rent</Link></p>
       <PageTitle title="Have us manage your rental" sub={`${w.business} handles leasing, rent, repairs and a clear monthly statement, with one point of contact.`} />
-      <ActionForm action={ownerInquiryAction.bind(null, slug)} submit="Send" testId="owner-inquiry" reset className="stack flex flex-col gap-4 [&>button]:self-start">
+      <ActionForm action={ownerInquiryAction.bind(null, slug)} submit="Send" size="lg" testId="owner-inquiry" reset className="stack flex flex-col gap-4 [&>button]:self-start">
         <Card className="flex flex-col gap-3 p-5">
           <CardHeader title="About you and your home" sub="We reply within one business day with a rent estimate and our fee schedule." />
           <Text label="Your name" name="name" autoComplete="name" />

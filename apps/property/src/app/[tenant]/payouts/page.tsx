@@ -72,7 +72,7 @@ export default async function PayoutsPage({ params }: { params: Promise<{ tenant
               <tr key={b.id}>
                 <td>{b.preparedAt}</td><td>{b.preparedByName}</td>
                 <td>{b.lines.map((l) => <span key={l.id} className="flex flex-wrap items-center gap-2 py-1">{l.owner} · {l.property} · {usd(l.amount)}{l.method === 'check' ? ' (check)' : ''}
-                  {l.back ? <Pill tone="danger">Came back: pay it in the next batch</Pill> : money && (b.status === 'approved' || b.status === 'sent') && <CameBack slug={slug} kind="payout" id={l.id} to={l.owner} amount={usd(l.amount)} />}</span>)}</td>
+                  {l.back ? <Pill tone="danger">Came back: pay it in the next batch</Pill> : approver && (b.status === 'approved' || b.status === 'sent') && <CameBack slug={slug} kind="payout" id={l.id} to={l.owner} amount={usd(l.amount)} />}</span>)}</td>
                 <td className="mono font-semibold">{usd(b.total)}</td>
                 <td><Pill tone={b.status === 'sent' ? 'success' : b.status === 'approved' ? 'info' : 'warning'}>{b.status === 'prepared' ? 'Waiting for approval' : b.status === 'approved' ? 'Approved, not sent' : 'Sent'}</Pill></td>
                 <td>

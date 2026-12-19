@@ -219,6 +219,9 @@ describe('the application fee online', () => {
     expect(await applicationFeeView(db, a.token)).toMatchObject({ failed: true, provider: 'stripe' });
     expect((await applicationFeeStripe(db, a.token)).clientSecret).toBe(s.clientSecret);
     Object.assign(pi, { status: 'succeeded', last_payment_error: null, payment_method: { type: 'card' } });
+    // Reloading the page asks Stripe at most once every 30 seconds (QA PR 27).
+    await applicationFeeSync(db, a.token);
+    expect(await feeOf(a.token)).not.toBe('paid');
     expect(await checkStripePayments(db, T)).toEqual({ asked: 1, failed: 0 });
     expect(await feeOf(a.token)).toBe('paid');
     expect(await checkStripePayments(db, T)).toEqual({ asked: 0, failed: 0 });

@@ -44,10 +44,13 @@ export default async function PayPage({ params }: { params: Promise<{ token: str
           ) : v.provider === 'test' ? (
             <ActionForm action={payAction.bind(null, token)} submit={`Pay ${amount}`} size="lg" testId="pay-submit" className="flex flex-col gap-4 [&>button]:self-start">
               <Text label="Last 4 digits of your bank account" name="last4" inputMode="numeric" maxLength={4} />
-              <label className="flex items-start gap-3 text-sm"><input type="checkbox" name="agree" required className="mt-1" /> <span>I authorise {v.business} to debit {amount} from this bank account once.</span></label>
+              <label className="flex items-start gap-3 text-sm"><input type="checkbox" name="agree" required className="mt-0.5 size-5 shrink-0" /> <span>I authorize {v.business} to debit {amount} from this bank account once.</span></label>
             </ActionForm>
           ) : (
-            <p className="text-sm">Online payment is not available yet. Please send {amount} by check or bank transfer{contact ? `, or contact ${v.business} at ${contact}` : ''}.</p>
+            <div className="flex flex-col gap-2 text-sm" data-testid="pay-offline">
+              <p>Please send {amount} by check or bank transfer.</p>
+              {v.payInstructions ? <p className="whitespace-pre-line rounded-lg bg-surface-2 p-3 font-medium">{v.payInstructions}</p> : contact && <p>Ask {v.business} at {contact} how to pay.</p>}
+            </div>
           )}
         </Card>
       )}

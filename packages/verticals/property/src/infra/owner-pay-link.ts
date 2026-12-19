@@ -72,11 +72,11 @@ export async function ownerPayView(db: Db, token: string) {
       join public.customers c on c.id = o.owner_party_id and c.tenant_id = o.tenant_id join public.tenants t on t.id = o.tenant_id where o.id = ${ref.id}`);
     const blocked = await onlineBlockTx(tx, ref.tenantId, { property_id: c!.property_id, certified_funds_only: false });
     const provider = blocked ? null : (await processorTx(tx, ref.tenantId))!.provider;
-    return { ...c!, amount: Number(c!.amount), refund: await refundTextTx(tx, c!.reserve, c!.property_id), provider };
+    return { ...c!, amount: Number(c!.amount), refund: await refundTextTx(tx, c!.reserve, c!.property_id), provider, payInstructions: (await settingTx(tx, P.payInstructions)).trim() };
   });
 }
 
-/** Test processor: the owner authorises the debit. */
+/** Test processor: the owner authorizes the debit. */
 export async function payLinkTestPay(db: Db, token: string, input: { accountLast4: string; agree: boolean }) {
   const { tenantId, id, party } = await need(db, token);
   return ownerSubmitTestCheckout(db, tenantId, party, await ownerStartPayment(db, tenantId, party, id), input);
@@ -89,11 +89,11 @@ export async function payLinkStripe(db: Db, token: string) {
 }
 
 /** Ask Stripe what happened to the latest payment, so the page is right before the webhook arrives. */
-export async function payLinkSync(db: Db, token: string) {
+export async function payLinkSync(db: Db, token: string, force = false) {
   const { tenantId, id, party } = await need(db, token);
   const last = await run(db, tenantId, async (tx) => (await tx.execute<{ id: string }>(sql`select id from property.owner_payments
     where contribution_id = ${id} and provider = 'stripe' and status in ('started', 'pending', 'failed') order by created_at desc limit 1`))[0]);
-  if (last) await syncOwnerPayment(db, tenantId, party, last.id);
+  if (last) await syncOwnerPayment(db, tenantId, party, last.id, force);
 }
 
 /** The links for what this owner still has to pay, for their portal. */
@@ -106,15 +106,32 @@ export function ownerPayLinks(db: Db, tenantId: string, partyId: string): Promis
   });
 }
 
-/** Not paid yet: a reminder after 3 days and another after 10 (worker; each goes once). */
-export function remindOwnerPayments(db: Db, tenantId: string) {
-  return run(db, tenantId, async (tx) => {
-    const open = Array.from(await tx.execute<{ id: string; days: number }>(sql`select id, floor(extract(epoch from now() - requested_at) / 86400)::int as days
-      from property.owner_contributions where status = 'requested' and requested_at < now() - interval '3 days' limit 1000`));
-    let n = 0;
-    for (const c of open) n += await sendPayRequestTx(tx, tenantId, c.id, `contribution:${c.id}:remind:${c.days >= 10 ? 2 : 1}`, ' (reminder: we have not received it yet)');
-    return n;
-  });
+/**
+ * Not paid yet: a reminder after 3 days and another after 10 (worker; each goes once). Only requests whose
+ * reminder for this stage has not gone yet, oldest first, 50 to a transaction (QA AC-02: one transaction over
+ * 1,000 requests held their rows for 18 s and sent the same 1,000 every run, so most owners were never reminded).
+ */
+export async function remindOwnerPayments(db: Db, tenantId: string) {
+  const BATCH = 50;
+  const seen: string[] = []; // asked once per run, even when nothing could be sent (an owner with no email)
+  let n = 0;
+  for (let round = 0; round < 20; round++) {
+    const ids = await run(db, tenantId, async (tx) => {
+      const open = Array.from(await tx.execute<{ id: string; stage: number }>(sql`
+        select o.id, case when o.requested_at < now() - interval '10 days' then 2 else 1 end as stage
+        from property.owner_contributions o
+        where o.status = 'requested' and o.requested_at < now() - interval '3 days'
+          and not exists (select 1 from public.messages m where m.tenant_id = o.tenant_id
+            and m.idempotency_key = 'prop:contribution:' || o.id || ':remind:' || case when o.requested_at < now() - interval '10 days' then 2 else 1 end)
+          and not (o.id::text in (select jsonb_array_elements_text(${JSON.stringify(seen)}::jsonb)))
+        order by o.requested_at limit ${BATCH}`));
+      for (const c of open) n += await sendPayRequestTx(tx, tenantId, c.id, `contribution:${c.id}:remind:${c.stage}`, ' (reminder: we have not received it yet)');
+      return open.map((c) => c.id);
+    });
+    seen.push(...ids);
+    if (ids.length < BATCH) break;
+  }
+  return n;
 }
 
 // ---------------------------------------------------------------- giving the reserve back

@@ -108,7 +108,7 @@ async function testDeliver(db: Db, tenantId: string, event: ProcessorEvent) {
 
 export async function applicationFeeTestPay(db: Db, token: string, input: { accountLast4: string; agree: boolean }) {
   last4.parse(input.accountLast4);
-  if (!input.agree) throw new OrgError('Tick the box to authorise the payment.', 'invalid');
+  if (!input.agree) throw new OrgError('Tick the box to authorize the payment.', 'invalid');
   const { tenantId, id } = await need(db, token);
   const { p } = await run(db, tenantId, (tx) => startTx(tx, tenantId, id));
   if (p.provider !== 'test') throw new OrgError('Finish this payment on the processor page.', 'invalid');
@@ -135,12 +135,19 @@ export async function applicationFeeStripe(db: Db, token: string) {
 }
 
 /** Ask Stripe itself what happened, so the page is right before the webhook arrives. Safe to repeat. */
-export async function applicationFeeSync(db: Db, token: string) {
+export async function applicationFeeSync(db: Db, token: string, force = false) {
   const { tenantId, id } = await need(db, token);
   const p = await run(db, tenantId, (tx) => latestTx(tx, id));
   if (p?.provider !== 'stripe' || !p.provider_ref || !['started', 'pending'].includes(p.status)) return;
+  // At most one Stripe call per payment every 30 seconds, however often the page is opened (QA QM-27-04).
+  // `force`: the check right after Stripe's form says it is paid (its own action is rate limited).
+  const claimed = await run(db, tenantId, (tx) => tx.execute(sql`update property.application_payments set synced_at = now() where id = ${p.id}
+    and (${force} or synced_at is null or synced_at < now() - interval '30 seconds') returning id`));
+  if (!claimed.length) return;
   const event = intentEvent(await readIntent(await stripeOf(db, tenantId), p.provider_ref), tenantId);
-  if (event) await applyApplicationPaymentEvent(db, tenantId, 'stripe', event);
+  // Through applyEvent like every other Stripe sync (QA JG-03), so a wrong amount goes on the payments desk
+  // instead of being booked as paid. Imported on use: online.ts imports this file.
+  if (event) await (await import('./online')).applyEvent(db, tenantId, 'stripe', event);
 }
 
 /**

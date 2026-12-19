@@ -51,7 +51,7 @@ export default async function WorkOrderPage({ params }: { params: Promise<{ tena
         </span>
       </div>
 
-      <div className="grid gap-5 md:grid-cols-[1fr_340px]">
+      <div className="grid gap-5 md:grid-cols-[1fr_340px] [&>*]:min-w-0">
         <div className="flex flex-col gap-5">
           {check && (
             <Card className="flex flex-col gap-4 border-warning p-5" data-testid="assess">

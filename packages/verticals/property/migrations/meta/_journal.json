@@ -302,6 +302,13 @@
       "when": 1796930679826,
       "tag": "0042_repair_flow",
       "breakpoints": true
+    },
+    {
+      "idx": 43,
+      "version": "7",
+      "when": 1797702745813,
+      "tag": "0043_pay_sync_and_indexes",
+      "breakpoints": true
     }
   ]
 }

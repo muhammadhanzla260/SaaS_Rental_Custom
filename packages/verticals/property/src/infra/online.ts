@@ -446,10 +446,10 @@ export async function checkStripePayments(db: Db, tenantId: string) {
 
 const last4 = z.string().trim().regex(/^\d{4}$/, 'Enter the last 4 digits of the account.');
 
-/** Test checkout: the tenant "authorises" the debit; the test processor reports it as on its way. */
+/** Test checkout: the tenant "authorizes" the debit; the test processor reports it as on its way. */
 export async function tenantSubmitTestCheckout(db: Db, tenantId: string, partyId: string, requestId: string, input: { accountLast4: string; agree: boolean }) {
   last4.parse(input.accountLast4);
-  if (!input.agree) throw new OrgError('Tick the box to authorise the payment.', 'invalid');
+  if (!input.agree) throw new OrgError('Tick the box to authorize the payment.', 'invalid');
   const r = await run(db, tenantId, async (tx) => {
     const [row] = await tx.execute<{ lease_id: string; ref: string; amount_minor: string; provider: string; status: string; property_id: string; certified_funds_only: boolean }>(sql`
       select r.lease_id, r.ref, r.amount_minor::text, r.provider, r.status, l.property_id, l.certified_funds_only
@@ -476,7 +476,7 @@ export async function tenantCancelPayment(db: Db, tenantId: string, partyId: str
 
 /** The words the tenant agrees to. Stored with the enrolment exactly as shown. */
 export function autopayConsentText(business: string, day: number, maxMinor: number, label: string) {
-  return `I authorise ${business} to debit my bank account (${label}) on day ${day} of each month for the rent and charges then due on my lease, `
+  return `I authorize ${business} to debit my bank account (${label}) on day ${day} of each month for the rent and charges then due on my lease, `
     + `up to ${usdText(maxMinor)} each month, until I cancel autopay in my portal. I can cancel at any time; a cancellation `
     + `made at least 3 business days before the debit day stops that month's payment.`;
 }

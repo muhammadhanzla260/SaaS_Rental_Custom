@@ -25,6 +25,8 @@ export default async function OnlinePaymentsPage({ params }: { params: Promise<{
   const ctx = await pageContext(slug, 'property.view');
   const [gateway, online, desk] = await Promise.all([gatewayState(db, ctx.tenant.id), listOnlinePayments(db, ctx.tenant.id), paymentDesk(db, ctx.tenant.id)]);
   const money = ctx.can('property.money');
+  // Refunds, undo, bounced and came-back are for admins only (the owner's rule, 19 Dec 2026).
+  const approve = ctx.can('property.approve');
   const admin = ctx.can('settings.manage');
 
   return (
@@ -103,7 +105,7 @@ export default async function OnlinePaymentsPage({ params }: { params: Promise<{
                     {Number(r.back) > 0 && <span className="block text-xs text-danger">{usd(r.back)} went back</span>}{r.dispute && <span className="block text-xs text-fg-3">Chargeback: {DISPUTE[r.dispute]?.toLowerCase()}</span>}</td>
                   <td>{money && (
                     <div className="flex flex-wrap justify-end gap-2">
-                      {r.status === 'settled' && left > 0 && !fighting && (
+                      {approve && r.status === 'settled' && left > 0 && !fighting && (
                         <Panel label="Refund" title={`Refund ${r.who}`} sub={`Goes back to the card or bank they paid with. Up to ${usd(left)}.${Number(r.fee) > 0 ? ' The processing fee is not returned.' : ''}`} action={refundPaymentAction.bind(null, slug)} submit="Send refund" hidden={{ key: randomUUID(), source: r.source, id: r.id }} variant="secondary" plus={false} testId="refund-form">
                           <Text label="Amount $" name="amount" id={`refund-${r.id}`} inputMode="decimal" defaultValue={dollars(left)} />
                           <Text label="Why" name="reason" id={`refund-why-${r.id}`} />

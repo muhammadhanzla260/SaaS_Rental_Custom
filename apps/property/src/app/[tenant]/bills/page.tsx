@@ -61,7 +61,7 @@ export default async function BillsPage({ params, searchParams }: { params: Prom
                   <Pill tone={b.status === 'sent' ? 'success' : b.status === 'approved' ? 'info' : 'warning'}>{b.status === 'prepared' ? 'Waiting for a second person' : b.status === 'approved' ? 'Approved: send the money' : 'Sent'}</Pill>
                 </div>
                 <Table fit head={['Vendor', 'Property', 'Amount', 'How', 'Check / reference', '']}>
-                  {b.lines.map((l) => <tr key={l.itemId}><td>{l.vendor}</td><td>{l.property}</td><td className="mono">{usd(l.amount)}</td><td>{l.method === 'check' ? 'Check' : 'Bank transfer'}</td><td>{l.reference ?? '-'}</td><td>{l.back ? <Pill tone="danger">Came back: bill is open again</Pill> : money && (b.status === 'approved' || b.status === 'sent') && <CameBack slug={slug} kind="vendor" id={l.itemId} to={l.vendor} amount={usd(l.amount)} />}</td></tr>)}
+                  {b.lines.map((l) => <tr key={l.itemId}><td>{l.vendor}</td><td>{l.property}</td><td className="mono">{usd(l.amount)}</td><td>{l.method === 'check' ? 'Check' : 'Bank transfer'}</td><td>{l.reference ?? '-'}</td><td>{l.back ? <Pill tone="danger">Came back: bill is open again</Pill> : approve && (b.status === 'approved' || b.status === 'sent') && <CameBack slug={slug} kind="vendor" id={l.itemId} to={l.vendor} amount={usd(l.amount)} />}</td></tr>)}
                 </Table>
                 <div className="mt-3 flex flex-wrap gap-2">
                   {b.status === 'prepared' && approve && b.preparedBy !== ctx.user.id && <ActionForm action={approveVendorPaymentsAction.bind(null, slug)} submit="Approve payments" hidden={{ id: b.id }} confirm="Approve these vendor payments? They are recorded against each owner's money." />}
@@ -135,7 +135,7 @@ export default async function BillsPage({ params, searchParams }: { params: Prom
                     </Panel>
                   )}
                   {money && c.status === 'received' && !c.cleared && !c.online && <ActionForm action={clearContributionAction.bind(null, slug)} submit="Cleared" hidden={{ id: c.id }} />}
-                  {money && c.status === 'received' && !c.online && (
+                  {approve && c.status === 'received' && !c.online && (
                     <Panel label="Bounced or undo" title={`Take back ${usd(c.received!)} from ${c.owner}`} sub="The money comes out of the books and the owner owes it again." action={contributionBackAction.bind(null, slug)} submit="Take it back" hidden={{ id: c.id }} variant="secondary" plus={false} testId="contribution-back">
                       <Choose label="What happened" name="why" defaultValue=""><option value="" disabled>Choose one</option><option value="bounced">Their bank returned it (the owner is asked again by email)</option><option value="mistake">It was recorded by mistake</option></Choose>
                       <Text label="Details, for the record" name="note" />

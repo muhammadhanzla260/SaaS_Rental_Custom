@@ -8,6 +8,12 @@ import { submitApplication } from '@rental/property/server';
 import { db } from '@/server/db';
 import { run } from '@/server/actions/run';
 import { ActionError, clientIp, clientKey } from '@/server/context';
+import { formError } from '@/server/form-error';
+
+const LABELS = {
+  firstName: 'First name', lastName: 'Last name', email: 'Email', phone: 'Phone', currentAddress: 'Where you live now', moveInOn: 'Move-in date',
+  monthlyIncomeMinor: 'Monthly income', employer: 'Employer', occupants: 'People who will live here', pets: 'Pets', message: 'Message',
+};
 
 const text = (f: FormData, k: string) => String(f.get(k) ?? '').trim();
 
@@ -29,7 +35,7 @@ export async function applyAction(slug: string, listing: string, _: unknown, f: 
         acknowledged: f.getAll('ack').map(String), screeningConsent: f.get('screeningConsent') === 'on',
       }, await clientIp()));
     } catch (e) {
-      if (e instanceof z.ZodError) return { ok: false, error: e.issues[0]?.message ?? 'Check the form and try again.' };
+      if (e instanceof z.ZodError) return { ok: false, error: formError(e, LABELS) };
       throw e;
     }
     redirect(`/apply/status/${token}?new=1`);

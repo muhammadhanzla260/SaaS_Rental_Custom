@@ -7,6 +7,12 @@ import { submitOwnerInquiry } from '@rental/property/server';
 import { db } from '@/server/db';
 import { run } from '@/server/actions/run';
 import { ActionError, clientKey } from '@/server/context';
+import { formError } from '@/server/form-error';
+
+const LABELS = {
+  name: 'Your name', email: 'Email', phone: 'Phone', propertyAddress: 'Property street', city: 'City', region: 'State', beds: 'Bedrooms', baths: 'Bathrooms',
+  sqft: 'Square feet', homes: 'Number of homes', rentEstimateMinor: 'Current rent', notes: 'Tell us about the home', photos: 'Photos', papers: 'Papers',
+};
 
 const uploads = async (f: FormData, k: string) => (await Promise.all(f.getAll(k).map(readUpload))).filter((x) => x !== null);
 const text = (f: FormData, k: string) => String(f.get(k) ?? '').trim();
@@ -36,7 +42,7 @@ export async function ownerInquiryAction(slug: string, _: unknown, f: FormData):
       }, { photos: await uploads(f, 'photos'), papers: await uploads(f, 'papers') });
       if (!id) throw new ActionError('This page is not available.');
     } catch (e) {
-      if (e instanceof z.ZodError) return { ok: false, error: e.issues[0]?.message ?? 'Check the form and try again.' };
+      if (e instanceof z.ZodError) return { ok: false, error: formError(e, LABELS) };
       throw e;
     }
     return { ok: true, message: 'Thank you. We will be in touch within one business day.' };

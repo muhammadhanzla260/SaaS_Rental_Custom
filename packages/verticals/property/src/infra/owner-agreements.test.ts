@@ -26,11 +26,18 @@ const jordan = { type: 'user' as const, userId: `oa-${randomUUID().slice(0, 8)}`
 
 afterAll(async () => { await app.client.end(); await owner.client.end(); });
 
-async function workspace() {
+/** Wording a lawyer approved (not the starting placeholder), and how to pay by check: both needed to send a proposal. */
+export const APPROVED_WORDING = '1. What we do. We manage and lease the home named here. 2. Fees as in the fee schedule above. 3. Your money is held in trust.';
+
+async function workspace(ready = true) {
   await owner.db.insert(schema.users).values({ id: jordan.userId, name: 'Jordan', email: `${jordan.userId}@example.test` }).onConflictDoNothing();
   const tenantId = (await setupWorkspace(db, { userId: jordan.userId }, { slug: `oa-${randomUUID().slice(0, 8)}`, name: 'Agreements' })).id;
   const bank = { institution: 'Bank', title: 'T', routingNumber: '111000025', accountNumber: '000123456' };
   await setupTrustAccounting(db, tenantId, jordan, { trust: bank, operating: bank });
+  if (ready) {
+    await setPropertySetting(db, tenantId, jordan, P.ownerAgreementText.key, APPROVED_WORDING);
+    await setPropertySetting(db, tenantId, jordan, P.payInstructions.key, 'Make checks out to Agreements Trust. Mail to 1 Main St, San Antonio, TX 78205.');
+  }
   const lead = (over: Partial<Parameters<typeof createOwnerLead>[3]> = {}) => createOwnerLead(db, tenantId, jordan, {
     name: 'Paula Pérez', email: `paula-${randomUUID().slice(0, 6)}@example.test`, phone: '210-555-0150', propertyAddress: '9 Agave Ct', setup: { name: 'Agave House', feeBp: 700, minimumMinor: 10_000, reserveMinor: 40_000 }, ...over,
   });
@@ -149,6 +156,21 @@ describe('the owner says no, and changes by hand', () => {
     await sendOwnerAgreement(db, w.tenantId, jordan, a);
     expect((await leadFile(db, w.tenantId, a))!.iabsGivenAt).not.toBeNull();
     expect((await w.messages('prop_owner_agreement'))[1]!.fields['iabs.text']).toContain('https://example.test/iabs.pdf');
+  });
+});
+
+describe('what must be ready before a proposal goes out (PR 27 QA)', () => {
+  it('refuses the starting placeholder wording, and money the owner could not send', async () => {
+    const w = await workspace(false);
+    const id = await w.lead();
+    await expect(sendOwnerAgreement(db, w.tenantId, jordan, id)).rejects.toThrow(/still has its starting wording/);
+    await setPropertySetting(db, w.tenantId, jordan, P.ownerAgreementText.key, APPROVED_WORDING);
+    // No online payment connected and no check or transfer details: the owner could not pay the reserve.
+    await expect(sendOwnerAgreement(db, w.tenantId, jordan, id)).rejects.toThrow(/how to pay the repair reserve/);
+    await setPropertySetting(db, w.tenantId, jordan, P.payInstructions.key, 'Make checks out to Agreements Trust.');
+    const { link } = await sendOwnerAgreement(db, w.tenantId, jordan, id);
+    expect(link).toContain('/proposal/');
+    expect((await w.messages('prop_owner_agreement'))).toHaveLength(1);
   });
 });
 

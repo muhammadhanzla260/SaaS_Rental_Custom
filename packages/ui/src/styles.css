@@ -20,6 +20,8 @@
   --text-primary: #10131a;
   --text-secondary: #535c6b;
   --text-disabled: #9aa2af;
+  /* Hints, labels and table headings: readable, 4.7:1 or more on every light background (WCAG AA; was the disabled grey, 2.3:1). */
+  --text-tertiary: #626a78;
 
   --accent: #2c4fe0;
   --accent-hover: #2443c8;
@@ -65,6 +67,7 @@
   --text-primary: #eef0f4;
   --text-secondary: #a3abb9;
   --text-disabled: #646c7a;
+  --text-tertiary: #8a92a0;
   --ink-2: #10131a;
   --success: #3dd39a; --success-bg: #0f2a20; --success-fg: #5fe0ad;
   --info-bg: #17213f; --info-fg: #9fb3ff;
@@ -105,7 +108,7 @@
   --color-control: var(--border-control);
   --color-fg: var(--text-primary);
   --color-fg-2: var(--text-secondary);
-  --color-fg-3: var(--text-disabled);
+  --color-fg-3: var(--text-tertiary);
   --color-accent: var(--accent);
   --color-accent-hover: var(--accent-hover);
   --color-accent-soft: var(--accent-soft);
