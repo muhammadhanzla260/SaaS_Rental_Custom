@@ -49,7 +49,7 @@ const bill = (leaseId: string, code: 'rent' | 'deposit' = 'rent') => postCharge(
 
 const event = (leaseId: string, type: ProcessorEvent['type'], ref: string) => {
   const body = JSON.stringify({ type, ref, leaseId, amountMinor: 180_000, currency: 'USD', returnCode: type === 'payment.returned' ? 'R01' : undefined });
-  return handleProcessorEvent(db, tenantId, processor.id, processor.readWebhook(body, processor.sign(body)));
+  return handleProcessorEvent(db, tenantId, processor.id, processor.readWebhook(body, processor.sign(body)) as ProcessorEvent);
 };
 
 beforeAll(async () => {

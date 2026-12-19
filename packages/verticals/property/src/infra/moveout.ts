@@ -15,6 +15,7 @@ import { run, today } from './run';
 import { lockMoneyOut } from './locks';
 import { notifyApproversTx, usdText } from './notices';
 import { createChecklistTx } from './onboarding';
+import { resendDepositTx } from './money-out-returns';
 
 const rows = async <T extends Record<string, unknown>>(tx: Tx, q: ReturnType<typeof sql>) => Array.from(await tx.execute<T>(q)) as T[];
 
@@ -146,7 +147,9 @@ export function approveDisposition(db: Db, tenantId: string, actor: Actor, id: s
 
 export function markRefundSent(db: Db, tenantId: string, actor: Actor, id: string) {
   return run(db, tenantId, async (tx) => {
-    member(actor);
+    const by = member(actor);
+    await lockMoneyOut(tx);
+    await resendDepositTx(tx, by, id);
     const r = await rows(tx, sql`update property.deposit_dispositions set sent_at = now() where id = ${id} and status = 'approved' and sent_at is null returning id`);
     if (!r.length) throw new OrgError('Only an approved, unsent itemisation can be marked sent.', 'conflict');
     await audit(tx, tenantId, actor, { type: 'deposit', id }, 'deposit.sent');
@@ -158,6 +161,8 @@ export type MoveOutRow = {
   status: 'open' | 'prepared' | 'approved'; held: string; heldNow: string; applied: string; refund: string; balanceDue: string;
   lines: { description: string; amountMinor: number; category?: string; area?: string | null; beyondWear?: boolean; documentId?: string | null }[]; preparedBy: string | null; sent: boolean;
   leaseId: string; keysReturned: number | null; keysReturnedOn: string | null; possession: string | null; turnoverId: string | null;
+  /** The refund came back and must be sent again; not by the person who recorded that. */
+  cameBack: string | null; cameBackBy: string | null;
 };
 
 export function listMoveOuts(db: Db, tenantId: string) {
@@ -168,6 +173,8 @@ export function listMoveOuts(db: Db, tenantId: string) {
       (select ck.id from property.checklists ck where ck.kind = 'turnover' and ck.subject_id = l.unit_id order by ck.created_at desc limit 1) as "turnoverId",
       d.held_minor::text as held, d.applied_minor::text as applied, d.refund_minor::text as refund, d.balance_due_minor::text as "balanceDue",
       d.lines, d.prepared_by as "preparedBy", d.sent_at is not null as sent,
+      (select m.note from property.money_out_returns m where m.kind = 'deposit' and m.item_id = d.id and m.resent_at is null) as "cameBack",
+      (select m.returned_by from property.money_out_returns m where m.kind = 'deposit' and m.item_id = d.id and m.resent_at is null) as "cameBackBy",
       coalesce((select sum(b.balance_minor) from platform.ledger_balances b join platform.ledger_accounts a on a.id = b.account_id and a.code = '2100'
         where b.subject_id = l.id::text), 0)::text as "heldNow"
     from property.deposit_dispositions d

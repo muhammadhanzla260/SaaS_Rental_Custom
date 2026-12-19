@@ -2,7 +2,7 @@
 
 import { useRef, useState, useTransition, type ReactNode } from 'react';
 import type { ActionResult } from '@rental/kernel';
-import { Button, shrinkImage, UPLOAD_MAX_BYTES, UPLOAD_TOO_BIG, useToast } from '@rental/ui';
+import { Button, shrinkImage, UPLOAD_MAX_BYTES, UPLOAD_TOO_BIG, UPLOAD_TOTAL_TOO_BIG, useToast } from '@rental/ui';
 
 type Action = (prev: unknown, form: FormData) => Promise<ActionResult>;
 
@@ -38,6 +38,19 @@ export function ActionForm({ action, submit, variant = 'primary', size = 'sm', h
             if (small.size > UPLOAD_MAX_BYTES) { setError(UPLOAD_TOO_BIG); toast(UPLOAD_TOO_BIG, 'error'); return; }
             data.append(k, small);
           }
+        }
+        // One request carries every file, so together they must fit too: several photos are made smaller still.
+        const sent = () => [...data.values()].filter((v): v is File => v instanceof File && v.size > 0);
+        const total = () => sent().reduce((n, v) => n + v.size, 0);
+        if (total() > UPLOAD_MAX_BYTES) {
+          const share = Math.floor(UPLOAD_MAX_BYTES / sent().length);
+          for (const k of new Set([...data.keys()])) {
+            const all = data.getAll(k);
+            if (!all.some((v) => v instanceof File)) continue;
+            data.delete(k);
+            for (const v of all) data.append(k, v instanceof File && v.size > 0 ? await shrinkImage(v, 1600, share, share) : v);
+          }
+          if (total() > UPLOAD_MAX_BYTES) { setError(UPLOAD_TOTAL_TOO_BIG); toast(UPLOAD_TOTAL_TOO_BIG, 'error'); return; }
         }
         // Shown from here, not from an effect: a successful action often removes this very form.
         const result = await action(null, data);

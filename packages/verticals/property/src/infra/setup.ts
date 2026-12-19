@@ -21,8 +21,8 @@ const money = z.number().int().nonnegative().max(Number.MAX_SAFE_INTEGER);
 const bankSchema = z.object({
   institution: z.string().min(1),
   title: z.string().min(1),
-  routingNumber: z.string().regex(/^\d{9}$/),
-  accountNumber: z.string().regex(/^\d{4,17}$/),
+  routingNumber: z.string().trim().regex(/^\d{9}$/, 'The routing number is exactly 9 digits (US banks only).'),
+  accountNumber: z.string().trim().regex(/^\d{4,17}$/, 'The account number is 4 to 17 digits, with no spaces or letters.'),
 });
 
 /** Open the trust and operating books with their standard accounts. Once per workspace. */
@@ -64,8 +64,13 @@ const propertySchema = z.object({
 
 /** A single-unit property with its owners and management terms. */
 export function createProperty(db: Db, tenantId: string, actor: Actor, input: z.input<typeof propertySchema>) {
+  return withTenant(db, tenantId, (tx) => createPropertyTx(tx, tenantId, actor, input));
+}
+
+/** The same, inside a transaction already open (signing an owner lead creates its property this way). */
+export async function createPropertyTx(tx: Tx, tenantId: string, actor: Actor, input: z.input<typeof propertySchema>) {
   const p = propertySchema.parse(input);
-  return withTenant(db, tenantId, async (tx) => {
+  {
     const one = async (q: SQL) => (await tx.execute<{ id: string }>(q))[0]!.id;
     const propertyId = await one(sql`insert into property.properties (tenant_id, code, name, line1, city, region)
       values (${tenantId}, ${p.code}, ${p.name}, ${p.line1}, ${p.city}, ${p.region.toUpperCase()}) returning id`);
@@ -81,7 +86,7 @@ export function createProperty(db: Db, tenantId: string, actor: Actor, input: z.
       values (${tenantId}, ${propertyId}, daterange(${p.startsOn}::date, null), ${p.managementBp}, ${p.feeMode}, ${p.feeFlatMinor}, ${p.minimumMinor}, ${p.reserveTargetMinor})`);
     await audit(tx, tenantId, actor, { type: 'property', id: propertyId }, 'property.created', { code: p.code });
     return { propertyId, unitId };
-  });
+  }
 }
 
 const leaseSchema = z.object({

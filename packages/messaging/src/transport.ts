@@ -12,10 +12,21 @@ import type { Transporter } from 'nodemailer';
 export type SmtpAccount = {
   host: string | null; port: number; security: string; username: string | null; password: string | null; fromName: string | null; fromEmail: string | null;
 };
-export type Mail = { from: string; to: string; replyTo?: string; cc?: string[]; bcc?: string[]; subject: string; html: string; text: string; ref: string };
+export type Mail = { from: string; to: string; replyTo?: string; cc?: string[]; bcc?: string[]; subject: string; html: string; text: string; ref: string; attachments?: { filename: string; content: Buffer; contentType: string }[] };
 export type SmsAccount = { provider: string; sendingNumber: string | null; accountId: string | null; secret: string | null };
 
 export const liveDelivery = () => (process.env.MESSAGING_DELIVERY ?? (process.env.NODE_ENV === 'production' ? 'live' : 'outbox')) === 'live';
+
+/**
+ * Trying real email on a test machine: with delivery in outbox mode, only the addresses in MESSAGING_SEND_TO
+ * (comma separated) get the real thing, with their own +tags (me+owner2@... is the same inbox). Every recipient must be on the list, or the message goes to the outbox.
+ */
+export function reallySends(mail: Pick<Mail, 'to' | 'cc' | 'bcc'>) {
+  if (liveDelivery()) return true;
+  const allowed = new Set((process.env.MESSAGING_SEND_TO ?? '').split(',').map((x) => x.trim().toLowerCase()).filter(Boolean));
+  const address = (x: string) => (x.match(/<([^<>]+)>\s*$/)?.[1] ?? x).trim().toLowerCase();
+  return allowed.size > 0 && [mail.to, ...(mail.cc ?? []), ...(mail.bcc ?? [])].every((x) => allowed.has(address(x)) || allowed.has(address(x).replace(/\+[^@]*@/, '@')));
+}
 
 /** .data/outbox at the repo root (the folder with pnpm-workspace.yaml), wherever the process runs from. */
 function outboxDir() {
@@ -79,14 +90,14 @@ export function explainMailError(e: unknown): { step: 'connect' | 'auth' | 'send
 }
 
 export async function sendMail(account: { mode: string; smtp: SmtpAccount } | null, mail: Mail): Promise<{ ref: string }> {
-  if (!liveDelivery()) {
+  if (!reallySends(mail)) {
     const head = `<!-- From: ${mail.from} | To: ${mail.to}${mail.cc?.length ? ` | Cc: ${mail.cc.join(', ')}` : ''} | Subject: ${mail.subject} -->\n`;
     return { ref: `outbox:${await writeOutbox('email', mail.to, head + mail.html)}` };
   }
   const t = account?.mode === 'smtp' ? await smtpTransport(account.smtp) : await platformTransport();
   if (!t) throw Object.assign(new Error('No mail server is set up. Connect one in Settings > Email & SMS.'), { permanent: true });
   const info = await t.sendMail({
-    from: mail.from, to: mail.to, replyTo: mail.replyTo || undefined, cc: mail.cc, bcc: mail.bcc, subject: mail.subject, html: mail.html, text: mail.text,
+    from: mail.from, to: mail.to, replyTo: mail.replyTo || undefined, cc: mail.cc, bcc: mail.bcc, subject: mail.subject, html: mail.html, text: mail.text, attachments: mail.attachments,
     headers: { 'X-Entity-Ref-ID': mail.ref },
   });
   return { ref: info.messageId ?? mail.ref };

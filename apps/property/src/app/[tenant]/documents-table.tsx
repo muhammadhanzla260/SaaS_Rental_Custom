@@ -7,7 +7,7 @@ import { Choose, Table, Text } from './ui';
 import { FilePick } from './file-pick';
 
 const size = (n: number) => (n >= 1024 * 1024 ? `${(n / 1024 / 1024).toFixed(1)} MB` : `${Math.max(1, Math.round(n / 1024))} KB`);
-const canShare = (t: DocumentSubject) => ({ owner: t !== 'vendor' && t !== 'tenant', tenant: t === 'property' || t === 'lease' || t === 'tenant' });
+const canShare = (t: DocumentSubject) => ({ owner: t !== 'vendor' && t !== 'tenant' && t !== 'owner_lead', tenant: t === 'property' || t === 'lease' || t === 'tenant' });
 
 function Kinds({ defaultValue }: { defaultValue?: string }) {
   return (

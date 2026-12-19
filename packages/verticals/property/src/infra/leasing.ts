@@ -11,7 +11,7 @@ import { proratedRent } from '../domain/money-rules';
 import { P } from '../domain/settings';
 import { settingsCache, settingTx } from './config';
 import { insertOwnerFeeTx } from './owner-fees';
-import { dateText, notifyPartyTx, queueScheduledNotices, usdText } from './notices';
+import { dateText, notifyApproversTx, notifyPartyTx, queueScheduledNotices, usdText } from './notices';
 import { applyReceiptsTx, lockLease } from './rent';
 import { run, today } from './run';
 import { insertChargeTx } from './setup';
@@ -157,8 +157,32 @@ function addDays(day: string, n: number) {
  */
 export function decideRenewal(db: Db, tenantId: string, actor: Actor, termId: string, decision: 'accepted' | 'declined' | 'withdrawn') {
   z.enum(['accepted', 'declined', 'withdrawn']).parse(decision);
+  return run(db, tenantId, (tx) => decideRenewalTx(tx, tenantId, actor, member(actor), termId, decision));
+}
+
+/** The tenant answers the offer in their portal; the team is told. Only offers on their own lease. */
+export function tenantDecideRenewal(db: Db, tenantId: string, partyId: string, termId: string, decision: 'accepted' | 'declined') {
+  z.enum(['accepted', 'declined']).parse(decision);
   return run(db, tenantId, async (tx) => {
-    const by = member(actor);
+    const [mine] = await tx.execute<{ name: string; property: string }>(sql`select c.display_name as name, p.name as property from property.lease_terms t
+      join property.leases l on l.id = t.lease_id and l.tenant_id = t.tenant_id join property.properties p on p.id = l.property_id and p.tenant_id = l.tenant_id
+      join public.customers c on c.id = l.tenant_party_id and c.tenant_id = l.tenant_id where t.id = ${z.uuid().parse(termId)} and l.tenant_party_id = ${partyId}`);
+    if (!mine) throw new OrgError('Renewal not found.', 'not_found');
+    await decideRenewalTx(tx, tenantId, { type: 'customer', userId: `tenant:${partyId}` }, `tenant:${partyId}`, termId, decision);
+    await notifyApproversTx(tx, tenantId, { type: 'prop_deadline', key: `renewal-answer:${termId}`, path: '/leases', what: `${mine.name} ${decision === 'accepted' ? 'accepted' : 'turned down'} the renewal for ${mine.property}` });
+  });
+}
+
+/** Renewal offers waiting for this tenant's answer. */
+export function tenantRenewals(db: Db, tenantId: string, partyId: string) {
+  return run(db, tenantId, async (tx) => Array.from(await tx.execute<{ id: string; property: string; rent: string; startsOn: string; endsOn: string | null; expiresOn: string }>(sql`
+    select t.id, p.name as property, t.rent_minor::text as rent, t.starts_on::text as "startsOn", t.ends_on::text as "endsOn", t.offer_expires_on::text as "expiresOn"
+    from property.lease_terms t join property.leases l on l.id = t.lease_id and l.tenant_id = t.tenant_id join property.properties p on p.id = l.property_id and p.tenant_id = l.tenant_id
+    where l.tenant_party_id = ${partyId} and l.status = 'active' and t.status = 'offered' and t.offer_expires_on >= current_date order by t.starts_on`)));
+}
+
+async function decideRenewalTx(tx: Tx, tenantId: string, actor: Actor, by: string, termId: string, decision: 'accepted' | 'declined' | 'withdrawn') {
+  {
     const [found] = await tx.execute<{ lease_id: string }>(sql`select lease_id from property.lease_terms where id = ${termId}`);
     if (!found) throw new OrgError('Renewal not found.', 'not_found');
     const lease = await lockLease(tx, found.lease_id);
@@ -175,7 +199,7 @@ export function decideRenewal(db: Db, tenantId: string, actor: Actor, termId: st
       await insertOwnerFeeTx(tx, tenantId, actor, { propertyId: lease.property_id, leaseId: lease.id, kind: 'renewal', description: `Renewal fee, lease ${t!.number}`, amountMinor: fee, sourceKey: `renewal:${termId}` });
     }
     await audit(tx, tenantId, actor, { type: 'lease', id: lease.id }, `renewal.${decision}`, { termId });
-  });
+  }
 }
 
 export type RenewalRow = {

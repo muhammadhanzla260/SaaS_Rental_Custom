@@ -10,8 +10,12 @@ import { customerSchema } from '@rental/kernel';
 import { addPartyRoleTx } from '../books/party-roles';
 import type { Db, Tx } from '../db';
 import { type Actor, audit, createCustomerTx, OrgError } from '@rental/platform';
+import { P } from '../domain/settings';
+import { settingTx } from './config';
 import { notifyApproversTx } from './notices';
-import { run } from './run';
+import { attachInquiryFilesTx, type InquiryFiles } from './owner-uploads';
+import { run, today } from './run';
+import { createPropertyTx } from './setup';
 
 export const LEAD_STAGES = ['inquiry', 'consultation', 'proposal', 'signed', 'lost'] as const;
 export type LeadStage = (typeof LEAD_STAGES)[number];
@@ -25,7 +29,25 @@ const member = (actor: Actor) => {
   return actor.userId;
 };
 
+/** The home the lead is about; each part is optional and falls back to the workspace's defaults when the agreement is signed. */
+export const setupSchema = z.object({
+  name: z.string().trim().max(120).optional(),
+  code: z.string().trim().toUpperCase().max(20).optional(),
+  city: z.string().trim().max(80).optional(),
+  region: z.string().trim().toUpperCase().max(2).optional(),
+  feeBp: z.number().int().min(0).max(10_000).nullish(),
+  minimumMinor: z.number().int().min(0).nullish(),
+  reserveMinor: z.number().int().min(0).nullish(),
+  propertyId: z.uuid().nullish(),
+});
+export type LeadSetup = z.infer<typeof setupSchema>;
+export const SETUP_DEFAULTS = { city: 'San Antonio', region: 'TX' };
+
 const leadSchema = z.object({
+  setup: setupSchema.optional(),
+  beds: z.number().min(0).max(20, 'Bedrooms: 20 at most.').nullish(),
+  baths: z.number().min(0).max(20, 'Bathrooms: 20 at most.').nullish(),
+  sqft: z.number().int().min(100, 'Square feet: at least 100.').max(50_000, 'Square feet: 50,000 at most.').nullish(),
   name: z.string().trim().min(2, 'Enter the owner\'s name.').max(120),
   email: z.email('Enter a valid email.').max(200).optional().or(z.literal('').transform(() => undefined)),
   phone: z.string().trim().max(40).optional(),
@@ -41,11 +63,14 @@ export type OwnerLead = {
   id: string; name: string; email: string | null; phone: string | null; propertyAddress: string | null; homes: number; source: string; referredBy: string | null;
   stage: LeadStage; rentEstimate: string | null; notes: string | null; lostReason: string | null; ownerPartyId: string | null; createdAt: string;
   consultationAt: string | null; proposalAt: string | null; signedAt: string | null; lostAt: string | null; referralAskedAt: string | null; referralDue: boolean;
+  /** The latest proposal link: waiting, opened, signed, declined; null when none was sent. */
+  link: 'sent' | 'opened' | 'expired' | 'signed' | 'declined' | 'void' | null;
 };
 
 async function insertLeadTx(tx: Tx, tenantId: string, by: string, l: z.output<typeof leadSchema>) {
-  const [row] = await rows<{ id: string }>(tx, sql`insert into property.owner_leads (tenant_id, name, email, phone, property_address, homes, source, referred_by, rent_estimate_minor, notes, created_by)
-    values (${tenantId}, ${l.name}, ${l.email ?? null}, ${l.phone || null}, ${l.propertyAddress || null}, ${l.homes}, ${l.source}, ${l.referredBy || null}, ${l.rentEstimateMinor ?? null}, ${l.notes || null}, ${by}) returning id`);
+  const [row] = await rows<{ id: string }>(tx, sql`insert into property.owner_leads (tenant_id, name, email, phone, property_address, homes, source, referred_by, rent_estimate_minor, notes, created_by, property_setup, beds, baths, sqft)
+    values (${tenantId}, ${l.name}, ${l.email ?? null}, ${l.phone || null}, ${l.propertyAddress || null}, ${l.homes}, ${l.source}, ${l.referredBy || null}, ${l.rentEstimateMinor ?? null}, ${l.notes || null}, ${by}, ${l.setup ? JSON.stringify(l.setup) : null}::jsonb,
+    ${l.beds ?? null}, ${l.baths ?? null}, ${l.sqft ?? null}) returning id`);
   return row!.id;
 }
 
@@ -59,7 +84,7 @@ export function createOwnerLead(db: Db, tenantId: string, actor: Actor, input: z
 }
 
 /** The public owner inquiry form. Returns null when the workspace does not exist or has no property management. */
-export async function submitOwnerInquiry(db: Db, slug: string, input: z.input<typeof leadSchema>) {
+export async function submitOwnerInquiry(db: Db, slug: string, input: z.input<typeof leadSchema>, files: InquiryFiles = {}) {
   if (!/^[a-z0-9-]{1,60}$/.test(slug)) return null;
   const [t] = await db.execute<{ id: string | null }>(sql`select app_tenant_id_by_slug(${slug}) as id`);
   const tenantId = t?.id;
@@ -69,6 +94,7 @@ export async function submitOwnerInquiry(db: Db, slug: string, input: z.input<ty
     const [on] = await rows<{ on: boolean }>(tx, sql`select 'property' = any(verticals) as on from public.tenants where id = ${tenantId}`);
     if (!on?.on) return null;
     const id = await insertLeadTx(tx, tenantId, 'website', l);
+    await attachInquiryFilesTx(tx, tenantId, id, files);
     await audit(tx, tenantId, { type: 'customer' }, { type: 'owner_lead', id }, 'owner_lead.inquiry');
     await notifyApproversTx(tx, tenantId, { type: 'prop_deadline', key: `owner-lead:${id}`, what: `New owner inquiry from ${l.name}${l.propertyAddress ? ` about ${l.propertyAddress}` : ''}`, path: '/owner-leads' });
     return id;
@@ -97,8 +123,35 @@ export function listOwnerLeads(db: Db, tenantId: string): Promise<OwnerLead[]> {
         exists (select 1 from property.owner_statements s where s.owner_party_id = o.owner_party_id)
         or exists (select 1 from property.ownership_shares sh join property.ownership_sets os on os.id = sh.ownership_set_id and os.tenant_id = sh.tenant_id
                    join property.leases l on l.property_id = os.property_id and l.tenant_id = os.tenant_id
-                   where sh.owner_party_id = o.owner_party_id and l.created_at > o.signed_at))) as "referralDue"
+                   where sh.owner_party_id = o.owner_party_id and l.created_at > o.signed_at))) as "referralDue",
+      (select case when a.status <> 'sent' then a.status when a.token_expires <= now() then 'expired' when a.first_viewed_at is not null then 'opened' else 'sent' end
+        from property.owner_agreements a where a.lead_id = o.id order by a.created_at desc limit 1) as link
     from property.owner_leads o order by case o.stage when 'inquiry' then 0 when 'consultation' then 1 when 'proposal' then 2 when 'signed' then 3 else 4 end, o.created_at desc`));
+}
+
+
+const codeFrom = (text: string) => text.replace(/[^A-Za-z0-9 ]/g, ' ').trim().split(/\s+/).filter(Boolean).slice(0, 2).join('').toUpperCase().slice(0, 8) || 'HOME';
+
+/**
+ * Signing the agreement puts the home on the books: a property, its owner, the fee and the repair reserve,
+ * from what the lead holds (the workspace defaults fill any gap). Skipped when the lead has no address.
+ */
+async function createLeadPropertyTx(tx: Tx, tenantId: string, actor: Actor, leadId: string, ownerPartyId: string): Promise<string | null> {
+  const [l] = await rows<{ address: string | null; setup: LeadSetup | null }>(tx, sql`select property_address as address, property_setup as setup from property.owner_leads where id = ${leadId}`);
+  if (!l?.address || l.setup?.propertyId) return l?.setup?.propertyId ?? null;
+  const s = l.setup ?? {};
+  const taken = new Set((await rows<{ code: string }>(tx, sql`select code from property.properties`)).map((r) => r.code));
+  const base = s.code || codeFrom(s.name || l.address);
+  let code = base, n = 2;
+  while (taken.has(code)) code = `${base.slice(0, 17)}${n++}`;
+  const { propertyId } = await createPropertyTx(tx, tenantId, actor, {
+    code, name: s.name || l.address.slice(0, 120), line1: l.address, city: s.city || SETUP_DEFAULTS.city, region: s.region?.length === 2 ? s.region : SETUP_DEFAULTS.region,
+    owners: [{ partyId: ownerPartyId, shareBp: 10_000 }],
+    managementBp: s.feeBp ?? (await settingTx(tx, P.managementBp)), minimumMinor: s.minimumMinor ?? (await settingTx(tx, P.minimumFeeMinor)),
+    reserveTargetMinor: s.reserveMinor ?? (await settingTx(tx, P.reserveMinor)), startsOn: await today(tx),
+  });
+  await tx.execute(sql`update property.owner_leads set property_setup = coalesce(property_setup, '{}'::jsonb) || ${JSON.stringify({ propertyId })}::jsonb where id = ${leadId}`);
+  return propertyId;
 }
 
 const ORDER: Record<LeadStage, number> = { inquiry: 0, consultation: 1, proposal: 2, signed: 3, lost: -1 };
@@ -110,14 +163,23 @@ const moveSchema = z.object({ stage: z.enum(LEAD_STAGES), lostReason: z.string()
  * a lost lead can be reopened as a new inquiry. Signing creates the owner record.
  */
 export function moveOwnerLead(db: Db, tenantId: string, actor: Actor, id: string, input: z.input<typeof moveSchema>) {
-  return run(db, tenantId, async (tx) => {
+  return run(db, tenantId, (tx) => {
     member(actor);
+    return moveOwnerLeadTx(tx, tenantId, actor, id, input);
+  });
+}
+
+/** The same inside an open transaction: a team member by hand, or the owner through their signing link. */
+export async function moveOwnerLeadTx(tx: Tx, tenantId: string, actor: Actor, id: string, input: z.input<typeof moveSchema>) {
+  {
     const m = moveSchema.parse(input);
     const [o] = await rows<{ stage: LeadStage; name: string; email: string | null; phone: string | null; owner_party_id: string | null }>(tx, sql`
       select stage, name, email, phone, owner_party_id from property.owner_leads where id = ${z.uuid().parse(id)} for update`);
     if (!o) throw new OrgError('Lead not found.', 'not_found');
     if (o.stage === 'signed') throw new OrgError('This owner already signed.', 'conflict');
     if (m.stage === o.stage) return;
+    // Decided by hand: a signing link still open must not be able to decide it again.
+    if (m.stage === 'signed' || m.stage === 'lost') await tx.execute(sql`update property.owner_agreements set status = 'void' where lead_id = ${id} and status = 'sent'`);
     if (m.stage === 'lost') {
       if (!m.lostReason || m.lostReason.length < 3) throw new OrgError('Say why the lead was lost; it helps the next proposal.', 'invalid');
       await tx.execute(sql`update property.owner_leads set stage = 'lost', lost_at = now(), lost_reason = ${m.lostReason}, updated_at = now() where id = ${id}`);
@@ -134,6 +196,7 @@ export function moveOwnerLead(db: Db, tenantId: string, actor: Actor, id: string
         party = same?.id ?? (await createCustomerTx(tx, tenantId, actor, customerSchema.parse({ firstName: first, lastName: rest.join(' ') || first, email: o.email ?? undefined, phone: o.phone ?? undefined, address: { country: 'US' } }))).id;
         await addPartyRoleTx(tx, tenantId, actor, party, 'owner');
       }
+      if (m.stage === 'signed') await createLeadPropertyTx(tx, tenantId, actor, id, party!);
       await tx.execute(sql`update property.owner_leads set stage = ${m.stage}, updated_at = now(), owner_party_id = ${party},
         rent_estimate_minor = coalesce(${m.rentEstimateMinor ?? null}::bigint, rent_estimate_minor),
         consultation_at = case when ${ORDER[m.stage]} >= 1 then coalesce(consultation_at, now()) else consultation_at end,
@@ -141,7 +204,7 @@ export function moveOwnerLead(db: Db, tenantId: string, actor: Actor, id: string
         signed_at = case when ${m.stage} = 'signed' then now() end where id = ${id}`);
     }
     await audit(tx, tenantId, actor, { type: 'owner_lead', id }, 'owner_lead.moved', { from: o.stage, to: m.stage });
-  });
+  }
 }
 
 export function updateOwnerLeadNotes(db: Db, tenantId: string, actor: Actor, id: string, notes: string) {

@@ -106,17 +106,18 @@ async function build(tx: Tx, key: ReportKey, p: ReportParams): Promise<Report> {
       const r = await rows<ReportRow>(tx, sql`
         select to_char(x.received_at, 'YYYY-MM-DD') as date, c.display_name as tenant, p.name as property,
           case x.method when 'ach' then 'Online' when 'card' then 'Card' when 'check' then 'Check' when 'money_order' then 'Money order' when 'cashiers_check' then 'Cashier''s check' else 'Bank transfer' end as method,
-          case x.status when 'pending' then 'Clearing' when 'cleared' then 'Cleared' else 'Bounced' end as status, x.amount_minor as amount
+          case when x.return_code = 'MISTAKE' then 'Undone' when x.status = 'pending' then 'Clearing' when x.status = 'returned' then 'Bounced' when x.refunded_minor >= x.amount_minor then 'Given back' when x.refunded_minor > 0 then 'Part given back' else 'Cleared' end as status,
+          case when x.status = 'returned' then x.amount_minor else x.amount_minor - x.refunded_minor end as amount
         from property.receipts x join property.leases l on l.id = x.lease_id and l.tenant_id = x.tenant_id
         join property.properties p on p.id = l.property_id and p.tenant_id = l.tenant_id
         join public.customers c on c.id = l.tenant_party_id and c.tenant_id = l.tenant_id
         where x.received_at::date between ${from}::date and ${to}::date order by x.received_at`);
-      const good = r.filter((x) => x.status !== 'Bounced');
+      const good = r.filter((x) => x.status !== 'Bounced' && x.status !== 'Undone');
       return {
         key, title: 'Payments received', sub: range, rows: r,
         columns: [{ key: 'date', label: 'Date', kind: 'date', width: 1.4 }, { key: 'tenant', label: 'Tenant', width: 2.6 }, { key: 'property', label: 'Property', width: 3 },
           { key: 'method', label: 'How', width: 1.6 }, { key: 'status', label: 'Status', width: 1.2 }, { key: 'amount', label: 'Amount', kind: 'money', width: 1.5 }],
-        totals: { date: `${r.length} payments`, amount: sum(good, 'amount') }, notes: ['The total leaves out bounced payments.'],
+        totals: { date: `${r.length} payments`, amount: sum(good, 'amount') }, notes: ['The total leaves out bounced payments and money given back.'],
       };
     }
     case 'lease_expirations': {

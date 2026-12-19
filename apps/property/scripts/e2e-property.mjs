@@ -374,14 +374,16 @@ check(await jordan.page.waitForFunction(() => !document.body.innerText.includes(
 }
 await go(`/${SLUG}/owner-leads`);
 check(await waitText('Pat Investor') && await waitText('Website form'), 'website inquiry shows in the owner lead pipeline');
-await press('Consultation held');
-check(await waitText('Lead moved on'), 'lead moved to consultation');
-await press('Proposal sent');
-await fill('form', 'rentEstimate', '1750');
-await press('Mark proposal sent');
-check(await waitText('rent about $1,750.00'), 'proposal recorded with a rent estimate');
+await go(await jordan.page.evaluate(() => new URL([...document.querySelectorAll('[data-testid=lead] a')].find((a) => a.textContent.includes('Pat Investor')).href).pathname));
+await press('I met or called them');
+check(await waitText('Lead moved on'), 'lead moved to met');
+await jordan.page.evaluate(() => { document.querySelector('[data-testid=by-hand]').open = true; });
 await press('Agreement signed');
-check(await waitText('The owner is on file'), 'signed lead becomes an owner record');
+check(await waitText('This owner signed and is now a client'), 'signed lead becomes a client');
+await go(`/${SLUG}/owner-leads`);
+check(!(await text()).includes('Pat Investor'), 'a signed owner leaves the leads page');
+await go(`/${SLUG}/clients`);
+check(await waitText('Pat Investor'), 'a signed owner is on the clients page');
 
 // Deposit check, the operating dashboard and the compliance calendar.
 await go(`/${SLUG}/rent/deposits`);

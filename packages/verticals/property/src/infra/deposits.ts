@@ -42,7 +42,7 @@ export async function depositCheckTx(tx: Tx, opts: { from?: string } = {}) {
     from property.receipts r join property.leases l on l.id = r.lease_id and l.tenant_id = r.tenant_id
     join property.properties p on p.id = l.property_id and p.tenant_id = l.tenant_id
     join public.customers c on c.id = l.tenant_party_id and c.tenant_id = l.tenant_id
-    where r.received_at >= ${opts.from ?? null}::date or (${opts.from ?? null}::date is null and (r.received_at >= current_date - 60 or r.deposited_on is null))
+    where r.return_code is distinct from 'MISTAKE' and (r.received_at >= ${opts.from ?? null}::date or (${opts.from ?? null}::date is null and (r.received_at >= current_date - 60 or r.deposited_on is null)))
     order by r.received_at desc, r.id`);
   const out: DepositRow[] = list.map((r) => ({ ...r, ...depositState(r.receivedOn, r.depositedOn, r.exception, days, now) }));
   const count = (s: DepositState) => out.filter((r) => r.state === s).length;

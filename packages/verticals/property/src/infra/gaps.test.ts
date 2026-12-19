@@ -125,7 +125,7 @@ describe('rehearsal: after-hours water leak (repairs as a service)', () => {
   it('alerts the person on call, escalates when nobody acknowledges, and reopens when the tenant says it is not fixed', async () => {
     await setPropertySetting(db, tenantId, actor, P.businessHours.key, { start: 0, end: 1 });
     await addOnCallShift(db, tenantId, actor, { userId: broker.userId, startsOn: await daysAgo(1), endsOn: await daysAgo(-1), phone: '210-555-0100' });
-    const wo = await tenantRequestRepair(db, tenantId, tenantParty, { title: 'Water leaking under the kitchen sink', urgent: true, permissionToEnter: true });
+    const wo = await tenantRequestRepair(db, tenantId, tenantParty, { title: 'Water leaking under the kitchen sink', urgent: true, permissionToEnter: true }, [{ bytes: Buffer.from([0xff, 0xd8, 0xff, 0xe0, 1]), mime: 'image/jpeg', filename: 'photo.jpg' }]);
     const woId = typeof wo === 'string' ? wo : (wo as { id: string }).id;
     let ops = (await repairOps(db, tenantId, woId))!;
     expect(ops).toMatchObject({ afterHours: true, acknowledgedAt: null });
@@ -142,12 +142,12 @@ describe('rehearsal: after-hours water leak (repairs as a service)', () => {
     for (const v of [plumber, backup]) await saveVendor(db, tenantId, actor, { partyId: v, trade: 'Plumbing', insuranceExpiresOn: await daysAgo(-200), w9Status: 'received' });
     await setBackupVendor(db, tenantId, actor, woId, backup);
     expect((await repairOps(db, tenantId, woId))!.backupVendor).toBe('Bea Backup');
-    await completeWorkOrder(db, tenantId, actor, woId, 'Replaced the supply line');
+    await completeWorkOrder(db, tenantId, actor, woId, 'Replaced the supply line', { noPhotoReason: 'Told by phone' });
     await expect(tenantConfirmRepair(db, tenantId, tenantParty, woId, { fixed: false })).rejects.toThrow(/still wrong/);
     await tenantConfirmRepair(db, tenantId, tenantParty, woId, { fixed: false, feedback: 'Still dripping at night' });
     ops = (await repairOps(db, tenantId, woId))!;
     expect(ops).toMatchObject({ reopenedCount: 1, tenantConfirmation: 'not_fixed' });
-    await completeWorkOrder(db, tenantId, actor, woId, 'Tightened the trap');
+    await completeWorkOrder(db, tenantId, actor, woId, 'Tightened the trap', { noPhotoReason: 'Told by phone' });
     await recordTenantConfirmation(db, tenantId, broker, woId, { fixed: true, feedback: 'Called the tenant' });
     expect((await repairOps(db, tenantId, woId))!.tenantConfirmation).toBe('fixed');
     // A job the office enters is acknowledged at once.

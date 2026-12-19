@@ -1,13 +1,15 @@
+import { randomUUID } from 'node:crypto';
 import Link from 'next/link';
-import { gatewayState, listOnlinePayments } from '@rental/property/server';
+import { gatewayState, listOnlinePayments, paymentDesk } from '@rental/property/server';
 import { Card, CardHeader, EmptyState, Notice, PageTitle, Pill } from '@rental/ui';
 import {
-  cancelAutopayAction, certifiedFundsAction, connectTestGatewayAction, gatewayEnabledAction, resumeAutopayAction, testBankEventAction,
+  cancelAutopayAction, certifiedFundsAction, connectTestGatewayAction, gatewayEnabledAction, refundPaymentAction, resolveIssueAction, resumeAutopayAction, testBankEventAction, testDisputeAction,
 } from '@/server/actions/property';
 import { db } from '@/server/db';
 import { pageContext } from '@/server/guards';
 import { ActionForm } from '../../action-form';
-import { Page, Table, usd } from '../../ui';
+import { Panel } from '../../panel';
+import { Page, Table, Text, dollars, usd } from '../../ui';
 
 export const metadata = { title: 'Online payments' };
 
@@ -16,10 +18,12 @@ const STATUS: Record<string, ['warning' | 'success' | 'danger' | 'neutral' | 'in
   failed: ['danger', 'Failed'], cancelled: ['neutral', 'Cancelled'],
 };
 
+const DISPUTE: Record<string, string> = { warning: 'Bank is asking', open: 'Needs an answer', won: 'Won', lost: 'Lost' };
+
 export default async function OnlinePaymentsPage({ params }: { params: Promise<{ tenant: string }> }) {
   const { tenant: slug } = await params;
   const ctx = await pageContext(slug, 'property.view');
-  const [gateway, online] = await Promise.all([gatewayState(db, ctx.tenant.id), listOnlinePayments(db, ctx.tenant.id)]);
+  const [gateway, online, desk] = await Promise.all([gatewayState(db, ctx.tenant.id), listOnlinePayments(db, ctx.tenant.id), paymentDesk(db, ctx.tenant.id)]);
   const money = ctx.can('property.money');
   const admin = ctx.can('settings.manage');
 
@@ -52,24 +56,71 @@ export default async function OnlinePaymentsPage({ params }: { params: Promise<{
         )}
       </Card>
 
-      <Card className="p-0" data-testid="online-payments">
-        <div className="p-5 pb-2"><CardHeader title="Online payments" sub={gateway?.test ? 'With the test processor you play the bank: settle a payment, or bounce it to see what happens.' : 'Newest first.'} /></div>
-        {online.requests.length === 0 ? <EmptyState title="No online payments yet" /> : (
-          <Table head={['When', 'Tenant', 'Amount', 'Status', '']}>
-            {online.requests.map((r) => (
-              <tr key={r.id} data-testid="online-row">
-                <td>{r.at}{r.autopay && <span className="block text-xs text-fg-3">autopay</span>}</td>
-                <td>{r.tenant}<span className="block text-xs text-fg-3">{r.property}</span></td>
-                <td className="mono">{usd(r.amount)}{Number(r.fee) > 0 && <span className="block text-xs text-fg-3">+ {usd(r.fee)} fee paid by tenant</span>}</td>
-                <td><Pill tone={STATUS[r.status]![0]}>{STATUS[r.status]![1]}</Pill></td>
-                <td>{money && r.provider === 'test' && r.status === 'pending' && (
-                  <div className="flex justify-end gap-2">
-                    <ActionForm action={testBankEventAction.bind(null, slug)} submit="Bank settled it (test)" variant="secondary" hidden={{ id: r.id, outcome: 'settled' }} />
-                    <ActionForm action={testBankEventAction.bind(null, slug)} submit="Bounce it (test)" variant="ghost" hidden={{ id: r.id, outcome: 'returned' }} confirm="Bounce this test payment? The returned-payment fee, autopay pause and certified-funds rules run as set in Settings." />
-                  </div>
-                )}</td>
-              </tr>
+      {(desk.disputes.length > 0 || desk.issues.length > 0) && (
+        <Card className="scroll-mt-20 p-5" id="problems" data-testid="payment-problems">
+          <CardHeader title="Needs attention" sub="Chargebacks, and payments a person must check. You also get an email for each." />
+          <ul className="mt-3 space-y-3">
+            {desk.disputes.map((d) => {
+              const open = d.status === 'open' || d.status === 'warning';
+              return (
+                <li key={d.id} className={`rounded-lg border p-3 text-sm ${open ? 'border-danger/40 bg-danger-bg' : 'border-subtle'}`} data-testid="dispute">
+                  <p className="font-semibold">Chargeback: {usd(d.amount)} · {d.who} <Pill tone={open ? 'danger' : d.status === 'won' ? 'success' : 'neutral'}>{DISPUTE[d.status]}</Pill></p>
+                  <p className="text-fg-3">{d.what}{d.reason ? ` · their bank says: ${d.reason}` : ''}</p>
+                  {open && <p className="mt-1">{d.status === 'warning' ? 'No money was taken yet.' : 'The bank took the money while it decides, so it is out of the books.'} {d.due ? <strong>Answer by {d.due}{d.late ? ' (late)' : ''}.</strong> : null} Send the signed lease or agreement, the receipt and your messages with them. Do not refund it as well.</p>}
+                  {open && d.provider === 'stripe' && <a href={`https://dashboard.stripe.com/disputes/${d.provider_ref}`} target="_blank" rel="noopener" className="mt-1 inline-block font-semibold text-accent-text hover:underline">Answer it in Stripe</a>}
+                  {open && d.provider === 'test' && money && (
+                    <div className="mt-2 flex gap-2">
+                      <ActionForm action={testDisputeAction.bind(null, slug)} submit="We won (test)" variant="secondary" hidden={{ source: d.source, id: d.payment_id, outcome: 'won' }} />
+                      <ActionForm action={testDisputeAction.bind(null, slug)} submit="We lost (test)" variant="ghost" hidden={{ source: d.source, id: d.payment_id, outcome: 'lost' }} />
+                    </div>
+                  )}
+                </li>
+              );
+            })}
+            {desk.issues.map((i) => (
+              <li key={i.id} className="flex flex-wrap items-start justify-between gap-3 rounded-lg border border-warning/40 p-3 text-sm" data-testid="payment-issue">
+                <p className="min-w-0 flex-1 break-words">{i.what}. <span className="text-fg-3">Since {i.at}.</span></p>
+                {money && <Panel label="Dealt with" title="What did you do about it?" sub="Kept with your name, for the record." action={resolveIssueAction.bind(null, slug)} submit="Save" hidden={{ id: i.id }} variant="secondary" plus={false}><Text label="What you did" name="note" id={`fix-${i.id}`} /></Panel>}
+              </li>
             ))}
+          </ul>
+        </Card>
+      )}
+
+      <Card className="p-0" data-testid="online-payments">
+        <div className="p-5 pb-2"><CardHeader title="Every online payment" sub={gateway?.test ? 'Rent, money from owners and application fees. With the test processor you play the bank.' : 'Rent, money from owners and application fees. Newest first.'} /></div>
+        {desk.payments.length === 0 ? <EmptyState title="No online payments yet" /> : (
+          <Table head={['When', 'Who', 'Amount', 'Status', '']}>
+            {desk.payments.map((r) => {
+              const left = Number(r.amount) - Number(r.back);
+              const fighting = r.dispute === 'open' || r.dispute === 'warning';
+              return (
+                <tr key={r.id} data-testid="online-row">
+                  <td>{r.at}{r.autopay && <span className="block text-xs text-fg-3">autopay</span>}</td>
+                  <td>{r.who}<span className="block text-xs text-fg-3">{r.what}</span></td>
+                  <td className="mono">{usd(r.amount)}{Number(r.fee) > 0 && <span className="block text-xs text-fg-3">+ {usd(r.fee)} fee paid by tenant</span>}</td>
+                  <td><Pill tone={STATUS[r.status]![0]}>{STATUS[r.status]![1]}</Pill>
+                    {Number(r.back) > 0 && <span className="block text-xs text-danger">{usd(r.back)} went back</span>}{r.dispute && <span className="block text-xs text-fg-3">Chargeback: {DISPUTE[r.dispute]?.toLowerCase()}</span>}</td>
+                  <td>{money && (
+                    <div className="flex flex-wrap justify-end gap-2">
+                      {r.status === 'settled' && left > 0 && !fighting && (
+                        <Panel label="Refund" title={`Refund ${r.who}`} sub={`Goes back to the card or bank they paid with. Up to ${usd(left)}.${Number(r.fee) > 0 ? ' The processing fee is not returned.' : ''}`} action={refundPaymentAction.bind(null, slug)} submit="Send refund" hidden={{ key: randomUUID(), source: r.source, id: r.id }} variant="secondary" plus={false} testId="refund-form">
+                          <Text label="Amount $" name="amount" id={`refund-${r.id}`} inputMode="decimal" defaultValue={dollars(left)} />
+                          <Text label="Why" name="reason" id={`refund-why-${r.id}`} />
+                        </Panel>
+                      )}
+                      {r.provider === 'test' && r.status === 'settled' && left > 0 && !r.dispute && <ActionForm action={testDisputeAction.bind(null, slug)} submit="Chargeback (test)" variant="ghost" hidden={{ source: r.source, id: r.id, outcome: 'open' }} />}
+                      {r.source === 'rent' && r.provider === 'test' && r.status === 'pending' && (
+                        <>
+                          <ActionForm action={testBankEventAction.bind(null, slug)} submit="Bank settled it (test)" variant="secondary" hidden={{ id: r.id, outcome: 'settled' }} />
+                          <ActionForm action={testBankEventAction.bind(null, slug)} submit="Bounce it (test)" variant="ghost" hidden={{ id: r.id, outcome: 'returned' }} confirm="Bounce this test payment? The returned-payment fee, autopay pause and certified-funds rules run as set in Settings." />
+                        </>
+                      )}
+                    </div>
+                  )}</td>
+                </tr>
+              );
+            })}
           </Table>
         )}
       </Card>
