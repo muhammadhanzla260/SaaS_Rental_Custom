@@ -11,5 +11,5 @@ export default async function LeadsPage({ params, searchParams }: { params: Prom
   const ctx = await pageContext(slug, 'orders.view');
   const q = (sp.q ?? '').trim().slice(0, 80);
   const board = await listLeads(db, ctx.tenant.id, { search: q });
-  return <LeadsBoard slug={slug} board={board} q={q} currency={ctx.tenant.currency} canCreate={ctx.can('orders.create')} />;
+  return <LeadsBoard slug={slug} board={board} q={q} currency={ctx.tenant.currency} tz={ctx.tenant.timezone} canCreate={ctx.can('orders.create')} />;
 }

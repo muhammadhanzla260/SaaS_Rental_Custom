@@ -29,11 +29,12 @@ const ago = (iso: string) => {
   const days = Math.round(hours / 24);
   return days < 60 ? `${days} d ago` : new Date(iso).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
 };
-const eventDay = (iso: string) => new Date(iso).toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' });
+/** In the workspace's time zone, so the server and the browser show the same day. */
+const eventDay = (iso: string, tz: string) => new Date(iso).toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric', timeZone: tz });
 
-function Card({ slug, card, today, currency, canMove, onMove, onDragStart }: {
-  slug: string; card: LeadCard; today: string; currency: string; canMove: boolean;
-  onMove: (card: LeadCard, to: LeadStage) => void; onDragStart: (card: LeadCard) => void;
+function Card({ slug, card, today, currency, tz, canMove, onMove, onDragStart, onDragEnd }: {
+  slug: string; card: LeadCard; today: string; currency: string; tz: string; canMove: boolean;
+  onMove: (card: LeadCard, to: LeadStage) => void; onDragStart: (card: LeadCard) => void; onDragEnd: () => void;
 }) {
   const note = leadNote(card.order, today);
   const href = card.order ? `/${slug}/orders/${card.order.id}` : `/${slug}/customers?id=${card.customerId}`;
@@ -45,6 +46,7 @@ function Card({ slug, card, today, currency, canMove, onMove, onDragStart }: {
     <div
       draggable={canMove && !!card.order}
       onDragStart={(e) => { e.dataTransfer.effectAllowed = 'move'; e.dataTransfer.setData('text/plain', card.customerId); onDragStart(card); }}
+      onDragEnd={onDragEnd}
       className={cx('group rounded-xl border border-subtle bg-surface shadow-sm transition hover:border-strong', canMove && card.order && 'cursor-grab active:cursor-grabbing')}
       data-lead={card.customerId}
     >
@@ -58,14 +60,14 @@ function Card({ slug, card, today, currency, canMove, onMove, onDragStart }: {
         </div>
         {card.order ? (
           <p className="mt-0.5 truncate text-[13px] text-fg-2">
-            <span className="mono">{card.order.number}</span> · {eventDay(card.order.eventStartsAt)}{card.order.eventType ? ` · ${card.order.eventType}` : ''}
+            <span className="mono">{card.order.number}</span> · {eventDay(card.order.eventStartsAt, tz)}{card.order.eventType ? ` · ${card.order.eventType}` : ''}
           </p>
         ) : (
           <p className="mt-0.5 truncate text-[13px] text-fg-2">{card.email ?? card.phone ?? 'No contact details'}{card.source ? ` · ${card.source}` : ''}</p>
         )}
         <div className="mt-2 flex items-center justify-between gap-2">
           {note ? <Pill tone={note.tone}>{note.text}</Pill> : <span className="text-[12px] text-fg-3">{card.order ? (card.order.status === 'draft' ? 'Draft' : '') : 'No order yet'}</span>}
-          <span className="shrink-0 text-[12px] text-fg-3">{ago(card.activityAt)}</span>
+          <span className="shrink-0 text-[12px] text-fg-3" suppressHydrationWarning>{ago(card.activityAt)}</span>
         </div>
       </Link>
       {targets.length > 0 && (
@@ -86,7 +88,7 @@ function Card({ slug, card, today, currency, canMove, onMove, onDragStart }: {
   );
 }
 
-export function LeadsBoard({ slug, board, q, currency, canCreate }: { slug: string; board: Board; q: string; currency: string; canCreate: boolean }) {
+export function LeadsBoard({ slug, board, q, currency, tz, canCreate }: { slug: string; board: Board; q: string; currency: string; tz: string; canCreate: boolean }) {
   const router = useRouter();
   const pathname = usePathname();
   const toast = useToast();
@@ -172,8 +174,8 @@ export function LeadsBoard({ slug, board, q, currency, canCreate }: { slug: stri
                   <p className="px-3 pb-2 text-[12px] text-fg-3">{LEAD_STAGE_LABELS[stage].hint}</p>
                   <div className="flex flex-1 flex-col gap-2 px-2 pb-2">
                     {col.cards.map((card) => (
-                      <Card key={card.customerId} slug={slug} card={card} today={board.today} currency={currency} canMove={canCreate}
-                        onMove={move} onDragStart={(c) => { dragged.current = c; }} />
+                      <Card key={card.customerId} slug={slug} card={card} today={board.today} currency={currency} tz={tz} canMove={canCreate}
+                        onMove={move} onDragStart={(c) => { dragged.current = c; }} onDragEnd={() => { dragged.current = null; setOver(null); }} />
                     ))}
                     {col.cards.length === 0 && <p className="px-2 py-6 text-center text-[13px] text-fg-3">Nobody here</p>}
                     {col.total > col.cards.length && <p className="px-2 py-2 text-center text-[12px] text-fg-3">Showing the {col.cards.length} most recent. Search to find others.</p>}

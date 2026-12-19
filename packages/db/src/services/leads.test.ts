@@ -5,13 +5,13 @@
 import { randomUUID } from 'node:crypto';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { sql } from 'drizzle-orm';
-import { leadStage, orderSchema, parsePreferences, productSchema, wallTimeToUtc } from '@rental/core';
+import { leadStage, orderSchema, parsePreferences, productSchema, wallTimeToUtc, warehouseStepSchema } from '@rental/core';
 import { customerSchema } from '@rental/kernel';
 import { createCustomer } from '@rental/platform';
 import '@rental/platform-db/env';
-import { createDb } from '../client';
+import { createDb, setLocationScope } from '../client';
 import { tenants, users } from '../schema';
-import { listLocations } from './locations';
+import { createLocation, listLocations } from './locations';
 import { createProduct } from './catalog';
 import { cancelOrder, createOrder, getOrder, transitionOrder } from './orders';
 import { setupOrganization } from './organizations';
@@ -123,6 +123,32 @@ describe('leads board', () => {
   it('a returning customer follows their newest order', async () => {
     await order(ids.bella!, 60); // a new draft after a past booking
     expect(stageOf(await listLeads(db, tenantId), 'Bella')).toBe('new');
+  });
+
+  it('a member limited to some locations never sees a customer of another location as new (QA QM-LB-01)', async () => {
+    const dallas = (await createLocation(db, tenantId, actor, warehouseStepSchema.shape.location.parse({
+      name: 'Dallas', code: 'DAL', isActive: true, isPrimary: false, address: { line1: '1 Elm St', city: 'Dallas', country: 'US', lat: 32.78, lng: -96.8 },
+    }), 8.25)).id;
+    const tentId = (await createProduct(db, tenantId, actor, productSchema.parse({ name: 'Tent', priceStaffed: 300, baseHours: 4, inventory: { [dallas]: { owned: 5 } } }))).id;
+    const far = await customer('Faraway');
+    await createOrder(db, tenantId, actor, orderSchema.parse({
+      customerId: far, locationId: dallas, startsAt: at(day(50), '13:00'), endsAt: at(day(50), '18:00'),
+      eventAddress: { line1: '1 Elm St', city: 'Dallas', country: 'US' }, eventMiles: 5, lines: [{ productId: tentId, quantity: 1 }],
+    }), prefs);
+    await customer('Lonely'); // no order at all
+    const names = (b: Awaited<ReturnType<typeof listLeads>>) => Object.values(b.columns).flatMap((c) => c.cards).map((c) => c.name);
+    try {
+      setLocationScope(() => [locationId]); // Austin only
+      const austinOnly = names(await listLeads(db, tenantId));
+      expect(austinOnly).not.toContain(`Faraway ${run}`); // their only order is in Dallas
+      expect(austinOnly).not.toContain(`Lonely ${run}`); // order-less customers are not guessed for a limited member
+      expect(austinOnly).toContain(`Quinn ${run}`); // Austin orders still show
+    } finally {
+      setLocationScope(() => null);
+    }
+    const everyone = await listLeads(db, tenantId);
+    expect(stageOf(everyone, 'Faraway')).toBe('new');
+    expect(stageOf(everyone, 'Lonely')).toBe('new');
   });
 
   it('searches by name, email or order number, and never shows another workspace', async () => {

@@ -24,6 +24,8 @@ try {
   const page = await browser.newPage();
   await page.setViewport({ width: 1440, height: 1000 });
   await page.emulateMediaFeatures([{ name: 'prefers-reduced-motion', value: 'reduce' }]);
+  // A browser in another time zone than the server and the workspace: dates must still match (no hydration error).
+  await page.emulateTimezone('Asia/Karachi');
   page.on('pageerror', (e) => errors.push(e.message));
   page.on('dialog', (d) => d.accept().catch(() => {}));
   await go(page, '/sign-in');
