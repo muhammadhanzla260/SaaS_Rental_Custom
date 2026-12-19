@@ -4,9 +4,9 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { AlertTriangle, Check, ChevronDown, RefreshCw, RotateCcw, Sparkles } from 'lucide-react';
 import { useEffect, useState, useTransition } from 'react';
-import { Button, Card, CardHeader, Field, Input, Kpi, Notice, PageTitle, Pill, Progress, Select, Toggle, useToast } from '@/components/kit';
-import { SupportContact } from '@/components/shell/support';
-import { PageBody, Topbar } from '@/components/shell/app-shell';
+import { Button, Card, CardHeader, Field, Input, Kpi, Notice, PageTitle, Pill, Progress, Select, Toggle, useToast } from '@rental/ui';
+import { SupportContact } from '@rental/ui/legal';
+import { PageBody, Topbar } from '@rental/ui/shell';
 import { useConnectTab } from '@/components/use-connect-tab';
 import {
   backfillQuickbooksAction, disconnectQuickbooksAction, quickbooksAccountsAction, recheckQuickbooksSetupAction, retryQuickbooksAction, saveAccountingSettingsAction,

@@ -4,7 +4,7 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { Check } from 'lucide-react';
 import { useEffect, useOptimistic, useState, useTransition } from 'react';
-import { cx, useToast } from '@/components/kit';
+import { cx, useToast } from '@rental/ui';
 import { localTime } from '@/components/fields/timezone-select';
 import { setSetupItemAction } from '@/server/actions/settings';
 

@@ -5,7 +5,8 @@
  */
 import { and, asc, desc, eq, gte, inArray, lte, lt, sql } from 'drizzle-orm';
 import { toMajorString } from '@rental/kernel';
-import { appendEvent, audit, OrgError, requestApproval, schema, withTenant, type Actor, type Db, type Tx } from '@rental/db';
+import { schema, withTenant, type Db, type Tx } from '@rental/db';
+import { appendEvent, audit, OrgError, requestApproval, type Actor } from '@rental/platform';
 import { holdInput, type HoldInput } from '../contract/inputs';
 import { ReservationCancelled, ReservationConfirmed, ReservationHeld, ReservationNeedsApproval } from '../contract/events';
 import { assertMove, headerStage, holdsCapacity, type ReservationStatus } from '../domain/reservation';

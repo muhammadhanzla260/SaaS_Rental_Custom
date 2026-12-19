@@ -1,5 +1,5 @@
 import type { Metadata } from 'next';
-import { AppShell } from '@/components/shell/app-shell';
+import { AppShell } from '@rental/ui/shell';
 import { CONSOLE_NAV } from '@/components/shell/nav';
 import { requirePlatformAdmin } from '@/server/context';
 

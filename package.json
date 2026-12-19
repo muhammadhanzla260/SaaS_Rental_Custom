@@ -11,14 +11,20 @@
     "typecheck": "turbo run typecheck",
     "test": "turbo run test",
     "db:start": "pnpm --filter @rental/db local:start",
-    "db:generate": "pnpm --filter @rental/db generate",
     "db:migrate": "pnpm --filter @rental/db migrate",
+    "db:migrate:property": "pnpm --filter @rental/property migrate",
+    "db:check:property": "pnpm --filter @rental/property check:policies",
     "db:seed": "pnpm --filter @rental/db seed",
     "worker": "pnpm --filter @rental/worker dev",
     "platform:admin": "pnpm --filter @rental/db platform:admin",
     "seed:demo": "pnpm --filter @rental/db exec tsx ../../apps/web/scripts/seed-demo.ts",
     "site": "turbo run dev --filter=@rental/site",
-    "site:build": "turbo run build --filter=@rental/site"
+    "site:build": "turbo run build --filter=@rental/site",
+    "deps:check": "node scripts/lint-boundaries.mjs",
+    "dev:property": "turbo run dev --filter=@rental/property-app",
+    "build:property": "turbo run build --filter=@rental/property-app",
+    "seed:property": "pnpm --filter @rental/property seed",
+    "seed:property:flows": "pnpm --filter @rental/property seed:flows"
   },
   "devDependencies": {
     "turbo": "2.11.7",

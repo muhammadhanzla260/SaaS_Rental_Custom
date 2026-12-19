@@ -1,8 +1,9 @@
 import 'server-only';
 import type { PaymentAccountInput } from '@rental/core';
-import { getIntegrations, removeStripeKeys, saveStripeWebhookSecret, stripeAccountSecrets, type Actor } from '@rental/db';
+import { getIntegrations, removeStripeKeys, saveStripeWebhookSecret, stripeAccountSecrets } from '@rental/db';
+import type { Actor } from '@rental/platform';
 import { connectConfigured, ensureStripeWebhook, ORDER_WEBHOOK_EVENTS, removeStripeWebhook, setupStripeKeys } from '@rental/payments';
-import type { ActionResult } from '@/lib/result';
+import type { ActionResult } from '@rental/kernel';
 import { db } from '@/server/db';
 
 const fail = (field: string, message: string): { ok: false; result: ActionResult<never> } => ({

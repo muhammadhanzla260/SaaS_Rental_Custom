@@ -5,12 +5,14 @@
 import { randomUUID } from 'node:crypto';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { sql } from 'drizzle-orm';
-import { creditSchema, customerSchema, orderSchema, parsePreferences, productSchema } from '@rental/core';
-import '../../scripts/env';
+import { creditSchema, orderSchema, parsePreferences, productSchema } from '@rental/core';
+import { customerSchema } from '@rental/kernel';
+import '@rental/platform-db/env';
 import { createDb } from '../client';
 import { coupons, tenants, users } from '../schema';
 import { createProduct } from './catalog';
-import { createCredit, createCustomer } from './customers';
+import { createCredit } from './customers';
+import { createCustomer } from '@rental/platform';
 import { listLocations } from './locations';
 import { orderInvoices } from './money';
 import { createOrder, duplicateOrder, getOrder, transitionOrder } from './orders';

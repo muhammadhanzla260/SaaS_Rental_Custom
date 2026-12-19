@@ -3,12 +3,13 @@
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { LayoutGrid, List, Pencil, Plus, Search, Trash2 } from 'lucide-react';
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useState, useTransition } from 'react';
 import { formatMoney, PRODUCT_KINDS } from '@rental/core';
 import { CATEGORY_COLORS, ProductArt, artOf, tintStyle, PRODUCT_ICON_PATHS } from '@/components/catalog/product-art';
-import { Button, Card, cx, Drawer, EmptyState, FilterChips, Input, LinkButton, Pill, Segmented, useToast } from '@/components/kit';
-import { PageBody, Topbar } from '@/components/shell/app-shell';
+import { Button, Card, cx, Drawer, EmptyState, FilterChips, Input, LinkButton, Pill, Segmented, useToast } from '@rental/ui';
+import { PageBody, Topbar } from '@rental/ui/shell';
 import { deleteCategoryAction, saveCategoryAction } from '@/server/actions/commerce';
+import { syncWebsiteAction } from '@/server/actions/website';
 
 export type ProductCard = {
   id: string;
@@ -39,7 +40,10 @@ export function trackingLabel(p: Pick<ProductCard, 'tracking' | 'owned' | 'units
 
 const LAYOUT_KEY = 'products.layout';
 
-export function ProductsView({ slug, products, categories, currency, canEdit }: { slug: string; products: ProductCard[]; categories: Category[]; currency: string; canEdit: boolean }) {
+export function ProductsView({ slug, products, categories, currency, canEdit, websiteConnected = false }: { slug: string; products: ProductCard[]; categories: Category[]; currency: string; canEdit: boolean; websiteConnected?: boolean }) {
+  const toast = useToast();
+  const [syncing, startSync] = useTransition();
+  const syncWebsite = () => startSync(async () => { const r = await syncWebsiteAction(slug); toast(r.ok ? (r.message ?? 'Website updated.') : r.error, r.ok ? undefined : 'error'); });
   const [cat, setCat] = useState<string>('all');
   const [status, setStatus] = useState<'active' | 'archived'>('active');
   const [q, setQ] = useState('');
@@ -106,6 +110,7 @@ export function ProductsView({ slug, products, categories, currency, canEdit }: 
         actions={
           canEdit && (
             <>
+              {websiteConnected && <Button variant="secondary" size="sm" pending={syncing} onClick={syncWebsite}>Sync to website</Button>}
               <Button variant="secondary" size="sm" onClick={() => setCatsOpen(true)} className="max-sm:hidden">Categories</Button>
               <LinkButton href={`/${slug}/products/new`} size="sm" icon={<Plus className="size-4" />}>
                 <span className="max-sm:hidden">Add product</span>

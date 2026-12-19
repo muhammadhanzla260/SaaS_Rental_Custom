@@ -1,10 +1,11 @@
 import { after, NextResponse, type NextRequest } from 'next/server';
-import { queueActiveProducts, recordWebhook, saveAccountingConnection } from '@rental/db';
+import { queueActiveProducts, saveAccountingConnection } from '@rental/db';
+import { recordWebhook } from '@rental/platform';
 import { exchangeQboCode, qboClient, quickbooksConfigured, quickbooksEnvironment, readQboState, syncQuickBooks } from '@rental/payments';
 import { track } from '@/server/activity';
 import { requireSettingsAccess } from '@/server/context';
 import { db } from '@/server/db';
-import { reportError } from '@/server/log';
+import { reportError } from '@rental/platform';
 
 export const dynamic = 'force-dynamic';
 // Setting QuickBooks up (accounts, items) and the first send run after the redirect: allow them the time.

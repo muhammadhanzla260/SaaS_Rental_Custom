@@ -4,7 +4,7 @@ import { CATALOG_MAKES, findCatalogModel, modelsOf } from '@rental/cars';
 import { useRouter } from 'next/navigation';
 import { ArrowRight, Car, CreditCard, Store } from 'lucide-react';
 import { useState, useTransition, type FormEvent } from 'react';
-import { BrandMark, Button, cx, Field, Input, Notice, PRODUCT_NAME, Select } from '@/components/kit';
+import { BrandMark, Button, cx, Field, Input, Notice, PRODUCT_NAME, Select } from '@rental/ui';
 import { carQuickStartAction } from '@/server/actions/onboarding';
 
 type ClassOption = { id: string; name: string; example: string | null; code?: string };

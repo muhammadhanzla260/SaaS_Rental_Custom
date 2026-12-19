@@ -1,5 +1,5 @@
 import { CATALOG_MAKES, findCatalogModel } from '@rental/cars';
-import { cx } from '@/components/kit';
+import { cx } from '@rental/ui';
 import { fileUrl } from '@/lib/urls';
 
 /**

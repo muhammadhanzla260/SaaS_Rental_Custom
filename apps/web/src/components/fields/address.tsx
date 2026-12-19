@@ -5,7 +5,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { addressQuery, countryOptions } from '@rental/core';
 import { geocodeAddress, PinMap, StreetAutocomplete, type SearchArea } from '@/components/address-picker';
 import { useMapboxToken } from '@/components/mapbox-token';
-import { cx, Field, Input, Notice, Select } from '@/components/kit';
+import { cx, Field, Input, Notice, Select } from '@rental/ui';
 import { fid, type Scope } from './scope';
 
 /**

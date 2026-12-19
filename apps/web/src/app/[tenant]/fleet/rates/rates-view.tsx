@@ -3,7 +3,7 @@
 import { useRouter } from 'next/navigation';
 import { Plus } from 'lucide-react';
 import { useState, useTransition, type FormEvent } from 'react';
-import { AffixInput, Button, Card, CardHeader, Drawer, Field, Input, PageTitle, Select, useToast } from '@/components/kit';
+import { AffixInput, Button, Card, CardHeader, Drawer, Field, Input, PageTitle, Select, useToast } from '@rental/ui';
 import { saveExtraAction, saveProtectionAction, saveRatePlanAction } from '@/server/actions/cars';
 
 type PlanEdit = { daily: string; weekly: string; monthly: string; hourly: string; kmPerDay: string; kmPerMonth: string; excessPerKm: string; minDays: string };

@@ -6,7 +6,7 @@ import { ArrowLeft, Check, Info, RotateCw, ShieldCheck, X } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { MANUAL_METHODS, UNPAID_REASONS } from '@rental/core';
 import { ProductArt } from '@/components/catalog/product-art';
-import { Button, Checkbox, cx, Field, Input, LinkButton, Modal, Notice, Select, Spinner, Textarea } from '@/components/kit';
+import { Button, Checkbox, cx, Field, Input, LinkButton, Modal, Notice, Select, Spinner, Textarea } from '@rental/ui';
 import { announceMoney } from '@/lib/money-sync';
 import {
   collectTipAction, recordPaymentAction, savedCardChargeAction, staffCardFinishAction, staffCardStartAction,

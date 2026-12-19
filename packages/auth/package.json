@@ -1,0 +1,40 @@
+{
+  "name": "@rental/auth",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    "./server": "./src/server.ts",
+    "./signup": "./src/signup.ts",
+    "./client": "./src/client.ts",
+    "./events": "./src/events.ts",
+    "./ui": "./src/ui/index.ts",
+    "./ui/server": "./src/ui/lang.ts",
+    "./context": "./src/context.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@rental/edge": "workspace:*",
+    "@rental/kernel": "workspace:*",
+    "@rental/platform": "workspace:*",
+    "@rental/platform-db": "workspace:*",
+    "@rental/ui": "workspace:*",
+    "better-auth": "1.7.7",
+    "drizzle-orm": "0.45.4",
+    "lucide-react": "1.53.0",
+    "next": "16.4.6",
+    "react": "19.3.0",
+    "server-only": "0.0.1",
+    "uqr": "0.1.2"
+  },
+  "devDependencies": {
+    "@types/node": "24.19.2",
+    "typescript": "5.9.3",
+    "vitest": "5.0.3",
+    "@types/react": "19.3.0"
+  },
+  "sideEffects": false
+}

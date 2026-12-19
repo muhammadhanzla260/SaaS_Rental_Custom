@@ -1,5 +1,5 @@
 import type { CSSProperties } from 'react';
-import { cx } from '@/components/kit';
+import { cx } from '@rental/ui';
 
 /** Product tile icons from the design (Products.dc.html), 24×24 stroke paths. */
 export const PRODUCT_ICON_PATHS = {

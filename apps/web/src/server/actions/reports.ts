@@ -3,7 +3,7 @@
 import { z } from 'zod';
 import { REPORTS, resolveMessaging } from '@rental/core';
 import { setReportSchedule } from '@rental/db';
-import type { ActionResult } from '@/lib/result';
+import type { ActionResult } from '@rental/kernel';
 import { requirePermission } from '../context';
 import { db } from '../db';
 import { run } from './run';

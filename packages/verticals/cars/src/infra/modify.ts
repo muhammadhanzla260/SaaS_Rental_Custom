@@ -8,7 +8,8 @@
 import { periodProblem } from '../domain/period';
 import { and, asc, eq, sql } from 'drizzle-orm';
 import { toMajorString } from '@rental/kernel';
-import { appendEvent, audit, OrgError, requestApproval, schema, withTenant, type Actor, type Db, type Tx } from '@rental/db';
+import { schema, withTenant, type Db, type Tx } from '@rental/db';
+import { appendEvent, audit, OrgError, requestApproval, type Actor } from '@rental/platform';
 import { ReservationModified } from '../contract/events';
 import { z } from 'zod';
 import { creditInvoiceTx, issueInvoiceTx, openInvoice } from './billing';

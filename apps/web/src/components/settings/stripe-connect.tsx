@@ -2,7 +2,7 @@
 
 import { useRouter } from 'next/navigation';
 import { useTransition } from 'react';
-import { Button, Pill, useToast } from '@/components/kit';
+import { Button, Pill, useToast } from '@rental/ui';
 import { useConnectTab } from '@/components/use-connect-tab';
 import { disconnectStripeAction, startStripeConnectAction } from '@/server/actions/payment-options';
 import type { StripeConnectInfo } from '@/server/stripe-check';

@@ -12,7 +12,7 @@ import { and, eq, sql, type SQL } from 'drizzle-orm';
 import { addDays, formatMoney, periodLabel, REPORTS, reportPeriod, reportText, type PeriodKind, type ReportResult } from '@rental/core';
 import { withTenant, type Db, type Tx } from '../client';
 import { locations, reportSchedules } from '../schema';
-import { audit, type Actor } from './audit';
+import { audit, type Actor } from '@rental/platform';
 import { enqueueOfficeAlert } from './messaging';
 
 export type ReportFilters = { from: string; to: string; locationId?: string | null; currency: string; today: string };

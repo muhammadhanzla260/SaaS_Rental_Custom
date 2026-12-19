@@ -3,7 +3,7 @@
 import { Check, Wrench } from 'lucide-react';
 import { useCallback, useEffect, useState } from 'react';
 import { COACH_PHASES, type CoachPhaseKey } from '@rental/core';
-import { Button, cx, Drawer, LinkButton, Notice, Select, Spinner, Textarea, useToast } from '@/components/kit';
+import { Button, cx, Drawer, LinkButton, Notice, Select, Spinner, Textarea, useToast } from '@rental/ui';
 import { adminChecklistAction, closeTicketAction, createTicketAction, reopenPhaseAction, type AdminChecklist } from '@/server/actions/coach';
 
 type Jsonify<T> = T extends Date ? string : T extends (infer U)[] ? Jsonify<U>[] : T extends object ? { [K in keyof T]: Jsonify<T[K]> } : T;

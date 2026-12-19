@@ -1,7 +1,7 @@
 import Link from 'next/link';
 import { listPlatformAudit, listPlatformOrgs } from '@rental/db';
-import { Card, FilterChips, PageTitle, Pill } from '@/components/kit';
-import { PageBody, Topbar } from '@/components/shell/app-shell';
+import { Card, FilterChips, PageTitle, Pill } from '@rental/ui';
+import { PageBody, Topbar } from '@rental/ui/shell';
 import { describeAudit } from '@/lib/audit-text';
 import { requirePlatformAdmin } from '@/server/context';
 import { db } from '@/server/db';

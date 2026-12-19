@@ -5,8 +5,8 @@ import { useRouter } from 'next/navigation';
 import { CalendarDays, PartyPopper } from 'lucide-react';
 import { useState } from 'react';
 import type { ActionNeeded, OpsAction, OpsCard, OpsRule } from '@rental/db';
-import { Button, Card, cx, EmptyState, Pill, Segmented, Select, useToast } from '@/components/kit';
-import { PageBody, Topbar } from '@/components/shell/app-shell';
+import { Button, Card, cx, EmptyState, Pill, Segmented, Select, useToast } from '@rental/ui';
+import { PageBody, Topbar } from '@rental/ui/shell';
 import { opsCardAction } from '@/server/actions/ops';
 
 const DOT: Record<OpsRule, string> = { deposit: 'bg-[#f59e0b]', final_payment: 'bg-danger', call: 'bg-[#1d5fc4]', contact: 'bg-[#0e7490]', quote: 'bg-[#7c3aed]', refund: 'bg-[#15803d]' };

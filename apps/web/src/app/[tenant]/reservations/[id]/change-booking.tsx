@@ -3,7 +3,7 @@
 import { useRouter } from 'next/navigation';
 import { useEffect, useState, useTransition } from 'react';
 import { wallTimeToUtc } from '@rental/core';
-import { Button, Drawer, Field, Input, Notice, Select, useToast } from '@/components/kit';
+import { Button, Drawer, Field, Input, Notice, Select, useToast } from '@rental/ui';
 import { changeReservationAction, type ChangePreview } from '@/server/actions/cars';
 
 type Opt = { id: string; label: string };

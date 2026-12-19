@@ -5,8 +5,8 @@ import { useRouter } from 'next/navigation';
 import { ChevronLeft, ChevronRight, Plus } from 'lucide-react';
 import { useState } from 'react';
 import { DAY_COUNT_KEYS, type DayCountKey } from '@rental/core';
-import { Card, cx, Drawer, LinkButton, Pill, Segmented, Select } from '@/components/kit';
-import { PageBody, Topbar } from '@/components/shell/app-shell';
+import { Card, cx, Drawer, LinkButton, Pill, Segmented, Select } from '@rental/ui';
+import { PageBody, Topbar } from '@rental/ui/shell';
 
 export type MonthOrder = { id: string; number: string; status: string; customerName: string; when: string; items: string; location: string; total: string };
 

@@ -4,7 +4,7 @@ import Link from 'next/link';
 import { Plus, Trash2 } from 'lucide-react';
 import { useState, useTransition } from 'react';
 import { wallTimeToUtc } from '@rental/core';
-import { Button, Card, CardHeader, Field, Input, Notice, PageTitle, Pill, Select, useToast } from '@/components/kit';
+import { Button, Card, CardHeader, Field, Input, Notice, PageTitle, Pill, Select, useToast } from '@rental/ui';
 import { testBenchAction, type BenchResult } from '@/server/actions/cars';
 
 type Opt = { id: string; label: string };

@@ -1,9 +1,12 @@
-import { AuthHero, AuthSplit } from '@/components/auth/split';
-import { authLang } from '@/components/auth/lang';
+import { AuthSplit } from '@rental/auth/ui';
+import { authLang } from '@rental/auth/ui/server';
+import { AuthHero } from '@/components/auth/hero';
 import { getSession } from '@/server/context';
-import { carsEnabled, pickVertical } from '@/lib/features';
+import { carsEnabled, chosenVertical, pickVertical } from '@/lib/features';
 import { BusinessForm } from './business-form';
-import { StartForm } from './start-form';
+import { StartForm } from '@rental/auth/ui';
+import { registerStartAction } from '@/server/actions/auth';
+import { rentsChoice } from '@/components/auth/rents-choice';
 
 export const metadata = { title: 'Start your free trial' };
 
@@ -14,15 +17,16 @@ export const metadata = { title: 'Start your free trial' };
 export default async function RegisterPage({ searchParams }: { searchParams: Promise<{ vertical?: string; email?: string }> }) {
   const sp = await searchParams;
   const { lang, copy } = await authLang();
-  const vertical = pickVertical(sp.vertical);
+  const vertical = pickVertical(sp.vertical); // the picture beside the form only
+  const chosen = chosenVertical(sp.vertical); // null: the form asks, nothing preselected
   const session = await getSession();
   const domain = process.env.PLATFORM_APP_DOMAIN || 'renthatch.org';
   return (
     <AuthSplit lang={lang} hero={<AuthHero vertical={vertical} lang={lang} />}>
       {session?.user.emailVerified ? (
-        <BusinessForm copy={copy} domain={domain} vertical={vertical} signedIn={{ name: session.user.name, email: session.user.email }} />
+        <BusinessForm copy={copy} domain={domain} vertical={chosen} chooseVertical={carsEnabled()} signedIn={{ name: session.user.name, email: session.user.email }} />
       ) : (
-        <StartForm copy={copy} vertical={vertical} email={sp.email ?? ''} chooseVertical={carsEnabled()} />
+        <StartForm copy={copy} email={sp.email ?? ''} choice={rentsChoice(copy, chosen)} register={registerStartAction} />
       )}
     </AuthSplit>
   );

@@ -3,14 +3,12 @@
 import { revalidatePath } from 'next/cache';
 import { z } from 'zod';
 import { CURRENCIES, isValidTimezone, SIGNUP_COUNTRIES, slugSchema } from '@rental/core';
-import {
-  endImpersonation, getTenantBySlug, isSlugAvailable, platformCloseOrg, platformCreateOrg, platformRestoreOrg,
-  platformSetStatus, platformUpdateOrg, startImpersonation,
-} from '@rental/db';
-import { invalid, type ActionResult } from '@/lib/result';
+import { endImpersonation, platformCloseOrg, platformCreateOrg, platformRestoreOrg, platformSetStatus, platformUpdateOrg, startImpersonation } from '@rental/db';
+import { getTenantBySlug, isSlugAvailable } from '@rental/platform';
+import { invalid, type ActionResult } from '@rental/kernel';
 import { getSession, requirePlatformAdmin } from '../context';
 import { db } from '../db';
-import { appUrl, platformEmail, sendPlatformEmailOrLink } from '../mailer';
+import { appUrl, platformEmail, sendPlatformEmailOrLink } from '@rental/messaging/platform-mail';
 import { run } from './run';
 
 const orgFields = {

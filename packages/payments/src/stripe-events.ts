@@ -5,7 +5,8 @@
  * code the 15-minute reconcile job uses, so the two can never disagree.
  */
 import Stripe from 'stripe';
-import { alertPayment, findGatewayPayment, markWebhook, recordGatewayRefund, recordWebhook, releaseWebhook, type Db } from '@rental/db';
+import { alertPayment, findGatewayPayment, recordGatewayRefund, type Db } from '@rental/db';
+import { markWebhook, recordWebhook, releaseWebhook } from '@rental/platform';
 import { settleIntent } from './flows';
 
 /** Only the signature check: no API key is needed for it. */

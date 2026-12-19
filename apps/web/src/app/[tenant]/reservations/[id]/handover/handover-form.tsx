@@ -3,7 +3,7 @@
 import { useRouter } from 'next/navigation';
 import { useMemo, useState, useTransition } from 'react';
 import { Camera, Plus, Trash2 } from 'lucide-react';
-import { Button, Card, CardHeader, Field, Input, Notice, Select, Textarea, useToast } from '@/components/kit';
+import { Button, Card, CardHeader, Field, Input, Notice, Select, Textarea, useToast } from '@rental/ui';
 import { SignaturePad } from '@/components/signature-pad';
 import { handOverAction } from '@/server/actions/handover';
 

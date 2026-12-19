@@ -9,11 +9,10 @@ import { resolve } from 'node:path';
 import { config } from 'dotenv';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { sql } from 'drizzle-orm';
-import { customerSchema, orderSchema, parsePreferences, productSchema, wallTimeToUtc } from '@rental/core';
-import {
-  cancelOrder, claimMessage, createCustomer, createDb, createOrder, createProduct, enqueueMessage, finishMessage, listLocations, listMessages, replanAll, resolveOrderToken,
-  saveMailAccount, schema, recordGatewayPayment, recordPayment, setupOrganization, transitionOrder, updateOrder, updatePreferences, withTenant,
-} from '@rental/db';
+import { orderSchema, parsePreferences, productSchema, wallTimeToUtc } from '@rental/core';
+import { customerSchema } from '@rental/kernel';
+import { cancelOrder, claimMessage, createDb, createOrder, createProduct, finishMessage, listLocations, listMessages, replanAll, resolveOrderToken, saveMailAccount, schema, recordGatewayPayment, recordPayment, setupOrganization, transitionOrder, updateOrder, updatePreferences, withTenant } from '@rental/db';
+import { createCustomer, enqueueMessage } from '@rental/platform';
 import { dispatchMessage, dispatchOrder } from './dispatch';
 
 config({ path: resolve(import.meta.dirname, '../../../.env'), quiet: true });

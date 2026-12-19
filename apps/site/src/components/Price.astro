@@ -1,0 +1,8 @@
+---
+/** One live price or pricing text: rendered at build time, refreshed by src/scripts/pricing.ts. */
+import { priceText, type Pricing } from '~/data/plans';
+interface Props { k: string; c: Pricing; as?: 'span' | 'strong' | 's'; class?: string; [attr: string]: unknown }
+const { k, c, as: Tag = 'span', class: cls, ...rest } = Astro.props;
+const v = priceText(c, k);
+---
+<Tag data-p={k} class:list={[cls, { 'rh-none': !v }]} {...rest}>{v}</Tag>

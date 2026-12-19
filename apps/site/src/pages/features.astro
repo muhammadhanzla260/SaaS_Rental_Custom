@@ -1,0 +1,190 @@
+---
+/**
+ * Every Rent Hatch feature on one page, for every business: event rental, property management and car rental (coming soon).
+ * Tabs filter by business (it opens on the visitor's own, or All), chips by category, and search by text.
+ * Every card names the 2.0 agent that runs it. Event rental keeps its module-by-module tour at /events/features.
+ */
+import Page from '~/layouts/Page.astro';
+import { SIGN_UP } from '~/lib/site';
+import { ALL_FEATURES, BIZ_CAT_COLORS, BIZ_LABEL, WORKS_WITH, type Biz } from '~/data/features';
+
+const BIZ: ('all' | Biz)[] = ['all', 'events', 'property', 'cars'];
+const n = (b: 'all' | Biz) => (b === 'all' ? ALL_FEATURES.length : ALL_FEATURES.filter((f) => f.biz === b).length);
+const BIZ_COLOR: Record<Biz, [string, string]> = { events: ['#E6ECFF', '#233FB8'], property: ['#E6F4EE', '#0F6B4F'], cars: ['#F1EAFE', '#5B2DB0'] };
+---
+<Page
+  title="Features · Everything Rent Hatch does, for every business"
+  description={`All ${ALL_FEATURES.length} Rent Hatch features: event and equipment rental, property management, and car rental (coming soon). Every one run by an agent in Rent Hatch 2.0.`}
+  vertical="auto"
+  active="features"
+>
+  <section style="position:relative;overflow:hidden">
+    <div class="glow" style="width:600px;height:600px;background:#D4FF3A;opacity:.3;right:-160px;top:-260px"></div>
+    <div class="wrap hero">
+      <span class="eyebrow rise">Features</span>
+      <h1 class="disp rise" style="--d:80ms;font-size:clamp(46px,6vw,86px);max-width:1000px">Everything Rent Hatch does. <span style="color:#2C4FE0">For every business it runs.</span></h1>
+      <p class="lede rise" style="--d:160ms">One core for bookings, money, messages and reports, with the parts each kind of business needs on top. Pick yours, or see them all.</p>
+      <div class="rise" style="--d:240ms;width:min(100%,860px)"><a href="/agents" class="aibar"><span class="aibar-l"><span class="aibar-b">AI · 2.0</span>In Rent Hatch 2.0, every feature on this page gets an AI agent that runs it for you.</span><span class="aibar-r">How AaaS works →</span></a></div>
+    </div>
+  </section>
+
+  <section class="wrap" style="padding-bottom:10px">
+    <div class="works rv" aria-labelledby="works-h">
+      <div class="between" style="flex-wrap:wrap;gap:12px"><h2 id="works-h" class="works-h">Works with the tools you already use</h2><a href="#all" class="works-go" data-show-int>See every integration →</a></div>
+      {(['events', 'property'] as Biz[]).map((b) => (
+        <div class="works-row"><span class={`works-biz wb-${b}`}>{BIZ_LABEL[b]}</span><ul class="works-list">{WORKS_WITH[b].map((n) => <li>{n}</li>)}</ul></div>
+      ))}
+      <div class="works-row"><span class="works-biz wb-more">Coming next</span><ul class="works-list soonl"><li>Tenant screening</li><li>1099 filing</li><li>Car rental payments</li></ul></div>
+    </div>
+  </section>
+
+  <section id="all" class="wrap all" data-features>
+    <div class="rv between" style="flex-wrap:wrap;gap:20px;align-items:flex-end">
+      <div class="stack" style="gap:14px"><span class="eyebrow">The full list</span><h2 class="h2"><span data-count>All {ALL_FEATURES.length}</span> features.<br /><span class="aggrad">Every one run by an agent in 2.0.</span></h2></div>
+      <label class="search"><svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><path d="M11 18a7 7 0 1 0 0-14 7 7 0 0 0 0 14zM20 20l-4-4" fill="none" stroke="#535C6B" stroke-width="2" stroke-linecap="round" /></svg><span class="sr-only">Search features</span><input type="search" data-q placeholder="Search features, e.g. deposits" /></label>
+    </div>
+    <div class="biztabs" role="group" aria-label="Show features for">
+      {BIZ.map((b) => <button type="button" class={`btab bt-${b}`} aria-pressed={b === 'all' ? 'true' : 'false'} data-biz={b}>{b === 'all' ? 'All businesses' : BIZ_LABEL[b]}{b === 'cars' && <span class="soon">Soon</span>}<span class="mono">{n(b)}</span></button>)}
+    </div>
+    <div class="cats" role="group" aria-label="Filter by category" data-cats></div>
+    <p class="carnote" data-carnote hidden>Car rental is coming soon. These features arrive with it. <a href="/cars#access" style="font-weight:650;color:#5B2DB0">Get notified →</a></p>
+    <p class="sr-only" aria-live="polite" data-status></p>
+    <ul class="fgrid">
+      {ALL_FEATURES.map((f) => (
+        <li class="fcard" data-biz={f.biz} data-cat={f.cat} data-text={`${f.title} ${f.text} ${f.agent}`.toLowerCase()}>
+          <span class="between">
+            <span style="display:flex;gap:6px;flex-wrap:wrap">
+              <span class="chip bizchip" style={`background:${BIZ_COLOR[f.biz][0]};color:${BIZ_COLOR[f.biz][1]}`}>{BIZ_LABEL[f.biz]}</span>
+              <span class="chip catchip" style={`background:${(BIZ_CAT_COLORS[f.cat] ?? ['#F1F2EA', '#353C48'])[0]};color:${(BIZ_CAT_COLORS[f.cat] ?? ['#F1F2EA', '#353C48'])[1]}`}>{f.cat}</span>
+            </span>
+            {f.soon && <span class="soon" style="background:#E3E5DC;color:#353C48">Coming</span>}
+          </span>
+          <strong style="font:750 19px/1.2 var(--font-display)">{f.title}</strong>
+          <span style="font-size:14.5px;line-height:1.5;color:#535C6B">{f.text}</span>
+          <span class="agline"><svg width="11" height="13" viewBox="12 9 24 28" aria-hidden="true" style="flex:none"><path d="M12.5 36V21.5a11.5 11.5 0 0 1 23 0V36z" fill="#22D3EE" /></svg><span><strong>{f.agent} Agent</strong> · {f.does}</span></span>
+        </li>
+      ))}
+    </ul>
+    <div class="none" data-none hidden>No feature matches “<span data-none-q></span>”. <a href="/demo" style="color:#2C4FE0;font-weight:600">Ask us on a demo →</a></div>
+  </section>
+
+  <section class="wrap" style="padding-bottom:100px">
+    <div class="rv final v-events">
+      <h2 class="disp" style="font-size:clamp(38px,5vw,68px);max-width:760px">See it with your own products and prices.</h2>
+      <div class="btns"><a href={SIGN_UP} target="_blank" rel="noopener" class="btn btn-ink" data-track="start_trial" data-where="features-final">Start free trial</a><a href="/events/features" class="btn" style="border:1.5px solid #0B0D12;color:#0B0D12">Tour event rental, module by module</a></div>
+    </div>
+    <div class="rv final v-property" style="background:#7FE3BE">
+      <h2 class="disp" style="font-size:clamp(38px,5vw,68px);max-width:760px">Close your next month with the books already matched.</h2>
+      <div class="btns"><a href="/property#access" class="btn btn-ink">Get early access</a><a href="/property" class="btn" style="border:1.5px solid #0B0D12;color:#0B0D12">See property management</a></div>
+    </div>
+    <div class="rv final v-cars" style="background:#C9B4FF">
+      <h2 class="disp" style="font-size:clamp(38px,5vw,68px);max-width:760px">Car rental is coming soon.</h2>
+      <div class="btns"><a href="/cars#access" class="btn btn-ink">Get notified</a><a href="/cars" class="btn" style="border:1.5px solid #0B0D12;color:#0B0D12">See car rental</a></div>
+    </div>
+    <div class="rv final v-none">
+      <h2 class="disp" style="font-size:clamp(38px,5vw,68px);max-width:760px">See it with your own business.</h2>
+      <div class="btns"><a href="/?choose=1" class="btn btn-ink">Choose your business</a><a href="/demo" class="btn" style="border:1.5px solid #0B0D12;color:#0B0D12">Book a demo</a></div>
+    </div>
+  </section>
+</Page>
+
+<script>
+  // Business tabs (open on the visitor's own business), category chips for that business, and search.
+  const root = document.querySelector<HTMLElement>('[data-features]');
+  if (root) {
+    const cards = [...root.querySelectorAll<HTMLElement>('.fcard')];
+    const q = root.querySelector<HTMLInputElement>('[data-q]')!;
+    const catsBox = root.querySelector<HTMLElement>('[data-cats]')!;
+    const v = document.documentElement.dataset.v;
+    const fromUrl = new URLSearchParams(location.search).get('for');
+    let biz = fromUrl && /^(events|property|cars|all)$/.test(fromUrl) ? fromUrl : v === 'events' || v === 'property' || v === 'cars' ? v : 'all';
+    let cat = 'All';
+    const drawCats = () => {
+      const inBiz = cards.filter((c) => biz === 'all' || c.dataset.biz === biz);
+      const names = [...new Set(inBiz.map((c) => c.dataset.cat!))];
+      catsBox.replaceChildren(...['All', ...names].map((c) => {
+        const b = document.createElement('button');
+        b.type = 'button'; b.className = 'fchip'; b.dataset.cat = c; b.setAttribute('aria-pressed', String(c === cat));
+        b.innerHTML = `${c}<span class="mono">${c === 'All' ? inBiz.length : inBiz.filter((x) => x.dataset.cat === c).length}</span>`;
+        return b;
+      }));
+    };
+    const apply = () => {
+      const term = q.value.trim().toLowerCase();
+      let shown = 0;
+      for (const c of cards) {
+        const on = (biz === 'all' || c.dataset.biz === biz) && (cat === 'All' || c.dataset.cat === cat) && (!term || c.dataset.text!.includes(term));
+        c.hidden = !on;
+        if (on) shown++;
+      }
+      root.querySelectorAll<HTMLElement>('[data-biz]').forEach((b) => { if (b.tagName === 'BUTTON') b.setAttribute('aria-pressed', String(b.dataset.biz === biz)); });
+      root.querySelectorAll<HTMLElement>('.fcard .bizchip').forEach((x) => { x.hidden = biz !== 'all'; });
+      root.querySelector<HTMLElement>('[data-carnote]')!.hidden = biz !== 'cars';
+      root.querySelector<HTMLElement>('[data-count]')!.textContent = `All ${cards.filter((c) => biz === 'all' || c.dataset.biz === biz).length}`;
+      root.querySelector<HTMLElement>('[data-none]')!.hidden = shown > 0;
+      root.querySelector<HTMLElement>('[data-none-q]')!.textContent = q.value;
+      root.querySelector<HTMLElement>('[data-status]')!.textContent = `${shown} features shown`;
+    };
+    q.addEventListener('input', apply);
+    root.addEventListener('click', (e) => {
+      const t = e.target as Element;
+      const tab = t.closest<HTMLButtonElement>('button[data-biz]');
+      if (tab) { biz = tab.dataset.biz!; cat = 'All'; drawCats(); apply(); return; }
+      const chip = t.closest<HTMLButtonElement>('.fchip');
+      if (chip) { cat = chip.dataset.cat!; catsBox.querySelectorAll('.fchip').forEach((x) => x.setAttribute('aria-pressed', String(x === chip))); apply(); }
+    });
+    document.querySelector('[data-show-int]')?.addEventListener('click', () => {
+      cat = 'Integrations';
+      if (biz === 'cars') biz = 'all';
+      q.value = ''; drawCats(); apply();
+    });
+    drawCats();
+    apply();
+  }
+</script>
+
+<style>
+  .hero { padding-top: clamp(56px, 7vw, 96px); padding-bottom: 40px; display: flex; flex-direction: column; gap: 26px; align-items: center; text-align: center; }
+  .aibar { display: flex; flex-wrap: wrap; gap: 14px; align-items: center; justify-content: space-between; padding: 18px 22px; border-radius: 22px; background: #07080B; color: #fff; text-align: left; }
+  .aibar-l { display: flex; align-items: center; gap: 12px; font-size: 15.5px; line-height: 1.45; }
+  .aibar-b { flex: none; background: linear-gradient(90deg, #D4FF3A, #22D3EE); color: #07080B; border-radius: 999px; padding: 3px 9px; font: 800 11px var(--font-ui); }
+  .aibar-r { color: #22D3EE; font-weight: 650; font-size: 14.5px; }
+  .all { padding-top: 40px; padding-bottom: 80px; display: flex; flex-direction: column; gap: 22px; }
+  .between { display: flex; justify-content: space-between; align-items: center; gap: 12px; }
+  .aggrad { background: linear-gradient(90deg, #0E7490, #2C4FE0); -webkit-background-clip: text; background-clip: text; color: transparent; }
+  .search { display: flex; align-items: center; gap: 10px; height: 52px; padding: 0 18px; border-radius: 999px; border: 1.5px solid #E3E5DC; background: #fff; width: min(100%, 380px); }
+  .search input { flex: 1; min-width: 0; border: none; outline: none; background: transparent; font: 400 15px var(--font-ui); }
+  .biztabs { display: flex; flex-wrap: wrap; gap: 6px; padding: 6px; border-radius: 20px; background: #fff; border: 1px solid #E3E5DC; align-self: flex-start; }
+  .btab { min-height: 44px; padding: 0 16px; border-radius: 14px; border: 0; background: transparent; color: #353C48; font: 650 14.5px var(--font-ui); cursor: pointer; display: inline-flex; align-items: center; gap: 8px; }
+  .btab .mono { opacity: .6; font-size: 12px; }
+  .btab[aria-pressed="true"] { background: #0B0D12; color: #fff; }
+  .btab.bt-property[aria-pressed="true"] { background: #0F6B4F; }
+  .btab.bt-cars[aria-pressed="true"] { background: #6D3FD6; }
+  .btab.bt-events[aria-pressed="true"] { color: #D4FF3A; }
+  .cats { display: flex; flex-wrap: wrap; gap: 8px; }
+  .cats :global(.fchip) { height: 40px; padding: 0 16px; border-radius: 999px; border: 1.5px solid #E3E5DC; background: #fff; color: #353C48; font: 600 14px var(--font-ui); cursor: pointer; display: inline-flex; align-items: center; gap: 8px; }
+  .cats :global(.fchip .mono) { opacity: .6; font-size: 12px; }
+  .cats :global(.fchip[aria-pressed="true"]) { background: #0B0D12; color: #fff; border-color: #0B0D12; }
+  .carnote { margin: 0; padding: 14px 18px; border-radius: 16px; background: #F1EAFE; color: #3A1F7A; font-size: 15px; }
+  .carnote[hidden] { display: none; }
+  .fgrid { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 280px), 1fr)); gap: 14px; }
+  .fcard { border-radius: 22px; background: #fff; border: 1px solid #E3E5DC; padding: 24px; display: flex; flex-direction: column; gap: 12px; animation: rise .45s both; transition: transform .25s var(--ease-out), box-shadow .25s, border-color .25s; }
+  .fcard:hover { transform: translateY(-4px); box-shadow: 0 26px 40px -28px rgba(11, 13, 18, .45); border-color: #C9CED6; }
+  .fcard[hidden], .fcard [hidden] { display: none; }
+  .fcard .chip { font-size: 12px; padding: 4px 10px; }
+  .agline { display: flex; gap: 8px; align-items: flex-start; margin-top: auto; padding-top: 12px; border-top: 1px dashed #E3E5DC; font-size: 13px; line-height: 1.4; color: #0E5563; }
+  .agline svg { margin-top: 2px; }
+  .agline strong { color: #0B0D12; }
+  .none { padding: 30px; text-align: center; color: #535C6B; }
+  .final { border-radius: 36px; background: #D4FF3A; padding: clamp(36px, 6vw, 72px); display: flex; flex-wrap: wrap; gap: 28px; align-items: flex-end; justify-content: space-between; }
+  .works { border-radius: 26px; background: #fff; border: 1px solid #E3E5DC; padding: clamp(20px, 3vw, 30px); display: flex; flex-direction: column; gap: 16px; }
+  .works-h { margin: 0; font: 750 clamp(20px, 2.2vw, 26px)/1.2 var(--font-display); letter-spacing: -.02em; }
+  .works-go { font-weight: 650; color: #2C4FE0; white-space: nowrap; }
+  .works-row { display: flex; flex-wrap: wrap; gap: 10px 14px; align-items: center; padding-top: 14px; border-top: 1px dashed #E3E5DC; }
+  .works-biz { flex: none; min-width: 170px; font: 700 13px var(--font-ui); letter-spacing: .02em; }
+  .wb-events { color: #4A5A00; } .wb-property { color: #0F6B4F; } .wb-more { color: #535C6B; }
+  .works-list { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 8px; }
+  .works-list li { padding: 8px 14px; border-radius: 999px; background: #F4F5EF; border: 1px solid #E3E5DC; font: 650 14px var(--font-ui); color: #0B0D12; }
+  .works-list.soonl li { background: #fff; border-style: dashed; color: #535C6B; font-weight: 550; }
+  .btns { display: flex; flex-wrap: wrap; gap: 12px; }
+</style>

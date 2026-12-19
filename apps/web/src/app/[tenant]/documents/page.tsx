@@ -2,7 +2,7 @@ import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import { listBookingDocuments } from '@rental/cars/server';
 import { format, money } from '@rental/kernel';
-import { Card, EmptyState, Input, PageTitle, Pill } from '@/components/kit';
+import { Card, EmptyState, Input, PageTitle, Pill } from '@rental/ui';
 import { db } from '@/server/db';
 import { pageContext } from '@/server/guards';
 

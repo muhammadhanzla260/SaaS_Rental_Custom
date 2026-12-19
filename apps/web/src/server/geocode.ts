@@ -1,5 +1,6 @@
 import 'server-only';
-import { addressQuery, MAPBOX_GEOCODE, mapboxToAddress, type Address } from '@rental/core';
+import { addressQuery, MAPBOX_GEOCODE, mapboxToAddress } from '@rental/core';
+import type { Address } from '@rental/kernel';
 
 export type GeocodeHit = ReturnType<typeof mapboxToAddress>;
 

@@ -1,6 +1,7 @@
 // @ts-check
 import { defineConfig, fontProviders } from 'astro/config';
 import sitemap from '@astrojs/sitemap';
+import react from '@astrojs/react';
 import { readdirSync, readFileSync } from 'node:fs';
 
 const site = process.env.PUBLIC_SITE_URL ?? 'https://renthatch.org';
@@ -16,12 +17,11 @@ export default defineConfig({
   trailingSlash: 'never',
   build: { format: 'directory', inlineStylesheets: 'always' },
   prefetch: { prefetchAll: false, defaultStrategy: 'hover' },
-  integrations: [sitemap({ filter: (page) => !page.includes('/404') && (hasStories || !page.endsWith('/customers')) })],
+  integrations: [react(), sitemap({ filter: (page) => !page.includes('/404') && !page.endsWith('/events/pricing') && !page.endsWith('/events/pricing/') && (hasStories || !page.endsWith('/customers')) })],
   fonts: [
     { provider: fontProviders.google(), name: 'Bricolage Grotesque', cssVariable: '--font-display', weights: ['500 800'], subsets: ['latin'], display: 'swap', fallbacks: ['system-ui', 'sans-serif'],
       // The optical-size axis gives big headlines their tight, condensed look.
       options: { experimental: { variableAxis: { opsz: [['12', '96']] } } } },
     { provider: fontProviders.google(), name: 'Geist', cssVariable: '--font-ui', weights: ['400 700'], subsets: ['latin'], display: 'swap', fallbacks: ['system-ui', 'sans-serif'] },
-    { provider: fontProviders.google(), name: 'Geist Mono', cssVariable: '--font-mono', weights: ['400 600'], subsets: ['latin'], display: 'swap', fallbacks: ['ui-monospace', 'monospace'] },
   ],
 });

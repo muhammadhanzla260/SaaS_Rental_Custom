@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react';
 import type { InvoiceDocData } from '@/lib/invoice-doc';
-import { cx } from '@/components/kit';
+import { cx } from '@rental/ui';
 
 /** The invoice as the customer receives it (screen preview and print). */
 export function InvoiceDocument({ doc, children, className }: { doc: InvoiceDocData; children?: ReactNode; className?: string }) {

@@ -5,7 +5,7 @@
  * (booked or completed), order total after tax and credits, as in the Odoo
  * month-to-date report (rental.mtd.report, state sale/done).
  */
-import { csvCell } from './safety';
+import { csvCell } from '@rental/kernel';
 import { addDays } from './time';
 
 export const REPORT_GROUPS = ['Sales', 'General', 'Payment gateway', 'Customers', 'Products', 'Employees'] as const;

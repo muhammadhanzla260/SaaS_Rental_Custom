@@ -4,7 +4,7 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { Plus } from 'lucide-react';
 import { useState, useTransition, type FormEvent } from 'react';
-import { Button, Card, Drawer, EmptyState, Field, Input, LinkButton, PageTitle, Pill, Select, useToast, type Tone } from '@/components/kit';
+import { Button, Card, Drawer, EmptyState, Field, Input, LinkButton, PageTitle, Pill, Select, useToast, type Tone } from '@rental/ui';
 import { createVehicleAction, setVehicleStatusAction } from '@/server/actions/cars';
 import { emptyVehicle, VehicleFields, type VehicleFormValues } from './vehicle-form';
 import { CarPicture } from '@/components/car-art';

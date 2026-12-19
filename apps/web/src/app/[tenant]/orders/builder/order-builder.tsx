@@ -7,9 +7,9 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { bookingRequirements, formatEventTime, formatMoney, ORDER_STATUS, SERVICE_MODES, type OrderStatus } from '@rental/core';
 import type { Availability } from '@rental/db';
 import { CustomerFormDrawer } from '@/components/customers/customer-form';
-import { Button, cx, Input, Notice, Pill, SaveBar, Select, useToast } from '@/components/kit';
+import { Button, cx, Input, Notice, Pill, SaveBar, Select, useToast } from '@rental/ui';
 import { redeemGiftCardAction } from '@/server/actions/gift-cards';
-import { PageBody, Topbar } from '@/components/shell/app-shell';
+import { PageBody, Topbar } from '@rental/ui/shell';
 import {
   availabilityAction, duplicateOrderAction, getCustomerAction, resolveOverpaymentAction, saveCustomerAddressAction, saveOrderAction,
   transitionOrderAction, travelForOrderAction, usableCreditsAction, validateCouponAction,
@@ -235,7 +235,9 @@ export function OrderBuilder({ data, coach = null, accounting = null }: { data: 
   async function save() {
     setBusy('save');
     const wasNew = !meta.id;
-    const r = await persist();
+    // Quiet: the server must not refresh the page itself. A refresh remounts the editor and wipes the
+    // "overpaid: refund, wallet credit or keep?" prompt before it shows (live QA 18 Dec). The refresh happens below.
+    const r = await persist(true);
     setBusy(null);
     if (!r) return;
     toast(wasNew ? `${r.number} saved as a draft.` : `Saved as version ${r.version}${booked ? ' · availability re-checked' : ''}.`);

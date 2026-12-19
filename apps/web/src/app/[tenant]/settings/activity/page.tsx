@@ -1,6 +1,6 @@
 import { listActivity } from '@rental/db';
-import { Card, PageTitle, Pill } from '@/components/kit';
-import { PageBody, Topbar } from '@/components/shell/app-shell';
+import { Card, PageTitle, Pill } from '@rental/ui';
+import { PageBody, Topbar } from '@rental/ui/shell';
 import { describeAudit, summarizeChanges } from '@/lib/audit-text';
 import { pageContext } from '@/server/guards';
 import { db } from '@/server/db';

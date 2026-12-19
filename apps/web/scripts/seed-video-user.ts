@@ -7,7 +7,8 @@ import { config } from 'dotenv';
 import { randomUUID } from 'node:crypto';
 import { resolve } from 'node:path';
 import { hashPassword } from 'better-auth/crypto';
-import { acceptInvitation, createDb, createInvitation } from '@rental/db';
+import { createDb } from '@rental/db';
+import { acceptInvitation, createInvitation } from '@rental/platform';
 
 config({ path: resolve(import.meta.dirname, '../../../.env'), quiet: true });
 const EMAIL = 'tim@demo.tentpole.test';

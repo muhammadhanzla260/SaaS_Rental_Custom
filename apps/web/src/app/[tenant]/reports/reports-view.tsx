@@ -5,8 +5,8 @@ import { useRouter } from 'next/navigation';
 import { Check, Download, FileText, Mail, Search } from 'lucide-react';
 import { useState, useTransition } from 'react';
 import { PERIODS, type PeriodKind } from '@rental/core';
-import { Button, buttonClass, Card, cx, EmptyState, Input, Segmented, Select, useToast } from '@/components/kit';
-import { PageBody, Topbar } from '@/components/shell/app-shell';
+import { Button, buttonClass, Card, cx, EmptyState, Input, Segmented, Select, useToast } from '@rental/ui';
+import { PageBody, Topbar } from '@rental/ui/shell';
 import { scheduleReportAction } from '@/server/actions/reports';
 
 export type ReportView = {

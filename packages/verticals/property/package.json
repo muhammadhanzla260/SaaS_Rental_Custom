@@ -1,0 +1,37 @@
+{
+  "name": "@rental/property",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts",
+    "./migrations": "./src/migrations.ts",
+    "./server": "./src/server.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run --passWithNoTests",
+    "migrate": "tsx scripts/migrate.ts",
+    "check:policies": "tsx scripts/check-policies.ts",
+    "lint:migrations": "tsx scripts/lint-migrations.ts",
+    "seed": "tsx scripts/seed.ts",
+    "seed:flows": "tsx scripts/seed-flows.ts"
+  },
+  "dependencies": {
+    "@rental/kernel": "workspace:*",
+    "@rental/platform": "workspace:*",
+    "@rental/platform-db": "workspace:*",
+    "postgres": "3.4.9",
+    "drizzle-orm": "0.45.4",
+    "stripe": "23.0.1",
+    "zod": "4.6.7"
+  },
+  "devDependencies": {
+    "@types/node": "24.19.2",
+    "better-auth": "1.7.7",
+    "tsx": "4.23.15",
+    "typescript": "5.9.3",
+    "vitest": "5.0.3"
+  },
+  "sideEffects": false
+}

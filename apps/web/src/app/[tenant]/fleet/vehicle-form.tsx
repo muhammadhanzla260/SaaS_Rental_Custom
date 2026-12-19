@@ -2,7 +2,7 @@
 
 import { catalogClass, CATALOG_MAKES, findCatalogModel, modelsOf } from '@rental/cars';
 import type { ReactNode } from 'react';
-import { Field, Input, Select, Textarea } from '@/components/kit';
+import { Field, Input, Select, Textarea } from '@rental/ui';
 
 /** Every field a car rental business keeps about a car. Values are text while editing. */
 export type VehicleFormValues = {

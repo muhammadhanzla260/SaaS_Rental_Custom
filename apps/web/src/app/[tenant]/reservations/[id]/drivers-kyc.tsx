@@ -3,7 +3,7 @@
 import { useRouter } from 'next/navigation';
 import { useState, useTransition } from 'react';
 import { DOC_KINDS, DOC_LABELS, STATE_LABEL, TWO_SIDED, type DocKind, type RequirementState } from '@rental/cars';
-import { Button, Card, CardHeader, Checkbox, Drawer, Field, Input, Modal, Notice, Pill, Select, Textarea, useToast } from '@/components/kit';
+import { Button, Card, CardHeader, Checkbox, Drawer, Field, Input, Modal, Notice, Pill, Select, Textarea, useToast } from '@rental/ui';
 import { addDocumentAction, decideDocumentAction, revealNumberAction } from '@/server/actions/kyc';
 
 export type KycDoc = {

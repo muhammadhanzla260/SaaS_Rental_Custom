@@ -1,7 +1,7 @@
 import Link from 'next/link';
 import { listPlatformOrgs, platformActivityOrgs } from '@rental/db';
-import { Avatar, Card, FilterChips, Kpi, PageTitle, Pill } from '@/components/kit';
-import { PageBody, Topbar } from '@/components/shell/app-shell';
+import { Avatar, Card, FilterChips, Kpi, PageTitle, Pill } from '@rental/ui';
+import { PageBody, Topbar } from '@rental/ui/shell';
 import { parseRange, RANGES, sinceFor, type RangeKey } from '@/lib/activity-text';
 import { timeAgo } from '@/lib/audit-text';
 import { fileUrl } from '@/lib/urls';
@@ -39,12 +39,12 @@ export default async function ConsoleActivityPage({ searchParams }: { searchPara
       <PageBody wide>
         <PageTitle
           title="Activity"
-          sub="What every organization and every person in it did: pages, clicks, actions, messages they saw, sign-ins, errors, data changes and emails. Pick an organization."
+          sub="What every organization and every person in it did: pages, clicks, actions, messages they saw, sign-ins, errors, data changes and emails. A browser left open by itself is not counted. Pick an organization."
         />
         <div className="mb-6 grid grid-cols-2 gap-3 lg:grid-cols-4">
           <Kpi label="Active organizations" value={total.active} sub={RANGE_LABEL[range]} />
           <Kpi label="People active" value={total.people} tone="info" />
-          <Kpi label="Events" value={total.events.toLocaleString('en-US')} />
+          <Kpi label="Logged activity" value={total.events.toLocaleString('en-US')} />
           <Kpi label="Problems" value={total.issues.toLocaleString('en-US')} tone={total.issues ? 'warning' : 'success'} sub="Failed actions, errors, rejected sign-ins" />
         </div>
         <div className="mb-4 flex flex-wrap items-center gap-3">
@@ -77,7 +77,7 @@ export default async function ConsoleActivityPage({ searchParams }: { searchPara
                     {s ? (
                       <>
                         <span><b className="tnum text-fg">{s.people}</b> active</span>
-                        <span><b className="tnum text-fg">{s.events.toLocaleString('en-US')}</b> events</span>
+                        <span><b className="tnum text-fg">{s.events.toLocaleString('en-US')}</b> logged</span>
                         {s.issues > 0 ? <Pill tone={s.errors ? 'danger' : 'warning'}>{s.issues} problem{s.issues === 1 ? '' : 's'}</Pill> : <Pill tone="success">Smooth</Pill>}
                         <span className="w-24 text-right">{s.lastAt ? timeAgo(s.lastAt) : ''}</span>
                       </>

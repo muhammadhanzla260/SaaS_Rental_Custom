@@ -9,11 +9,10 @@ import {
   coupons, creditApplications, credits, customers, invoices, locations, memberships, orderLines, orderVersions, orders, payments, productLocationPrices,
   products, refunds, reservations, taxRates, users,
 } from '../schema';
-import { audit, type Actor } from './audit';
+import { type Actor, audit, OrgError } from '@rental/platform';
 import { pricingOf, type LocationPrice } from './catalog';
 import { usableCreditsTx } from './customers';
 import { localToday } from './clock';
-import { OrgError } from './errors';
 import { restoreGiftCardTx } from './gift-cards';
 import { settlePromiseTx } from './payment-options';
 import { enqueueOfficeAlert, enqueueOrderMessage, enqueuePaymentConfirmation, ensureOrderToken, planOrderMessages } from './messaging';
@@ -898,6 +897,10 @@ export function cancelOrder(
     if (c.outcome === 'refund' && amount <= 0) throw new OrgError('Enter the refund amount.', 'invalid');
 
     const now = new Date();
+    // A credit that is already expired is money lost to the customer (live QA 17 Dec, AM-22). A day of slack covers time zones.
+    if (c.validUntil && c.validUntil < new Date(now.getTime() - 86_400_000).toISOString().slice(0, 10)) {
+      throw new OrgError('The valid-until date is in the past. Choose a date from today on, or leave it as suggested.', 'invalid');
+    }
     const why = [c.reason, c.note].filter(Boolean).join(' · ');
     let credit: typeof credits.$inferSelect | null = null;
     let extra: typeof credits.$inferSelect | null = null;
@@ -913,14 +916,16 @@ export function cancelOrder(
       const rows: DoneRefund[] = [...done];
       if (amount > gateway) {
         // The rest comes back from the manual payments (staff hand it back).
-        const pays = (await tx.select().from(payments).where(and(eq(payments.tenantId, tenantId), eq(payments.orderId, id), eq(payments.status, 'received'))).orderBy(desc(payments.receivedAt)))
+        // refundableTx leaves out payments with nothing to give back (a tip-only receipt is 0 paid, and a 0-cent
+        // refund row is refused by the database) and takes off what is already refunded or owed on each payment.
+        const pays = (await refundableTx(tx, tenantId, id))
           .filter((p) => p.gateway === 'manual')
           // Gift-card money goes back on the card first, then cash and checks are handed back.
           .sort((a, b) => Number(b.method === 'gift_card') - Number(a.method === 'gift_card'));
         let left = amount - gateway;
         for (const p of pays) {
           if (left <= 0) break;
-          const cents = Math.min(left, p.amountCents);
+          const cents = Math.min(left, p.refundableCents);
           rows.push({ paymentId: p.id, cents, gateway: 'manual', method: p.method, ref: null });
           left -= cents;
         }

@@ -1,5 +1,5 @@
 import Link from 'next/link';
-import { cx } from '@/components/kit';
+import { cx } from '@rental/ui';
 
 /** Events / Cars on Home for a workspace that runs both (QA AM-07). */
 export function HomeSwitch({ slug, current }: { slug: string; current: 'events' | 'cars' }) {

@@ -1,7 +1,7 @@
 import { notFound } from 'next/navigation';
-import { themeCss, type Corners } from '@rental/core';
-import { getIssuedDocument, OrgError, verifyDocument, withTenant } from '@rental/db';
-import { format, money, percentLabel } from '@rental/kernel';
+import { withTenant } from '@rental/db';
+import { getIssuedDocument, OrgError, verifyDocument } from '@rental/platform';
+import { type Corners, format, money, percentLabel, themeCss } from '@rental/kernel';
 import { PrintShell } from '@/components/money/print-shell';
 import { fileUrl } from '@/lib/urls';
 import { db } from '@/server/db';

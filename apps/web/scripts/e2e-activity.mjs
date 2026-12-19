@@ -93,6 +93,21 @@ try {
     window.dispatchEvent(new ErrorEvent('error', { message: 'e2e browser error: x is undefined', filename: `${location.origin}/_next/static/chunks/app.js`, lineno: 12, colno: 3 }));
     window.dispatchEvent(new PromiseRejectionEvent('unhandledrejection', { promise: Promise.resolve(), reason: new Error('e2e unhandled rejection') }));
   });
+  // Someone actually using the page for a while.
+  for (let i = 0; i < 9; i++) {
+    await page.mouse.move(300 + i * 40, 300 + i * 20);
+    await sleep(900);
+  }
+  // Things that happen by themselves: the connection drops and returns, the tab goes to the background.
+  await page.evaluate(() => {
+    window.dispatchEvent(new Event('offline'));
+    window.dispatchEvent(new Event('online'));
+  });
+  const other = await ownerCtx.newPage();
+  await other.bringToFront();
+  await sleep(1500);
+  await other.close();
+  await page.bringToFront();
   await sleep(6500); // one flush interval
   await go(page, `${S}/customers`);
   await sleep(1000);
@@ -122,10 +137,14 @@ try {
   check(t.includes('Saw a success message') || t.includes('Saw a message'), 'timeline: messages shown on screen');
   check(t.includes('e2e browser error: x is undefined'), 'timeline: browser errors');
   check(t.includes('e2e unhandled rejection'), 'timeline: unhandled promise rejections');
-  check(/stayed \d/.test(t), 'timeline: time spent on a page');
+  check(/Active on /.test(t), 'timeline: active time on a page');
   check(/Problems[\s\S]*Sign-in failed/.test(t), 'problems panel groups the failed sign-in');
   check(/People[\s\S]*Jordan/i.test(t), 'people panel lists the owner');
   await admin.screenshot({ path: join(OUT, '02-org.png'), fullPage: false });
+
+  check(!/Went offline|Back online/.test(t), 'timeline: connection drops are not logged');
+  check(!/Switched away from page|Left page/.test(t), 'timeline: tab switches are not logged');
+  check(/Active time/i.test(t), 'the Active time total is shown');
 
   // Details open on click.
   await admin.evaluate(() => [...document.querySelectorAll('details summary')].find((s) => s.innerText.includes('Save product'))?.click());
@@ -137,17 +156,17 @@ try {
   await click(admin, 'Problems only', 'a');
   await admin.waitForFunction(() => location.search.includes('issues=1'), { timeout: 15000 });
   t = await text(admin);
-  const problemRows = await admin.$$eval('details summary', (s) => s.map((x) => x.innerText));
+  const problemRows = await admin.$$eval('details summary:has(time)', (s) => s.map((x) => x.innerText));
   check(problemRows.length > 0 && problemRows.every((r) => /Failed|Error/.test(r)), 'Problems only shows only failed and error rows');
   await click(admin, 'Everything', 'a');
   await admin.waitForFunction(() => !location.search.includes('issues=1'), { timeout: 15000 });
   await click(admin, 'Actions', 'a');
   await admin.waitForFunction(() => location.search.includes('kind=actions'), { timeout: 15000 });
-  const actionRows = await admin.$$eval('details summary', (s) => s.map((x) => x.innerText));
+  const actionRows = await admin.$$eval('details summary:has(time)', (s) => s.map((x) => x.innerText));
   check(actionRows.length > 0 && actionRows.every((r) => r.includes('Action')), 'the Actions filter shows only actions');
   await click(admin, 'Everything', 'a');
   await admin.goto(`${admin.url().split('?')[0]}?q=${encodeURIComponent('e2e browser error')}`, { waitUntil: 'networkidle2' });
-  const found = await admin.$$eval('details summary', (s) => s.map((x) => x.innerText));
+  const found = await admin.$$eval('details summary:has(time)', (s) => s.map((x) => x.innerText));
   check(found.length >= 1 && found.every((r) => r.includes('e2e browser error')), 'search finds the browser error');
   await admin.goto(admin.url().split('?')[0], { waitUntil: 'networkidle2' });
   await admin.evaluate(() => [...document.querySelectorAll('aside a')].find((a) => /Jordan/i.test(a.innerText))?.click());

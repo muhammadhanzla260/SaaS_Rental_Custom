@@ -5,11 +5,12 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { MapPin, Pencil, Plus, Trash2 } from 'lucide-react';
 import { useEffect, useState } from 'react';
-import { CREDIT_KINDS, formatMoney, formatPhone, ORDER_STATUS, type OrderStatus } from '@rental/core';
+import { CREDIT_KINDS, formatMoney, ORDER_STATUS, type OrderStatus } from '@rental/core';
+import { formatPhone } from '@rental/kernel';
 import type { CustomerProfile } from '@rental/db';
 import { AddressBlock } from '@/components/fields/address';
 import { scope } from '@/components/fields/scope';
-import { Button, cx, Field, Input, LinkButton, Modal, Pill, Segmented, Select, Toggle, useToast } from '@/components/kit';
+import { Button, cx, Field, Input, LinkButton, Modal, Pill, Segmented, Select, Toggle, useToast } from '@rental/ui';
 import { useForm } from '@/lib/form';
 import {
   createCreditAction, removeCustomerAddressAction, saveCustomerAddressAction, setCustomerMessagingAction, voidCreditAction,

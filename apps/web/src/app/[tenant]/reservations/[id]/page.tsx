@@ -6,7 +6,7 @@ import { bookingInspections, bookingMoney, carsForBooking, getReservation, input
 import { utcToWallTime } from '@rental/core';
 import { listLocations } from '@rental/db';
 import { format, money } from '@rental/kernel';
-import { Card, CardHeader, LinkButton, PageTitle, Pill } from '@/components/kit';
+import { Card, CardHeader, LinkButton, PageTitle, Pill } from '@rental/ui';
 import { db } from '@/server/db';
 import { pageContext } from '@/server/guards';
 import { BookingMoney, type MoneyView } from './booking-money';

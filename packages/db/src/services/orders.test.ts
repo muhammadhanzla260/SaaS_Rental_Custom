@@ -6,14 +6,16 @@
 import { randomUUID } from 'node:crypto';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { sql } from 'drizzle-orm';
-import { creditSchema, customerSchema, orderSchema, parsePreferences, productSchema, type OrderInput } from '@rental/core';
-import '../../scripts/env';
+import { creditSchema, orderSchema, parsePreferences, productSchema, type OrderInput } from '@rental/core';
+import { customerSchema } from '@rental/kernel';
+import '@rental/platform-db/env';
 import { createDb } from '../client';
 import { coupons, tenants, users } from '../schema';
 import {
   addUnit, createCategory, createProduct, deleteCategory, duplicateProduct, updateProduct, getProduct, inventoryOverview, listCategories, listProducts, productAvailability, setUnitStatus,
 } from './catalog';
-import { createCredit, createCustomer, getCustomer, importCustomers, listCustomers, usableCredits, voidCredit } from './customers';
+import { createCredit, getCustomer, importCustomers, listCustomers, usableCredits, voidCredit } from './customers';
+import { createCustomer } from '@rental/platform';
 import { listLocations } from './locations';
 import {
   createOrder, getOrder, listOrders, orderInputFrom, orderStats, previewOrder, recordPayment, resolveOverpayment, transitionOrder, updateOrder, validateCoupon,

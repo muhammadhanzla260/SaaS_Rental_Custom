@@ -66,6 +66,7 @@ async function startSignup(page, email, password) {
   await page.goto(`${BASE}/register`, { waitUntil: 'networkidle2' });
   await page.type('#r-email', email);
   await page.type('#r-pass', password);
+  await page.click('input[name=rents][value=cars]'); // what they rent is required: nothing is preselected
   await page.evaluate(() => [...document.querySelectorAll('label')].find((l) => /I agree to the/.test(l.textContent ?? ''))?.click());
   const sent = Date.now() - 1000;
   await page.click('[data-testid=register-continue]');
@@ -91,8 +92,14 @@ async function signInPassword(page, email, password) {
   let t = await text(page);
   check(/Start your free trial/.test(t) && /30 days free/.test(t), 'screen 1: "Start your free trial", no card');
   check(!(await page.$('#r-biz')) && !(await page.$('#r-slug')), 'screen 1 asks no business name and no web address');
-  const carsPicked = await page.$eval('input[name=rents][value=cars]', (e) => e.checked);
-  check(carsPicked, 'Cars is picked by default');
+  const picked = await page.$$eval('input[name=rents]', (es) => es.filter((e) => e.checked).length);
+  check(picked === 0, 'nothing is preselected: what you rent decides the app, so it is never guessed');
+  await page.click('[data-testid=register-continue]');
+  await page.waitForFunction(() => /Choose what you rent out/.test(document.body.innerText), { timeout: 5000 }).catch(() => {});
+  check(/Choose what you rent out/.test(await text(page)) && page.url().endsWith('/register'), 'Continue is refused until event rentals or cars is chosen');
+  await page.goto(`${BASE}/register?vertical=events`, { waitUntil: 'networkidle2' });
+  check(await page.$eval('input[name=rents][value=events]', (e) => e.checked), 'a link that names events preselects events');
+  await page.goto(`${BASE}/register`, { waitUntil: 'networkidle2' });
   await page.type('#r-pass', 'short');
   t = await text(page);
   check(/At least 8 characters/.test(t) && /\(not yet\)/.test(await page.$eval('#r-pass', (e) => e.closest('div').parentElement.innerText)), 'password rules show live, unticked for a weak password');

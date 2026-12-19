@@ -3,7 +3,7 @@
 import { useRouter } from 'next/navigation';
 import { FileUp } from 'lucide-react';
 import { useState } from 'react';
-import { Button, Modal, Notice, useToast } from '@/components/kit';
+import { Button, Modal, Notice, useToast } from '@rental/ui';
 import { importCustomersAction } from '@/server/actions/commerce';
 
 /** Minimal RFC 4180 CSV parser: quoted fields, escaped quotes, CRLF. */

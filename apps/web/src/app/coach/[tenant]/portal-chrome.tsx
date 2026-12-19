@@ -5,7 +5,7 @@ import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { GPS_PING_SECONDS } from '@rental/core';
-import { Avatar, cx } from '@/components/kit';
+import { Avatar, cx } from '@rental/ui';
 import { activeTrackingAction, pingAction } from '@/server/actions/coach';
 import { watchFix, type ClientFix } from './gps';
 

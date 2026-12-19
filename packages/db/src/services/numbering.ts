@@ -2,8 +2,7 @@ import { and, eq, inArray } from 'drizzle-orm';
 import { eventPrefixTemplate, renderPrefix, sequenceScope, type DocumentKind, type DocumentNumbering } from '@rental/core';
 import { withTenant, type Db } from '../client';
 import { numberSequences } from '../schema';
-import { audit, type Actor } from './audit';
-import { OrgError } from './errors';
+import { type Actor, audit, OrgError } from '@rental/platform';
 
 const KINDS: DocumentKind[] = ['quote', 'invoice', 'receipt'];
 

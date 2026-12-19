@@ -1,7 +1,5 @@
-import {
-  basePackageCents, extraRateOf, formatPhone, lockedLine, lockedPricing, lockedTaxPercent, lockedTravel, quoteOrder, travelFee, travelRulesFor, utcToWallTime, wallTimeToUtc, addDays,
-  type OrderFormValues, type ServiceMode,
-} from '@rental/core';
+import { basePackageCents, extraRateOf, lockedLine, lockedPricing, lockedTaxPercent, lockedTravel, quoteOrder, travelFee, travelRulesFor, utcToWallTime, wallTimeToUtc, addDays, type OrderFormValues, type ServiceMode } from '@rental/core';
+import { formatPhone } from '@rental/kernel';
 import type { BuilderData, BuilderLocation, BuilderProduct, Draft, DraftLine } from './types';
 
 let seq = 0;

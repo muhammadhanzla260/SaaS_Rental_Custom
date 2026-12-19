@@ -5,8 +5,8 @@ import { useRouter } from 'next/navigation';
 import { useState } from 'react';
 import { UNIT_STATUS, type UnitStatus } from '@rental/core';
 import { ProductArt } from '@/components/catalog/product-art';
-import { Button, Card, cx, EmptyState, Kpi, LinkButton, Pill, Select, useToast } from '@/components/kit';
-import { PageBody, Topbar } from '@/components/shell/app-shell';
+import { Button, Card, cx, EmptyState, Kpi, LinkButton, Pill, Select, useToast } from '@rental/ui';
+import { PageBody, Topbar } from '@rental/ui/shell';
 import { setUnitStatusAction } from '@/server/actions/commerce';
 
 export type HeatRow = {

@@ -4,13 +4,12 @@ import { useRouter } from 'next/navigation';
 import { Check, Copy, Minus, MoreHorizontal, Plus } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import {
-  GRANTABLE, INVITABLE_ROLES, LOCATION_SCOPED_ROLES, PERMISSION_MATRIX, PERMISSIONS, ROLE_LABELS, ROLE_TONE, ROLES, type Role,
-} from '@rental/core';
+import { GRANTABLE, INVITABLE_ROLES, PERMISSION_MATRIX, PERMISSIONS, ROLE_LABELS, ROLE_TONE } from '@rental/core';
+import { LOCATION_SCOPED_ROLES, type Role, ROLES } from '@rental/kernel';
 import {
   AffixInput, Avatar, Button, Card, Checkbox, cx, Drawer, Field, FilterChips, Input, Notice, PageTitle, Pill, Select, Tag, useToast,
-} from '@/components/kit';
-import { PageBody, Topbar } from '@/components/shell/app-shell';
+} from '@rental/ui';
+import { PageBody, Topbar } from '@rental/ui/shell';
 import { useForm } from '@/lib/form';
 import { inviteAction, resendInviteAction, revokeInviteAction, updateMemberAction } from '@/server/actions/settings';
 

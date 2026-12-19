@@ -4,7 +4,7 @@ import { Lock, Search } from 'lucide-react';
 import Link from 'next/link';
 import { useMemo, useState } from 'react';
 import { formatMoney } from '@rental/core';
-import { Button, Card, EmptyState, FilterChips, Input, Modal } from '@/components/kit';
+import { Button, Card, EmptyState, FilterChips, Input, Modal } from '@rental/ui';
 import { fmtWindow, PhaseBar, StatusPill } from '../ui';
 
 type Row = {

@@ -2,9 +2,9 @@
 
 import { Check, ImageUp, RotateCcw, RotateCw } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState, type PointerEvent } from 'react';
-import { checkAccent, DEFAULT_LOGO_ADJUST, initials, LOGO_VARIANT_LABELS, LOGO_VARIANTS, type LogoAdjust, type LogoVariant } from '@rental/core';
-import { Button, cx, Segmented, Slider } from '@/components/kit';
-import { logoImgStyle } from './logo-mark';
+import { checkAccent, DEFAULT_LOGO_ADJUST, initials, LOGO_VARIANT_LABELS, LOGO_VARIANTS, type LogoAdjust, type LogoVariant } from '@rental/kernel';
+import { Button, cx, Segmented, Slider } from '@rental/ui';
+import { logoImgStyle } from '@rental/ui/shell';
 
 export const LOGO_ACCEPT = 'image/png,image/jpeg,image/webp,image/svg+xml';
 export const LOGO_MAX = 2 * 1024 * 1024;

@@ -2,7 +2,7 @@
 
 import { Check } from 'lucide-react';
 import type { OrderSummary } from '@rental/core';
-import { cx, decimalText } from '@/components/kit';
+import { cx, decimalText } from '@rental/ui';
 import { num } from './draft';
 import type { BuilderCredit, Draft, DepositRule } from './types';
 

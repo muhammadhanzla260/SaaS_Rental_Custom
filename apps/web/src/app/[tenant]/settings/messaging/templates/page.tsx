@@ -1,8 +1,9 @@
 import { notFound } from 'next/navigation';
-import { CAR_MESSAGE_TYPES, checkAccent, MESSAGE_TYPES, type Channel, type MessageType } from '@rental/core';
+import { CAR_MESSAGE_TYPES, MESSAGE_TYPES, type Channel, type MessageType } from '@rental/core';
+import { checkAccent } from '@rental/kernel';
 import { customTemplates, getTemplate } from '@rental/db';
 import { fileUrl } from '@/lib/urls';
-import { appUrl } from '@/server/mailer';
+import { appUrl } from '@rental/messaging/platform-mail';
 import { pageContext } from '@/server/guards';
 import { db } from '@/server/db';
 import { TemplateEditor } from './template-editor';

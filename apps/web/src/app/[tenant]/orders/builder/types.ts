@@ -1,4 +1,5 @@
-import type { PricingFormula, PricingLocks, ProductPricing, Role, ServiceMode } from '@rental/core';
+import type { PricingFormula, PricingLocks, ProductPricing, ServiceMode } from '@rental/core';
+import type { Role } from '@rental/kernel';
 
 export type Addr = { line1: string; line2: string; city: string; region: string; postalCode: string; country: string; lat?: number; lng?: number };
 

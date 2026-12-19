@@ -4,7 +4,8 @@
   "private": true,
   "type": "module",
   "exports": {
-    ".": "./src/index.ts"
+    ".": "./src/index.ts",
+    "./platform-mail": "./src/platform-mail.ts"
   },
   "scripts": {
     "typecheck": "tsc --noEmit",
@@ -13,14 +14,17 @@
   "dependencies": {
     "@rental/core": "workspace:*",
     "@rental/db": "workspace:*",
+    "@rental/kernel": "workspace:*",
     "drizzle-orm": "0.45.4",
-    "nodemailer": "10.1.7"
+    "nodemailer": "10.1.7",
+    "server-only": "0.0.1"
   },
   "devDependencies": {
     "@types/node": "24.19.2",
     "dotenv": "18.0.6",
     "tsx": "4.23.15",
     "typescript": "5.9.3",
-    "vitest": "5.0.3"
+    "vitest": "5.0.3",
+    "@rental/platform": "workspace:*"
   }
 }

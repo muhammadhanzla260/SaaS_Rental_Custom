@@ -1,5 +1,5 @@
 import { COACH_PHASES } from '@rental/core';
-import { cx, Pill } from '@/components/kit';
+import { cx, Pill } from '@rental/ui';
 
 export const STATUS_TONE: Record<string, 'info' | 'success' | 'violet' | 'neutral' | 'danger'> = {
   Booked: 'info', Completed: 'success', Done: 'success', Quote: 'violet', Draft: 'neutral', Cancelled: 'danger',

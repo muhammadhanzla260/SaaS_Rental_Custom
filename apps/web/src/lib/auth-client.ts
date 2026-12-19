@@ -1,4 +1,3 @@
-import { createAuthClient } from 'better-auth/react';
-import { emailOTPClient, magicLinkClient, twoFactorClient } from 'better-auth/client/plugins';
+import { createAppAuthClient } from '@rental/auth/client';
 
-export const authClient = createAuthClient({ plugins: [magicLinkClient(), twoFactorClient(), emailOTPClient()] });
+export const authClient = createAppAuthClient();

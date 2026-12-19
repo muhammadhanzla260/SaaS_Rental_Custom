@@ -10,7 +10,8 @@
  * otherwise the deposit is charged and refunded instead.
  */
 import { and, eq, inArray, sql } from 'drizzle-orm';
-import { appendEvent, audit, issueDocument, OrgError, orderDocuments, reconcileOrder, schema, withTenant, type Actor, type Db, type Tx, type PricedLine } from '@rental/db';
+import { schema, withTenant, type Db, type Tx } from '@rental/db';
+import { appendEvent, audit, issueDocument, OrgError, orderDocuments, reconcileOrder, type Actor, type PricedLine } from '@rental/platform';
 import { ReservationDepositReleased } from '../contract/events';
 import { applyDeposit, capturePayment, gatewayById, orderPayments, paymentSummary, refundPayment, takePayment, voidPayment } from '@rental/payments';
 import { format, money } from '@rental/kernel';

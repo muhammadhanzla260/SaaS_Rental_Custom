@@ -10,10 +10,8 @@
  * Every money movement posts to the ledger and every amount received gets a receipt.
  */
 import { and, eq, lte, sql } from 'drizzle-orm';
-import {
-  appendEvent, audit, issueDocument, OrgError, PaymentReceived, postLedger, recordWebhook, markWebhook, releaseWebhook, paymentTenant, schema, withTenant,
-  type Actor, type Db, type Tx, type VerticalScope,
-} from '@rental/db';
+import { PaymentReceived, schema, withTenant, type Db, type Tx, type VerticalScope } from '@rental/db';
+import { appendEvent, audit, issueDocument, OrgError, postLedger, recordWebhook, markWebhook, releaseWebhook, paymentTenant, type Actor } from '@rental/platform';
 import { GatewayError, type GatewayResult, type WebhookEvent } from './port';
 import { testGatewayAllowed } from './test-gateway';
 import { completeTestThreeDs, gatewayById } from './test-gateway';

@@ -4,8 +4,8 @@ import { useRouter } from 'next/navigation';
 import { Gift, Search } from 'lucide-react';
 import { useState, useTransition } from 'react';
 import { GIFT_CARD_PAID_BY } from '@rental/core';
-import { Button, Card, EmptyState, Field, Input, Kpi, Notice, PageTitle, Pill, Select, useToast } from '@/components/kit';
-import { PageBody, Topbar } from '@/components/shell/app-shell';
+import { Button, Card, EmptyState, Field, Input, Kpi, Notice, PageTitle, Pill, Select, useToast } from '@rental/ui';
+import { PageBody, Topbar } from '@rental/ui/shell';
 import { checkGiftCardAction, issueGiftCardAction, voidGiftCardAction } from '@/server/actions/gift-cards';
 
 export type GiftCardRow = {

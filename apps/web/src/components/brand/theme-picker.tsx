@@ -2,8 +2,8 @@
 
 import { Check } from 'lucide-react';
 import { useEffect, useState } from 'react';
-import { checkAccent, HEX_RE, THEME_PRESETS } from '@rental/core';
-import { cx } from '@/components/kit';
+import { checkAccent, HEX_RE, THEME_PRESETS } from '@rental/kernel';
+import { cx } from '@rental/ui';
 
 /** Brand colour: 7 swatches or a custom hex, with the button-text contrast readout. */
 export function ThemePicker({ value, onChange, id = 'brand-hex' }: { value: string; onChange: (hex: string) => void; id?: string }) {

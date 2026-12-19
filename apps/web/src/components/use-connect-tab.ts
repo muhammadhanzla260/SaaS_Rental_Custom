@@ -2,7 +2,7 @@
 
 import { useRouter } from 'next/navigation';
 import { useEffect } from 'react';
-import { useToast } from '@/components/kit';
+import { useToast } from '@rental/ui';
 
 type Result = { kind: 'success' | 'warning' | 'danger'; text: string };
 type Msg = { type: 'result'; kind: Result['kind']; text: string } | { type: 'ack' };

@@ -1,5 +1,5 @@
 import { ROLE_LABELS } from '@rental/core';
-import { Avatar, Card } from '@/components/kit';
+import { Avatar, Card } from '@rental/ui';
 import { getTenantContext } from '@/server/context';
 import { AccountActions } from './account-actions';
 

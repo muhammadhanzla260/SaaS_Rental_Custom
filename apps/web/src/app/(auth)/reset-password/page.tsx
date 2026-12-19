@@ -1,7 +1,8 @@
-import { AuthHero, AuthSplit } from '@/components/auth/split';
-import { authLang } from '@/components/auth/lang';
+import { AuthSplit } from '@rental/auth/ui';
+import { authLang } from '@rental/auth/ui/server';
+import { AuthHero } from '@/components/auth/hero';
 import { auth } from '@/server/auth';
-import { ResetForm } from './reset-form';
+import { ResetForm } from '@rental/auth/ui';
 
 export const metadata = { title: 'Choose a new password' };
 
@@ -17,7 +18,7 @@ export default async function ResetPasswordPage({ searchParams }: { searchParams
   const { lang, copy } = await authLang();
   const ok = !error && (await tokenValid(token));
   return (
-    <AuthSplit lang={lang} hero={<AuthHero vertical="cars" lang={lang} />}>
+    <AuthSplit lang={lang} hero={<AuthHero vertical="events" lang={lang} />}>
       <ResetForm token={ok ? token! : null} invalid={!ok} copy={copy} />
     </AuthSplit>
   );

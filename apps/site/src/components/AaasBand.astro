@@ -1,0 +1,64 @@
+---
+/** "SaaS makes you click. AaaS does the work." Rent Hatch 2.0 band on the event (E1), car (C1) and property (P1) homes. */
+interface Props { vertical: 'events' | 'cars' | 'property' }
+const { vertical } = Astro.props;
+const cars = vertical === 'cars';
+const prop = vertical === 'property';
+const line = prop
+  ? 'In 2.0, every part of Rent Hatch runs itself. Rent, repairs, leasing, trust accounting, owner statements and move-outs each get their own agent that does the work, and you only step in to approve what matters. Payouts still need two people.'
+  : cars
+  ? 'In 2.0, every feature in Rent Hatch runs itself. Reservations, licence checks, inspections, deposits, fleet servicing and pricing each get their own agent that does the work, and you only step in to approve what matters.'
+  : 'In 2.0, every feature in Rent Hatch runs itself. Quotes, deposits, reminders, crews, inventory and reports each get their own agent that does the work, and you only step in to approve what matters.';
+const old = prop
+  ? ['You chase late rent tenant by tenant', 'You phone vendors until one picks up', 'You tick the bank statement line by line at month end']
+  : cars
+  ? ['You check licences and photos by hand at every pickup', 'You argue fuel, miles and damage at every return', 'You remember which car needs a service']
+  : ['You chase the deposit, the card retry and the late balance', 'You answer the 9 PM enquiry the next morning', 'You build the month-end report on a Sunday'];
+const next = prop
+  ? ['The Rent Agent reminds, posts late fees and takes payment', 'The Maintenance Agent sends the job to the right vendor', 'The Trust Accounting Agent matches the bank every night']
+  : cars
+  ? ['The Verification Agent checks every licence before pickup', 'The Inspection Agent compares photos and drafts the charge', 'The Fleet Agent books services before they are missed']
+  : ['The Collections Agent gets every deposit and balance in', 'The Front Desk Agent replies in minutes and sends the quote', 'The Analyst Agent writes your month in plain words'];
+const chips = prop
+  ? ['Leasing', 'Rent', 'Maintenance', 'Trust Accounting', 'Owner Payout', 'Owner Desk', 'Move-out', 'Analyst']
+  : cars
+  ? ['Reservations', 'Verification', 'Inspection', 'Collections', 'Fleet', 'Pricing', 'Analyst']
+  : ['Front Desk', 'Quote', 'Collections', 'Messaging', 'Dispatch', 'Weather', 'Inventory', 'Analyst'];
+const C = ['#22D3EE', '#D4FF3A', '#3DD39A', '#6E8BFF', '#FF8FC7', '#F5B04C', '#A78BFA', '#22D3EE'];
+const arch = 'M12.5 36V21.5a11.5 11.5 0 0 1 23 0V36z';
+---
+<section class="wrap" style="padding-top:100px;padding-bottom:20px">
+  <div class="rv aa">
+    <div class="glow" aria-hidden="true" style="width:520px;height:520px;background:#22D3EE;opacity:.22;right:-160px;top:-200px"></div>
+    <div class="aa-top">
+      <div class="aa-head">
+        <span class="aa-chip"><svg width="10" height="12" viewBox="12 9 24 28" aria-hidden="true"><path d={arch} fill="#22D3EE" /></svg>Coming in Rent Hatch 2.0 · Agents as a Service</span>
+        <h2 class="h2">Software makes you click. <span class="aa-grad">Agents do the work.</span></h2>
+        <p>{line}</p>
+      </div>
+      <a href="/agents" class="btn" data-set-vertical={vertical} style="background:#22D3EE;color:#07080B">Meet the agents →</a>
+    </div>
+    <div class="aa-cols">
+      <div class="aa-col"><span class="aa-k">Today · SaaS</span>{old.map((t) => <span class="aa-row"><span style="color:#6B7383" aria-hidden="true">○</span>{t}</span>)}</div>
+      <div class="aa-col aa-new"><span class="aa-k" style="color:#22D3EE">2.0 · AaaS</span>{next.map((t, i) => <span class="aa-row" style={`animation-delay:${i * 120}ms`}><span style="color:#D4FF3A;font-weight:800" aria-hidden="true">✓</span>{t}</span>)}</div>
+    </div>
+    <div class="aa-chips">{chips.map((t, i) => <span style={`border-color:${C[i % 8]};animation-delay:${-i * 0.5}s`}><svg width="10" height="12" viewBox="12 9 24 28" aria-hidden="true"><path d={arch} fill={C[i % 8]} /></svg>{t} Agent</span>)}</div>
+  </div>
+</section>
+<style>
+  .aa { position: relative; overflow: hidden; border-radius: 36px; background: #07080B; color: #fff; padding: clamp(28px, 5vw, 64px); display: flex; flex-direction: column; gap: 34px; }
+  .aa :focus-visible { outline-color: #22D3EE; }
+  .aa-top { position: relative; display: flex; flex-wrap: wrap; gap: 24px; justify-content: space-between; align-items: flex-end; }
+  .aa-head { display: flex; flex-direction: column; gap: 16px; max-width: 720px; }
+  .aa-head p { margin: 0; max-width: 620px; font-size: 18px; line-height: 1.55; color: #A3ABB9; }
+  .aa-chip { align-self: flex-start; display: inline-flex; align-items: center; gap: 8px; padding: 7px 14px; border-radius: 999px; background: rgba(34, 211, 238, .12); border: 1px solid rgba(34, 211, 238, .35); color: #A5F3FC; font: 600 13px var(--font-ui); }
+  .aa-grad { background: linear-gradient(90deg, #D4FF3A, #22D3EE); -webkit-background-clip: text; background-clip: text; color: transparent; }
+  .aa-cols { position: relative; display: flex; flex-wrap: wrap; gap: 16px; }
+  .aa-col { flex: 1 1 340px; min-width: 0; border-radius: 22px; background: #11141B; border: 1px solid #1C212C; padding: 24px; display: flex; flex-direction: column; gap: 12px; }
+  .aa-new { background: #0D1A1F; border-color: #164E63; }
+  .aa-k { font: 700 12px var(--font-ui); letter-spacing: .1em; text-transform: uppercase; color: #8A93A3; }
+  .aa-row { display: flex; gap: 10px; font-size: 15px; color: #C9CED8; line-height: 1.45; }
+  .aa-new .aa-row { color: #E2E8F0; animation: slidein .45s both; }
+  .aa-chips { position: relative; display: flex; flex-wrap: wrap; gap: 8px; }
+  .aa-chips span { display: inline-flex; align-items: center; gap: 8px; padding: 8px 14px; border-radius: 999px; background: #0D1117; border: 1.5px solid; color: #E2E8F0; font: 600 13.5px var(--font-ui); animation: floaty 4s ease-in-out infinite; }
+</style>

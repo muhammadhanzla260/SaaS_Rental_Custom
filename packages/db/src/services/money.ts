@@ -2,9 +2,8 @@ import { and, asc, desc, eq, gte, inArray, isNull, lt, ne, or, sql, type SQL } f
 import { addDays, depositStep, parsePreferences, resolveAgreement, utcToWallTime, type SignInput, type TenantPreferences } from '@rental/core';
 import { withTenant, type Db, type Tx } from '../client';
 import { customers, invoices, locations, orders, paymentMethods, payments, refunds, signatures, tenants } from '../schema';
-import { audit, type Actor } from './audit';
+import { type Actor, audit, OrgError } from '@rental/platform';
 import { localToday as todayAt } from './clock';
-import { OrgError } from './errors';
 import { settlePromiseTx } from './payment-options';
 import { enqueueOrderMessage, enqueuePaymentConfirmation } from './messaging';
 

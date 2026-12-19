@@ -1,6 +1,7 @@
 import Link from 'next/link';
 import { getIntegrations, lastChange, listLocations } from '@rental/db';
-import { formatPhone, parseLocationSettings, resolveAgreement } from '@rental/core';
+import { parseLocationSettings, resolveAgreement } from '@rental/core';
+import { formatPhone } from '@rental/kernel';
 import { timeAgo } from '@/lib/audit-text';
 import { fileUrl } from '@/lib/urls';
 import { pageContext } from '@/server/guards';

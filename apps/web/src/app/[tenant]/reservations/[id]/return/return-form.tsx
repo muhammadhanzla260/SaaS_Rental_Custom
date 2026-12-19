@@ -5,7 +5,7 @@ import { useEffect, useMemo, useState, useTransition } from 'react';
 import { Camera, Plus, Trash2 } from 'lucide-react';
 import { wallTimeToUtc } from '@rental/core';
 import { parseMajor } from '@rental/kernel';
-import { AffixInput, Button, Card, CardHeader, Checkbox, Field, Input, Notice, Select, Textarea, useToast } from '@/components/kit';
+import { AffixInput, Button, Card, CardHeader, Checkbox, Field, Input, Notice, Select, Textarea, useToast } from '@rental/ui';
 import { previewReturnAction, returnCarAction, type ReturnPreview } from '@/server/actions/handover';
 
 type Damage = { zone: string; kind: string; note: string; amount: string; photo: File | null };

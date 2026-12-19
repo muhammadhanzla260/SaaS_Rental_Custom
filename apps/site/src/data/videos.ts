@@ -1,14 +1,15 @@
 /**
- * Product videos on the demo page. The .mp4 files sit next to their posters in public/video/ and
- * ship with the site (they are git-ignored; see README "Product videos").
+ * Product videos on the demo page: one full tour per product, filmed in a fictional demo business.
+ * The .mp4 files sit next to their posters and captions in public/video/ and ship with the site
+ * (the .mp4s are git-ignored; see README "Product videos"). Car rental has no video until it launches.
  */
-export type Video = { id: string; title: string; length: string; blurb: string; look?: string; accent: string };
+/** optional: may not be on the server yet. The demo page shows a video only once its file answers, and
+ * reads each video's length from the file, so uploading a new .mp4/.jpg/.vtt into /video needs no rebuild. */
+export type Video = { id: string; front: 'events' | 'property'; title: string; tag: string; blurb: string; accent: string; optional?: boolean };
 
 export const VIDEOS: Video[] = [
-  { id: 'tour-aurora', title: 'The 4-minute tour', look: 'Aurora', length: '4:20', blurb: 'From the first phone call to a paid booking: quote, e-sign, deposit and confirmation.', accent: '#7C5CFF' },
-  { id: 'tour-sunrise', title: 'The 4-minute tour', look: 'Sunrise', length: '4:20', blurb: 'From the first phone call to a paid booking: quote, e-sign, deposit and confirmation.', accent: '#F06A1D' },
-  { id: 'tour-lagoon', title: 'The 4-minute tour', look: 'Lagoon', length: '4:20', blurb: 'From the first phone call to a paid booking: quote, e-sign, deposit and confirmation.', accent: '#0E9F9A' },
-  { id: 'training', title: 'Full training', length: '15:47', blurb: 'Every feature and workflow, step by step: products, orders, payments, crews, messaging and reports.', accent: '#2C4FE0' },
+  { id: 'events-tour', front: 'events', title: 'Event & equipment rental', tag: 'Full tour', blurb: 'Customers, products, orders, payments, crews, reports and settings, step by step.', accent: '#2C4FE0' },
+  { id: 'property-tour', front: 'property', title: 'Property management', tag: 'Full tour', blurb: 'Rent, owners, repairs, leasing, month end and owner payouts, step by step.', accent: '#0F6B4F', optional: true },
 ];
 
 export const video = (id: string) => VIDEOS.find((v) => v.id === id);

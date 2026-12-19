@@ -3,7 +3,7 @@
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useState, useTransition } from 'react';
-import { Button, Card, CardHeader, Input, Notice, PageTitle, Pill, Select, useToast } from '@/components/kit';
+import { Button, Card, CardHeader, Input, Notice, PageTitle, Pill, Select, useToast } from '@rental/ui';
 import { applyPresetAction, previewImpactAction, saveCarsSettingAction } from '@/server/actions/cars';
 
 export type SettingRow = {

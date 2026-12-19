@@ -5,7 +5,7 @@ import { useRouter } from 'next/navigation';
 import { Check, Plus, Search, Trash2 } from 'lucide-react';
 import { useEffect, useRef, useState, useTransition } from 'react';
 import { wallTimeToUtc } from '@rental/core';
-import { Button, Card, CardHeader, Field, Input, Notice, PageTitle, Pill, Select, useToast } from '@/components/kit';
+import { Button, Card, CardHeader, Field, Input, Notice, PageTitle, Pill, Select, useToast } from '@rental/ui';
 import { cancelReservationAction, confirmReservationAction, holdReservationAction, testBenchAction, type BenchResult } from '@/server/actions/cars';
 import { quickCustomerAction, searchCustomersAction, type CustomerHit } from '@/server/actions/commerce';
 

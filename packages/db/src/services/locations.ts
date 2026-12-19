@@ -2,8 +2,7 @@ import { and, asc, eq, ne, sql } from 'drizzle-orm';
 import { timezoneAt, type LocationValues } from '@rental/core';
 import { withTenant, type Db, type Tx } from '../client';
 import { locations, orders, taxRates, tenants } from '../schema';
-import { audit, diff, type Actor } from './audit';
-import { OrgError } from './errors';
+import { type Actor, audit, diff, OrgError } from '@rental/platform';
 
 export type Location = typeof locations.$inferSelect;
 

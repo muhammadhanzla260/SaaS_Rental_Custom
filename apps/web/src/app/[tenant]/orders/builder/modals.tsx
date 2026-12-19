@@ -1,6 +1,6 @@
 'use client';
 
-import { Button, Modal } from '@/components/kit';
+import { Button, Modal } from '@rental/ui';
 
 export function OverpaidModal({ open, amountLabel, onChoose, canRefund }: { open: boolean; amountLabel: string; onChoose: (c: 'refund' | 'wallet' | 'keep') => void; canRefund: boolean }) {
   return (

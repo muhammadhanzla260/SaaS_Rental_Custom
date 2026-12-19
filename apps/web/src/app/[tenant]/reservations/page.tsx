@@ -4,7 +4,7 @@ import { Plus } from 'lucide-react';
 import { label as statusLabel, type ReservationStatus } from '@rental/cars';
 import { listReservations, searchReservations } from '@rental/cars/server';
 import { format, money } from '@rental/kernel';
-import { EmptyState, FilterChips, LinkButton, PageTitle, Pill, type Tone } from '@/components/kit';
+import { EmptyState, FilterChips, LinkButton, PageTitle, Pill, type Tone } from '@rental/ui';
 import { db } from '@/server/db';
 import { pageContext } from '@/server/guards';
 

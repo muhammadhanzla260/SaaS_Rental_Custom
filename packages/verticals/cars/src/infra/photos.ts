@@ -4,7 +4,8 @@
  * stored public, so booking pages and emails can show them; car photos carry no personal data.
  */
 import { eq } from 'drizzle-orm';
-import { audit, OrgError, storeFile, withTenant, type Actor, type Db, type UploadedFile } from '@rental/db';
+import { withTenant, type Db } from '@rental/db';
+import { type Actor, audit, OrgError, storeFile, type UploadedFile } from '@rental/platform';
 import { safeFileName, sniffMime } from './kyc';
 import { vehicleModels, vehicles } from './schema';
 

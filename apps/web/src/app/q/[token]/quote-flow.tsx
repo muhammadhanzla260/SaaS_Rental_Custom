@@ -7,7 +7,7 @@ import { CalendarPlus, Check, Download, FileSignature, Lock, MapPin, Phone, Shie
 import { useEffect, useMemo, useState, useTransition, type CSSProperties } from 'react';
 import { renderInstructions } from '@rental/core';
 import { ProductArt } from '@/components/catalog/product-art';
-import { Button, Checkbox, cx, Field, Input, Modal, Notice, Spinner, Textarea, useToast } from '@/components/kit';
+import { Button, Checkbox, cx, Field, Input, Modal, Notice, Spinner, Textarea, useToast } from '@rental/ui';
 import {
   quoteBookAction, quoteFinishPaymentAction, quotePromisePaymentAction, quoteRedeemGiftCardAction, quoteRequestChangesAction, quoteSignAction, quoteStartPaymentAction, type StartPayment,
 } from '@/server/actions/quote';

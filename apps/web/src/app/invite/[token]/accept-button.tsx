@@ -1,11 +1,10 @@
 'use client';
-
 import { useRouter } from 'next/navigation';
 import { ArrowRight } from 'lucide-react';
 import { useState, useTransition, type FormEvent } from 'react';
-import { PASSWORD_LABELS, PASSWORD_MIN, passwordScore } from '@rental/core';
-import { Button, Field, Input, Notice } from '@/components/kit';
-import { PasswordMeter } from '@/components/auth/password-meter';
+import { PASSWORD_LABELS, PASSWORD_MIN, passwordScore } from '@rental/kernel';
+import { Button, Field, Input, Notice } from '@rental/ui';
+import { PasswordMeter } from '@rental/auth/ui';
 import { acceptInviteAction, createAccountAndAcceptAction } from '@/server/actions/invite';
 
 export function AcceptInvite({ token, mode, email, defaultName = '' }: { token: string; mode: 'accept' | 'create'; email: string; defaultName?: string }) {

@@ -10,7 +10,7 @@ import { z } from 'zod';
 import { emailInvoice, ensureOrderToken, getInvoice, getMessage, quoteUrl, recordPayment, setAutoCharge, withTenant } from '@rental/db';
 import { dispatchMessage, dispatchOrder } from '@rental/messaging';
 import { chargeCardOnFile } from '@rental/payments';
-import { invalid, type ActionResult } from '@/lib/result';
+import { invalid, type ActionResult } from '@rental/kernel';
 import { requirePermission, requireView } from '../context';
 import { db } from '../db';
 import { run } from './run';

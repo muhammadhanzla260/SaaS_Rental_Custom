@@ -6,8 +6,8 @@ import { ChevronLeft, ChevronRight, CreditCard, MapPin, Package, Plus } from 'lu
 import { useEffect, useMemo, useState } from 'react';
 import { addDays, formatMoney, utcToWallTime, wallTimeToUtc } from '@rental/core';
 import { ProductArt } from '@/components/catalog/product-art';
-import { Button, Card, cx, EmptyState, LinkButton, Modal, Pill, Segmented, Select } from '@/components/kit';
-import { PageBody, Topbar } from '@/components/shell/app-shell';
+import { Button, Card, cx, EmptyState, LinkButton, Modal, Pill, Segmented, Select } from '@rental/ui';
+import { PageBody, Topbar } from '@rental/ui/shell';
 import { payState } from '../orders/orders-view';
 
 export type CalOrder = {

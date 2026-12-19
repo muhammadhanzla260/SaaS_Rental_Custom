@@ -1,11 +1,8 @@
 import 'server-only';
 import { notFound } from 'next/navigation';
 import { policyText, parseLocationSettings, resolveAgreement, type ServiceMode } from '@rental/core';
-import {
-  getCustomer, getFile, getOrder, getPaymentCredentials, latestSignature, listCategories, refundablePayments, listLocations, listProducts, listSalespeople, orderInvoices, pricingOf,
-  pricingLocksOf, savedCard, travelRules, usableCredits,
-  pendingPromise,
-} from '@rental/db';
+import { getCustomer, getOrder, getPaymentCredentials, latestSignature, listCategories, refundablePayments, listLocations, listProducts, listSalespeople, orderInvoices, pricingOf, pricingLocksOf, savedCard, travelRules, usableCredits, pendingPromise } from '@rental/db';
+import { getFile } from '@rental/platform';
 import { fileUrl } from '@/lib/urls';
 import { pageContext } from '@/server/guards';
 import { db } from '@/server/db';

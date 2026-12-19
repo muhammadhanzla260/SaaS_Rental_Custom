@@ -1,13 +1,9 @@
-export * from './auth';
-export * from './org';
-export * from './audit';
+// The events database: the platform tables plus the events tables.
+export * from '@rental/platform-db/schema';
 export * from './commerce';
-export * from './platform';
-export * from './integrations';
-export * from './messaging';
 export * from './coach';
-export * from './foundations';
-export * from './money';
 export * from './payment-options';
 export * from './gift-cards';
 export * from './accounting';
+export * from './tax';
+export * from './reports';

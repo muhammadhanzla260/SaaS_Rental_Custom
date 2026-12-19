@@ -5,9 +5,8 @@
 import { and, asc, eq, isNull, or, sql } from 'drizzle-orm';
 import { kindInfo, PAYMENT_PRESETS, paymentOptionSchema, toCents, type PaymentOptionInput, type PaymentPresetKey } from '@rental/core';
 import { withTenant, type Db, type Tx } from '../client';
-import { OrgError } from './errors';
+import { type Actor, audit, OrgError } from '@rental/platform';
 import { paymentOptions, paymentPromises, orders, type PaymentOptionRow } from '../schema';
-import { audit, type Actor } from './audit';
 
 export type PaymentOptionView = Omit<PaymentOptionRow, 'createdAt' | 'updatedAt'>;
 

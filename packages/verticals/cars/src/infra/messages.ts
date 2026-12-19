@@ -8,7 +8,8 @@
 import { and, eq, inArray, notInArray, sql } from 'drizzle-orm';
 import { format, money, type EventEnvelope } from '@rental/kernel';
 import { addDays, CAR_REMINDER_TYPES, parsePreferences, resolveMessaging, utcToWallTime, wallTimeToUtc } from '@rental/core';
-import { enqueueOrderMessage, PaymentReceived, registerFieldResolver, schema, subscribe, withTenant, type Db, type Tx } from '@rental/db';
+import { enqueueOrderMessage, PaymentReceived, registerFieldResolver, schema, withTenant, type Db, type Tx } from '@rental/db';
+import { subscribe } from '@rental/platform';
 import { agreementInTx } from './agreement';
 import { kycInTx } from './kyc';
 import { ReservationCancelled, ReservationConfirmed, ReservationDepositReleased, ReservationHandedOver, ReservationModified, ReservationReturned } from '../contract/events';
@@ -282,7 +283,7 @@ export function registerCarMessages() {
   registerFieldResolver(CAR_REMINDER_TYPES, (db, tenantId, m) => reminderFields(db, tenantId, m));
   subscribe({
     name: 'cars.booking_emails',
-    verticals: 'cars',
+    settings: { 'app.verticals': 'cars' },
     events: [ReservationConfirmed.name, ReservationModified.name, ReservationCancelled.name, ReservationHandedOver.name, ReservationReturned.name, ReservationDepositReleased.name, PaymentReceived.name],
     handle: async (e, { tx }) => {
       if (e.name === ReservationConfirmed.name) return onConfirmed(tx, e);

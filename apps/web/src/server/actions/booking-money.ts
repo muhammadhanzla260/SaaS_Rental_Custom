@@ -6,12 +6,10 @@
  * change what the customer owes, so they need a fresh step-up (the person re-enters their password).
  */
 import { revalidatePath } from 'next/cache';
-import { STEP_UP_MAX_AGE_SECONDS } from '@rental/core';
 import { bookingMoney, creditBookingInvoice, issueBookingInvoice, keepFromDeposit, payBooking, payFromDeposit, refundBookingPayment, releaseDeposit, secureDeposit } from '@rental/cars/server';
-import { credentialPasswordHash, markStepUp, stepUpAgeSeconds } from '@rental/db';
-import { parseMajor } from '@rental/kernel';
+import { credentialPasswordHash, markStepUp, stepUpAgeSeconds } from '@rental/platform';
+import { type ActionResult, parseMajor, STEP_UP_MAX_AGE_SECONDS } from '@rental/kernel';
 import { abandonPayment, finishTestThreeDs } from '@rental/payments';
-import type { ActionResult } from '@/lib/result';
 import { auth } from '../auth';
 import { requirePermission } from '../context';
 import { db } from '../db';

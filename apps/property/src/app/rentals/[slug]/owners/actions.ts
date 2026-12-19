@@ -1,0 +1,35 @@
+'use server';
+
+import { z } from 'zod';
+import { THROTTLE, throttleHit } from '@rental/platform';
+import { type ActionResult, parseMajor } from '@rental/kernel';
+import { submitOwnerInquiry } from '@rental/property/server';
+import { db } from '@/server/db';
+import { run } from '@/server/actions/run';
+import { ActionError, clientKey } from '@/server/context';
+
+const text = (f: FormData, k: string) => String(f.get(k) ?? '').trim();
+
+/** An owner asks about management. Bots fill the hidden "website" field; a few tries an hour per network. */
+export async function ownerInquiryAction(slug: string, _: unknown, f: FormData): Promise<ActionResult> {
+  return run(async () => {
+    if (text(f, 'website')) throw new ActionError('Something went wrong. Please try again, or call us.');
+    const wait = await throttleHit(db, `owner-inquiry:${slug}:${await clientKey()}`, THROTTLE.onlineBooking);
+    if (wait) throw new ActionError(`Too many messages from this network. Try again in ${Math.ceil(wait / 60)} minutes, or call us.`);
+    const rent = text(f, 'rent').replaceAll(',', '').replace(/^\$/, '');
+    if (rent && !/^\d{1,6}(\.\d{1,2})?$/.test(rent)) throw new ActionError('Enter the current rent like 1800, or leave it empty.');
+    const homes = text(f, 'homes') || '1';
+    if (!/^\d{1,3}$/.test(homes)) throw new ActionError('Enter the number of homes.');
+    try {
+      const id = await submitOwnerInquiry(db, slug, {
+        name: text(f, 'name'), email: text(f, 'email'), phone: text(f, 'phone') || undefined, propertyAddress: text(f, 'propertyAddress') || undefined,
+        homes: Number(homes), rentEstimateMinor: rent ? parseMajor(rent, 'USD').amount : null, notes: text(f, 'message') || undefined,
+      });
+      if (!id) throw new ActionError('This page is not available.');
+    } catch (e) {
+      if (e instanceof z.ZodError) return { ok: false, error: e.issues[0]?.message ?? 'Check the form and try again.' };
+      throw e;
+    }
+    return { ok: true, message: 'Thank you. We will be in touch within one business day.' };
+  });
+}

@@ -14,7 +14,7 @@ export function choose(scope: HTMLElement, key: string, value: string, user = tr
   scope.querySelectorAll<HTMLElement>(`[data-choice="${key}"] [data-value]`).forEach((b) => {
     const on = b.dataset.value === value;
     b.setAttribute(b.getAttribute('role') === 'tab' ? 'aria-selected' : b.hasAttribute('aria-pressed') ? 'aria-pressed' : 'aria-checked', String(on));
-    if (b.getAttribute('role') === 'tab') b.tabIndex = on ? 0 : -1;
+    if (b.getAttribute('role') === 'tab' || b.getAttribute('role') === 'radio') b.tabIndex = on ? 0 : -1;
   });
   scope.querySelectorAll<HTMLElement>('[data-when]').forEach((el) => {
     const conds = el.dataset.when!.split(' ').filter((c) => c.startsWith(`${key}:`));
@@ -46,17 +46,24 @@ document.addEventListener('click', (e) => {
 
 // Arrow keys move between options in a radiogroup / tablist.
 document.addEventListener('keydown', (e) => {
-  if (!['ArrowRight', 'ArrowLeft', 'ArrowDown', 'ArrowUp'].includes(e.key)) return;
+  if (!['ArrowRight', 'ArrowLeft', 'ArrowDown', 'ArrowUp', 'Home', 'End'].includes(e.key)) return;
   const opt = (e.target as Element).closest<HTMLElement>('[data-choice] [data-value]');
   if (!opt) return;
   const group = opt.closest<HTMLElement>('[data-choice]')!;
   if (!['radiogroup', 'tablist'].includes(group.getAttribute('role') ?? '')) return;
   const opts = [...group.querySelectorAll<HTMLElement>('[data-value]')];
   const dir = e.key === 'ArrowRight' || e.key === 'ArrowDown' ? 1 : -1;
-  const next = opts[(opts.indexOf(opt) + dir + opts.length) % opts.length]!;
+  const next = e.key === 'Home' ? opts[0]! : e.key === 'End' ? opts[opts.length - 1]! : opts[(opts.indexOf(opt) + dir + opts.length) % opts.length]!;
   e.preventDefault();
   next.focus();
   next.click();
+});
+
+// Radio groups take one Tab stop: only the checked option (or the first) is tabbable.
+document.querySelectorAll<HTMLElement>('[data-choice][role="radiogroup"]').forEach((g) => {
+  const opts = [...g.querySelectorAll<HTMLElement>('[data-value]')];
+  const on = opts.find((o) => o.getAttribute('aria-checked') === 'true') ?? opts[0];
+  opts.forEach((o) => { o.tabIndex = o === on ? 0 : -1; });
 });
 
 // Choices can be preset from the URL: ?gear=tent picks gear "tent" wherever that choice exists.

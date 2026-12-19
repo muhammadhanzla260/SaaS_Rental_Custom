@@ -3,7 +3,7 @@
 import { MAIL_PRESETS, PAYMENT_PROVIDERS } from '@rental/core';
 import { useRouter } from 'next/navigation';
 import { useState, useTransition } from 'react';
-import { Button, Field, Input, Pill, RadioCards, Segmented, Select, useToast } from '@/components/kit';
+import { Button, Field, Input, Pill, RadioCards, Segmented, Select, useToast } from '@rental/ui';
 import { removeStripeKeysAction } from '@/server/actions/payment-options';
 import { fid, type Scope } from '@/components/fields/scope';
 import { StripeConnectPanel, type StripeConnectInfo } from '@/components/settings/stripe-connect';

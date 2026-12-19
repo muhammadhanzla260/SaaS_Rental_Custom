@@ -1,37 +1,16 @@
 import { z } from 'zod';
-import { normalizePhone } from './phone';
-import { addressSchema } from './settings';
+import { addressSchema, zEmail as email, zOptional as optional, zPhone as phone, zText as text } from '@rental/kernel';
 
 /**
  * Inputs for catalog, customers and orders. Money arrives as dollars in forms
  * and is stored as integer cents.
  */
 
-const text = (max: number) => z.string().trim().max(max);
-const optional = (max: number) => text(max).transform((v) => (v ? v : undefined)).optional();
 const money = z.coerce.number().min(0, 'Use a positive amount.').max(1_000_000);
 const optionalMoney = z
   .union([z.literal(''), z.null(), money])
   .optional()
   .transform((v) => (v === '' || v == null ? null : v));
-const phone = z
-  .string()
-  .trim()
-  .optional()
-  .transform((v, ctx) => {
-    if (!v) return undefined;
-    const e164 = normalizePhone(v, 'US');
-    if (!e164) {
-      ctx.addIssue({ code: 'custom', message: 'Enter a valid phone number.' });
-      return z.NEVER;
-    }
-    return e164;
-  });
-const email = z
-  .union([z.literal(''), z.email('Enter a valid email address.')])
-  .optional()
-  .transform((v) => v || undefined);
-
 export const toCents = (dollars: number) => Math.round(dollars * 100);
 
 export const categorySchema = z.object({ name: text(80).min(2, 'Give the category a name.') });
@@ -134,29 +113,6 @@ export const HOW_HEARD = [
   'Google search', 'Repeat customer', 'Referral', 'Facebook', 'Instagram', 'Yelp', 'Google ad', 'Website chat',
   'Vehicle graphic', 'Sign', 'Printed ad', 'Radio', 'Other',
 ] as const;
-
-export const customerSchema = z
-  .object({
-    kind: z.enum(['individual', 'organization']).default('individual'),
-    firstName: optional(80),
-    lastName: optional(80),
-    companyName: optional(120),
-    email,
-    phone,
-    phoneSecondary: phone,
-    address: addressSchema,
-    source: optional(60),
-    referredByCustomerId: z.string().uuid().nullable().optional(),
-    notes: optional(4000),
-    tags: z.array(text(30).min(1)).max(12).default([]),
-    smsOptIn: z.boolean().default(true),
-    marketingOptIn: z.boolean().default(false),
-    taxExempt: z.boolean().default(false),
-  })
-  .refine((c) => !!(c.firstName || c.lastName || c.companyName), { message: 'Enter a name or a company.', path: ['firstName'] })
-  .refine((c) => !!(c.email || c.phone), { message: 'Add an email or a phone number so you can reach them.', path: ['email'] });
-export type CustomerInput = z.infer<typeof customerSchema>;
-export type CustomerFormValues = z.input<typeof customerSchema>;
 
 /** Suggested customer tags (free text is allowed too). */
 export const CUSTOMER_TAGS = ['VIP', 'School', 'Church', 'HOA', 'Corporate', 'Do not rent'] as const;

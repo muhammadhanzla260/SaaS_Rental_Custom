@@ -1,9 +1,10 @@
 import type { Metadata } from 'next';
 import { redirect } from 'next/navigation';
-import { can, themeCss, type Corners } from '@rental/core';
+import { can } from '@rental/core';
+import { themeCss, type Corners } from '@rental/kernel';
 import { TenantThemeDefault } from '@/components/theme';
-import { InlineScript } from '@/components/inline-script';
-import { themeScript } from '@/lib/theme-script';
+import { InlineScript } from '@rental/ui/document';
+import { themeScript } from '@rental/ui/document';
 import { fileUrl } from '@/lib/urls';
 import { ActivityMount } from '@/components/activity-mount';
 import { getTenantContext } from '@/server/context';

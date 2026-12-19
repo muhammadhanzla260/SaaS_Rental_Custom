@@ -3,16 +3,13 @@
 import { replanCarReminders } from '@rental/cars/server';
 import { revalidatePath } from 'next/cache';
 import { z } from 'zod';
-import {
-  checkAccent, defaultTemplate, mailAccountSchema, MESSAGE_TYPES, messagingSettingsSchema, renderMessage, sampleFields, smsAccountSchema,
-  templateSchema, type Channel, type MessageType,
-} from '@rental/core';
+import { defaultTemplate, mailAccountSchema, MESSAGE_TYPES, messagingSettingsSchema, renderMessage, sampleFields, smsAccountSchema, templateSchema, type Channel, type MessageType } from '@rental/core';
+import { type ActionResult, checkAccent, invalid } from '@rental/kernel';
 import {
   getMailCredentials, getMessage, recordMailCheck, replanAll, resendMessage, restoreTemplate, saveMailAccount, saveSmsAccount, saveTemplate,
   updatePreferences,
 } from '@rental/db';
 import { dispatchMessage, sendMail, testSmtp, type TestStep } from '@rental/messaging';
-import { invalid, type ActionResult } from '@/lib/result';
 import { requireSettingsAccess, requireView } from '../context';
 import { db } from '../db';
 import { run } from './run';

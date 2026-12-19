@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react';
-import { InlineScript } from '../inline-script';
+import { InlineScript } from '@rental/ui/document';
 import { PrintButton } from './print-button';
 
 // Documents are paper: always light, whatever the viewer's theme.

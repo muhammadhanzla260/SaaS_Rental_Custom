@@ -1,7 +1,7 @@
 import Link from 'next/link';
 import { notFound, redirect } from 'next/navigation';
 import { carsForBooking, DAMAGE_KINDS, DAMAGE_ZONES, getReservation, PHOTO_ANGLES } from '@rental/cars/server';
-import { PageTitle } from '@/components/kit';
+import { PageTitle } from '@rental/ui';
 import { db } from '@/server/db';
 import { pageContext } from '@/server/guards';
 import { HandoverForm } from './handover-form';

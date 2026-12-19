@@ -6,7 +6,8 @@
  * offline-queued submit safe.
  */
 import { and, asc, eq, sql } from 'drizzle-orm';
-import { appendEvent, audit, OrgError, schema, storeFile, withTenant, type Actor, type Db, type Tx, type UploadedFile } from '@rental/db';
+import { schema, withTenant, type Db, type Tx } from '@rental/db';
+import { type Actor, appendEvent, audit, OrgError, storeFile, type UploadedFile } from '@rental/platform';
 import { z } from 'zod';
 import { ReservationHandedOver } from '../contract/events';
 import { headerStage } from '../domain/reservation';

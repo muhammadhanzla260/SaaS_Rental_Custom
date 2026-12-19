@@ -24,8 +24,8 @@ export async function register() {
 export const onRequestError: Instrumentation.onRequestError = async (err, request, context) => {
   if (process.env.NEXT_RUNTIME !== 'nodejs') return;
   if (isClientAbort(err)) return;
-  const { reportError } = await import('./server/log');
-  const { scrubPath } = await import('@rental/core/observability');
+  const { reportError } = await import('@rental/platform');
+  const { scrubPath } = await import('@rental/kernel/observability');
   const header = request.headers['x-request-id'];
   const digest = typeof err === 'object' && err !== null && 'digest' in err ? String((err as { digest: unknown }).digest) : undefined;
   const reference = reportError(err, {

@@ -23,6 +23,7 @@ const { id, source, dark = false, label = "The rental operator's newsletter · m
   .nl.dark .nl-row { background: #11141B; border-color: #232835; }
   .nl.dark input { color: #fff; }
   .nl.dark input::placeholder { color: #8A93A3; }
+  @media (max-width: 360px) { .nl-row { flex-direction: column; border-radius: 18px; } .nl button { width: 100%; } }
   .nl-row:focus-within { border-color: #D4FF3A; }
   .nl-ok { display: none; margin: 0; font-weight: 650; color: #0B7A55; }
   .nl.dark .nl-ok { color: #3DD39A; }
