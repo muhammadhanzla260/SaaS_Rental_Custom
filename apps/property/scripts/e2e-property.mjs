@@ -391,7 +391,8 @@ check(await waitText('No payment is past its deposit deadline') && (await jordan
 await go(`/${SLUG}/dashboard`);
 await jordan.page.waitForSelector('[data-testid=m-contribution]', { timeout: 20000 }).catch(() => {});
 check((await jordan.page.$$('[data-testid^=m-]')).length === 9, 'operating dashboard shows the nine plan metrics');
-check(/^1\b/.test(await jordan.page.$eval('[data-testid=m-homes] p:nth-child(2)', (e) => e.textContent.trim())), 'dashboard counts the home under management');
+// Two: the home set up earlier, and the one signing Pat Investor's lead created by itself.
+check(/^2\b/.test(await jordan.page.$eval('[data-testid=m-homes] p:nth-child(2)', (e) => e.textContent.trim())), 'dashboard counts both homes under management');
 await go(`/${SLUG}/compliance`);
 check(await waitText('Weekly review') && await waitText('Monthly review') && await waitText('Quarterly review'), 'compliance calendar makes the weekly, monthly and quarterly reviews');
 await jordan.page.evaluate(() => [...document.querySelectorAll('[data-testid=review]')].find((d) => d.innerText.includes('Weekly review')).querySelector('button').click());
@@ -436,12 +437,23 @@ await go(`/${SLUG}/rent/online`);
 check(/Terry/.test(await jordan.page.$eval('[data-testid=autopay]', (e) => e.innerText)), 'staff see the autopay and what was agreed');
 await jordan.shot('9b-online');
 await tp.goto(`${BASE}/tenant/${SLUG}`, { waitUntil: 'networkidle2' });
-await tpress('Report a repair');
+// The tenant's "Report a problem" page: a photo is required, and so is the urgent yes/no.
+await tp.click('[data-testid=report-problem]');
+await tp.waitForSelector('[data-testid=repair-form]', { timeout: 60000 });
 await tfill('[data-testid=repair-form] [name=title]', 'Garage door stuck');
+await tpress('Send');
+check(await has('Take a photo of the problem first'), 'a repair cannot be sent without a photo');
+const photoPath = `${tmpdir()}/e2e-repair-${Date.now()}.png`;
+writeFileSync(photoPath, Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==', 'base64'));
+await (await tp.$('[data-testid=repair-form] input[name=library]')).uploadFile(photoPath);
+await tp.waitForSelector('[data-testid=photo-previews] img', { timeout: 20000 });
+await tpress('Send');
+check(await has('Tell us if it is urgent'), 'a repair cannot be sent without saying if it is urgent');
+await tp.evaluate(() => [...document.querySelectorAll('[data-testid=repair-form] label')].find((l) => l.innerText.includes('it can wait')).click());
 await tp.click('[data-testid=repair-form] [name=enter]');
 await tpress('Send');
-check(await has('Sent as WO-'), 'tenant reports a repair from the portal');
-check(await has('Garage door stuck'), 'tenant sees the repair and its status');
+check(await tp.waitForSelector('[data-testid=repair-sent]', { timeout: 60000 }).then(() => true, () => false), 'tenant reports a repair with a photo from the portal');
+check(await has('Garage door stuck') && await has('WO-'), 'tenant sees the repair, its number and its status');
 await go(`/${SLUG}/maintenance`);
 check(await waitText('Garage door stuck'), 'the office sees the tenant repair');
 
