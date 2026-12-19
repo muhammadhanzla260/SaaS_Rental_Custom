@@ -505,6 +505,9 @@ if (!saved) console.log('vendor edit said:', await jordan.page.evaluate(() => [.
 check(saved && await waitText('Insured') && await waitText('W-9 on file'), 'vendor insurance and W-9 recorded');
 await go(`/${SLUG}/maintenance`);
 await press('New work order');
+// Pick Elm House by name: signing Pat Investor's lead added a second home, which may be listed first.
+const elmId = await jordan.page.$eval('[data-testid=new-work-order] [name="propertyId"]', (s) => [...s.options].find((o) => o.textContent.includes('Elm House'))?.value);
+await fill('[data-testid=new-work-order]', 'propertyId', elmId);
 await fill('[data-testid=new-work-order]', 'title', 'Kitchen sink leaking');
 await fill('[data-testid=new-work-order]', 'category', 'plumbing');
 await fill('[data-testid=new-work-order]', 'estimate', '250');
@@ -537,6 +540,8 @@ check(await vHas('Estimate sent'), 'vendor sends an estimate');
 await vp.$eval('[data-testid=vendor-schedule] [name=scheduledOn]', (el, v) => { const set = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set; set.call(el, v); el.dispatchEvent(new Event('input', { bubbles: true })); }, new Date(Date.now() + 2 * 86_400_000).toISOString().slice(0, 10));
 await vClick('Save date');
 check(await vHas('Date saved'), 'vendor sets the date');
+// A vendor must send a photo of the finished work with "Mark job done".
+await (await vp.$('[data-testid=vendor-complete] input[type=file]')).uploadFile(photoPath);
 await vClick('Mark job done');
 check(await vHas('Marked done'), 'vendor marks the job done');
 await vp.type('[data-testid=vendor-invoice] [name=amount]', '240');
@@ -653,9 +658,11 @@ for (const [k, v] of Object.entries({ firstName: 'Pat', lastName: 'Rivera', emai
 }
 await ap.$$eval('[data-testid=apply-form] input[type=checkbox]', (els) => els.forEach((e) => { if (!e.checked) e.click(); }));
 if (SHOTS) await ap.screenshot({ path: `${SHOTS}/14-apply.png`, fullPage: true });
-await aClick('Send application');
+// Online payments are on (test processor), so the fee is paid on the spot: the application is saved and the
+// applicant lands on their status page with the pay box. Staff then use the manual backup ("Mark paid").
+await aClick('Continue to payment');
 const reached = await ap.waitForFunction(() => location.pathname.startsWith('/apply/status/'), { timeout: 30000 }).then(() => true, () => false);
-check(reached && await aHas('Your application is in') && await aHas('not paid yet'), 'applicant lands on their private status page');
+check(reached && await aHas('not paid yet') && !!(await ap.$('[data-testid=fee-pay]')), 'applicant lands on their private status page with the fee to pay');
 const statusUrl = ap.url();
 await go(`/${SLUG}/leasing`);
 await jordan.page.evaluate(() => [...document.querySelectorAll('[data-testid=application-row] a')].find((a) => a.textContent.includes('Pat Rivera')).click());
