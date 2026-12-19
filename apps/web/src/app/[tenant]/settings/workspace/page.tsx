@@ -5,6 +5,7 @@ import { formatPhone } from '@rental/kernel';
 import { timeAgo } from '@/lib/audit-text';
 import { fileUrl } from '@/lib/urls';
 import { pageContext } from '@/server/guards';
+import { stripeConnectInfo } from '@/server/stripe-check';
 import { db } from '@/server/db';
 import { WorkspaceSettings, type WorkspaceInitial } from './workspace-settings';
 
@@ -76,6 +77,7 @@ export default async function WorkspacePage({ params, searchParams }: { params: 
       // Old links (?tab=connect) land on Payments: mail and texts moved to Email & SMS.
       tab={tab === 'connect' ? 'payments' : (TABS as readonly string[]).includes(tab ?? '') && !(!tenant.verticals.includes('events') && (tab === 'rules' || tab === 'warehouses')) ? (tab as (typeof TABS)[number]) : 'brand'}
       initial={initial}
+      stripe={stripeConnectInfo(pay)}
       orgName={tenant.name}
       currency={tenant.currency}
       logoUrl={fileUrl(tenant.id, tenant.logoFileId)}

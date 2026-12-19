@@ -17,6 +17,7 @@ import { AddressBlock } from '@/components/fields/address';
 import { scope } from '@/components/fields/scope';
 import { localTime, TimezoneSelect } from '@/components/fields/timezone-select';
 import { PaymentFields, type ConnectDraft } from '@/components/settings/connect-fields';
+import type { StripeConnectInfo } from '@/components/settings/stripe-connect';
 import { PageBody, Topbar } from '@rental/ui/shell';
 import { useForm } from '@/lib/form';
 import { saveAgreementAction, saveBrandAction, saveBusinessProfileAction, savePaymentsAction, saveRentalRulesAction } from '@/server/actions/settings';
@@ -37,7 +38,7 @@ export type WorkspaceInitial = {
   warehouses: { id: string; name: string; code: string; city: string; isPrimary: boolean; isActive: boolean; pinned: boolean; freeMiles: number; timezone: string }[];
 };
 
-type Props = { slug: string; tab: Tab; initial: WorkspaceInitial; orgName: string; currency: string; logoUrl: string | null; readOnly: boolean; lastChanged: string | null; carsOnly?: boolean };
+type Props = { slug: string; tab: Tab; initial: WorkspaceInitial; stripe: StripeConnectInfo; orgName: string; currency: string; logoUrl: string | null; readOnly: boolean; lastChanged: string | null; carsOnly?: boolean };
 
 export function WorkspaceSettings(props: Props) {
   const { slug, tab, lastChanged } = props;
@@ -302,7 +303,7 @@ function WarehousesTab({ slug, initial }: Props) {
 
 // --- Payments --------------------------------------------------------------------------------
 
-function PaymentsTab({ slug, initial, readOnly }: Props) {
+function PaymentsTab({ slug, initial, readOnly, stripe }: Props) {
   const saved = useSaved();
   const form = useForm({ payments: initial.payments });
   const save = () => {
@@ -320,7 +321,7 @@ function PaymentsTab({ slug, initial, readOnly }: Props) {
           <h2 className="text-base font-bold text-fg">Card payments</h2>
           <p className="mt-1 text-[13px] text-fg-2">Deposits and balances on the quote page, saved cards and the event-day charge. Each location can use its own account: Settings → Locations.</p>
         </div>
-        <fieldset disabled={readOnly} className="min-w-0"><PaymentFields s={scope(form, 'payments')} /></fieldset>
+        <fieldset disabled={readOnly} className="min-w-0"><PaymentFields s={scope(form, 'payments')} stripe={{ slug, info: stripe, readOnly }} /></fieldset>
       </Card>
       <Card className="flex flex-wrap items-center justify-between gap-3 p-5 sm:p-6">
         <div>

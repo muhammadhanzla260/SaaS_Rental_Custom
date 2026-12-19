@@ -13,6 +13,7 @@ import { LogoEditor, type LogoValue } from '@/components/brand/logo-editor';
 import { logoImgStyle } from '@rental/ui/shell';
 import { ThemePicker } from '@/components/brand/theme-picker';
 import { connectPayload, MailFields, PaymentFields, SmsFields } from '@/components/settings/connect-fields';
+import type { StripeConnectInfo } from '@/components/settings/stripe-connect';
 import { AddressBlock } from '@/components/fields/address';
 import { scope, type Scope } from '@/components/fields/scope';
 import { localTime, TimezoneSelect, zoneLabel } from '@/components/fields/timezone-select';
@@ -38,7 +39,7 @@ export type WizardInitial = {
   connect: {
     mail: { mode: 'platform' | 'smtp'; provider: 'google' | 'microsoft' | 'zoho' | 'other'; host: string; port: number; security: 'starttls' | 'ssl' | 'none'; username: string; password: string; fromName: string; fromEmail: string; hasSecret: boolean };
     sms: { provider: 'none' | 'twilio' | 'quo'; sendingNumber: string; accountId: string; apiKey: string; hasSecret: boolean };
-    payments: { provider: 'manual' | 'stripe' | 'ipos'; publishableKey: string; secretKey: string; merchantId: string; hasSecret: boolean };
+    payments: { provider: 'manual' | 'stripe' | 'ipos'; publishableKey: string; secretKey: string; merchantId: string; hasSecret: boolean; keyMode?: string | null; hasWebhookSecret?: boolean; lastEventAt?: string | null };
   };
   invites: { email: string; role: Role }[];
   plan: Plan;
@@ -57,7 +58,7 @@ function prefixErrors(prefix: string, errs: Record<string, string>) {
   return Object.fromEntries(Object.entries(errs).map(([k, v]) => [k ? `${prefix}.${k}` : prefix, v]));
 }
 
-export function OnboardingWizard({ slug, initial, startStep, logoUrl, ownerEmail }: { slug: string; initial: WizardInitial; startStep: number; logoUrl: string | null; ownerEmail: string }) {
+export function OnboardingWizard({ slug, initial, startStep, logoUrl, ownerEmail, stripe }: { slug: string; initial: WizardInitial; startStep: number; logoUrl: string | null; ownerEmail: string; stripe: StripeConnectInfo }) {
   const router = useRouter();
   const toast = useToast();
   const form = useForm<Draft>({
@@ -261,7 +262,7 @@ export function OnboardingWizard({ slug, initial, startStep, logoUrl, ownerEmail
               />
             )}
             {step === 2 && <StepWarehouse form={form} onCodeEdited={() => setCodeTouched(true)} onNameEdited={() => setNameTouched(true)} />}
-            {step === 3 && <StepConnect form={form} />}
+            {step === 3 && <StepConnect form={form} slug={slug} stripe={stripe} />}
             {step === 4 && <StepTeam form={form} links={inviteLinks} ownerEmail={ownerEmail} />}
             {step === 5 && <StepLaunch form={form} logo={!!logoSrc} go={go} connected={done.has('connect')} />}
           </div>
@@ -477,7 +478,7 @@ function StepWarehouse({ form, onCodeEdited, onNameEdited }: { form: Form; onCod
   );
 }
 
-function StepConnect({ form }: { form: Form }) {
+function StepConnect({ form, slug, stripe }: { form: Form; slug: string; stripe: StripeConnectInfo }) {
   return (
     <>
       <StepHead title="Email, SMS & payments" sub="How messages reach customers and how they pay. You can finish this later." />
@@ -491,7 +492,7 @@ function StepConnect({ form }: { form: Form }) {
       </section>
       <section className="mt-5 flex flex-col gap-5 rounded-[var(--radius-card)] border border-subtle bg-surface p-5 sm:p-6">
         <h2 className="text-base font-bold text-fg">Card payments</h2>
-        <PaymentFields s={scope(form, 'connect.payments')} />
+        <PaymentFields s={scope(form, 'connect.payments')} stripe={{ slug, info: stripe }} />
       </section>
     </>
   );

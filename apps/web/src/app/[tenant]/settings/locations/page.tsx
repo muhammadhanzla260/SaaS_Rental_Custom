@@ -1,4 +1,5 @@
 import { getIntegrations, getNextNumbers, listLocations } from '@rental/db';
+import { stripeConnectInfo } from '@/server/stripe-check';
 import { parseLocationSettings } from '@rental/core';
 import { formatPhone } from '@rental/kernel';
 import { pageContext } from '@/server/guards';
@@ -24,7 +25,7 @@ export default async function LocationsPage({ params, searchParams }: { params: 
       address: { line1: l.line1 ?? '', line2: l.line2 ?? '', city: l.city ?? '', region: l.region ?? '', postalCode: l.postalCode ?? '', country: l.country, lat: l.lat ?? undefined, lng: l.lng ?? undefined },
       loadingNotes: l.loadingNotes ?? '', isPrimary: l.isPrimary, isActive: l.isActive, settings: parseLocationSettings(l.settings),
       taxPercent: l.taxRate ? Number(l.taxRate.rate) : 0,
-      payments: pay ? { provider: pay.provider as 'stripe', publishableKey: pay.publishableKey ?? '', merchantId: pay.merchantId ?? '', hasSecret: pay.hasSecret, keyMode: pay.keyMode } : null,
+      payments: pay ? { provider: pay.provider as 'stripe', publishableKey: pay.publishableKey ?? '', merchantId: pay.merchantId ?? '', hasSecret: pay.hasSecret, keyMode: pay.keyMode, hasWebhookSecret: pay.hasWebhookSecret, lastEventAt: pay.lastEventAt?.toISOString() ?? null } : null,
       ready: !!mail || orgMailReady,
     };
   });
@@ -44,6 +45,7 @@ export default async function LocationsPage({ params, searchParams }: { params: 
       orgName={tenant.name}
       currency={tenant.currency}
       orgTimezone={tenant.timezone}
+      stripe={stripeConnectInfo(integrations.orgPayments)}
       readOnly={ctx.readOnly}
     />
   );

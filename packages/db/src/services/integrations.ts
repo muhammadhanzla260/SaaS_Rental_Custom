@@ -124,6 +124,12 @@ async function upsertPaymentTx(tx: Tx, tenantId: string, actor: Actor, locationI
   const [existing] = await tx.select().from(paymentAccounts).where(scopeWhere(paymentAccounts, locationId)).limit(1);
   const none = input.provider === 'manual';
   const key = input.secretKey || null;
+  // An account linked with Connect with Stripe changes only through Connect and Disconnect: a settings form saved
+  // around it (onboarding, Workspace › Payments) must not half-unlink it.
+  if (existing?.connectionMode === 'connect' && existing.stripeAccountId) return stripPayment(existing);
+  // Stripe picked but no key: the owner links Stripe with the Connect button, so there is nothing to store yet. Storing
+  // an empty Stripe account here would stand in front of the workspace's account and switch card payments off.
+  if (input.provider === 'stripe' && !key && !(existing?.provider === 'stripe' && existing.secretEnc)) return existing ? stripPayment(existing) : null;
   const values = {
     provider: input.provider,
     merchantId: input.provider === 'ipos' ? input.merchantId ?? existing?.merchantId ?? null : null,
@@ -267,6 +273,25 @@ export function disconnectStripeAccount(db: Db, tenantId: string, actor: Actor, 
     const [row] = await tx.update(paymentAccounts).set({ provider: 'manual', connectionMode: 'keys', stripeAccountId: null, status: 'disconnected', keyMode: null })
       .where(and(eq(paymentAccounts.tenantId, tenantId), eq(paymentAccounts.id, accountId))).returning();
     if (row) await audit(tx, tenantId, actor, { type: 'payment_account', id: row.id }, 'integrations.stripe_disconnected', { why });
+    return row ? stripPayment(row) : null;
+  });
+}
+
+// ---- Stripe with the owner's own keys, set up in one step (payment plan, plug and play) ---------------------------
+
+/** Store the signing secret of the webhook Rent Hatch created in the owner's Stripe account. */
+export function saveStripeWebhookSecret(db: Db, tenantId: string, accountId: string, secret: string) {
+  return withTenant(db, tenantId, (tx) =>
+    tx.update(paymentAccounts).set({ webhookSecretEnc: encryptSecret(secret) }).where(and(eq(paymentAccounts.tenantId, tenantId), eq(paymentAccounts.id, accountId))));
+}
+
+/** The owner removed Stripe (pasted keys): forget the keys and the webhook secret. The webhook address token stays, so a reconnect keeps the same address. */
+export function removeStripeKeys(db: Db, tenantId: string, actor: Actor, accountId: string) {
+  return withTenant(db, tenantId, async (tx) => {
+    const [row] = await tx.update(paymentAccounts)
+      .set({ provider: 'manual', publishableKey: null, secretEnc: null, webhookSecretEnc: null, keyMode: null, lastEventAt: null })
+      .where(and(eq(paymentAccounts.tenantId, tenantId), eq(paymentAccounts.id, accountId), eq(paymentAccounts.connectionMode, 'keys'))).returning();
+    if (row) await audit(tx, tenantId, actor, { type: 'payment_account', id: row.id }, 'integrations.stripe_keys_removed', {});
     return row ? stripPayment(row) : null;
   });
 }

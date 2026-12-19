@@ -6,7 +6,7 @@ import { randomUUID } from 'node:crypto';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { sql, eq } from 'drizzle-orm';
 import {
-  brandStepSchema, bookingDefaultsSchema, connectStepSchema, profileStepSchema, warehouseStepSchema, parsePreferences,
+  brandStepSchema, bookingDefaultsSchema, connectStepSchema, paymentAccountSchema, profileStepSchema, warehouseStepSchema, parsePreferences,
 } from '@rental/core';
 import '@rental/platform-db/env';
 import { createDb, withTenant } from '../client';
@@ -14,7 +14,7 @@ import { auditLog, locations, mailAccounts, memberships, tenants, users } from '
 import { createWorkspace, launchWorkspace, markOnboarding, OrgError, saveBrandStep, saveLogo, saveProfileStep, saveWarehouseStep, updatePreferences } from './organizations';
 import { acceptInvitation, activeImpersonation, createInvitation, createInvitations, findInvitation, getFile, getTenantBySlug, isSlugAvailable, listTeam, listUserTenants, resolveTenantMembership, updateMember } from '@rental/platform';
 import { createLocation, deleteLocation, getLocation, listLocations, updateLocation } from './locations';
-import { getIntegrations, getMailCredentials, saveConnectStep } from './integrations';
+import { getIntegrations, getMailCredentials, getPaymentCredentials, saveConnectedStripeAccount, saveConnectStep, savePaymentAccount } from './integrations';
 import { endImpersonation, listPlatformOrgs, platformCloseOrg, platformCreateOrg, platformRestoreOrg, platformSetStatus, platformUpdateOrg, purgeClosedWorkspaces, startImpersonation } from './platform';
 import { nextDocumentNumber } from './orders';
 
@@ -132,6 +132,22 @@ describe('secrets', () => {
     expect(view.orgPayments).toMatchObject({ provider: 'stripe', keyMode: 'test', hasSecret: true });
     expect((await getMailCredentials(db, tenantA.id, null))?.password).toBe('app-pass-123');
     expect(await getMailCredentials(db, tenantB.id, null)).toBeNull();
+  });
+
+  const actor = () => ({ type: 'user' as const, userId: alice.id });
+  it('Connect with Stripe: settings forms never half-unlink it, and "Stripe, no key" stores nothing', async () => {
+    const [loc] = await listLocations(db, tenantA.id);
+    // A location picking Stripe without keys must not create an empty account in front of the workspace's.
+    await savePaymentAccount(db, tenantA.id, actor(), loc!.id, paymentAccountSchema.parse({ provider: 'stripe' }));
+    expect((await getIntegrations(db, tenantA.id)).payments.filter((p) => p.locationId === loc!.id)).toHaveLength(0);
+
+    await saveConnectedStripeAccount(db, tenantA.id, actor(), { stripeAccountId: 'acct_test123', livemode: false, name: 'Fun A' });
+    // The onboarding step or Workspace › Payments saved around a linked account (even as "no card payments").
+    await savePaymentAccount(db, tenantA.id, actor(), null, paymentAccountSchema.parse({ provider: 'manual' }));
+    await savePaymentAccount(db, tenantA.id, actor(), null, paymentAccountSchema.parse({ provider: 'stripe' }));
+    const org = (await getIntegrations(db, tenantA.id)).orgPayments;
+    expect(org).toMatchObject({ provider: 'stripe', connectionMode: 'connect', stripeAccountId: 'acct_test123', keyMode: 'test' });
+    expect(await getPaymentCredentials(db, tenantA.id, loc!.id)).toMatchObject({ provider: 'stripe', mode: 'connect', stripeAccountId: 'acct_test123' });
   });
 });
 
