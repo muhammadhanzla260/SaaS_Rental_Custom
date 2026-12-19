@@ -150,11 +150,12 @@ export async function platformRestoreOrg(db: Db, adminId: string, tenantId: stri
 
 // --- support sessions (impersonation) -------------------------------------------
 
-export async function startImpersonation(db: Db, adminId: string, tenantId: string, sessionToken: string, reason: string) {
+/** Start a support session: 'view' is read-only, 'fix' works like a workspace Admin. */
+export async function startImpersonation(db: Db, adminId: string, tenantId: string, sessionToken: string, reason: string, mode: 'view' | 'fix' = 'view') {
   const r = reason.trim();
   if (r.length < 3) throw new OrgError('Say why you are opening this organization (at least 3 characters).', 'invalid');
   const [row] = await db.execute<{ id: string }>(
-    sql`select app_platform_start_impersonation(${adminId}, ${tenantId}::uuid, ${sha256Hex(sessionToken)}, ${r.slice(0, 500)}) as id`,
+    sql`select app_platform_start_support(${adminId}, ${tenantId}::uuid, ${sha256Hex(sessionToken)}, ${r.slice(0, 500)}, ${mode === 'fix' ? 'fix' : 'view'}) as id`,
   );
   return row!.id;
 }

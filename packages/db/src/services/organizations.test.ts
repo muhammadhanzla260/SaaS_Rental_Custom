@@ -324,4 +324,18 @@ describe('platform console', () => {
       'platform.org_suspended', 'platform.org_closed', 'platform.org_restored', 'platform.impersonation_started', 'platform.impersonation_ended',
     ]));
   });
+
+  it('a fix-mode support session is recorded with its mode, and view stays the default', async () => {
+    const token = `fix-${randomUUID()}`;
+    await startImpersonation(db, root.id, tenantB.id, token, 'Owner asked me to set up Stripe');
+    expect(await activeImpersonation(db, root.id, token, tenantB.id)).toMatchObject({ mode: 'view' });
+    await startImpersonation(db, root.id, tenantB.id, token, 'Owner asked me to set up Stripe', 'fix');
+    expect(await activeImpersonation(db, root.id, token, tenantB.id)).toMatchObject({ mode: 'fix', reason: 'Owner asked me to set up Stripe' });
+    // Only platform admins can open one, in either mode.
+    await expect(startImpersonation(db, alice.id, tenantB.id, token, 'help', 'fix')).rejects.toThrow();
+    await endImpersonation(db, root.id, token);
+    expect(await activeImpersonation(db, root.id, token, tenantB.id)).toBeNull();
+    const log = await withTenant(db, tenantB.id, (tx) => tx.select().from(auditLog).where(sql`${auditLog.action} = 'platform.fix_session_started'`));
+    expect(log.some((l) => (l.changes as { mode?: string } | null)?.mode === 'fix' && l.actorType === 'platform')).toBe(true);
+  });
 });

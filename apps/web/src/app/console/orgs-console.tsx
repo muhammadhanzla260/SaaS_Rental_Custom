@@ -283,7 +283,7 @@ export function OrgsConsole({ orgs, domain }: { orgs: ConsoleOrg[]; domain: stri
   const actions = (o: ConsoleOrg) => (
     <div className="flex items-center gap-1">
       {o.status !== 'closed' && (
-        <IconButton label={`Open ${o.name} (support, read-only)`} className="border-transparent bg-transparent" onClick={() => { setReason(''); setSupport(o); }}>
+        <IconButton label={`Open ${o.name} for support`} className="border-transparent bg-transparent" onClick={() => { setReason(''); setSupport(o); }}>
           <ExternalLink className="size-4" />
         </IconButton>
       )}
@@ -458,18 +458,18 @@ export function OrgsConsole({ orgs, domain }: { orgs: ConsoleOrg[]; domain: stri
         open={!!support}
         onClose={() => setSupport(null)}
         title={`Open ${support?.name ?? ''} for support`}
-        sub="You will see the workspace as a read-only viewer with a red banner. The session and its reason are written to the audit log."
+        sub="Read-only lets you look around. Open to fix lets you work as an Admin of this workspace, and your changes are real. Either way a red banner shows, and the session, its reason and every change are written to the client's activity log as Platform support."
         footer={
           <>
             <Button variant="secondary" onClick={() => setSupport(null)}>Cancel</Button>
             <Button
-              variant="danger"
+              variant="secondary"
               disabled={reason.trim().length < 3}
               pending={pending}
               onClick={() =>
                 support &&
                 start(async () => {
-                  const r = await startSupportSessionAction(support.slug, reason);
+                  const r = await startSupportSessionAction(support.slug, reason, 'view');
                   if (!r.ok) { toast(r.error, 'error'); return; }
                   router.push(r.data!.href);
                 })
@@ -477,10 +477,25 @@ export function OrgsConsole({ orgs, domain }: { orgs: ConsoleOrg[]; domain: stri
             >
               Open read-only
             </Button>
+            <Button
+              variant="danger"
+              disabled={reason.trim().length < 3}
+              pending={pending}
+              onClick={() =>
+                support &&
+                start(async () => {
+                  const r = await startSupportSessionAction(support.slug, reason, 'fix');
+                  if (!r.ok) { toast(r.error, 'error'); return; }
+                  router.push(r.data!.href);
+                })
+              }
+            >
+              Open to fix
+            </Button>
           </>
         }
       >
-        <Field label="Reason" htmlFor="sup-reason" hint="For example: owner asked for help with tax rates.">
+        <Field label="Reason" htmlFor="sup-reason" hint="For example: Mark asked me to set up his Stripe keys.">
           <Textarea id="sup-reason" value={reason} onChange={(e) => setReason(e.target.value)} rows={3} />
         </Field>
       </Modal>

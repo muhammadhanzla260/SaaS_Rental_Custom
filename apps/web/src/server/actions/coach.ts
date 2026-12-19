@@ -20,7 +20,7 @@ async function requireCoach(slug: string) {
   const ctx = await getTenantContext(slug);
   assertWritable(ctx);
   if (!can(ctx.role, 'coach.portal', ctx.membership?.permissions ?? [])) throw new ActionError('The coach portal is for coaches and crew.');
-  return { ...ctx, actor: { type: 'user' as const, userId: ctx.user.id, ip: await clientIp() } };
+  return { ...ctx, actor: { type: ctx.impersonation ? ('platform' as const) : ('user' as const), userId: ctx.user.id, ip: await clientIp() } };
 }
 
 const uuid = z.string().uuid();
