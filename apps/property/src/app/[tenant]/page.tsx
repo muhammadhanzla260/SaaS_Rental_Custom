@@ -20,6 +20,8 @@ export default async function OverviewPage({ params, searchParams }: { params: P
   const s = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
 
   const todo = [
+    { n: a.disputes, text: s(a.disputes, 'chargeback needs an answer', 'chargebacks need an answer'), href: `${base}/rent/online#problems`, cta: 'Answer it', urgent: true },
+    { n: a.paymentIssues, text: s(a.paymentIssues, 'payment needs someone to look', 'payments need someone to look'), href: `${base}/rent/online#problems`, cta: 'Look', urgent: true },
     { n: a.late, text: s(a.late, 'tenant is behind on rent', 'tenants are behind on rent'), href: `${base}/rent`, cta: 'See rent', urgent: true },
     { n: a.overdue, text: s(a.overdue, 'deposit refund is past its deadline', 'deposit refunds are past their deadline'), href: `${base}/move-out`, cta: 'Send refunds', urgent: true },
     { n: a.payouts, text: s(a.payouts, 'owner payout is waiting for a second approver', 'owner payouts are waiting for a second approver'), href: `${base}/payouts`, cta: 'Review' },

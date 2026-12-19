@@ -374,14 +374,16 @@ check(await jordan.page.waitForFunction(() => !document.body.innerText.includes(
 }
 await go(`/${SLUG}/owner-leads`);
 check(await waitText('Pat Investor') && await waitText('Website form'), 'website inquiry shows in the owner lead pipeline');
-await press('Consultation held');
-check(await waitText('Lead moved on'), 'lead moved to consultation');
-await press('Proposal sent');
-await fill('form', 'rentEstimate', '1750');
-await press('Mark proposal sent');
-check(await waitText('rent about $1,750.00'), 'proposal recorded with a rent estimate');
+await go(await jordan.page.evaluate(() => new URL([...document.querySelectorAll('[data-testid=lead] a')].find((a) => a.textContent.includes('Pat Investor')).href).pathname));
+await press('I met or called them');
+check(await waitText('Lead moved on'), 'lead moved to met');
+await jordan.page.evaluate(() => { document.querySelector('[data-testid=by-hand]').open = true; });
 await press('Agreement signed');
-check(await waitText('The owner is on file'), 'signed lead becomes an owner record');
+check(await waitText('This owner signed and is now a client'), 'signed lead becomes a client');
+await go(`/${SLUG}/owner-leads`);
+check(!(await text()).includes('Pat Investor'), 'a signed owner leaves the leads page');
+await go(`/${SLUG}/clients`);
+check(await waitText('Pat Investor'), 'a signed owner is on the clients page');
 
 // Deposit check, the operating dashboard and the compliance calendar.
 await go(`/${SLUG}/rent/deposits`);
@@ -389,7 +391,8 @@ check(await waitText('No payment is past its deposit deadline') && (await jordan
 await go(`/${SLUG}/dashboard`);
 await jordan.page.waitForSelector('[data-testid=m-contribution]', { timeout: 20000 }).catch(() => {});
 check((await jordan.page.$$('[data-testid^=m-]')).length === 9, 'operating dashboard shows the nine plan metrics');
-check(/^1\b/.test(await jordan.page.$eval('[data-testid=m-homes] p:nth-child(2)', (e) => e.textContent.trim())), 'dashboard counts the home under management');
+// Two: the home set up earlier, and the one signing Pat Investor's lead created by itself.
+check(/^2\b/.test(await jordan.page.$eval('[data-testid=m-homes] p:nth-child(2)', (e) => e.textContent.trim())), 'dashboard counts both homes under management');
 await go(`/${SLUG}/compliance`);
 check(await waitText('Weekly review') && await waitText('Monthly review') && await waitText('Quarterly review'), 'compliance calendar makes the weekly, monthly and quarterly reviews');
 await jordan.page.evaluate(() => [...document.querySelectorAll('[data-testid=review]')].find((d) => d.innerText.includes('Weekly review')).querySelector('button').click());
@@ -434,12 +437,23 @@ await go(`/${SLUG}/rent/online`);
 check(/Terry/.test(await jordan.page.$eval('[data-testid=autopay]', (e) => e.innerText)), 'staff see the autopay and what was agreed');
 await jordan.shot('9b-online');
 await tp.goto(`${BASE}/tenant/${SLUG}`, { waitUntil: 'networkidle2' });
-await tpress('Report a repair');
+// The tenant's "Report a problem" page: a photo is required, and so is the urgent yes/no.
+await tp.click('[data-testid=report-problem]');
+await tp.waitForSelector('[data-testid=repair-form]', { timeout: 60000 });
 await tfill('[data-testid=repair-form] [name=title]', 'Garage door stuck');
+await tpress('Send');
+check(await has('Take a photo of the problem first'), 'a repair cannot be sent without a photo');
+const photoPath = `${tmpdir()}/e2e-repair-${Date.now()}.png`;
+writeFileSync(photoPath, Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==', 'base64'));
+await (await tp.$('[data-testid=repair-form] input[name=library]')).uploadFile(photoPath);
+await tp.waitForSelector('[data-testid=photo-previews] img', { timeout: 20000 });
+await tpress('Send');
+check(await has('Tell us if it is urgent'), 'a repair cannot be sent without saying if it is urgent');
+await tp.evaluate(() => [...document.querySelectorAll('[data-testid=repair-form] label')].find((l) => l.innerText.includes('it can wait')).click());
 await tp.click('[data-testid=repair-form] [name=enter]');
 await tpress('Send');
-check(await has('Sent as WO-'), 'tenant reports a repair from the portal');
-check(await has('Garage door stuck'), 'tenant sees the repair and its status');
+check(await tp.waitForSelector('[data-testid=repair-sent]', { timeout: 60000 }).then(() => true, () => false), 'tenant reports a repair with a photo from the portal');
+check(await has('Garage door stuck') && await has('WO-'), 'tenant sees the repair, its number and its status');
 await go(`/${SLUG}/maintenance`);
 check(await waitText('Garage door stuck'), 'the office sees the tenant repair');
 
@@ -491,6 +505,9 @@ if (!saved) console.log('vendor edit said:', await jordan.page.evaluate(() => [.
 check(saved && await waitText('Insured') && await waitText('W-9 on file'), 'vendor insurance and W-9 recorded');
 await go(`/${SLUG}/maintenance`);
 await press('New work order');
+// Pick Elm House by name: signing Pat Investor's lead added a second home, which may be listed first.
+const elmId = await jordan.page.$eval('[data-testid=new-work-order] [name="propertyId"]', (s) => [...s.options].find((o) => o.textContent.includes('Elm House'))?.value);
+await fill('[data-testid=new-work-order]', 'propertyId', elmId);
 await fill('[data-testid=new-work-order]', 'title', 'Kitchen sink leaking');
 await fill('[data-testid=new-work-order]', 'category', 'plumbing');
 await fill('[data-testid=new-work-order]', 'estimate', '250');
@@ -523,6 +540,8 @@ check(await vHas('Estimate sent'), 'vendor sends an estimate');
 await vp.$eval('[data-testid=vendor-schedule] [name=scheduledOn]', (el, v) => { const set = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set; set.call(el, v); el.dispatchEvent(new Event('input', { bubbles: true })); }, new Date(Date.now() + 2 * 86_400_000).toISOString().slice(0, 10));
 await vClick('Save date');
 check(await vHas('Date saved'), 'vendor sets the date');
+// A vendor must send a photo of the finished work with "Mark job done".
+await (await vp.$('[data-testid=vendor-complete] input[type=file]')).uploadFile(photoPath);
 await vClick('Mark job done');
 check(await vHas('Marked done'), 'vendor marks the job done');
 await vp.type('[data-testid=vendor-invoice] [name=amount]', '240');
@@ -639,9 +658,11 @@ for (const [k, v] of Object.entries({ firstName: 'Pat', lastName: 'Rivera', emai
 }
 await ap.$$eval('[data-testid=apply-form] input[type=checkbox]', (els) => els.forEach((e) => { if (!e.checked) e.click(); }));
 if (SHOTS) await ap.screenshot({ path: `${SHOTS}/14-apply.png`, fullPage: true });
-await aClick('Send application');
+// Online payments are on (test processor), so the fee is paid on the spot: the application is saved and the
+// applicant lands on their status page with the pay box. Staff then use the manual backup ("Mark paid").
+await aClick('Continue to payment');
 const reached = await ap.waitForFunction(() => location.pathname.startsWith('/apply/status/'), { timeout: 30000 }).then(() => true, () => false);
-check(reached && await aHas('Your application is in') && await aHas('not paid yet'), 'applicant lands on their private status page');
+check(reached && await aHas('not paid yet') && !!(await ap.$('[data-testid=fee-pay]')), 'applicant lands on their private status page with the fee to pay');
 const statusUrl = ap.url();
 await go(`/${SLUG}/leasing`);
 await jordan.page.evaluate(() => [...document.querySelectorAll('[data-testid=application-row] a')].find((a) => a.textContent.includes('Pat Rivera')).click());

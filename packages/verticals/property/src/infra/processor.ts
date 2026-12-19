@@ -15,14 +15,35 @@ export const processorEventSchema = z.object({
   /** failed: refused before any money moved (a declined card, a debit that never started): no receipt, no fee. */
   type: z.enum(['payment.pending', 'payment.settled', 'payment.returned', 'payment.failed']),
   ref: z.string().min(1).max(100),
-  leaseId: z.uuid(),
+  /** Rent names its lease; an owner's payment names the request it answers, an application fee its application. Exactly one of them. */
+  leaseId: z.uuid().optional(),
+  contributionId: z.uuid().optional(),
+  applicationId: z.uuid().optional(),
   amountMinor: z.number().int().positive().max(Number.MAX_SAFE_INTEGER),
   currency: z.literal('USD'),
   returnCode: z.string().max(20).optional(),
   /** How the tenant paid. Older and test events carry none: that means a bank transfer. */
   method: z.enum(['ach', 'card']).default('ach'),
-});
+  /** The processor holds another amount than we asked for: never recorded as paid, a person looks. */
+  mismatch: z.string().max(200).optional(),
+}).refine((e) => [e.leaseId, e.contributionId, e.applicationId].filter(Boolean).length === 1, 'Name the lease, the owner request or the application');
 export type ProcessorEvent = z.input<typeof processorEventSchema>;
+
+/** Money going back: a refund, or a chargeback (the payer asked their bank to take it back). */
+export const takebackEventSchema = z.object({
+  takeback: z.enum(['refund', 'dispute']),
+  /** The processor's id for the refund or chargeback, and for the payment it belongs to. */
+  ref: z.string().min(1).max(120),
+  intent: z.string().min(1).max(120),
+  amountMinor: z.number().int().positive().max(Number.MAX_SAFE_INTEGER),
+  /** warning: the bank only asks, nothing is taken yet. */
+  status: z.enum(['pending', 'done', 'failed', 'warning', 'open', 'won', 'lost']),
+  reason: z.string().max(500).optional(),
+  dueBy: z.iso.datetime().optional(),
+  /** Our own id, when we asked for the refund. */
+  refundId: z.uuid().optional(),
+});
+export type TakebackEvent = z.infer<typeof takebackEventSchema>;
 
 export interface RentProcessor {
   readonly id: string;
@@ -30,11 +51,11 @@ export interface RentProcessor {
    * Verify the signature and read the event. Throws when it cannot be trusted. Returns null for an
    * event that is not about rent (a processor sends many kinds); the caller acknowledges and ignores it.
    */
-  readWebhook(body: string, signature: string): ProcessorEvent | null | Promise<ProcessorEvent | null>;
+  readWebhook(body: string, signature: string): ProcessorEvent | TakebackEvent | null | Promise<ProcessorEvent | TakebackEvent | null>;
 }
 
 /** Signs with a shared secret, like real processors do. For tests and local runs only. */
-export function testProcessor(secret: string): Omit<RentProcessor, 'readWebhook'> & { sign(body: string): string; readWebhook(body: string, signature: string): ProcessorEvent } {
+export function testProcessor(secret: string): Omit<RentProcessor, 'readWebhook'> & { sign(body: string): string; readWebhook(body: string, signature: string): ProcessorEvent | TakebackEvent } {
   if (secret.length < 16) throw new Error('The test processor needs a secret of at least 16 characters');
   const sign = (body: string) => createHmac('sha256', secret).update(body).digest('hex');
   return {
@@ -44,7 +65,8 @@ export function testProcessor(secret: string): Omit<RentProcessor, 'readWebhook'
       const want = Buffer.from(sign(body));
       const got = Buffer.from(signature);
       if (got.length !== want.length || !timingSafeEqual(got, want)) throw new OrgError('Bad signature.', 'forbidden');
-      return processorEventSchema.parse(JSON.parse(body));
+      const e = JSON.parse(body) as object;
+      return 'takeback' in e ? takebackEventSchema.parse(e) : processorEventSchema.parse(e);
     },
   };
 }
@@ -54,12 +76,16 @@ const system: Actor = { type: 'system' };
 /** Apply a verified event: payments are detected and posted without anyone typing them. */
 export async function handleProcessorEvent(db: Db, tenantId: string, gateway: string, event: ProcessorEvent) {
   const parsed = processorEventSchema.parse(event);
-  let e = parsed;
+  if (!parsed.leaseId) throw new OrgError('Not a rent payment.', 'invalid');
+  let e = { ...parsed, leaseId: parsed.leaseId };
   if (parsed.type === 'payment.failed') {
     // QA F-61: a refusal is a bounce only when the money was already reported on its way (a receipt exists).
-    const [had] = await run(db, tenantId, (tx) => tx.execute<{ id: string }>(sql`select id from property.receipts where idempotency_key = ${`${gateway}:${parsed.ref}`}`));
+    const [had] = await run(db, tenantId, (tx) => tx.execute<{ id: string; status: string }>(sql`select id, status from property.receipts where idempotency_key = ${`${gateway}:${parsed.ref}`}`));
     if (!had) return { receiptId: null as string | null, status: 'failed', reason: parsed.returnCode ?? 'declined' };
-    e = { ...parsed, type: 'payment.returned' };
+    // QA JG-01: once the money settled, a "failed" is late or out-of-order news (Stripe can deliver events in
+    // any order), not a bounce; only a bank return ("payment.returned") takes settled money back.
+    if (had.status !== 'pending') return { receiptId: had.id as string | null, status: had.status, reason: undefined as string | undefined };
+    e = { ...e, type: 'payment.returned' };
   }
   const record = (tx: Tx) => recordReceiptTx(tx, tenantId, system, {
     leaseId: e.leaseId, amountMinor: e.amountMinor, method: e.method,

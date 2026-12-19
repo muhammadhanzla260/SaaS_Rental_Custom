@@ -198,6 +198,37 @@ importers:
         specifier: 5.9.3
         version: 5.9.3
 
+  apps/property-worker:
+    dependencies:
+      '@rental/messaging':
+        specifier: workspace:*
+        version: link:../../packages/messaging
+      '@rental/platform':
+        specifier: workspace:*
+        version: link:../../packages/platform
+      '@rental/platform-db':
+        specifier: workspace:*
+        version: link:../../packages/platform-db
+      '@rental/property':
+        specifier: workspace:*
+        version: link:../../packages/verticals/property
+      drizzle-orm:
+        specifier: 0.45.4
+        version: 0.45.4(@types/pg@8.23.1)(kysely@0.29.7)(pg@8.23.1)(postgres@3.4.9)
+      graphile-worker:
+        specifier: 0.18.0
+        version: 0.18.0(supports-color@7.2.0)(typescript@5.9.3)
+      tsx:
+        specifier: 4.23.15
+        version: 4.23.15
+    devDependencies:
+      '@types/node':
+        specifier: 24.19.2
+        version: 24.19.2
+      typescript:
+        specifier: 5.9.3
+        version: 5.9.3
+
   apps/site:
     dependencies:
       '@astrojs/react':
@@ -227,7 +258,7 @@ importers:
         version: 19.3.0
       '@types/react-dom':
         specifier: 19.3.0
-        version: 19.3.0
+        version: 19.3.0(@types/react@19.3.0)
       typescript:
         specifier: 5.9.3
         version: 5.9.3

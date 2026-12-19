@@ -21,7 +21,7 @@ export default async function ApplyPage({ params }: { params: Promise<{ slug: st
     <main id="main" className="mx-auto flex w-full max-w-[680px] flex-col gap-4 px-4 py-8">
       <p className="text-sm"><Link href={`/rentals/${slug}/${l.slug}`} className="text-accent-text hover:underline">← Back to the home</Link></p>
       <PageTitle title={`Apply for ${l.headline}`} sub={`${usd(Number(l.rent))} a month · ${found.business}`} />
-      <ActionForm action={applyAction.bind(null, slug, l.slug)} submit="Send application" testId="apply-form" className="stack flex flex-col gap-4 [&>button]:self-start">
+      <ActionForm action={applyAction.bind(null, slug, l.slug)} submit={found.feeOnline ? 'Continue to payment' : 'Send application'} size="lg" testId="apply-form" className="stack flex flex-col gap-4 [&>button]:self-start">
         <Card className="flex flex-col gap-3 p-5">
           <CardHeader title="About you" />
           <div className="grid gap-3 sm:grid-cols-2">
@@ -49,21 +49,28 @@ export default async function ApplyPage({ params }: { params: Promise<{ slug: st
           <CardHeader title="Please read and tick each one" />
           {found.disclosures.map((d) => (
             <label key={d.id} className="flex items-start gap-3 rounded-lg border border-subtle p-3 text-sm">
-              <input type="checkbox" name="ack" value={`${d.id}:${d.version}`} required className="mt-1" />
+              <input type="checkbox" name="ack" value={`${d.id}:${d.version}`} required className="mt-0.5 size-5 shrink-0" />
               <span><span className="font-semibold">{d.title}</span><span className="mt-1 block whitespace-pre-line text-fg-2">{d.body}</span></span>
             </label>
           ))}
           {found.screening && (
             <label className="flex items-start gap-3 rounded-lg border border-subtle p-3 text-sm">
-              <input type="checkbox" name="screeningConsent" required className="mt-1" />
+              <input type="checkbox" name="screeningConsent" required className="mt-0.5 size-5 shrink-0" />
               <span><span className="font-semibold">Screening consent</span><span className="mt-1 block text-fg-2">{SCREENING_CONSENT}</span></span>
             </label>
           )}
           <p className="text-xs text-fg-3">
-            {fee > 0 ? `The application fee is ${usd(fee)}. We will tell you how to pay it. ` : ''}
+            {fee > 0 && !found.feeOnline ? `The application fee is ${usd(fee)}. We will tell you how to pay it. ` : ''}
             We keep a record of what you ticked, when, and from which internet address.
           </p>
         </Card>
+
+        {found.feeOnline && (
+          <Card className="flex flex-col gap-3 p-5" data-testid="apply-fee">
+            <CardHeader title={`Application fee: ${usd(fee)}`} sub={`You pay it on the next page, ${found.feeByCard ? 'by card or bank' : 'from your bank account'}.`} />
+            <p className="text-sm text-fg-2">We start reviewing your application as soon as the fee is paid. Your answers are saved, and we email you a link, so you can come back if the page closes.</p>
+          </Card>
+        )}
       </ActionForm>
       <p className="text-xs text-fg-3">We do business in accordance with the Fair Housing Act.</p>
     </main>

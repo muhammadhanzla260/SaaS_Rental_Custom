@@ -93,7 +93,7 @@ export function listLeases(db: Db, tenantId: string, opts: PageOpts = {}): Promi
         coalesce((select sum(amount_minor) from property.charges x where x.tenant_id = l.tenant_id and x.lease_id = l.id), 0)::text as billed,
         coalesce((select sum(a.amount_minor) from property.allocations a join property.charges x on x.id = a.charge_id and x.tenant_id = a.tenant_id
                   where x.tenant_id = l.tenant_id and x.lease_id = l.id and a.reversed_at is null), 0)::text as applied,
-        coalesce((select sum(amount_minor) from property.receipts y where y.tenant_id = l.tenant_id and y.lease_id = l.id and y.status <> 'returned'), 0)::text as received
+        coalesce((select sum(amount_minor - refunded_minor) from property.receipts y where y.tenant_id = l.tenant_id and y.lease_id = l.id and y.status <> 'returned'), 0)::text as received
       from property.leases l join property.properties p on p.id = l.property_id and p.tenant_id = l.tenant_id
       join public.customers c on c.id = l.tenant_party_id and c.tenant_id = l.tenant_id
       where ${where} order by l.number limit ${p.size} offset ${p.offset}`);
@@ -112,7 +112,7 @@ export function leaseChoices(db: Db, tenantId: string): Promise<LeaseChoice[]> {
     where l.status = 'active' order by c.display_name, p.name limit 5000`));
 }
 
-export type ReceiptRow = { id: string; lease: string; tenant: string; method: string; source: string; amount: string; status: 'pending' | 'cleared' | 'returned'; receivedAt: string };
+export type ReceiptRow = { id: string; lease: string; tenant: string; method: string; source: string; amount: string; refunded: string; returnCode: string | null; status: 'pending' | 'cleared' | 'returned'; receivedAt: string };
 
 /** Payments received, newest first, a page at a time; searchable by tenant or lease number, or by status. */
 export function listReceipts(db: Db, tenantId: string, opts: PageOpts & { status?: string } = {}): Promise<Paged<ReceiptRow>> {
@@ -124,7 +124,7 @@ export function listReceipts(db: Db, tenantId: string, opts: PageOpts & { status
       join property.leases l on l.id = r.lease_id and l.tenant_id = r.tenant_id
       join public.customers c on c.id = l.tenant_party_id and c.tenant_id = l.tenant_id where ${where}`);
     const r = await rows<ReceiptRow>(tx, sql`
-      select r.id, l.number as lease, c.display_name as tenant, r.method, r.source, r.amount_minor::text as amount, r.status,
+      select r.id, l.number as lease, c.display_name as tenant, r.method, r.source, r.amount_minor::text as amount, r.refunded_minor::text as refunded, r.return_code as "returnCode", r.status,
         to_char(r.received_at, 'YYYY-MM-DD') as "receivedAt"
       from property.receipts r join property.leases l on l.id = r.lease_id and l.tenant_id = r.tenant_id
       join public.customers c on c.id = l.tenant_party_id and c.tenant_id = l.tenant_id
@@ -146,13 +146,13 @@ export function listOwners(db: Db, tenantId: string) {
     where r.role = 'owner' and r.until is null order by c.display_name limit 500`));
 }
 
-export type BatchRow = { id: string; status: string; total: string; count: number; preparedBy: string; preparedByName: string; preparedAt: string; lines: { owner: string; property: string; amount: number; method: string }[] };
+export type BatchRow = { id: string; status: string; total: string; count: number; preparedBy: string; preparedByName: string; preparedAt: string; lines: { id: string; owner: string; property: string; amount: number; method: string; back: boolean }[] };
 
 export function listPayoutBatches(db: Db, tenantId: string) {
   return run(db, tenantId, (tx) => rows<BatchRow>(tx, sql`
     select b.id, b.status, b.total_minor::text as total, b.item_count as count, b.prepared_by as "preparedBy",
       coalesce(u.name, 'someone') as "preparedByName", to_char(b.prepared_at, 'YYYY-MM-DD HH24:MI') as "preparedAt",
-      coalesce((select json_agg(json_build_object('owner', c.display_name, 'property', p.name, 'amount', i.amount_minor, 'method', i.method) order by c.display_name)
+      coalesce((select json_agg(json_build_object('id', i.id, 'owner', c.display_name, 'property', p.name, 'amount', i.amount_minor, 'method', i.method, 'back', exists (select 1 from property.money_out_returns m where m.kind = 'payout' and m.item_id = i.id)) order by c.display_name)
         from property.payout_items i join public.customers c on c.id = i.owner_party_id and c.tenant_id = i.tenant_id
         join property.properties p on p.id = i.property_id and p.tenant_id = i.tenant_id where i.batch_id = b.id), '[]') as lines
     from property.payout_batches b left join public.users u on u.id = b.prepared_by
@@ -186,7 +186,7 @@ export function setupProgress(db: Db, tenantId: string): Promise<Progress> {
   });
 }
 
-export type Attention = Record<'late' | 'clearing' | 'payouts' | 'months' | 'deposits' | 'overdue' | 'accounts' | 'renewals' | 'ownerFees' | 'insurance' | 'approvals' | 'emergencies' | 'vendorBills' | 'contributions' | 'depositsOverdue' | 'reviewsOverdue', number>;
+export type Attention = Record<'late' | 'clearing' | 'payouts' | 'months' | 'deposits' | 'overdue' | 'accounts' | 'renewals' | 'ownerFees' | 'insurance' | 'approvals' | 'emergencies' | 'vendorBills' | 'contributions' | 'depositsOverdue' | 'reviewsOverdue' | 'disputes' | 'paymentIssues', number>;
 
 /** What is waiting on someone, for the Overview. */
 export function attention(db: Db, tenantId: string): Promise<Attention> {
@@ -196,6 +196,8 @@ export function attention(db: Db, tenantId: string): Promise<Attention> {
       (select count(distinct c.lease_id) from property.charges c join property.leases l on l.id = c.lease_id and l.tenant_id = c.tenant_id and l.status = 'active'
         where c.due_on < current_date and c.amount_minor > coalesce((select sum(x.amount_minor) from property.allocations x where x.charge_id = c.id and x.reversed_at is null), 0))::int as late,
       (select count(id) from property.receipts where status = 'pending')::int as clearing,
+      (select count(id) from property.payment_takebacks where kind = 'dispute' and status in ('warning', 'open'))::int as disputes,
+      (select count(id) from property.payment_issues where status = 'open')::int as "paymentIssues",
       (select count(id) from property.payout_batches where status = 'prepared')::int as payouts,
       (select count(id) from platform.reconciliations where status = 'prepared')::int as months,
       (select count(id) from property.deposit_dispositions where sent_at is null)::int as deposits,

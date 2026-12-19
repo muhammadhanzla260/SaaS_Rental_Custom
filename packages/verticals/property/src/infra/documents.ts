@@ -13,14 +13,14 @@ import { settingTx } from './config';
 import { asPortal, type PortalKind } from './portal';
 import { run } from './run';
 
-export const DOCUMENT_SUBJECTS = ['property', 'lease', 'owner', 'tenant', 'vendor', 'work_order'] as const;
+export const DOCUMENT_SUBJECTS = ['property', 'lease', 'owner', 'tenant', 'vendor', 'work_order', 'owner_lead'] as const;
 export const DOCUMENT_KINDS = ['lease', 'agreement', 'inspection', 'photo', 'invoice', 'receipt', 'w9', 'insurance', 'license', 'notice', 'id', 'other'] as const;
 export type DocumentSubject = (typeof DOCUMENT_SUBJECTS)[number];
 export type DocumentKind = (typeof DOCUMENT_KINDS)[number];
 
 export const DOCUMENT_KIND_LABELS: Record<DocumentKind, string> = {
   lease: 'Lease', agreement: 'Agreement', inspection: 'Inspection', photo: 'Photo', invoice: 'Invoice', receipt: 'Receipt',
-  w9: 'W-9', insurance: 'Insurance', license: 'Licence', notice: 'Notice', id: 'ID', other: 'Other',
+  w9: 'W-9', insurance: 'Insurance', license: 'License', notice: 'Notice', id: 'ID', other: 'Other',
 };
 
 /** What may be uploaded. SVG and HTML are not: they can carry scripts. */
@@ -48,6 +48,8 @@ const uploadSchema = z.object({
   title: z.string().trim().max(200).optional(),
   shareOwner: z.boolean().default(false),
   shareTenant: z.boolean().default(false),
+  /** A photo of the finished repair. */
+  proof: z.boolean().default(false),
 });
 
 /** The property a subject belongs to (if any), checking the subject exists. */
@@ -58,6 +60,7 @@ async function subjectPropertyTx(tx: Tx, type: DocumentSubject, id: string): Pro
   else if (type === 'lease') row = await found(sql`select property_id as p from property.leases where id = ${id}`);
   else if (type === 'vendor') row = await found(sql`select null::uuid as p from property.vendors where party_id = ${id}`);
   else if (type === 'work_order') row = await found(sql`select property_id as p from property.work_orders where id = ${id}`);
+  else if (type === 'owner_lead') row = await found(sql`select null::uuid as p from property.owner_leads where id = ${id}`);
   else row = await found(sql`select null::uuid as p from platform.party_roles where party_id = ${id} and role = ${type}`);
   if (!row) throw new OrgError('Not found.', 'not_found');
   return row.p;
@@ -66,8 +69,9 @@ async function subjectPropertyTx(tx: Tx, type: DocumentSubject, id: string): Pro
 /** Upload a document and attach it. Returns the document id. */
 export async function uploadDocumentTx(tx: Tx, tenantId: string, actor: Actor, input: z.input<typeof uploadSchema>, file: UploadedFile) {
   const d = uploadSchema.parse(input);
-  // A team member, a vendor through their job link (vendor:<id>), or a tenant reporting a repair (tenant:<id>).
-  if (!actor.userId || (actor.type !== 'user' && !/^(vendor|tenant):/.test(actor.userId))) throw new OrgError('A team member must do this.', 'forbidden');
+  // A team member, a vendor through their job link (vendor:<id>), a tenant reporting a repair
+  // (tenant:<id>), an owner in their portal (owner:<id>), or the public inquiry form (lead:<id>).
+  if (!actor.userId || (actor.type !== 'user' && !/^(vendor|tenant|owner|lead):/.test(actor.userId))) throw new OrgError('A team member must do this.', 'forbidden');
   const maxMb = await settingTx(tx, P.documentMaxMb);
   if (!file.bytes.length) throw new OrgError('The file is empty.', 'invalid');
   if (file.bytes.length > maxMb * 1024 * 1024) throw new OrgError(`The file is larger than ${maxMb} MB.`, 'invalid');
@@ -76,6 +80,7 @@ export async function uploadDocumentTx(tx: Tx, tenantId: string, actor: Actor, i
   if (!check(file.bytes)) throw new OrgError('The file does not look like what its name says. Save it again and retry.', 'invalid');
   // Vendors never see owner or tenant documents; papers about a vendor are for the office.
   if (d.subjectType === 'vendor' && (d.shareOwner || d.shareTenant)) throw new OrgError('Vendor papers are for your team only.', 'invalid');
+  if (d.subjectType === 'owner_lead' && (d.shareOwner || d.shareTenant)) throw new OrgError('Files from an owner inquiry are for your team only.', 'invalid');
   if (d.subjectType === 'owner' && d.shareTenant) throw new OrgError('A tenant cannot see an owner\'s papers.', 'invalid');
   if (d.subjectType === 'work_order' && d.shareTenant) throw new OrgError('Share repair papers with the owner only.', 'invalid');
   if (d.subjectType === 'tenant' && d.shareOwner) throw new OrgError('Share a tenant\'s papers through their lease instead.', 'invalid');
@@ -83,8 +88,8 @@ export async function uploadDocumentTx(tx: Tx, tenantId: string, actor: Actor, i
   const fileId = await storeFile(tx, tenantId, actor.type === 'user' ? actor.userId : null, file, 'property_document', false);
   const title = d.title || file.filename.replace(/\.[^.]+$/, '').slice(0, 200) || DOCUMENT_KIND_LABELS[d.kind];
   const [row] = await tx.execute<{ id: string }>(sql`insert into property.documents
-      (tenant_id, file_id, subject_type, subject_id, property_id, kind, title, share_owner, share_tenant, created_by)
-    values (${tenantId}, ${fileId}, ${d.subjectType}, ${d.subjectId}, ${propertyId}, ${d.kind}, ${title}, ${d.shareOwner}, ${d.shareTenant}, ${who(actor)}) returning id`);
+      (tenant_id, file_id, subject_type, subject_id, property_id, kind, title, share_owner, share_tenant, proof, created_by)
+    values (${tenantId}, ${fileId}, ${d.subjectType}, ${d.subjectId}, ${propertyId}, ${d.kind}, ${title}, ${d.shareOwner}, ${d.shareTenant}, ${d.proof}, ${who(actor)}) returning id`);
   await audit(tx, tenantId, actor, { type: 'property_document', id: row!.id }, 'document.uploaded', { subject: d.subjectType, subjectId: d.subjectId, kind: d.kind, title });
   return row!.id;
 }
@@ -102,7 +107,7 @@ export function updateDocument(db: Db, tenantId: string, actor: Actor, id: strin
     const [cur] = await tx.execute<{ subject_type: DocumentSubject }>(sql`select subject_type from property.documents where id = ${id} and removed_at is null`);
     if (!cur) throw new OrgError('Document not found.', 'not_found');
     await holdCheckTx(tx, id, 'changed');
-    if ((cur.subject_type === 'vendor' && (d.shareOwner || d.shareTenant)) || (cur.subject_type === 'owner' && d.shareTenant) || (cur.subject_type === 'tenant' && d.shareOwner)) {
+    if (((cur.subject_type === 'vendor' || cur.subject_type === 'owner_lead') && (d.shareOwner || d.shareTenant)) || (cur.subject_type === 'owner' && d.shareTenant) || (cur.subject_type === 'tenant' && d.shareOwner)) {
       throw new OrgError('That person cannot be shown this document.', 'invalid');
     }
     await tx.execute(sql`update property.documents set title = ${d.title}, kind = ${d.kind}, share_owner = ${d.shareOwner}, share_tenant = ${d.shareTenant} where id = ${id}`);
@@ -140,16 +145,18 @@ export function removeDocument(db: Db, tenantId: string, actor: Actor, id: strin
 
 export type DocumentRow = {
   id: string; fileId: string; subjectType: DocumentSubject; subjectId: string; subject: string; propertyId: string | null; property: string | null;
-  kind: DocumentKind; title: string; shareOwner: boolean; shareTenant: boolean; filename: string; mime: string; size: number; at: string; by: string;
+  kind: DocumentKind; title: string; shareOwner: boolean; shareTenant: boolean; proof: boolean; filename: string; mime: string; size: number; at: string; by: string;
 };
 
 const DOC_SELECT = sql`
   select d.id, d.file_id as "fileId", d.subject_type as "subjectType", d.subject_id as "subjectId", d.property_id as "propertyId", p.name as property,
     coalesce(case d.subject_type when 'property' then p.name when 'lease' then (select 'Lease ' || l.number from property.leases l where l.id = d.subject_id)
-      when 'work_order' then (select w.number || ' ' || w.title from property.work_orders w where w.id = d.subject_id) end,
+      when 'work_order' then (select w.number || ' ' || w.title from property.work_orders w where w.id = d.subject_id)
+      when 'owner_lead' then (select 'Owner lead: ' || o.name from property.owner_leads o where o.id = d.subject_id) end,
       (select c.display_name from public.customers c where c.id = d.subject_id), '-') as subject,
-    d.kind, d.title, d.share_owner as "shareOwner", d.share_tenant as "shareTenant", f.filename, f.mime, f.size_bytes as size,
-    d.created_at::text as at, coalesce(u.name, d.created_by) as by
+    d.kind, d.title, d.share_owner as "shareOwner", d.share_tenant as "shareTenant", d.proof, f.filename, f.mime, f.size_bytes as size,
+    d.created_at::text as at,
+    coalesce(u.name, case split_part(d.created_by, ':', 1) when 'owner' then 'The owner' when 'lead' then 'Inquiry form' when 'tenant' then 'The tenant' when 'vendor' then 'The vendor' end, d.created_by) as by
   from property.documents d
   join public.files f on f.id = d.file_id and f.tenant_id = d.tenant_id
   left join property.properties p on p.id = d.property_id and p.tenant_id = d.tenant_id

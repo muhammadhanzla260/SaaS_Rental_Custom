@@ -1,6 +1,7 @@
 import { DEDUCTION_CATEGORIES, DEDUCTION_LABELS, leaseChoices, leaseDocumentChoices, listMoveOuts } from '@rental/property/server';
 import Link from 'next/link';
 import { Card, EmptyState, Notice, PageTitle, Pill } from '@rental/ui';
+import { CameBack } from '../came-back';
 import { approveDepositAction, moveOutAction, refundSentAction } from '@/server/actions/property';
 import { keysPossessionAction, prepareDeductionsAction } from '@/server/actions/operations';
 import { db } from '@/server/db';
@@ -16,6 +17,8 @@ export default async function MoveOutPage({ params }: { params: Promise<{ tenant
   const ctx = await pageContext(slug, 'property.view');
   const [leases, moves] = await Promise.all([leaseChoices(db, ctx.tenant.id), listMoveOuts(db, ctx.tenant.id)]);
   const money = ctx.can('property.money');
+  // Refunds, undo, bounced and came-back are for admins only (the owner's rule, 19 Dec 2026).
+  const approve = ctx.can('property.approve');
   const manage = ctx.can('property.manage');
   const docsByLease = await leaseDocumentChoices(db, ctx.tenant.id, moves.filter((m) => m.status !== 'approved').map((m) => m.leaseId));
   const sel = 'h-9 rounded-md border border-line bg-surface px-2 text-sm';
@@ -94,7 +97,9 @@ export default async function MoveOutPage({ params }: { params: Promise<{ tenant
                   <ActionForm action={approveDepositAction.bind(null, slug)} submit="Approve" hidden={{ id: m.id }} confirm="Approve this itemisation? It cannot be changed afterwards." />
                 )}
                 {m.status === 'prepared' && m.preparedBy === ctx.user.id && <p className="self-center text-xs text-fg-2">A second person approves.</p>}
-                {m.status === 'approved' && !m.sent && money && <ActionForm action={refundSentAction.bind(null, slug)} submit="Mark refund sent" variant="secondary" hidden={{ id: m.id }} />}
+                {m.cameBack && <p className="w-full text-sm font-semibold text-danger">The refund came back ({m.cameBack}). Check the address, then {m.cameBackBy === ctx.user.id ? 'someone else sends it again' : 'send it again'}.</p>}
+                {m.status === 'approved' && m.sent && Number(m.refund) > 0 && approve && <CameBack slug={slug} kind="deposit" id={m.id} to={m.tenant} amount={usd(m.refund)} />}
+                {m.status === 'approved' && !m.sent && money && m.cameBackBy !== ctx.user.id && <ActionForm action={refundSentAction.bind(null, slug)} submit={m.cameBack ? 'Mark refund sent again' : 'Mark refund sent'} variant="secondary" hidden={{ id: m.id }} />}
               </div>
             </Card>
           ))}

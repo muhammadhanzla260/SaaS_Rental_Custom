@@ -6,10 +6,10 @@ import { z } from 'zod';
 import type { PropertyPermission as Permission } from '@rental/property';
 import { type ActionResult, format, money, parseMajor } from '@rental/kernel';
 import {
-  addAccommodationRequest, addInspectionPhoto, addOnCallShift, addRentComp, acknowledgeWorkOrder, approveChecklist, assignSupervision, assignVendor, closeComplaint, decideAccommodation,
+  addAccommodationRequest, addInspectionPhoto, addOnCallShift, addRentComp, acknowledgeWorkOrder, approveChecklist, listApprovedHome, assignSupervision, assignVendor, closeComplaint, decideAccommodation,
   decideMonthReopen, endSupervision, finalizeInspection, getInspection, issueProposal, logComplaint, logDisposal, markFeeRefunded, openDispute, placeLegalHold, prepareDisposition,
   recordKeysAndPossession, recordLeadIabs, recordNoticeDelivery, recordTenantConfirmation, releaseLegalHold, removeOnCallShift, removeRentComp, requestMonthReopen, resolveDispute,
-  respondComplaint, saveInspection, saveLeadDetails, saveLicense, saveMoveInDetails, setBackupVendor, startInspection, startOwnerOnboarding, tickChecklistItem, uploadDocument,
+  respondComplaint, saveInspection, saveLeadContact, saveLeadDetails, saveLicense, saveMoveInDetails, sendOwnerAgreement, setBackupVendor, startInspection, startOwnerOnboarding, tickChecklistItem, uploadDocument,
   getChecklist, repairOps, CONDITIONS, DEDUCTION_CATEGORIES, INSPECTION_KINDS, LICENSE_KINDS, SUPERVISION_ROLES, COMPLAINT_SOURCES, NOTICES, DISPUTE_SUBJECTS,
 } from '@rental/property/server';
 import { ActionError, requirePermission } from '../context';
@@ -62,6 +62,17 @@ export async function saveLeadDetailsAction(slug: string, _: unknown, f: FormDat
   });
 }
 
+export async function saveLeadContactAction(slug: string, _: unknown, f: FormData) {
+  return act(slug, 'property.manage', async (ctx) => {
+    await saveLeadContact(db, ctx.tenant.id, ctx.actor, uuid(f, 'id'), {
+      name: text(f, 'name') ?? '', email: text(f, 'email') ?? '', phone: text(f, 'phone') ?? '', propertyAddress: text(f, 'propertyAddress') ?? '',
+      setup: { name: text(f, 'propertyName') ?? '', code: text(f, 'code') ?? '', city: text(f, 'city') ?? '', region: text(f, 'region') ?? '',
+        feeBp: f.get('fee') ? Math.round(Number(f.get('fee')) * 100) : null, minimumMinor: cents(f, 'minimum', false), reserveMinor: cents(f, 'reserve', false) },
+    });
+    return 'Contact details saved';
+  });
+}
+
 export async function addCompAction(slug: string, _: unknown, f: FormData) {
   return act(slug, 'property.manage', async (ctx) => {
     await addRentComp(db, ctx.tenant.id, ctx.actor, uuid(f, 'id'), {
@@ -81,6 +92,14 @@ export async function issueProposalAction(slug: string, _: unknown, f: FormData)
     const via = text(f, 'sentVia');
     await issueProposal(db, ctx.tenant.id, ctx.actor, uuid(f, 'id'), { sentVia: via ? z.enum(['email', 'in_person', 'mail']).parse(via) : null, rentMinor: cents(f, 'rent', false) });
     return via ? 'Proposal made and recorded as sent' : 'Proposal made: download it below';
+  });
+}
+
+/** Emails the owner their proposal and agreement with a private link; their answer comes back by itself. */
+export async function sendAgreementAction(slug: string, _: unknown, f: FormData) {
+  return act(slug, 'property.manage', async (ctx) => {
+    await sendOwnerAgreement(db, ctx.tenant.id, ctx.actor, uuid(f, 'id'), { rentMinor: cents(f, 'rent', false) });
+    return 'Proposal on its way. You will be told when the owner signs or says no.';
   });
 }
 
@@ -112,7 +131,14 @@ export async function tickChecklistAction(slug: string, _: unknown, f: FormData)
 }
 
 export async function approveChecklistAction(slug: string, _: unknown, f: FormData) {
-  return act(slug, 'property.approve', async (ctx) => { await approveChecklist(db, ctx.tenant.id, ctx.actor, uuid(f, 'id')); return 'Approved'; });
+  return act(slug, 'property.approve', async (ctx) => {
+    const listed = await approveChecklist(db, ctx.tenant.id, ctx.actor, uuid(f, 'id'), { useOwnerPhotos: f.get('ownerPhotos') === 'on' });
+    return listed ? `Approved. ${listed.text}` : 'Approved';
+  });
+}
+
+export async function listApprovedHomeAction(slug: string, _: unknown, f: FormData) {
+  return act(slug, 'property.manage', async (ctx) => (await listApprovedHome(db, ctx.tenant.id, ctx.actor, uuid(f, 'propertyId'))).text);
 }
 
 // ---------------------------------------------------------------- inspections

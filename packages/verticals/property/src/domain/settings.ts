@@ -7,11 +7,28 @@ import { SettingsRegistry } from '@rental/kernel';
 import { z } from 'zod';
 import { PROPERTY_MESSAGE_TYPES } from './messages';
 
+/** Starting wording of the management agreement. Counsel replaces it in Settings before real use. */
+export const DEFAULT_OWNER_AGREEMENT = `1. What we do. You hire us to manage and lease the home named in this document: we market it, screen applicants, sign leases for you, collect rent, arrange repairs and send you a statement each month.
+
+2. Fees. You pay the fees in the fee schedule above. Management fees are taken from rent collected before we pay you.
+
+3. Your money. Rent, deposits and your repair reserve are held in a separate trust account. We keep the repair reserve shown above and ask you to top it up when it is used. If your home is not rented, we return the repair reserve to you, less any repairs already paid from it. Each repair is on your record with its bill.
+
+4. Repairs. We may approve repairs up to the limit in the fee schedule. Above it we ask you first, except in an emergency that threatens people or the home.
+
+5. Your part. You confirm that you own the home or may sign for its owner, that you will keep landlord insurance on it, and that you have told us about the defects you know of.
+
+6. Term and ending it. This agreement starts on the day you sign and continues until either side ends it with 30 days' written notice.
+
+7. Fair housing. We follow federal, state and local fair housing law and cannot act on instructions that break it.
+
+[Placeholder wording: have Texas counsel review before use.]`;
+
 /** Notices the law or the process needs (FCRA adverse action, the signing link, the receipt): never switched off. */
 /** A percentage kept in basis points (800 = 8%); the error speaks in percent (QA AM-07). */
 const pct = (maxBp: number) => z.number().int().min(0, 'Cannot be below 0%.').max(maxBp, `Up to ${maxBp * 0.01}%.`);
 
-export const REQUIRED_NOTICES = ['prop_application_received', 'prop_application_decision', 'prop_sign_request'] as const;
+export const REQUIRED_NOTICES = ['prop_application_received', 'prop_application_decision', 'prop_sign_request', 'prop_owner_agreement'] as const;
 
 const EDITORS = ['owner', 'admin'] as const;
 const minor = z.number().int().min(0);
@@ -158,15 +175,15 @@ export const P = {
   }),
   ownerApprovalMinor: propertySettings.define({
     ...base, key: 'property.owner_approval_minor', label: 'Owner approves repairs above', description: 'A repair or bill costing more than this waits for the owner to approve it. 0 means every repair.',
-    schema: minor, default: 30_000, levels: perProperty,
+    schema: minor, default: 50_000, levels: perProperty,
   }),
   staffApprovalMinor: propertySettings.define({
     ...base, key: 'property.staff_approval_minor', label: 'A second team member approves spending above', description: 'Someone other than the person who asked must approve. Applies to every property.',
     schema: minor, default: 100_000, levels: ['workspace'],
   }),
   emergencySkipsOwner: propertySettings.define({
-    ...base, key: 'property.emergency_skips_owner', label: "Emergencies go ahead without the owner's approval", description: 'The owner is still told. Use for burst pipes, no heat, a broken lock.',
-    schema: z.boolean(), default: true, levels: perProperty,
+    ...base, key: 'property.emergency_skips_owner', label: 'Urgent repairs above the limit go ahead without asking the owner', description: 'Off: only repairs within the limit go ahead without the owner, urgent or not. On: burst pipes, no heat or a broken lock are fixed at any cost, and the owner is told by email.',
+    schema: z.boolean(), default: false, levels: perProperty,
   }),
   maintenanceMarkupBp: propertySettings.define({
     ...base, key: 'property.maintenance_markup_bp', label: 'Maintenance fee on vendor bills', description: 'Added to what the owner pays, in hundredths of a percent: 1000 is 10%. 0 means none. Must be in the management agreement.',
@@ -228,6 +245,14 @@ export const P = {
     ...base, key: 'property.application_fee_minor', label: 'Application fee for new listings', description: 'In cents; 0 means none. Each listing can change it.',
     schema: minor.max(50_000), default: 5_000, levels: ['workspace'],
   }),
+  listingDepositBp: propertySettings.define({
+    ...base, key: 'property.listing_deposit_bp', label: 'Deposit on new listings', description: 'For a listing made by itself after approval, as a share of one month\'s rent (10000 is one full month). Each listing can change it.',
+    schema: z.number().int().min(0).max(30_000), default: 10_000, levels: ['workspace'],
+  }),
+  autoListApproved: propertySettings.define({
+    ...base, key: 'property.auto_list_approved', label: 'List a home by itself once it is approved', description: 'When the onboarding or turnover checklist is approved, the home goes live on the rentals page with what is on file. Off: someone adds the listing on Leasing.',
+    schema: z.boolean(), default: true, levels: ['workspace'],
+  }),
   feeBeforeScreening: propertySettings.define({
     ...base, key: 'property.fee_before_screening', label: 'Screen only after the fee is paid or waived', description: 'Stops paying for screening reports nobody paid for.',
     schema: z.boolean(), default: true, levels: ['workspace'],
@@ -243,6 +268,30 @@ export const P = {
   signLinkDays: propertySettings.define({
     ...base, key: 'property.sign_link_days', label: 'Days a lease signing link works', description: 'A new link can be sent at any time.',
     schema: z.number().int().min(1).max(60), default: 14, levels: ['workspace'],
+  }),
+  ownerAgreementText: propertySettings.define({
+    ...base, key: 'property.owner_agreement_text', label: 'Management agreement wording', description: 'The terms an owner signs from the proposal link, after the rent and fee schedule. Have counsel approve it.',
+    schema: z.string().trim().min(50, 'Write the agreement terms.').max(30_000), default: DEFAULT_OWNER_AGREEMENT, levels: ['workspace'],
+  }),
+  payInstructions: propertySettings.define({
+    ...base, key: 'property.pay_instructions', label: 'How to pay you by check or bank transfer', description: 'Who checks are made out to, where to mail them, and your bank transfer details. Shown to owners on the payment page when online payment is off. Needed before a proposal can be sent without online payment.',
+    schema: z.string().trim().max(1000), default: '', levels: ['workspace'],
+  }),
+  iabsUrl: propertySettings.define({
+    ...base, key: 'property.iabs_url', label: 'Link to your IABS notice', description: 'Your filled-in Information About Brokerage Services form. When set, it goes out with every proposal and is recorded as given.',
+    schema: z.union([z.literal(''), z.url({ protocol: /^https$/, error: 'Enter a link that starts with https://.' }).max(500)]), default: '', levels: ['workspace'],
+  }),
+  signedNextSteps: propertySettings.define({
+    ...base, key: 'property.signed_next_steps', label: 'Do the next steps when an owner signs', description: 'Starts onboarding, asks the owner for the repair reserve and emails their owner login.',
+    schema: z.boolean(), default: true, levels: ['workspace'],
+  }),
+  reserveRefundNote: propertySettings.define({
+    ...base, key: 'property.reserve_refund_note', label: 'Refund promise for the repair reserve', description: 'Shown on the proposal, the payment page and the emails. Leave blank to leave it out.',
+    schema: z.string().trim().max(300), default: 'Fully refundable if your home is not rented. Only repairs already paid from it are taken off.', levels: ['workspace'],
+  }),
+  lateFeeAuto: propertySettings.define({
+    ...base, key: 'property.late_fee_auto', label: 'Charge late fees automatically', description: 'Each day, for rent still unpaid after the grace days. Off means a person presses the button.',
+    schema: z.boolean(), default: false, levels: ['workspace'],
   }),
   moveInItems: propertySettings.define({
     ...base, key: 'property.move_in_items', label: 'Move-in checklist', description: 'Steps ticked by hand at move-in. Lease signed, disclosures, deposit and first rent are checked by themselves.',

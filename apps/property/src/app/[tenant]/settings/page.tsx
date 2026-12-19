@@ -82,11 +82,26 @@ export default async function PropertySettingsPage({ params }: { params: Promise
           <Text label="An offer stays open (days)" name="offerDays" inputMode="numeric" defaultValue={num(P.renewalOfferDays.key)} />
         </Section>
 
+        <Section title="Signing up owners" sub="The proposal link an owner signs from, and what happens when they do.">
+          <Text label="Link to your IABS notice" name="iabsUrl" type="url" required={false} placeholder="https://" hint="Goes out with every proposal and is recorded as given" defaultValue={s[P.iabsUrl.key] as string} />
+          <Text label="Refund promise for the repair reserve" name="reserveRefundNote" required={false} maxLength={300} hint="Shown on the proposal, the payment page and the emails" defaultValue={s[P.reserveRefundNote.key] as string} />
+          <Check name="signedNextSteps" label="Do the next steps when an owner signs" hint="Starts onboarding, asks for the repair reserve and emails their owner login." on={s[P.signedNextSteps.key] as boolean} />
+          <label className="flex flex-col gap-1 text-sm font-semibold sm:col-span-2">How owners pay you by check or bank transfer
+            <textarea name="payInstructions" rows={4} maxLength={1000} defaultValue={s[P.payInstructions.key] as string} placeholder={'Make checks out to: …\nMail to: …\nBank transfer: bank, routing and account number, reference'} className="rounded-lg border border-subtle bg-surface px-3 py-2 font-normal" />
+            <span className="text-xs font-normal text-fg-3">Shown to owners on the payment page when online payment is off. A proposal cannot be sent without online payment or these details.</span>
+          </label>
+          <label className="flex flex-col gap-1 text-sm font-semibold sm:col-span-2">Management agreement wording
+            <textarea name="ownerAgreementText" rows={10} maxLength={30000} required defaultValue={s[P.ownerAgreementText.key] as string} className="rounded-lg border border-subtle bg-surface px-3 py-2 font-normal" />
+            <span className="text-xs font-normal text-fg-3">Shown after the rent and fees. The starting wording is a placeholder: proposals cannot be sent until you replace it with wording your Texas lawyer approved.</span>
+          </label>
+        </Section>
+
         <Section title="Late fees" sub="Off while the amount is 0. The legal limits here are placeholders: confirm them with counsel.">
           <Text label="Late fee $" name="lateFee" inputMode="decimal" hint="0 means no late fee" defaultValue={num(P.lateFeeMinor.key) / 100} />
           <Text label="Grace days" name="graceDays" inputMode="numeric" hint="Full days after the due date, at least 2" defaultValue={num(P.lateFeeGraceDays.key)} />
           <Text label="Largest late fee, % of rent" name="lateFeeMax" inputMode="decimal" defaultValue={num(P.lateFeeMaxBp.key) / 100} />
           <Text label="Your share of late fees %" name="lateFeeShare" inputMode="decimal" hint="The rest goes to the owner" defaultValue={num(P.lateFeeCompanyBp.key) / 100} />
+          <Check name="lateFeeAuto" label="Charge late fees automatically" hint="Each day, once the grace days have passed. Off means a person presses the button." on={s[P.lateFeeAuto.key] as boolean} />
           <label className="flex flex-col gap-1 text-sm font-semibold sm:col-span-2">Late-fee wording in the rent-late email
             <textarea name="lateFeeNoticeText" rows={3} maxLength={600} defaultValue={s[P.lateFeeNoticeText.key] as string} className="rounded-lg border border-subtle bg-surface px-3 py-2 font-normal" />
             <span className="text-xs font-normal text-fg-3">{'{late_fee}'} and {'{grace_days}'} are filled in. Leave blank to leave it out. Make sure it matches your leases.</span>
@@ -137,6 +152,8 @@ export default async function PropertySettingsPage({ params }: { params: Promise
 
         <Section title="Leasing" sub="Applications, screening, signing and move-in. Edit the disclosures on the Leasing page.">
           <Text label="Application fee for new listings $" name="applicationFee" inputMode="decimal" hint="Each listing can change it" defaultValue={Number(s[P.applicationFeeMinor.key]) / 100} />
+          <Text label="Deposit on new listings (% of one month's rent)" name="listingDepositPct" inputMode="decimal" hint="100 is one full month. Each listing can change it" defaultValue={Number(s[P.listingDepositBp.key]) / 100} />
+          <Check name="autoListApproved" label="List a home by itself once it is approved" hint="When onboarding or turnover is approved, the home goes live on your rentals page. Off means you add the listing yourself." on={s[P.autoListApproved.key] as boolean} />
           <Check name="screeningRequired" label="A screening report is needed before approving" on={s[P.screeningRequired.key] as boolean} />
           <Check name="feeBeforeScreening" label="Screen only after the fee is paid or waived" on={s[P.feeBeforeScreening.key] as boolean} />
           <Text label="Income needed (times the rent)" name="incomeMultiple" inputMode="decimal" hint="0 means no rule" defaultValue={Number(s[P.incomeMultipleBp.key]) / 10_000} />
@@ -156,7 +173,7 @@ export default async function PropertySettingsPage({ params }: { params: Promise
         <Section title="Repairs and approvals" sub="Who must agree before an owner's money is spent on a repair.">
           <Text label="Owner approves repairs above $" name="ownerApproval" inputMode="decimal" hint="0 means every repair" defaultValue={Number(s[P.ownerApprovalMinor.key]) / 100} />
           <Text label="A second team member approves above $" name="staffApproval" inputMode="decimal" hint="Never the person who asked" defaultValue={Number(s[P.staffApprovalMinor.key]) / 100} />
-          <Check name="emergencySkips" label="Emergencies go ahead without the owner's approval" hint="The owner still sees the repair in their portal." on={s[P.emergencySkipsOwner.key] as boolean} />
+          <Check name="emergencySkips" label="Urgent repairs above this go ahead without asking the owner" hint="Off: above the limit the owner is always asked, urgent or not. On: urgent ones are fixed at any cost and the owner is emailed." on={s[P.emergencySkipsOwner.key] as boolean} />
           <Text label="Maintenance fee on vendor bills %" name="markupPct" inputMode="decimal" hint="0 means none; must be in the management agreement" defaultValue={Number(s[P.maintenanceMarkupBp.key]) / 100} />
           <Text label="Days a vendor job link works" name="jobLinkDays" inputMode="numeric" defaultValue={num(P.jobLinkDays.key)} />
           <Check name="vendorSeesTenant" label="Vendors see the tenant's name and phone" hint="So they can arrange access directly." on={s[P.vendorSeesTenant.key] as boolean} />

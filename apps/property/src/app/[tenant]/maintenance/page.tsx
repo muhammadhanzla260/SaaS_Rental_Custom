@@ -137,7 +137,7 @@ export default async function MaintenancePage({ params, searchParams }: { params
                   <td>{j.property}</td>
                   <td>{j.vendor ?? <span className="text-fg-3">Not sent yet</span>}{j.scheduledOn && <span className="block text-xs text-fg-3">{j.scheduledOn}</span>}</td>
                   <td className="mono">{j.estimate ? usd(j.estimate) : '-'}{Number(j.billed) > 0 && <span className="block text-xs text-fg-3">billed {usd(j.billed)}</span>}</td>
-                  <td><span className="flex flex-col items-start gap-1"><Pill tone={STATUS[j.status as keyof typeof STATUS][1]}>{STATUS[j.status as keyof typeof STATUS][0]}</Pill>{ap && <Pill tone={ap[1]}>{ap[0]}</Pill>}</span></td>
+                  <td><span className="flex flex-col items-start gap-1"><Pill tone={STATUS[j.status as keyof typeof STATUS][1]}>{STATUS[j.status as keyof typeof STATUS][0]}</Pill>{ap && <Pill tone={ap[1]}>{ap[0]}</Pill>}{j.status === 'open' && !j.estimate && !j.vendor && j.source !== 'staff' && <Pill tone="warning">Check it</Pill>}</span></td>
                 </tr>
               );
             })}
