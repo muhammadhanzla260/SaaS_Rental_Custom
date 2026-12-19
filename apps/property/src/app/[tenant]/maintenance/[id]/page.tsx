@@ -41,7 +41,7 @@ export default async function WorkOrderPage({ params }: { params: Promise<{ tena
 
   return (
     <Page>
-      <Link href={`/${slug}/maintenance`} className="text-sm font-semibold text-accent-text hover:underline">← Maintenance</Link>
+      <Link href={`/${slug}/maintenance`} className="inline-flex min-h-11 items-center text-sm font-semibold text-accent-text hover:underline">← Maintenance</Link>
       <div className="flex flex-wrap items-start justify-between gap-3">
         <PageTitle title={`${w.number} ${w.title}`} sub={`${w.property}${w.tenant ? ` · tenant ${w.tenant}` : ''} · ${WO_CATEGORY_LABELS[w.category as keyof typeof WO_CATEGORY_LABELS]}`} />
         <span className="flex flex-wrap gap-2" data-testid="wo-status">
@@ -202,7 +202,7 @@ export default async function WorkOrderPage({ params }: { params: Promise<{ tena
             {manage && (
               <ActionForm action={workOrderNoteAction.bind(null, slug)} submit="Add note" variant="secondary" hidden={{ id }} reset className="mt-4 flex flex-wrap items-end gap-3">
                 <Text label="Note" name="body" />
-                <label className="flex items-center gap-2 pb-2 text-sm"><input type="checkbox" name="tenant" /> Tenant can see it</label>
+                <label className="flex min-h-11 items-center gap-2 pb-2 text-sm"><input type="checkbox" name="tenant" className="size-5 shrink-0" /> Tenant can see it</label>
               </ActionForm>
             )}
           </Card>
