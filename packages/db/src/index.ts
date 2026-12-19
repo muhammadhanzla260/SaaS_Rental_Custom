@@ -13,6 +13,7 @@ export * from './services/numbering';
 export { encryptSecret, decryptSecret, sha256Hex } from '@rental/platform-db';
 export * from './services/catalog';
 export * from './services/customers';
+export * from './services/leads';
 export * from './services/orders';
 export * from './services/messaging';
 export * from './services/money';
