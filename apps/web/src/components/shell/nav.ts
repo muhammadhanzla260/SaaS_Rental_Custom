@@ -57,7 +57,7 @@ export const ORG_NAV: NavGroup[] = [
   {
     label: 'Growth',
     items: [
-      { id: 'leads', label: 'Leads', icon: 'leads', phase: 4, vertical: 'events' },
+      { id: 'leads', label: 'Leads', icon: 'leads', href: '/leads', permission: 'orders.view', vertical: 'events' },
       { id: 'crew', label: 'Coaches & crew', icon: 'crew', href: '/crew', permission: 'coach.manage', vertical: 'events' },
     ],
   },

@@ -58,12 +58,14 @@ const OUTCOMES: { id: Outcome; label: string; sub: string; icon: typeof Wallet }
  * Always releases the items, stops reminders and the balance charge, and emails the cancellation.
  */
 export function CancelOrderModal({
-  open, onClose, onDone, slug, orderId, number, firstName, paidCents, cardPaidCents, giftCardPaidCents = 0, cardFeeCents = 0, refundCardFeeDefault = false, money, canSettle, rainCheckMonths, walletCents,
+  open, onClose, onDone, slug, orderId, number, firstName, paidCents, cardPaidCents, giftCardPaidCents = 0, cardFeeCents = 0, refundCardFeeDefault = false, money, canSettle, rainCheckMonths, walletCents, initialOutcome = 'wallet',
 }: {
   open: boolean; onClose: () => void; onDone: () => void; slug: string; orderId: string; number: string; firstName: string; paidCents: number; cardPaidCents: number; giftCardPaidCents?: number;
   /** Card fees the customer paid on this order's card payments, and whether a refund gives them back by default. */
   cardFeeCents?: number; refundCardFeeDefault?: boolean;
   money: (c: number) => string; canSettle: boolean; rainCheckMonths: number; walletCents: number;
+  /** Outcome picked when the window opens (the leads board opens it as refund or rain check). */
+  initialOutcome?: Outcome;
 }) {
   const today = new Date().toISOString().slice(0, 10);
   const [reason, setReason] = useState('');
@@ -80,7 +82,7 @@ export function CancelOrderModal({
   const { phase, setPhase, go } = useRun(steps);
   useEffect(() => {
     if (!open) return;
-    setPhase({ kind: 'form' }); setReason(''); setNote(''); setOutcome('wallet'); setAmount(dollars(paidCents)); setGoodwill(''); setErr(null); setRefundFee(refundCardFeeDefault);
+    setPhase({ kind: 'form' }); setReason(''); setNote(''); setOutcome(initialOutcome); setAmount(dollars(paidCents)); setGoodwill(''); setErr(null); setRefundFee(refundCardFeeDefault);
     setValidUntil(addDays(today, rainCheckMonths * 30));
   }, [open]); // eslint-disable-line react-hooks/exhaustive-deps
   const amt = cents(amount);

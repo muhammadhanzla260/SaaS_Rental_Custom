@@ -56,6 +56,7 @@ export function OrderBuilder({ data, coach = null, accounting = null }: { data: 
   const moneyChanged = useRef(false);
   const [cancelOpen, setCancelOpen] = useState(false);
   const [rainOpen, setRainOpen] = useState(false);
+  const [cancelOutcome, setCancelOutcome] = useState<'wallet' | 'refund' | 'rain_check'>('wallet');
   const [overpaid, setOverpaid] = useState(0);
   const [error, setError] = useState<string | null>(null);
   const navAfterBook = useRef<string | null>(null);
@@ -366,6 +367,29 @@ export function OrderBuilder({ data, coach = null, accounting = null }: { data: 
   }) }));
   const bookBlocked = d.lines.length === 0 || short.size > 0 || missing.length > 0;
   const balance = s.totalCents - meta.paidCents;
+
+  // The leads board sends a dragged card here with ?do=book|cancel|refund|rain_check: open that window once, then
+  // drop the instruction from the address so a reload does not open it again.
+  const boardStep = useRef(false);
+  useEffect(() => {
+    if (boardStep.current || !meta.id) return;
+    boardStep.current = true;
+    const url = new URL(window.location.href);
+    const step = url.searchParams.get('do');
+    if (!step) return;
+    url.searchParams.delete('do');
+    window.history.replaceState(window.history.state, '', url.pathname + url.search + url.hash);
+    if (readOnly) return;
+    if (step === 'book' && canBook) {
+      if (bookBlocked) setError('Finish what is marked below, then book.');
+      else { setError(null); setOptions('pay'); }
+    } else if (step === 'rain_check' && booked) {
+      setRainOpen(true);
+    } else if (step === 'cancel' || step === 'refund' || step === 'rain_check') {
+      setCancelOutcome(step === 'refund' ? 'refund' : step === 'rain_check' ? 'rain_check' : 'wallet');
+      setCancelOpen(true);
+    }
+  }, [meta.id]); // eslint-disable-line react-hooks/exhaustive-deps
   const paySummary: PaySummary = {
     lines: d.lines.map((l, i) => {
       const p = l.productId ? data.products.find((x) => x.id === l.productId) ?? null : null;
@@ -424,7 +448,7 @@ export function OrderBuilder({ data, coach = null, accounting = null }: { data: 
           <Button size="lg" className="w-full" onClick={save} pending={busy === 'save'} disabled={!dirty || short.size > 0}>{dirty ? 'Save changes' : 'All changes saved'}</Button>
           <div className="grid grid-cols-2 gap-2">
             <Button variant="secondary" disabled={!dirty} onClick={() => { setD(savedDraft); setError(null); }}>Discard changes</Button>
-            <Button variant="danger-ghost" onClick={() => setCancelOpen(true)}>Cancel order</Button>
+            <Button variant="danger-ghost" onClick={() => { setCancelOutcome('wallet'); setCancelOpen(true); }}>Cancel order</Button>
           </div>
           <div className="grid grid-cols-1 gap-2">
             <Button variant="secondary" disabled={dirty} title={dirty ? 'Save or discard your changes first' : undefined} onClick={() => setRainOpen(true)}>Rain check · weather</Button>
@@ -440,7 +464,7 @@ export function OrderBuilder({ data, coach = null, accounting = null }: { data: 
           <p className="text-center text-[12px] text-fg-2">Booked orders stay fully editable. Each save re-checks availability, re-prices the order and is recorded in the history.</p>
         </>
       )}
-      {!booked && meta.id && !cancelled && !readOnly && <Button variant="ghost" onClick={() => setCancelOpen(true)}>Cancel order</Button>}
+      {!booked && meta.id && !cancelled && !readOnly && <Button variant="ghost" onClick={() => { setCancelOutcome('wallet'); setCancelOpen(true); }}>Cancel order</Button>}
       {meta.id && data.perms.create && !data.readOnly && (
         <Button variant="ghost" icon={<Copy className="size-4" />} onClick={duplicate} pending={busy === 'copy'} disabled={dirty}
           title={dirty ? 'Save or discard your changes first' : 'A new draft with this order’s details. No payments, invoice or signature are copied.'}>
@@ -603,6 +627,7 @@ export function OrderBuilder({ data, coach = null, accounting = null }: { data: 
             firstName={d.customer?.firstName || d.customer?.name.split(' ')[0] || 'The customer'} paidCents={meta.paidCents} cardPaidCents={data.order?.cardPaidCents ?? 0} giftCardPaidCents={data.order?.giftCardPaidCents ?? 0} cardFeeCents={data.order?.cardFeeCents ?? 0} refundCardFeeDefault={data.order?.refundCardFeeDefault ?? false}
             money={money} canSettle={data.perms.refund} rainCheckMonths={data.rainCheckMonths}
             walletCents={data.credits.filter((c) => c.kind !== 'rain_check').reduce((s, c) => s + c.balanceCents, 0)}
+            initialOutcome={cancelOutcome}
           />
           {booked && (
             <RainCheckModal
