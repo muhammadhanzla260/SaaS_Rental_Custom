@@ -33,7 +33,9 @@ Request path: browser → RSC page or server action → `server/context.ts` (who
 - **Platform owner** = a row in `platform_admins`. Console routes check it on the server; console SQL functions also check it.
 - **Read-only modes**, enforced in the one mutation gate (`assertWritable`), not in the UI:
   - org `suspended` (members can sign in and read; scheduled sends and auto-charges pause in the worker);
-  - platform **impersonation** (support), audited, red banner, bound to the admin's session.
+  - platform **impersonation** (support) in **view** mode, audited, red banner, bound to the admin's session.
+    A **fix** mode session (platform-db 0002) works like a workspace Admin instead: writes pass the gate, and every
+    change is written to `audit_log` with actor type `platform` (shown to the client as Platform support).
 - Audit: every state change writes `audit_log` (partitioned by month, insert-only for `rental_app`).
 
 ## 4. Identity

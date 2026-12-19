@@ -31,6 +31,7 @@ const LABELS: Record<string, string> = {
   'platform.org_closed': 'deleted the organization (30-day grace)',
   'platform.org_restored': 'restored the organization',
   'platform.impersonation_started': 'opened a read-only support session',
+  'platform.fix_session_started': 'opened a support session to make changes (works as an Admin)',
   'platform.impersonation_ended': 'ended the support session',
 };
 

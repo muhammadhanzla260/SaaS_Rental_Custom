@@ -25,7 +25,8 @@ export type BaseTenantContext<S extends BaseSession, P extends string> = {
   canManageSettings: boolean;
   readOnly: boolean;
   suspended: boolean;
-  impersonation: { id: string; reason: string; startedAt: Date } | null;
+  /** A platform admin's support session: 'view' is read-only, 'fix' works like a workspace Admin. */
+  impersonation: { id: string; reason: string; startedAt: Date; mode: 'view' | 'fix' } | null;
 };
 
 export class ActionError extends Error {}
@@ -98,15 +99,16 @@ export function createAppContext<A extends AuthLike, P extends string, X extends
       notFound();
     }
     const { tenant, membership } = resolved;
-    let impersonation: { id: string; reason: string; startedAt: Date } | null = null;
+    let impersonation: { id: string; reason: string; startedAt: Date; mode: 'view' | 'fix' } | null = null;
     if (!membership) {
       impersonation = await activeImpersonation(db, user.id, session.session.token, tenant.id);
       if (!impersonation) notFound();
     }
-    const role: Role = membership ? (membership.role as Role) : 'viewer';
+    // A fix-mode support session works like a workspace Admin; a view session is a read-only viewer.
+    const role: Role = membership ? (membership.role as Role) : impersonation?.mode === 'fix' ? 'admin' : 'viewer';
     const extra = membership?.permissions ?? [];
     const suspended = tenant.status === 'suspended';
-    const readOnly = suspended || !!impersonation;
+    const readOnly = suspended || impersonation?.mode === 'view';
     const base: BaseTenantContext<S, P> = {
       user,
       sessionToken: session.session.token,
@@ -137,14 +139,15 @@ export function createAppContext<A extends AuthLike, P extends string, X extends
     return h.get('x-rh-client-ip') ? clientAddress(h, { header: 'x-rh-client-ip' }) : clientAddress(h);
   }
 
-  /** The one mutation gate: suspended workspaces and support sessions are read-only. */
+  /** The one mutation gate: suspended workspaces and view-only support sessions are read-only. */
   function assertWritable(ctx: Ctx) {
-    if (ctx.impersonation) throw new ActionError('Support sessions are read-only. Nothing was changed.');
+    if (ctx.impersonation?.mode === 'view') throw new ActionError('Support sessions are read-only. Nothing was changed.');
     if (ctx.suspended) throw new ActionError('This workspace is suspended, so it is read-only. Contact support to reactivate it.');
   }
 
   async function actorFor(ctx: Ctx): Promise<Actor & { role: Role }> {
-    return { type: 'user', userId: ctx.user.id, ip: await clientIp(), role: ctx.role };
+    // Changes made in a fix-mode support session are logged as platform support, so the client can see who did them.
+    return { type: ctx.impersonation ? 'platform' : 'user', userId: ctx.user.id, ip: await clientIp(), role: ctx.role };
   }
 
   /** For server actions that need a permission (extra grants count). */
