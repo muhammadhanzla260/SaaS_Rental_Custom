@@ -11,4 +11,7 @@ export * from './domain/bank-csv';
 export * from './domain/late-fee';
 export * from './domain/connections';
 export * from './domain/working-days';
+export * from './domain/forms';
 export * from './domain/messages';
+export * from './infra/forms';
+export * from './infra/signing';

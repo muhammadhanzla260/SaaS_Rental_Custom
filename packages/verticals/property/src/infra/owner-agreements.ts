@@ -242,7 +242,7 @@ export async function declineOwnerAgreement(db: Db, token: string, reason: strin
 // ---------------------------------------------------------------- what signing sets off
 
 /** Onboarding, the repair reserve and the owner's login. Each part is skipped when it is already there. */
-async function nextStepsTx(tx: Tx, tenantId: string, actor: Actor, leadId: string): Promise<string | null> {
+export async function nextStepsTx(tx: Tx, tenantId: string, actor: Actor, leadId: string): Promise<string | null> {
   const [l] = await rows<{ party: string; property_id: string | null; property: string | null; reserve: string | null; email: string | null; person: string; address: string | null }>(tx, sql`
     select o.owner_party_id as party, p.id as property_id, p.name as property, m.reserve_target_minor::text as reserve, c.email::text as email, c.display_name as person, o.property_address as address
     from property.owner_leads o join public.customers c on c.id = o.owner_party_id and c.tenant_id = o.tenant_id

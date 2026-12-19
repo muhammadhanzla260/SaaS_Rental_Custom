@@ -1,0 +1,439 @@
+/**
+ * The form library. A workspace uploads its forms once (TREC notices, Texas REALTORS forms exported from
+ * zipForm, attorney forms, its own), each a PDF with fill-in fields. Every field is matched to a piece of
+ * Rent Hatch data, so each copy fills itself from the lease or the owner. A form can be required for a
+ * step (signing up an owner, a new lease): the step waits until it is signed in Rent Hatch, or until a
+ * copy signed elsewhere (zipForm, Authentisign, paper) is uploaded for it.
+ *
+ * A form's file never changes: new wording is a new version in the same family, and the old one is kept
+ * for every packet that used it.
+ */
+import { createHash } from 'node:crypto';
+import { sql } from 'drizzle-orm';
+import { PDFCheckBox, PDFDocument, PDFDropdown, PDFRadioGroup, PDFSignature, PDFTextField, StandardFonts } from 'pdf-lib';
+import { z } from 'zod';
+import { type Actor, audit, getFile, OrgError, readFileBytes, storeFile, type UploadedFile } from '@rental/platform';
+import type { Db, Tx } from '../db';
+import {
+  FORM_DATA_KEYS, FORM_KINDS, FORM_SOURCES, FORM_STAGES, type FloodAnswers, type FormKind, type FormStage, formDataKey, guessMapping, REGULATOR_FORMS, regulatorForm, SIGNER_ROLES, type SignerRole,
+} from '../domain/forms';
+import { P } from '../domain/settings';
+import { settingTx } from './config';
+import { usdText } from './notices';
+import { run, today } from './run';
+
+const rows = async <T>(tx: Tx, q: ReturnType<typeof sql>) => Array.from(await tx.execute(q)) as T[];
+const sha = (b: Buffer | Uint8Array) => createHash('sha256').update(b).digest('hex');
+const member = (actor: Actor) => {
+  if (actor.type !== 'user' || !actor.userId) throw new OrgError('A team member must do this.', 'forbidden');
+  return actor.userId;
+};
+
+// ---------------------------------------------------------------- PDF fields
+
+export type PdfField = { name: string; type: 'text' | 'check' | 'choice' | 'signature' };
+
+/** The fill-in fields of a PDF. A radio group becomes one tick-box per choice ("field#choice"). */
+export async function readPdfFields(bytes: Buffer): Promise<PdfField[]> {
+  let doc: PDFDocument;
+  try {
+    doc = await PDFDocument.load(bytes, { updateMetadata: false });
+  } catch (e) {
+    if (String(e).includes('encrypted')) throw new OrgError('This PDF is locked (encrypted). Save an unlocked copy, for example by printing it to PDF from zipForm, and upload that.', 'invalid');
+    throw new OrgError('This file could not be read as a PDF. Save it again as a PDF and retry.', 'invalid');
+  }
+  const out: PdfField[] = [];
+  for (const f of doc.getForm().getFields()) {
+    const name = f.getName();
+    if (f instanceof PDFTextField) out.push({ name, type: 'text' });
+    else if (f instanceof PDFCheckBox) out.push({ name, type: 'check' });
+    else if (f instanceof PDFRadioGroup) for (const o of f.getOptions()) out.push({ name: `${name}#${o}`, type: 'check' });
+    else if (f instanceof PDFDropdown) out.push({ name, type: 'choice' });
+    else if (f instanceof PDFSignature) out.push({ name, type: 'signature' });
+  }
+  return out;
+}
+
+/** Field name to data key. Only keys that exist, and tick-boxes only to yes/no data. */
+export type FormMapping = Record<string, string>;
+
+function cleanMapping(fields: PdfField[], mapping: Record<string, string>): FormMapping {
+  const out: FormMapping = {};
+  for (const f of fields) {
+    const key = mapping[f.name];
+    const k = key ? formDataKey(key) : null;
+    if (!k) continue;
+    if ((f.type === 'check') !== (k.type === 'check')) continue;
+    out[f.name] = k.key;
+  }
+  return out;
+}
+
+/**
+ * Fill a form. Text fields get their value; tick-boxes are ticked when their value is "true". With
+ * `flatten` the fields become part of the page, so the copy cannot be edited afterwards.
+ */
+export async function fillPdf(bytes: Buffer, mapping: FormMapping, values: Record<string, string>, opts: { flatten: boolean }): Promise<Buffer> {
+  const doc = await PDFDocument.load(bytes, { updateMetadata: false });
+  const form = doc.getForm();
+  const font = await doc.embedFont(StandardFonts.Helvetica);
+  for (const [field, key] of Object.entries(mapping)) {
+    const value = values[key];
+    const [name, option] = field.split('#') as [string, string | undefined];
+    const f = form.getFieldMaybe(name);
+    if (!f) continue;
+    try {
+      if (f instanceof PDFTextField) {
+        // A field limited to a few characters (a state code box) takes what fits.
+        const max = f.getMaxLength();
+        f.setText(value ? (max ? value.slice(0, max) : value) : '');
+      } else if (f instanceof PDFCheckBox) {
+        if (value === 'true') f.check(); else f.uncheck();
+      } else if (f instanceof PDFRadioGroup && option) {
+        if (value === 'true') f.select(option);
+      } else if (f instanceof PDFDropdown && value && f.getOptions().includes(value)) {
+        f.select(value);
+      }
+    } catch { /* A field whose drawing cannot be updated is left as it is. */ }
+  }
+  try { form.updateFieldAppearances(font); } catch { /* Fields keep the appearance the PDF has. */ }
+  if (opts.flatten) {
+    try { form.flatten(); } catch { /* A form that cannot be flattened stays fillable; the signed copy's fingerprint still shows any change. */ }
+  }
+  return Buffer.from(await doc.save({ updateFieldAppearances: false }));
+}
+
+// ---------------------------------------------------------------- the data a form fills from
+
+const usDate = (iso: string | null | undefined) => (iso && /^\d{4}-\d{2}-\d{2}/.test(iso) ? `${iso.slice(5, 7)}/${iso.slice(8, 10)}/${iso.slice(0, 4)}` : '');
+const yesNo = (out: Record<string, string>, key: string, v: 'yes' | 'no' | undefined) => {
+  out[`${key}:yes`] = String(v === 'yes');
+  out[`${key}:no`] = String(v === 'no');
+};
+
+export type FormSubject = { type: 'lease' | 'owner_lead'; id: string };
+
+/** Every data key's value for one lease or one owner. Signatures are added when people sign. */
+export async function formValuesTx(tx: Tx, tenantId: string, actor: Actor, subject: FormSubject): Promise<{ values: Record<string, string>; propertyId: string | null }> {
+  const [t] = await rows<{ name: string; phone: string | null; email: string | null }>(tx, sql`select name, phone, email::text as email from public.tenants where id = ${tenantId}`);
+  const [agent] = actor.userId && actor.type === 'user' ? await rows<{ name: string }>(tx, sql`select name from public.users where id = ${actor.userId}`) : [];
+  const v: Record<string, string> = {
+    'broker.name': t?.name ?? '', 'broker.phone': t?.phone ?? '', 'broker.email': t?.email ?? '', 'broker.license': await settingTx(tx, P.brokerLicense),
+    'agent.name': agent?.name ?? '', today: usDate(await today(tx)),
+  };
+  let propertyId: string | null = null;
+  const home = async (id: string) => {
+    const [p] = await rows<{ line1: string; city: string; region: string; year_built: number | null; flood: FloodAnswers | null; owner: string | null; owner_email: string | null; owner_phone: string | null }>(tx, sql`
+      select p.line1, p.city, p.region, p.year_built, p.flood, c.display_name as owner, c.email::text as owner_email, c.phone as owner_phone
+      from property.properties p
+      left join property.ownership_sets s on s.property_id = p.id and s.tenant_id = p.tenant_id and s.effective @> current_date
+      left join lateral (select x.owner_party_id from property.ownership_shares x where x.ownership_set_id = s.id and x.tenant_id = s.tenant_id order by x.share_bp desc limit 1) o on true
+      left join public.customers c on c.id = o.owner_party_id and c.tenant_id = p.tenant_id
+      where p.id = ${id}`);
+    if (!p) return;
+    propertyId = id;
+    Object.assign(v, {
+      'property.address': p.line1, 'property.city': p.city, 'property.state': p.region, 'property.full_address': `${p.line1}, ${p.city}, ${p.region}`,
+      'property.year_built': p.year_built ? String(p.year_built) : '',
+      'owner.name': v['owner.name'] || (p.owner ?? ''), 'owner.email': v['owner.email'] || (p.owner_email ?? ''), 'owner.phone': v['owner.phone'] || (p.owner_phone ?? ''),
+    });
+    yesNo(v, 'flood.in100yr', p.flood?.in100yr);
+    yesNo(v, 'flood.in500yr', p.flood?.in500yr);
+    yesNo(v, 'flood.flooded5yrs', p.flood?.flooded5yrs);
+    v['flood.note'] = p.flood?.note ?? '';
+  };
+  if (subject.type === 'lease') {
+    const [l] = await rows<{ number: string; property_id: string; unit: string; starts: string; ends: string | null; rent: string; deposit: string | null; tenant: string; email: string | null; phone: string | null }>(tx, sql`
+      select l.number, l.property_id, u.label as unit, lower(l.occupancy)::text as starts,
+        coalesce(l.term_ends_on, case when upper_inf(l.occupancy) then null else upper(l.occupancy) - 1 end)::text as ends, l.rent_minor::text as rent,
+        (select sum(c.amount_minor)::text from property.charges c where c.lease_id = l.id and c.code = 'deposit') as deposit,
+        c.display_name as tenant, c.email::text as email, c.phone
+      from property.leases l join property.units u on u.id = l.unit_id and u.tenant_id = l.tenant_id
+      join public.customers c on c.id = l.tenant_party_id and c.tenant_id = l.tenant_id where l.id = ${subject.id}`);
+    if (!l) throw new OrgError('Lease not found.', 'not_found');
+    Object.assign(v, {
+      'lease.number': l.number, 'lease.start': usDate(l.starts), 'lease.end': l.ends ? usDate(l.ends) : 'Month to month', 'lease.rent': usdText(Number(l.rent)),
+      'lease.deposit': l.deposit ? usdText(Number(l.deposit)) : '', 'tenant.name': l.tenant, 'tenant.email': l.email ?? '', 'tenant.phone': l.phone ?? '', 'property.unit': l.unit,
+    });
+    await home(l.property_id);
+  } else {
+    const [o] = await rows<{ name: string; email: string | null; phone: string | null; address: string | null; setup: { city?: string; region?: string; feeBp?: number; minimumMinor?: number; reserveMinor?: number; propertyId?: string } | null; rent: string | null }>(tx, sql`
+      select name, email, phone, property_address as address, property_setup as setup, coalesce(recommended_rent_minor, rent_estimate_minor)::text as rent from property.owner_leads where id = ${subject.id}`);
+    if (!o) throw new OrgError('Owner not found.', 'not_found');
+    const s = o.setup ?? {};
+    const feeBp = s.feeBp ?? (await settingTx(tx, P.managementBp));
+    Object.assign(v, {
+      'owner.name': o.name, 'owner.email': o.email ?? '', 'owner.phone': o.phone ?? '',
+      'owner.fee_percent': `${(feeBp / 100).toFixed(feeBp % 100 ? 2 : 0)}%`, 'owner.minimum_fee': usdText(s.minimumMinor ?? (await settingTx(tx, P.minimumFeeMinor))),
+      'owner.reserve': usdText(s.reserveMinor ?? (await settingTx(tx, P.reserveMinor))), 'owner.recommended_rent': o.rent ? usdText(Number(o.rent)) : '',
+      'property.address': o.address ?? '', 'property.city': s.city ?? '', 'property.state': s.region ?? '',
+      'property.full_address': [o.address, s.city, s.region].filter(Boolean).join(', '),
+    });
+    if (s.propertyId) await home(s.propertyId);
+  }
+  return { values: v, propertyId };
+}
+
+// ---------------------------------------------------------------- the library
+
+export type FormTemplate = {
+  id: string; familyId: string; name: string; kind: FormKind; source: (typeof FORM_SOURCES)[number]; catalogKey: string | null; formCode: string | null; effectiveOn: string | null;
+  requiredFor: FormStage | null; signerRoles: SignerRole[]; fileId: string; fields: PdfField[]; mapping: FormMapping; active: boolean; createdAt: string; versions: number;
+  /** A TREC form whose newer version is out. */
+  outdated: boolean;
+};
+
+const TEMPLATE_SELECT = sql`select t.id, t.family_id as "familyId", t.name, t.kind, t.source, t.catalog_key as "catalogKey", t.form_code as "formCode", t.effective_on::text as "effectiveOn",
+  t.required_for as "requiredFor", t.signer_roles as "signerRoles", t.file_id as "fileId", t.fields, t.mapping, t.active, t.created_at::date::text as "createdAt",
+  (select count(*)::int from property.form_templates x where x.family_id = t.family_id) as versions from property.form_templates t`;
+
+const withOutdated = (t: Omit<FormTemplate, 'outdated'>): FormTemplate => {
+  const reg = regulatorForm(t.catalogKey);
+  return { ...t, outdated: !!reg && (!t.effectiveOn || t.effectiveOn < reg.effectiveOn) };
+};
+
+export function listFormTemplates(db: Db, tenantId: string, opts: { includeOld?: boolean } = {}) {
+  return run(db, tenantId, async (tx) => (await rows<Omit<FormTemplate, 'outdated'>>(tx, sql`${TEMPLATE_SELECT} where ${!!opts.includeOld} or t.active order by t.kind, t.name, t.created_at desc`)).map(withOutdated));
+}
+
+export function formTemplate(db: Db, tenantId: string, id: string) {
+  return run(db, tenantId, async (tx) => {
+    const [t] = await rows<Omit<FormTemplate, 'outdated'>>(tx, sql`${TEMPLATE_SELECT} where t.id = ${z.uuid().parse(id)}`);
+    if (!t) throw new OrgError('Form not found.', 'not_found');
+    const history = await rows<{ id: string; formCode: string | null; effectiveOn: string | null; createdAt: string; active: boolean; used: number }>(tx, sql`
+      select t.id, t.form_code as "formCode", t.effective_on::text as "effectiveOn", t.created_at::date::text as "createdAt", t.active,
+        (select count(*)::int from property.packet_documents d where d.template_id = t.id) as used
+      from property.form_templates t where t.family_id = ${t.familyId} order by t.created_at desc`);
+    return { ...withOutdated(t), history };
+  });
+}
+
+const uploadSchema = z.object({
+  /** A new version of this form (its family); otherwise a new form. */
+  replaces: z.uuid().nullish(),
+  /** A TREC form takes its official name. */
+  name: z.string().trim().max(200).default(''),
+  kind: z.enum(FORM_KINDS),
+  source: z.enum(FORM_SOURCES),
+  catalogKey: z.enum(REGULATOR_FORMS.map((f) => f.key) as [string, ...string[]]).nullish(),
+  formCode: z.string().trim().max(40).nullish().transform((v) => v || null),
+  effectiveOn: z.iso.date().nullish(),
+  requiredFor: z.enum(FORM_STAGES).nullish(),
+  signerRoles: z.array(z.enum(SIGNER_ROLES)).max(3).default([]),
+});
+
+/** Add a form (or a new version of one). Returns its id. The fields are read and matched to data by name. */
+export function uploadFormTemplate(db: Db, tenantId: string, actor: Actor, input: z.input<typeof uploadSchema>, file: UploadedFile) {
+  return run(db, tenantId, async (tx) => {
+    const by = member(actor);
+    const d = uploadSchema.parse(input);
+    if (file.mime !== 'application/pdf' || file.bytes.subarray(0, 5).toString('latin1') !== '%PDF-') throw new OrgError('Upload the form as a PDF.', 'invalid');
+    const maxMb = await settingTx(tx, P.documentMaxMb);
+    if (file.bytes.length > maxMb * 1024 * 1024) throw new OrgError(`The file is larger than ${maxMb} MB.`, 'invalid');
+    const reg = regulatorForm(d.catalogKey);
+    if (!reg && d.name.length < 2) throw new OrgError('Name the form.', 'invalid');
+    const fields = await readPdfFields(file.bytes);
+    let familyId: string | null = null;
+    let oldMapping: FormMapping = {};
+    let oldId: string | null = null;
+    if (d.replaces) {
+      const [old] = await rows<{ id: string; family_id: string; mapping: FormMapping; catalog_key: string | null }>(tx, sql`select id, family_id, mapping, catalog_key from property.form_templates where id = ${d.replaces} and active for update`);
+      if (!old) throw new OrgError('That form was already replaced. Open its newest version.', 'conflict');
+      familyId = old.family_id;
+      oldMapping = old.mapping;
+      oldId = old.id;
+    } else if (reg) {
+      const [have] = await rows(tx, sql`select 1 from property.form_templates where catalog_key = ${reg.key} and active`);
+      if (have) throw new OrgError(`You already have the ${reg.name}. Open it and upload the new version there.`, 'conflict');
+    }
+    // A field with the same name keeps what it was matched to; new ones get a guess.
+    const guessed: Record<string, string> = {};
+    for (const f of fields) {
+      const g = oldMapping[f.name] ?? guessMapping(f.name.split('#')[0]!);
+      if (g) guessed[f.name] = g;
+    }
+    const mapping = cleanMapping(fields, guessed);
+    const fileId = await storeFile(tx, tenantId, by, file, 'property_form', false);
+    // One version of a form is in use at a time: the old one steps aside first.
+    if (oldId) await tx.execute(sql`update property.form_templates set active = false, updated_at = now() where id = ${oldId}`);
+    const [row] = await rows<{ id: string }>(tx, sql`insert into property.form_templates (tenant_id, family_id, name, kind, source, catalog_key, form_code, effective_on, required_for, signer_roles,
+        file_id, file_sha256, fields, mapping, created_by)
+      values (${tenantId}, coalesce(${familyId}::uuid, gen_random_uuid()), ${reg?.name ?? d.name}, ${reg ? reg.kind : d.kind}, ${reg ? 'trec' : d.source}, ${reg?.key ?? null},
+        ${reg ? reg.code : d.formCode}, ${reg ? reg.effectiveOn : d.effectiveOn ?? null}, ${d.requiredFor ?? (reg?.stage ?? null)},
+        ${sql.raw(`ARRAY[${(d.signerRoles.length || !reg ? d.signerRoles : reg.signers).map((r) => `'${r}'`).join(',')}]::text[]`)},
+        ${fileId}, ${sha(file.bytes)}, ${JSON.stringify(fields)}::jsonb, ${JSON.stringify(mapping)}::jsonb, ${by})
+      returning id`);
+    if (oldId) await tx.execute(sql`update property.form_templates set replaced_by = ${row!.id} where id = ${oldId}`);
+    await audit(tx, tenantId, actor, { type: 'form_template', id: row!.id }, oldId ? 'form.new_version' : 'form.added', { name: reg?.name ?? d.name, fields: fields.length });
+    return row!.id;
+  });
+}
+
+const settingsSchema = z.object({
+  name: z.string().trim().max(200),
+  requiredFor: z.enum(FORM_STAGES).nullable(),
+  signerRoles: z.array(z.enum(SIGNER_ROLES)).max(3),
+  mapping: z.record(z.string(), z.string()),
+});
+
+/** Change a form's name, where it is required, who signs it, and what each field fills with. */
+export function saveFormTemplate(db: Db, tenantId: string, actor: Actor, id: string, input: z.input<typeof settingsSchema>) {
+  return run(db, tenantId, async (tx) => {
+    member(actor);
+    const d = settingsSchema.parse(input);
+    const [t] = await rows<{ fields: PdfField[]; catalog_key: string | null }>(tx, sql`select fields, catalog_key from property.form_templates where id = ${z.uuid().parse(id)} and active for update`);
+    if (!t) throw new OrgError('Only the newest version of a form can be changed.', 'invalid');
+    if (!t.catalog_key && d.name.length < 2) throw new OrgError('Name the form.', 'invalid');
+    const mapping = cleanMapping(t.fields, d.mapping);
+    await tx.execute(sql`update property.form_templates set name = ${regulatorForm(t.catalog_key)?.name ?? d.name}, required_for = ${d.requiredFor},
+      signer_roles = ${sql.raw(`ARRAY[${d.signerRoles.map((r) => `'${r}'`).join(',')}]::text[]`)}, mapping = ${JSON.stringify(mapping)}::jsonb, updated_at = now() where id = ${id}`);
+    await audit(tx, tenantId, actor, { type: 'form_template', id }, 'form.saved', { requiredFor: d.requiredFor, signers: d.signerRoles, fields: Object.keys(mapping).length });
+  });
+}
+
+/** Stop using a form. Packets that used it keep it. */
+export function retireFormTemplate(db: Db, tenantId: string, actor: Actor, id: string) {
+  return run(db, tenantId, async (tx) => {
+    member(actor);
+    const r = await rows(tx, sql`update property.form_templates set active = false, updated_at = now() where id = ${z.uuid().parse(id)} and active returning id`);
+    if (!r.length) throw new OrgError('Form not found.', 'not_found');
+    await audit(tx, tenantId, actor, { type: 'form_template', id }, 'form.retired');
+  });
+}
+
+export async function templateBytes(db: Db, tenantId: string, fileId: string) {
+  const f = await getFile(db, tenantId, fileId);
+  const bytes = f ? await readFileBytes(f) : null;
+  if (!bytes) throw new OrgError('The form file is missing. Upload the form again.', 'invalid');
+  return bytes;
+}
+
+/** A sample copy, filled from a lease or an owner, to check the matching before using the form. */
+export async function previewForm(db: Db, tenantId: string, actor: Actor, id: string, subject: FormSubject | null) {
+  const t = await formTemplate(db, tenantId, id);
+  const bytes = await templateBytes(db, tenantId, t.fileId);
+  const values = subject ? (await run(db, tenantId, (tx) => formValuesTx(tx, tenantId, actor, subject))).values : sampleValues();
+  return { filename: `${t.name} (sample).pdf`, mime: 'application/pdf', bytes: await fillPdf(bytes, t.mapping, values, { flatten: false }) };
+}
+
+/** What each data key looks like, for a sample copy with nothing real in it. */
+export function sampleValues(): Record<string, string> {
+  const out: Record<string, string> = {};
+  for (const k of FORM_DATA_KEYS) out[k.key] = k.type === 'check' ? String(k.key.endsWith(':no')) : `[${k.label}]`;
+  return out;
+}
+
+// ---------------------------------------------------------------- what a step needs
+
+export type RequiredForm = {
+  familyId: string; templateId: string; name: string; kind: FormKind; catalogKey: string | null; signerRoles: SignerRole[];
+  status: 'signed' | 'uploaded' | 'given' | 'sent' | 'missing'; detail: string | null; documentId: string | null;
+};
+
+/** The forms a lease or an owner needs, and where each one stands. */
+export async function requiredFormsTx(tx: Tx, subject: FormSubject): Promise<RequiredForm[]> {
+  const stage: FormStage = subject.type === 'lease' ? 'lease' : 'owner';
+  const list = await rows<{ family_id: string; id: string; name: string; kind: FormKind; catalog_key: string | null; signer_roles: SignerRole[] }>(tx, sql`
+    select family_id, id, name, kind, catalog_key, signer_roles from property.form_templates where active and required_for = ${stage} order by kind, name`);
+  if (!list.length) return [];
+  const signed = await rows<{ family_id: string; at: string; document_id: string | null; status: string }>(tx, sql`
+    select d.family_id, to_char(coalesce(p.completed_at, p.created_at), 'YYYY-MM-DD') as at, d.signed_document_id as document_id, p.status
+    from property.packet_documents d join property.signing_packets p on p.id = d.packet_id and p.tenant_id = d.tenant_id
+    where p.subject_type = ${subject.type} and p.subject_id = ${subject.id} and p.status in ('sent','completed') order by p.created_at desc`);
+  const uploaded = await rows<{ family: string; id: string; at: string }>(tx, sql`
+    select d.form_template_family as family, d.id, d.created_at::date::text as at from property.documents d
+    where d.removed_at is null and d.form_template_family is not null and d.subject_type = ${subject.type} and d.subject_id = ${subject.id}`);
+  const [lead] = subject.type === 'owner_lead' ? await rows<{ iabs: string | null }>(tx, sql`select to_char(iabs_given_at, 'YYYY-MM-DD') as iabs from property.owner_leads where id = ${subject.id}`) : [];
+  return list.map((t): RequiredForm => {
+    const base = { familyId: t.family_id, templateId: t.id, name: t.name, kind: t.kind, catalogKey: t.catalog_key, signerRoles: t.signer_roles };
+    const s = signed.find((x) => x.family_id === t.family_id && x.status === 'completed');
+    if (s) return { ...base, status: 'signed', detail: `Signed ${s.at}`, documentId: s.document_id };
+    const u = uploaded.find((x) => x.family === t.family_id);
+    if (u) return { ...base, status: 'uploaded', detail: `Signed copy uploaded ${u.at}`, documentId: u.id };
+    if (t.catalog_key === 'trec_iabs' && lead?.iabs) return { ...base, status: 'given', detail: `Given ${lead.iabs}`, documentId: null };
+    const o = signed.find((x) => x.family_id === t.family_id && x.status === 'sent');
+    if (o) return { ...base, status: 'sent', detail: `Sent ${o.at}, waiting to be signed`, documentId: null };
+    return { ...base, status: 'missing', detail: null, documentId: null };
+  });
+}
+
+export function requiredForms(db: Db, tenantId: string, subject: FormSubject) {
+  return run(db, tenantId, (tx) => requiredFormsTx(tx, subject));
+}
+
+/** Forms still to sign for a step, as one plain sentence, or null when all are done. */
+export async function formsBlockTx(tx: Tx, subject: FormSubject): Promise<string | null> {
+  const open = (await requiredFormsTx(tx, subject)).filter((f) => f.status === 'missing' || f.status === 'sent');
+  return open.length ? `Still to sign: ${open.map((f) => f.name).join(', ')}.` : null;
+}
+
+/**
+ * A form signed outside Rent Hatch (zipForm and Authentisign, another e-sign tool, or paper): the signed
+ * copy, uploaded to the lease or the owner, stands for the form. It is kept like any other document.
+ */
+export function markDocumentAsForm(db: Db, tenantId: string, actor: Actor, documentId: string, familyId: string) {
+  return run(db, tenantId, async (tx) => {
+    member(actor);
+    const [d] = await rows<{ subject_type: string }>(tx, sql`select subject_type from property.documents where id = ${z.uuid().parse(documentId)} and removed_at is null`);
+    if (!d) throw new OrgError('Document not found.', 'not_found');
+    if (!['lease', 'owner_lead'].includes(d.subject_type)) throw new OrgError('Upload the signed copy to the lease or the owner it is for.', 'invalid');
+    const [t] = await rows<{ name: string }>(tx, sql`select name from property.form_templates where family_id = ${z.uuid().parse(familyId)} order by created_at desc limit 1`);
+    if (!t) throw new OrgError('Form not found.', 'not_found');
+    await tx.execute(sql`update property.documents set form_template_family = ${familyId} where id = ${documentId}`);
+    await audit(tx, tenantId, actor, { type: 'property_document', id: documentId }, 'document.signed_elsewhere', { form: t.name });
+  });
+}
+
+// ---------------------------------------------------------------- flood answers
+
+const floodSchema = z.object({ in100yr: z.enum(['yes', 'no']), in500yr: z.enum(['yes', 'no']), flooded5yrs: z.enum(['yes', 'no']), note: z.string().trim().max(1000).nullish() });
+
+/** The landlord's flood answers for a home. They fill the flood notice on every lease from then on. */
+export function saveFloodAnswers(db: Db, tenantId: string, actor: Actor, propertyId: string, input: z.input<typeof floodSchema>) {
+  return run(db, tenantId, async (tx) => {
+    const by = member(actor);
+    const d = floodSchema.parse(input);
+    const answers: FloodAnswers = { ...d, note: d.note || null, answeredBy: by, answeredAt: new Date().toISOString() };
+    const r = await rows(tx, sql`update property.properties set flood = ${JSON.stringify(answers)}::jsonb where id = ${z.uuid().parse(propertyId)} returning id`);
+    if (!r.length) throw new OrgError('Home not found.', 'not_found');
+    await audit(tx, tenantId, actor, { type: 'property', id: propertyId }, 'property.flood_answers', d);
+  });
+}
+
+export function floodAnswers(db: Db, tenantId: string, propertyId: string) {
+  return run(db, tenantId, async (tx) => (await rows<{ flood: FloodAnswers | null }>(tx, sql`select flood from property.properties where id = ${z.uuid().parse(propertyId)}`))[0]?.flood ?? null);
+}
+
+// ---------------------------------------------------------------- the TREC website notices
+
+export type BrokerNotices = { iabsUrl: string | null; cnUrl: string } | null;
+
+/** The two TREC links for public pages, when the workspace shows them. The IABS link is its uploaded form, or its own link. */
+export async function brokerNoticesTx(tx: Tx, slug: string, appUrl: string): Promise<BrokerNotices> {
+  if (!(await settingTx(tx, P.trecNotices))) return null;
+  const own = await settingTx(tx, P.iabsUrl);
+  const [iabs] = own ? [] : await rows(tx, sql`select 1 from property.form_templates where catalog_key = 'trec_iabs' and active`);
+  return { iabsUrl: own || (iabs ? `${appUrl}/notices/${slug}/iabs` : null), cnUrl: await settingTx(tx, P.consumerNoticeUrl) };
+}
+
+/** The workspace's IABS form, filled with its details, for the public link. */
+export async function publicIabs(db: Db, slug: string) {
+  if (!/^[a-z0-9-]{1,60}$/.test(slug)) return null;
+  const [t] = await db.execute<{ id: string | null }>(sql`select app_tenant_id_by_slug(${slug}) as id`);
+  const tenantId = t?.id;
+  if (!tenantId) return null;
+  const tpl = await run(db, tenantId, async (tx) => {
+    if (!(await settingTx(tx, P.trecNotices))) return null;
+    const [x] = await rows<{ file_id: string; mapping: FormMapping }>(tx, sql`select file_id, mapping from property.form_templates where catalog_key = 'trec_iabs' and active`);
+    return x ?? null;
+  });
+  if (!tpl) return null;
+  const bytes = await templateBytes(db, tenantId, tpl.file_id);
+  // Only the brokerage's own details go on the public copy.
+  const values = await run(db, tenantId, async (tx) => {
+    const [b] = await rows<{ name: string; phone: string | null; email: string | null }>(tx, sql`select name, phone, email::text as email from public.tenants where id = ${tenantId}`);
+    return { 'broker.name': b?.name ?? '', 'broker.phone': b?.phone ?? '', 'broker.email': b?.email ?? '', 'broker.license': await settingTx(tx, P.brokerLicense) };
+  });
+  const brokerOnly = Object.fromEntries(Object.entries(tpl.mapping).filter(([, k]) => k.startsWith('broker.')));
+  return { filename: 'Information About Brokerage Services.pdf', mime: 'application/pdf', bytes: await fillPdf(bytes, brokerOnly, values, { flatten: true }) };
+}

@@ -1,0 +1,141 @@
+/**
+ * Forms: what a form library holds, the regulator forms we know about, and the data a form can be filled
+ * with. A form is a PDF with fill-in fields (TREC publishes its forms that way; zipForm and Word export
+ * them that way too). Each field of the PDF is matched once to a piece of Rent Hatch data; from then on
+ * every copy fills itself.
+ */
+
+export const FORM_KINDS = ['owner_agreement', 'lease', 'application', 'addendum', 'notice', 'other'] as const;
+export type FormKind = (typeof FORM_KINDS)[number];
+export const FORM_KIND_LABELS: Record<FormKind, string> = {
+  owner_agreement: 'Management agreement', lease: 'Lease', application: 'Lease application', addendum: 'Addendum', notice: 'Notice', other: 'Other',
+};
+
+/** Where the form comes from. It decides nothing in the code; it tells the team (and an auditor) what it is. */
+export const FORM_SOURCES = ['trec', 'association', 'attorney', 'broker'] as const;
+export type FormSource = (typeof FORM_SOURCES)[number];
+export const FORM_SOURCE_LABELS: Record<FormSource, string> = {
+  trec: 'TREC (state form)', association: 'REALTOR association (for example Texas REALTORS, from zipForm)', attorney: 'Written by our attorney', broker: 'Our own form',
+};
+
+/** Who signs a form. "agent" is someone on the team, signing for the brokerage. */
+export const SIGNER_ROLES = ['tenant', 'owner', 'agent'] as const;
+export type SignerRole = (typeof SIGNER_ROLES)[number];
+export const SIGNER_ROLE_LABELS: Record<SignerRole, string> = { tenant: 'Tenant', owner: 'Owner', agent: 'Our agent (for the brokerage)' };
+
+/** A step a form can be required for: nothing moves on until it is signed, here or outside (an uploaded signed copy). */
+export const FORM_STAGES = ['owner', 'lease'] as const;
+export type FormStage = (typeof FORM_STAGES)[number];
+export const FORM_STAGE_LABELS: Record<FormStage, string> = { owner: 'Signing up an owner', lease: 'A new lease' };
+
+/**
+ * TREC forms that apply to property management, as TREC lists them (trec.texas.gov, checked 20 Dec 2026).
+ * TREC does not publish property management agreements or residential leases; those come from an
+ * association (Texas REALTORS, through zipForm) or the broker's attorney, and are uploaded as their own forms.
+ * When TREC issues a new version, change `code` and `effectiveOn` here: every workspace holding an older one
+ * is told to replace it.
+ */
+export const REGULATOR_FORMS = [
+  {
+    key: 'trec_iabs', name: 'Information About Brokerage Services', code: 'IABS 1-2', effectiveOn: '2026-01-01', kind: 'notice' as FormKind, stage: 'owner' as FormStage,
+    url: 'https://www.trec.texas.gov/forms/information-about-brokerage-services',
+    use: 'Given to an owner at the first talk about managing or leasing their home. Your filled-in copy is linked on your public pages and sent with every proposal.',
+    signers: [] as SignerRole[], website: true,
+  },
+  {
+    key: 'trec_cn', name: 'Consumer Protection Notice', code: 'CN 1-5', effectiveOn: '2023-09-01', kind: 'notice' as FormKind, stage: null,
+    url: 'https://www.trec.texas.gov/forms/consumer-protection-notice',
+    use: 'Linked on your public pages: rentals, applications, owner proposals and the portals.',
+    signers: [] as SignerRole[], website: true,
+  },
+  {
+    key: 'trec_flood', name: "Landlord's Floodplain and Flood Notice", code: '54-1', effectiveOn: '2025-11-26', kind: 'notice' as FormKind, stage: 'lease' as FormStage,
+    url: 'https://www.trec.texas.gov/forms/landlords-floodplain-and-flood-notice-0',
+    use: 'Signed by the tenant with every lease (Texas Property Code 92.0135). It fills itself from the flood answers on each home.',
+    signers: ['tenant'] as SignerRole[], website: false,
+  },
+] as const;
+export type RegulatorFormKey = (typeof REGULATOR_FORMS)[number]['key'];
+export const regulatorForm = (key: string | null | undefined) => REGULATOR_FORMS.find((f) => f.key === key) ?? null;
+
+/** The labels TREC asks for on the links to the two website notices. */
+export const TREC_LINK_LABELS = {
+  iabs: 'Texas Real Estate Commission Information About Brokerage Services',
+  cn: 'Texas Real Estate Commission Consumer Protection Notice',
+} as const;
+
+/** The landlord's flood answers for one home. */
+export type FloodAnswers = { in100yr: 'yes' | 'no'; in500yr: 'yes' | 'no'; flooded5yrs: 'yes' | 'no'; note?: string | null; answeredBy?: string; answeredAt?: string };
+
+/** Data a form field can show. `check` fields tick a box when the value is true. */
+export type FormDataKey = { key: string; label: string; group: string; type: 'text' | 'check' };
+
+const yesNo = (key: string, label: string, group: string): FormDataKey[] => [
+  { key: `${key}:yes`, label: `${label}: Yes`, group, type: 'check' },
+  { key: `${key}:no`, label: `${label}: No`, group, type: 'check' },
+];
+
+export const FORM_DATA_KEYS: FormDataKey[] = [
+  { key: 'broker.name', label: 'Brokerage name', group: 'Brokerage', type: 'text' },
+  { key: 'broker.license', label: 'Brokerage license number', group: 'Brokerage', type: 'text' },
+  { key: 'broker.phone', label: 'Brokerage phone', group: 'Brokerage', type: 'text' },
+  { key: 'broker.email', label: 'Brokerage email', group: 'Brokerage', type: 'text' },
+  { key: 'agent.name', label: 'Agent who sent it', group: 'Brokerage', type: 'text' },
+  { key: 'today', label: "Today's date", group: 'Dates', type: 'text' },
+  { key: 'property.address', label: 'Home: street', group: 'Home', type: 'text' },
+  { key: 'property.city', label: 'Home: city', group: 'Home', type: 'text' },
+  { key: 'property.state', label: 'Home: state', group: 'Home', type: 'text' },
+  { key: 'property.full_address', label: 'Home: full address', group: 'Home', type: 'text' },
+  { key: 'property.unit', label: 'Home: unit', group: 'Home', type: 'text' },
+  { key: 'property.year_built', label: 'Home: year built', group: 'Home', type: 'text' },
+  { key: 'owner.name', label: 'Owner: name', group: 'Owner', type: 'text' },
+  { key: 'owner.email', label: 'Owner: email', group: 'Owner', type: 'text' },
+  { key: 'owner.phone', label: 'Owner: phone', group: 'Owner', type: 'text' },
+  { key: 'owner.fee_percent', label: 'Management fee (%)', group: 'Owner', type: 'text' },
+  { key: 'owner.minimum_fee', label: 'Minimum monthly fee', group: 'Owner', type: 'text' },
+  { key: 'owner.reserve', label: 'Repair reserve', group: 'Owner', type: 'text' },
+  { key: 'owner.recommended_rent', label: 'Recommended rent', group: 'Owner', type: 'text' },
+  { key: 'tenant.name', label: 'Tenant: name', group: 'Tenant', type: 'text' },
+  { key: 'tenant.email', label: 'Tenant: email', group: 'Tenant', type: 'text' },
+  { key: 'tenant.phone', label: 'Tenant: phone', group: 'Tenant', type: 'text' },
+  { key: 'lease.number', label: 'Lease number', group: 'Lease', type: 'text' },
+  { key: 'lease.start', label: 'Lease starts', group: 'Lease', type: 'text' },
+  { key: 'lease.end', label: 'Lease ends', group: 'Lease', type: 'text' },
+  { key: 'lease.rent', label: 'Monthly rent', group: 'Lease', type: 'text' },
+  { key: 'lease.deposit', label: 'Security deposit', group: 'Lease', type: 'text' },
+  ...yesNo('flood.in100yr', 'In a 100-year floodplain', 'Flood answers'),
+  ...yesNo('flood.in500yr', 'In a 500-year floodplain', 'Flood answers'),
+  ...yesNo('flood.flooded5yrs', 'Flooded in the last 5 years', 'Flood answers'),
+  { key: 'flood.note', label: 'Flood: details', group: 'Flood answers', type: 'text' },
+  ...SIGNER_ROLES.flatMap((r): FormDataKey[] => [
+    { key: `sign.${r}.name`, label: `${SIGNER_ROLE_LABELS[r]}: signature`, group: 'Signatures (filled when signed)', type: 'text' },
+    { key: `sign.${r}.date`, label: `${SIGNER_ROLE_LABELS[r]}: date signed`, group: 'Signatures (filled when signed)', type: 'text' },
+  ]),
+];
+export const formDataKey = (key: string) => FORM_DATA_KEYS.find((k) => k.key === key) ?? null;
+
+/**
+ * A good first guess for each PDF field, from its name ("Tenant Name", "Landlord", "Address of Property"...).
+ * The team checks the guesses on the form's page; nothing is filled from a guess they did not see.
+ */
+export function guessMapping(field: string): string | null {
+  const f = field.toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
+  const has = (...w: string[]) => w.every((x) => f.includes(x));
+  if (has('tenant') && (has('sign') || has('signature'))) return 'sign.tenant.name';
+  if (has('landlord') && (has('sign') || has('signature'))) return 'sign.owner.name';
+  if (has('broker') && (has('sign') || has('signature'))) return 'sign.agent.name';
+  if (has('tenant') && has('email')) return 'tenant.email';
+  if (has('tenant') && has('phone')) return 'tenant.phone';
+  if (has('tenant')) return 'tenant.name';
+  if ((has('owner') || has('landlord')) && has('email')) return 'owner.email';
+  if ((has('owner') || has('landlord')) && has('phone')) return 'owner.phone';
+  if (has('owner') || has('landlord')) return 'owner.name';
+  if (has('license')) return 'broker.license';
+  if (has('broker') || has('brokerage')) return 'broker.name';
+  if (has('city')) return 'property.city';
+  if (has('address') || has('property') || has('premises')) return 'property.full_address';
+  if (has('rent')) return 'lease.rent';
+  if (has('deposit')) return 'lease.deposit';
+  if (has('date')) return 'today';
+  return null;
+}

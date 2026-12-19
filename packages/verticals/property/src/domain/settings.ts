@@ -28,7 +28,7 @@ export const DEFAULT_OWNER_AGREEMENT = `1. What we do. You hire us to manage and
 /** A percentage kept in basis points (800 = 8%); the error speaks in percent (QA AM-07). */
 const pct = (maxBp: number) => z.number().int().min(0, 'Cannot be below 0%.').max(maxBp, `Up to ${maxBp * 0.01}%.`);
 
-export const REQUIRED_NOTICES = ['prop_application_received', 'prop_application_decision', 'prop_sign_request', 'prop_owner_agreement'] as const;
+export const REQUIRED_NOTICES = ['prop_application_received', 'prop_application_decision', 'prop_sign_request', 'prop_owner_agreement', 'prop_sign_packet', 'prop_sign_code', 'prop_sign_completed'] as const;
 
 const EDITORS = ['owner', 'admin'] as const;
 const minor = z.number().int().min(0);
@@ -280,6 +280,26 @@ export const P = {
   iabsUrl: propertySettings.define({
     ...base, key: 'property.iabs_url', label: 'Link to your IABS notice', description: 'Your filled-in Information About Brokerage Services form. When set, it goes out with every proposal and is recorded as given.',
     schema: z.union([z.literal(''), z.url({ protocol: /^https$/, error: 'Enter a link that starts with https://.' }).max(500)]), default: '', levels: ['workspace'],
+  }),
+  brokerLicense: propertySettings.define({
+    ...base, key: 'property.broker_license', label: 'Brokerage license number', description: 'Your TREC license number. It fills in on forms that ask for it.',
+    schema: z.string().trim().max(40), default: '', levels: ['workspace'],
+  }),
+  trecNotices: propertySettings.define({
+    ...base, key: 'property.trec_notices', label: 'Show the TREC notices on public pages', description: 'For Texas brokers: links to your Information About Brokerage Services and the Consumer Protection Notice on your rentals, applications, owner proposals, signing pages and portals, with the wording TREC asks for.',
+    schema: z.boolean(), default: false, levels: ['workspace'],
+  }),
+  consumerNoticeUrl: propertySettings.define({
+    ...base, key: 'property.consumer_notice_url', label: 'Link to the Consumer Protection Notice', description: "TREC's own page for the notice, or your copy of it.",
+    schema: z.url({ protocol: /^https$/, error: 'Enter a link that starts with https://.' }).max(500), default: 'https://www.trec.texas.gov/forms/consumer-protection-notice', levels: ['workspace'],
+  }),
+  signCodeRequired: propertySettings.define({
+    ...base, key: 'property.sign_code_required', label: 'Ask for an email code before signing', description: 'Each signer types a one-time code sent to their email, so the signature is tied to that inbox. Recorded on the signature page.',
+    schema: z.boolean(), default: true, levels: ['workspace'],
+  }),
+  signReminderDays: propertySettings.define({
+    ...base, key: 'property.sign_reminder_days', label: 'Days before reminding a signer', description: 'One reminder, if they have not signed. 0 means no reminder.',
+    schema: z.number().int().min(0).max(30), default: 3, levels: ['workspace'],
   }),
   signedNextSteps: propertySettings.define({
     ...base, key: 'property.signed_next_steps', label: 'Do the next steps when an owner signs', description: 'Starts onboarding, asks the owner for the repair reserve and emails their owner login.',

@@ -19,6 +19,7 @@ import { settingTx } from './config';
 import { completeApplicationTx, feeOnlineBlockTx } from './application-payments';
 import { appUrl, notifyApproversTx, notifyPartyTx, usdText } from './notices';
 import { renderPdf } from './pdf';
+import { requiredFormsTx } from './forms';
 import { eventReviewTx } from './compliance';
 import { marketingBlockTx } from './onboarding';
 import { createLeaseTx, insertChargeTx } from './setup';
@@ -53,12 +54,15 @@ async function ensureDisclosuresTx(tx: Tx, tenantId: string) {
   }
 }
 
-type Disclosure = { id: string; stage: 'application' | 'lease'; title: string; body: string; version: number; active: boolean };
+export type Disclosure = { id: string; stage: 'application' | 'lease'; title: string; body: string; version: number; active: boolean };
 async function disclosuresTx(tx: Tx, tenantId: string, stage?: 'application' | 'lease', activeOnly = true) {
   await ensureDisclosuresTx(tx, tenantId);
   return rows<Disclosure>(tx, sql`select id, stage, title, body, version, active from property.disclosures
     where (${stage ?? null}::text is null or stage = ${stage ?? null}) and (${!activeOnly} or active) order by stage, sort, title`);
 }
+
+/** The lease disclosures a tenant must tick before signing. */
+export const leaseDisclosuresTx = (tx: Tx, tenantId: string) => disclosuresTx(tx, tenantId, 'lease');
 
 export const listDisclosures = (db: Db, tenantId: string) => run(db, tenantId, (tx) => disclosuresTx(tx, tenantId, undefined, false));
 
@@ -89,7 +93,7 @@ export function saveDisclosure(db: Db, tenantId: string, actor: Actor, input: z.
  * "id:version" for the wording they showed; if the wording changed since, the person must read it again
  * (QA JG-08). Every version's text is kept in property.disclosure_versions.
  */
-function acknowledge(required: Disclosure[], given: string[]) {
+export function acknowledge(required: Disclosure[], given: string[]) {
   const seen = new Map(given.map((g) => { const [id, v] = g.split(':'); return [id!, v ? Number(v) : null] as const; }));
   const missing = required.filter((d) => !seen.has(d.id));
   if (missing.length) throw new OrgError(`Please read and tick: ${missing.map((d) => d.title).join(', ')}.`, 'invalid');
@@ -735,13 +739,20 @@ async function autoChecksTx(tx: Tx, leaseId: string): Promise<Item[]> {
   const [s] = await rows<{ signed: boolean; disclosures: boolean; deposit: boolean; rent: boolean; inspected: boolean; keys: boolean }>(tx, sql`
     select exists (select 1 from property.inspections where lease_id = ${leaseId} and kind = 'move_in' and status = 'final') as inspected,
       exists (select 1 from property.move_in_checklists where lease_id = ${leaseId} and keys_issued is not null) as keys,
-      exists (select 1 from property.esign_requests where lease_id = ${leaseId} and status = 'signed') as signed,
-      exists (select 1 from property.esign_requests where lease_id = ${leaseId} and status = 'signed' and jsonb_array_length(disclosures) >= (select count(*) from property.disclosures where stage = 'lease' and active)) as disclosures,
+      (exists (select 1 from property.esign_requests where lease_id = ${leaseId} and status = 'signed')
+        or exists (select 1 from property.signing_packets where subject_type = 'lease' and subject_id = ${leaseId} and status = 'completed')) as signed,
+      (exists (select 1 from property.esign_requests where lease_id = ${leaseId} and status = 'signed' and jsonb_array_length(disclosures) >= (select count(*) from property.disclosures where stage = 'lease' and active))
+        or exists (select 1 from property.packet_events e join property.signing_packets k on k.id = e.packet_id and k.tenant_id = e.tenant_id
+          where k.subject_type = 'lease' and k.subject_id = ${leaseId} and k.status = 'completed' and e.event = 'signed'
+            and jsonb_array_length(coalesce(e.detail->'disclosures', '[]'::jsonb)) >= (select count(*) from property.disclosures where stage = 'lease' and active))) as disclosures,
       not exists (select 1 from property.charges c where c.lease_id = ${leaseId} and c.code = 'deposit'
         and c.amount_minor > coalesce((select sum(a.amount_minor) from property.allocations a where a.charge_id = c.id and a.reversed_at is null), 0)) as deposit,
       exists (select 1 from property.allocations a join property.charges c on c.id = a.charge_id and c.tenant_id = a.tenant_id where c.lease_id = ${leaseId} and c.code = 'rent' and a.reversed_at is null) as rent`);
+  // The forms required for every lease (Forms page), signed here or uploaded as signed elsewhere.
+  const forms = await requiredFormsTx(tx, { type: 'lease', id: leaseId });
   return [
     { key: 'lease_signed', label: 'Lease signed', auto: true, done: s!.signed },
+    ...(forms.length ? [{ key: 'lease_forms', label: `Required forms signed (${forms.filter((f) => ['signed', 'uploaded', 'given'].includes(f.status)).length} of ${forms.length})`, auto: true, done: forms.every((f) => ['signed', 'uploaded', 'given'].includes(f.status)) }] : []),
     { key: 'disclosures', label: 'Lease disclosures acknowledged', auto: true, done: s!.disclosures },
     { key: 'deposit', label: 'Security deposit paid', auto: true, done: s!.deposit },
     { key: 'first_rent', label: 'First rent paid', auto: true, done: s!.rent },
@@ -817,7 +828,8 @@ export async function leasesForLeasing(db: Db, tenantId: string) {
     const t = await today(tx);
     return rows<{ id: string; number: string; tenant: string; property: string; starts: string; signed: boolean; moved_in: boolean }>(tx, sql`
       select l.id, l.number, c.display_name as tenant, p.name as property, lower(l.occupancy)::text as starts,
-        exists (select 1 from property.esign_requests e where e.lease_id = l.id and e.status = 'signed') as signed,
+        (exists (select 1 from property.esign_requests e where e.lease_id = l.id and e.status = 'signed')
+          or exists (select 1 from property.signing_packets k where k.subject_type = 'lease' and k.subject_id = l.id and k.status = 'completed')) as signed,
         exists (select 1 from property.move_in_checklists m where m.lease_id = l.id and m.completed_at is not null) as moved_in
       from property.leases l join property.properties p on p.id = l.property_id and p.tenant_id = l.tenant_id
       join public.customers c on c.id = l.tenant_party_id and c.tenant_id = l.tenant_id

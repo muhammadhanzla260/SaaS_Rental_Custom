@@ -33,6 +33,10 @@ export const PROPERTY_MESSAGES = {
   prop_owner_agreement: { label: 'Proposal and agreement to sign (to the owner)', group: 'instant', channels: ['email'], when: 'To a new owner when you send the proposal: a private link to read it and sign, or say no.' },
   prop_owner_agreement_reminder: { label: 'Reminder to sign the agreement (to the owner)', group: 'scheduled', channels: ['email'], when: 'To the owner 3 and 10 days after the proposal was sent, if they have not answered.' },
   prop_owner_welcome: { label: 'Welcome and login (to the owner)', group: 'instant', channels: ['email'], when: 'To the owner as soon as they sign: the next steps and the link to open their owner account.' },
+  prop_sign_packet: { label: 'Forms to sign', group: 'instant', channels: ['email'], when: 'To each person who must sign (tenant, owner, or your agent) when forms are sent, with their private signing link.' },
+  prop_sign_code: { label: 'Signing code', group: 'instant', channels: ['email'], when: 'The one-time code a signer types to prove the email is theirs before they sign.' },
+  prop_sign_reminder: { label: 'Reminder to sign', group: 'scheduled', channels: ['email'], when: 'To a signer who has not signed yet, after the days set in Settings (once).' },
+  prop_sign_completed: { label: 'Signed copies', group: 'instant', channels: ['email'], when: 'To everyone who signed, when the last person signs: the signed copies attached.' },
   prop_deadline: { label: 'Deadline coming up (staff)', group: 'internal', channels: ['email'], when: 'To approvers before a deadline: deposit refunds due, leases ending with no offer.' },
 } as const satisfies Record<string, { label: string; group: PropertyMessageGroup; channels: readonly PropertyChannel[]; when: string }>;
 
@@ -81,6 +85,10 @@ export const PROPERTY_TEMPLATE_FIELDS = [
   { key: 'decision.text', label: 'The decision and what it means', sample: 'Your application has been approved. We will send the lease to sign shortly.' },
   { key: 'sign_link', label: 'Link to sign the lease', sample: 'https://property.renthatch.org/sign/…' },
   { key: 'sign.days', label: 'Days the signing link works', sample: '14' },
+  { key: 'packet.title', label: 'What is being signed', sample: 'Lease forms for 12 Elm St' },
+  { key: 'packet.documents', label: 'The forms in the packet', sample: 'Residential Lease; Landlord\'s Floodplain and Flood Notice' },
+  { key: 'sign.code', label: 'One-time signing code', sample: '482913' },
+  { key: 'notices.text', label: 'The TREC notices and their links', sample: 'Texas Real Estate Commission Information About Brokerage Services: https://…' },
   { key: 'agreement_link', label: 'Link to read and sign the management agreement', sample: 'https://property.renthatch.org/proposal/…' },
   { key: 'iabs.text', label: 'The brokerage services notice and its link', sample: 'Texas law asks us to give you this notice: https://…' },
   { key: 'invite_link', label: 'Link to open the owner account', sample: 'https://property.renthatch.org/owner-invite/…' },
@@ -91,7 +99,7 @@ export const PROPERTY_TEMPLATE_FIELDS = [
 /** The fields a property management message can use (shared fields such as org.name included). */
 export const PROPERTY_TEMPLATE_FIELD_KEYS: readonly string[] = [
   'customer.first_name', 'customer.name', 'property.name', 'lease.number', 'rent.amount', 'rent.due_date', 'balance.due', 'payment.amount', 'payment.detail', 'payment.next', 'late_fee.text',
-  'payout.amount', 'statement.period', 'job.number', 'job.title', 'job.address', 'job.when', 'job.status', 'job.note', 'job.steps', 'job_link', 'repair.amount', 'contribution.amount', 'pay_link', 'refund.text', 'application.number', 'listing.headline', 'status_link', 'decision.text', 'sign_link', 'sign.days', 'agreement_link', 'iabs.text', 'invite_link', 'renewal.rent', 'renewal.term', 'renewal.expires', 'portal_link', 'alert.what', 'alert.link', 'reason', 'org.name', 'org.phone', 'org.email',
+  'payout.amount', 'statement.period', 'job.number', 'job.title', 'job.address', 'job.when', 'job.status', 'job.note', 'job.steps', 'job_link', 'repair.amount', 'contribution.amount', 'pay_link', 'refund.text', 'application.number', 'listing.headline', 'status_link', 'decision.text', 'sign_link', 'sign.days', 'packet.title', 'packet.documents', 'sign.code', 'notices.text', 'agreement_link', 'iabs.text', 'invite_link', 'renewal.rent', 'renewal.term', 'renewal.expires', 'portal_link', 'alert.what', 'alert.link', 'reason', 'org.name', 'org.phone', 'org.email',
 ];
 
 type Default = { subject: string; body: string; buttonText: string; button: null };
@@ -157,6 +165,14 @@ export const PROPERTY_DEFAULT_TEMPLATES: Record<PropertyMessageType, Partial<Rec
     body: 'Hi {customer.first_name},\n\n{decision.text}\n\nQuestions? Reply to this email or call {org.phone}.' } },
   prop_sign_request: { email: { subject: 'Your lease for {property.name} is ready to sign', button: null, buttonText: '',
     body: 'Hi {customer.first_name},\n\nYour lease for {property.name} is ready. Read it and sign here: {sign_link}\n\nThe link works for {sign.days} days. Questions? Reply to this email or call {org.phone}.' } },
+  prop_sign_packet: { email: { subject: '{packet.title}: ready to sign', button: null, buttonText: '',
+    body: 'Hi {customer.first_name},\n\n{org.name} has sent you forms to read and sign: {packet.documents}.\n\nOpen them here: {sign_link}\n\nWe will email you a one-time code to confirm it is you. The link works for {sign.days} days.\n\n{notices.text}\n\nQuestions? Reply to this email or call {org.phone}.' } },
+  prop_sign_code: { email: { subject: 'Your signing code: {sign.code}', button: null, buttonText: '',
+    body: 'Hi {customer.first_name},\n\nYour code to sign {packet.title} is {sign.code}. It works for 15 minutes.\n\nDid not ask for it? You can ignore this email: nothing is signed without the code.' } },
+  prop_sign_reminder: { email: { subject: 'A reminder: {packet.title} is waiting for you', button: null, buttonText: '',
+    body: 'Hi {customer.first_name},\n\n{packet.title} is still waiting for your signature: {sign_link}\n\nQuestions? Reply to this email or call {org.phone}.' } },
+  prop_sign_completed: { email: { subject: 'Signed: {packet.title}', button: null, buttonText: '',
+    body: 'Hi {customer.first_name},\n\nEveryone has signed {packet.title}. Your signed copies are attached. Keep them for your records.\n\nQuestions? Reply to this email or call {org.phone}.' } },
   prop_owner_agreement: { email: { subject: 'Your management proposal for {property.name}', button: null, buttonText: '',
     body: 'Hi {customer.first_name},\n\nThank you for talking with us about {property.name}. Our proposal and management agreement are ready: the rent we recommend, our fees and the terms.\n\nRead it and sign, or tell us it is not for you: {agreement_link}\n\n{iabs.text}\n\nThe link works for {sign.days} days. Questions? Reply to this email or call {org.phone}.' } },
   prop_owner_agreement_reminder: { email: { subject: 'A reminder about your proposal for {property.name}', button: null, buttonText: '',
