@@ -1,11 +1,12 @@
 import { notFound } from 'next/navigation';
-import { ownerAgreementView } from '@rental/property/server';
+import { appUrl, brokerNoticesFor, ownerAgreementView } from '@rental/property/server';
 import { Card, CardHeader, LinkButton, Notice, PageTitle } from '@rental/ui';
 import { db } from '@/server/db';
 import { ActionForm } from '../../[tenant]/action-form';
 import { Text, usd } from '../../[tenant]/ui';
 import { declineAgreementAction, signAgreementAction } from './actions';
 import { Opened } from './opened';
+import { TrecNotices } from '../../trec-notices';
 
 export const metadata = { title: 'Your management proposal', robots: { index: false, follow: false } };
 export const dynamic = 'force-dynamic';
@@ -81,6 +82,7 @@ export default async function ProposalPage({ params }: { params: Promise<{ token
         </>
       )}
       <p className="text-center text-xs text-fg-3">This link is private to you. Do not share it.</p>
+      <TrecNotices notices={await brokerNoticesFor(db, v.tenantId, appUrl())} />
     </main>
   );
 }

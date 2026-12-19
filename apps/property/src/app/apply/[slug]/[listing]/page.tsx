@@ -3,6 +3,8 @@ import { notFound } from 'next/navigation';
 import { publicListing, SCREENING_CONSENT } from '@rental/property/server';
 import { Card, CardHeader, PageTitle } from '@rental/ui';
 import { db } from '@/server/db';
+import { appUrl, publicBrokerNotices } from '@rental/property/server';
+import { TrecNotices } from '../../../trec-notices';
 import { ActionForm } from '../../../[tenant]/action-form';
 import { Text, usd } from '../../../[tenant]/ui';
 import { applyAction } from './actions';
@@ -73,6 +75,7 @@ export default async function ApplyPage({ params }: { params: Promise<{ slug: st
         )}
       </ActionForm>
       <p className="text-xs text-fg-3">We do business in accordance with the Fair Housing Act.</p>
+      <TrecNotices notices={await publicBrokerNotices(db, slug, appUrl())} />
     </main>
   );
 }

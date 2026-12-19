@@ -5,7 +5,7 @@
  * with a one-time code, agrees to sign electronically (the consent text is kept), and signs by typing
  * their name. When the last person signs, each document gets its signed copy: the form filled with the
  * data frozen when it was sent, the signatures, and a signature page with the full history. Every copy's
- * fingerprint is kept, so anyone can check a copy at /verify.
+ * fingerprint is kept, so anyone can check a copy at /sign/verify.
  *
  * The engine is behind one shape (createPacket ... signed copies), so another signing service (DocuSign,
  * Dropbox Sign, Authentisign) can be added as a provider without changing the screens or the steps.
@@ -53,8 +53,9 @@ const DOC_KIND: Record<FormKind, 'lease' | 'agreement' | 'notice' | 'other'> = {
 type Signer = { id: string; sort: number; role: SignerRole; party_id: string | null; user_id: string | null; name: string; email: string; status: string; sealed: string | null; signed_at: string | null };
 
 async function event(tx: Tx, tenantId: string, packetId: string, signerId: string | null, kind: string, extra: { ip?: string | null; agent?: string | null; detail?: Record<string, unknown> } = {}) {
-  await tx.execute(sql`insert into property.packet_events (tenant_id, packet_id, signer_id, event, ip, agent, detail)
-    values (${tenantId}, ${packetId}, ${signerId}, ${kind}, ${extra.ip ?? null}, ${extra.agent?.slice(0, 400) ?? null}, ${JSON.stringify(extra.detail ?? {})}::jsonb)`);
+  // The real clock, not the transaction's start: events in one step keep their order.
+  await tx.execute(sql`insert into property.packet_events (tenant_id, packet_id, signer_id, event, ip, agent, detail, at)
+    values (${tenantId}, ${packetId}, ${signerId}, ${kind}, ${extra.ip ?? null}, ${extra.agent?.slice(0, 400) ?? null}, ${JSON.stringify(extra.detail ?? {})}::jsonb, clock_timestamp())`);
 }
 
 /** The TREC links for emails and signing pages, when the workspace shows them. */
@@ -62,7 +63,7 @@ async function noticesTextTx(tx: Tx): Promise<string> {
   if (!(await settingTx(tx, P.trecNotices))) return '';
   const own = await settingTx(tx, P.iabsUrl);
   const [iabs] = own ? [] : await rows(tx, sql`select 1 from property.form_templates where catalog_key = 'trec_iabs' and active`);
-  const iabsUrl = own || (iabs ? `${appUrl()}/notices/${await slugOf(tx)}/iabs` : '');
+  const iabsUrl = own || (iabs ? `${appUrl()}/sign/iabs/${await slugOf(tx)}` : '');
   return [iabsUrl ? `${TREC_LINK_LABELS.iabs}: ${iabsUrl}` : '', `${TREC_LINK_LABELS.cn}: ${await settingTx(tx, P.consumerNoticeUrl)}`].filter(Boolean).join('\n');
 }
 
@@ -367,7 +368,7 @@ async function certificateTx(tx: Tx, packetId: string): Promise<Buffer> {
   const [p] = await rows<{ number: string; title: string; business: string; created: string; by: string | null }>(tx, sql`select p.number, p.title, t.name as business,
     to_char(p.created_at at time zone 'UTC', 'YYYY-MM-DD HH24:MI') as created, u.name as by from property.signing_packets p join public.tenants t on t.id = p.tenant_id
     left join public.users u on u.id = p.created_by where p.id = ${packetId}`);
-  const docs = await rows<{ title: string; sha256: string; code: string | null; effective: string | null }>(tx, sql`select d.title, d.sha256, t.form_code as code, t.effective_on::text as effective
+  const docs = await rows<{ title: string; sha256: string; code: string | null; effective: string | null; library: boolean }>(tx, sql`select d.title, d.sha256, t.form_code as code, t.effective_on::text as effective, t.id is not null as library
     from property.packet_documents d left join property.form_templates t on t.id = d.template_id and t.tenant_id = d.tenant_id where d.packet_id = ${packetId} order by d.sort`);
   const signers = await rows<{ name: string; role: SignerRole; email: string; typed: string; title: string | null; at: string; ip: string | null; verified: boolean }>(tx, sql`
     select name, role, email, signature_text as typed, signer_title as title, to_char(signed_at at time zone 'UTC', 'YYYY-MM-DD HH24:MI:SS') as at, signed_ip as ip, verified_at is not null as verified
@@ -379,13 +380,13 @@ async function certificateTx(tx: Tx, packetId: string): Promise<Buffer> {
     from property.packet_events e left join property.packet_signers s on s.id = e.signer_id and s.tenant_id = e.tenant_id where e.packet_id = ${packetId} order by e.at, e.id`);
   return renderPdf({
     title: 'Signature certificate',
-    subtitle: [`${p!.business} · ${p!.number} · ${p!.title}`, 'Signed electronically with Rent Hatch. Each signer confirmed their email with a one-time code where shown, agreed to sign electronically and typed their name.'],
+    subtitle: [`${p!.business} · ${p!.number} · ${p!.title}`, 'Signed electronically with Rent Hatch. Each signer agreed to sign electronically and typed their name;', 'where shown, they also confirmed their email with a one-time code.'],
     footer: `Signature certificate ${p!.number}`,
     blocks: [
       { kind: 'pairs', pairs: [['Packet', p!.number], ['Prepared by', p!.by ?? p!.business], ['Prepared at (UTC)', p!.created]] },
       { kind: 'heading', text: 'Documents' },
       { kind: 'table', columns: [{ label: 'Document', width: 4 }, { label: 'Form', width: 2 }, { label: 'Fingerprint of the copy sent (SHA-256)', width: 4 }],
-        rows: docs.map((x) => [x.title, x.code ? `${x.code}${x.effective ? ` (${x.effective})` : ''}` : 'Uploaded', `${x.sha256.slice(0, 40)}…`]) },
+        rows: docs.map((x) => [x.title, x.code ? `${x.code}${x.effective ? ` (${x.effective})` : ''}` : x.library ? 'Form library' : 'Uploaded', `${x.sha256.slice(0, 40)}…`]) },
       { kind: 'heading', text: 'Signers' },
       { kind: 'table', columns: [{ label: 'Name', width: 3 }, { label: 'As', width: 2 }, { label: 'Email', width: 3 }, { label: 'Signed (UTC)', width: 3 }, { label: 'IP', width: 2 }, { label: 'Code', width: 1 }],
         rows: signers.map((x) => [x.typed + (x.title ? `, ${x.title}` : ''), SIGNER_ROLE_LABELS[x.role], x.email, x.at, x.ip ?? '-', x.verified ? 'Yes' : 'No']) },
@@ -395,7 +396,7 @@ async function certificateTx(tx: Tx, packetId: string): Promise<Buffer> {
         rows: events.map((e) => [e.at, EVENT_TEXT[e.event] ?? e.event, e.who ?? '-', e.ip ?? '-']) },
       { kind: 'heading', text: 'Consent to sign electronically' },
       { kind: 'text', size: 9, lines: [ESIGN_CONSENT] },
-      { kind: 'text', size: 9, lines: [`Check that a copy is genuine and unchanged at ${appUrl()}/verify: upload the PDF and it is compared with the fingerprint kept when it was signed.`] },
+      { kind: 'text', size: 9, lines: [`Check that a copy is genuine and unchanged at ${appUrl()}/sign/verify: upload the PDF and it is compared with the fingerprint kept when it was signed.`] },
     ],
   });
 }
@@ -556,7 +557,7 @@ export function remindSigners(db: Db, tenantId: string, asOf: Date = new Date())
 /** Anyone can check a signed copy: is it exactly what was signed? Nothing of its content is shown. */
 export async function verifySignedCopy(db: Db, bytes: Buffer) {
   if (!bytes.length || bytes.subarray(0, 5).toString('latin1') !== '%PDF-') return { ok: false as const, reason: 'not_pdf' as const };
-  const [r] = await db.execute<{ business: string; title: string; packet_number: string; completed_at: string; signers: string[] }>(sql`select business, title, packet_number, completed_at::text, signers from property.signed_copy_for_sha(${sha(bytes)})`);
+  const [r] = await db.execute<{ business: string; title: string; packet_number: string; completed_at: string; signers: string[] }>(sql`select business, title, packet_number, to_char(completed_at at time zone 'UTC', 'YYYY-MM-DD HH24:MI') || ' UTC' as completed_at, signers from property.signed_copy_for_sha(${sha(bytes)})`);
   return r ? { ok: true as const, ...r } : { ok: false as const, reason: 'unknown' as const };
 }
 

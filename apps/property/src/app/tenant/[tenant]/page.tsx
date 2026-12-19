@@ -9,6 +9,8 @@ import { PortalDocuments } from '../../[tenant]/portal-documents';
 import { Card, CardHeader, EmptyState, Kpi, LinkButton, Notice, PageTitle, Pill } from '@rental/ui';
 import { requireUser } from '@/server/context';
 import { db } from '@/server/db';
+import { appUrl, publicBrokerNotices } from '@rental/property/server';
+import { TrecNotices } from '../../trec-notices';
 import { Choose, dollars, Table, Text, usd } from '../../[tenant]/ui';
 
 export const metadata = { title: 'My rent' };
@@ -141,6 +143,7 @@ export default async function TenantPage({ params }: { params: Promise<{ tenant:
         )}
       </Card>
       <PortalDocuments base={`/tenant/${slug}`} docs={docs} />
+      <TrecNotices notices={await publicBrokerNotices(db, slug, appUrl())} />
     </main>
   );
 }

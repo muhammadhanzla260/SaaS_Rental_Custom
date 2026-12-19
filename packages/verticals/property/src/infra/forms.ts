@@ -161,10 +161,11 @@ export async function formValuesTx(tx: Tx, tenantId: string, actor: Actor, subje
       select name, email, phone, property_address as address, property_setup as setup, coalesce(recommended_rent_minor, rent_estimate_minor)::text as rent from property.owner_leads where id = ${subject.id}`);
     if (!o) throw new OrgError('Owner not found.', 'not_found');
     const s = o.setup ?? {};
-    const feeBp = s.feeBp ?? (await settingTx(tx, P.managementBp));
+    const feeBasisPoints = s.feeBp ?? (await settingTx(tx, P.managementBp));
+    const feePercent = feeBasisPoints / 100; // a percent, not money
     Object.assign(v, {
       'owner.name': o.name, 'owner.email': o.email ?? '', 'owner.phone': o.phone ?? '',
-      'owner.fee_percent': `${(feeBp / 100).toFixed(feeBp % 100 ? 2 : 0)}%`, 'owner.minimum_fee': usdText(s.minimumMinor ?? (await settingTx(tx, P.minimumFeeMinor))),
+      'owner.fee_percent': `${feePercent.toFixed(Number.isInteger(feePercent) ? 0 : 2)}%`, 'owner.minimum_fee': usdText(s.minimumMinor ?? (await settingTx(tx, P.minimumFeeMinor))),
       'owner.reserve': usdText(s.reserveMinor ?? (await settingTx(tx, P.reserveMinor))), 'owner.recommended_rent': o.rent ? usdText(Number(o.rent)) : '',
       'property.address': o.address ?? '', 'property.city': s.city ?? '', 'property.state': s.region ?? '',
       'property.full_address': [o.address, s.city, s.region].filter(Boolean).join(', '),
@@ -404,6 +405,11 @@ export function floodAnswers(db: Db, tenantId: string, propertyId: string) {
   return run(db, tenantId, async (tx) => (await rows<{ flood: FloodAnswers | null }>(tx, sql`select flood from property.properties where id = ${z.uuid().parse(propertyId)}`))[0]?.flood ?? null);
 }
 
+/** The flood answers of every home, in one query (for the properties list). */
+export function floodAnswersAll(db: Db, tenantId: string) {
+  return run(db, tenantId, async (tx) => new Map((await rows<{ id: string; flood: FloodAnswers }>(tx, sql`select id, flood from property.properties where flood is not null`)).map((r) => [r.id, r.flood])));
+}
+
 // ---------------------------------------------------------------- the TREC website notices
 
 export type BrokerNotices = { iabsUrl: string | null; cnUrl: string } | null;
@@ -413,7 +419,7 @@ export async function brokerNoticesTx(tx: Tx, slug: string, appUrl: string): Pro
   if (!(await settingTx(tx, P.trecNotices))) return null;
   const own = await settingTx(tx, P.iabsUrl);
   const [iabs] = own ? [] : await rows(tx, sql`select 1 from property.form_templates where catalog_key = 'trec_iabs' and active`);
-  return { iabsUrl: own || (iabs ? `${appUrl}/notices/${slug}/iabs` : null), cnUrl: await settingTx(tx, P.consumerNoticeUrl) };
+  return { iabsUrl: own || (iabs ? `${appUrl}/sign/iabs/${slug}` : null), cnUrl: await settingTx(tx, P.consumerNoticeUrl) };
 }
 
 /** The workspace's IABS form, filled with its details, for the public link. */
@@ -436,4 +442,20 @@ export async function publicIabs(db: Db, slug: string) {
   });
   const brokerOnly = Object.fromEntries(Object.entries(tpl.mapping).filter(([, k]) => k.startsWith('broker.')));
   return { filename: 'Information About Brokerage Services.pdf', mime: 'application/pdf', bytes: await fillPdf(bytes, brokerOnly, values, { flatten: true }) };
+}
+
+/** The TREC links for a public page of a workspace (rentals, applications, proposals, signing, portals), by its slug. */
+export async function publicBrokerNotices(db: Db, slug: string, appUrl: string): Promise<BrokerNotices> {
+  if (!/^[a-z0-9-]{1,60}$/.test(slug)) return null;
+  const [t] = await db.execute<{ id: string | null }>(sql`select app_tenant_id_by_slug(${slug}) as id`);
+  if (!t?.id) return null;
+  return run(db, t.id, (tx) => brokerNoticesTx(tx, slug, appUrl));
+}
+
+/** The same for a page reached by a private link, which knows the workspace but not its slug. */
+export async function brokerNoticesFor(db: Db, tenantId: string, appUrl: string): Promise<BrokerNotices> {
+  return run(db, tenantId, async (tx) => {
+    const [t] = await rows<{ slug: string }>(tx, sql`select slug from public.tenants where id = ${tenantId}`);
+    return t ? brokerNoticesTx(tx, t.slug, appUrl) : null;
+  });
 }

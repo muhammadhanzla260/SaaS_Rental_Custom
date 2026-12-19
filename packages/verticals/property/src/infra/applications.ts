@@ -749,7 +749,9 @@ async function autoChecksTx(tx: Tx, leaseId: string): Promise<Item[]> {
         and c.amount_minor > coalesce((select sum(a.amount_minor) from property.allocations a where a.charge_id = c.id and a.reversed_at is null), 0)) as deposit,
       exists (select 1 from property.allocations a join property.charges c on c.id = a.charge_id and c.tenant_id = a.tenant_id where c.lease_id = ${leaseId} and c.code = 'rent' and a.reversed_at is null) as rent`);
   // The forms required for every lease (Forms page), signed here or uploaded as signed elsewhere.
-  const forms = await requiredFormsTx(tx, { type: 'lease', id: leaseId });
+  // A move-in already finished stays finished: a form made required later applies to leases from then on.
+  const [closed] = await rows(tx, sql`select 1 from property.move_in_checklists where lease_id = ${leaseId} and completed_at is not null`);
+  const forms = closed ? [] : await requiredFormsTx(tx, { type: 'lease', id: leaseId });
   return [
     { key: 'lease_signed', label: 'Lease signed', auto: true, done: s!.signed },
     ...(forms.length ? [{ key: 'lease_forms', label: `Required forms signed (${forms.filter((f) => ['signed', 'uploaded', 'given'].includes(f.status)).length} of ${forms.length})`, auto: true, done: forms.every((f) => ['signed', 'uploaded', 'given'].includes(f.status)) }] : []),

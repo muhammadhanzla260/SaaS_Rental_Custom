@@ -136,6 +136,8 @@ export function guessMapping(field: string): string | null {
   if (has('address') || has('property') || has('premises')) return 'property.full_address';
   if (has('rent')) return 'lease.rent';
   if (has('deposit')) return 'lease.deposit';
+  if (/\b(start|begin|beginning|commencement|commences)\b/.test(f)) return 'lease.start';
+  if (/\b(end|ends|ending|expiration|expires|termination)\b/.test(f)) return 'lease.end';
   if (has('date')) return 'today';
   return null;
 }

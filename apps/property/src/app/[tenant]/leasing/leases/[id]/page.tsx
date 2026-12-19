@@ -9,6 +9,7 @@ import { db } from '@/server/db';
 import { pageContext } from '@/server/guards';
 import { ActionForm } from '../../../action-form';
 import { UploadDocument } from '../../../documents-table';
+import { FormsSection } from '../../../forms-section';
 import { Panel } from '../../../panel';
 import { Choose, Page, Table, Text, usd } from '../../../ui';
 
@@ -73,6 +74,8 @@ export default async function LeasingLeasePage({ params }: { params: Promise<{ t
           </div>
         )}
       </Card>
+
+      <FormsSection slug={slug} tenantId={ctx.tenant.id} subject={{ type: 'lease', id }} manage={manage} title="Lease forms" />
 
       <Card className="p-5" data-testid="move-in">
         <CardHeader title="2. Move-in checklist" sub={done ? `Completed ${checklist.completedAt!.slice(0, 10)}.` : 'The first four are checked from the records. Tick the rest as you go. You can change the list in Settings.'} />

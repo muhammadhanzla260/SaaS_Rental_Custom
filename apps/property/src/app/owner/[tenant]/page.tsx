@@ -6,6 +6,8 @@ import { PortalDocuments } from '../../[tenant]/portal-documents';
 import { Card, CardHeader, EmptyState, Kpi, LinkButton, PageTitle, Pill } from '@rental/ui';
 import { requireUser } from '@/server/context';
 import { db } from '@/server/db';
+import { appUrl, publicBrokerNotices } from '@rental/property/server';
+import { TrecNotices } from '../../trec-notices';
 import { Choose, Table, Text, usd } from '../../[tenant]/ui';
 import { ActionForm } from '../../[tenant]/action-form';
 import { FilePick } from '../../[tenant]/file-pick';
@@ -118,6 +120,7 @@ export default async function OwnerPage({ params }: { params: Promise<{ tenant: 
           <Text label="Title (optional)" name="title" required={false} hint="Leave blank to use the file name." />
         </Panel>
       )} />
+      <TrecNotices notices={await publicBrokerNotices(db, slug, appUrl())} />
     </main>
   );
 }

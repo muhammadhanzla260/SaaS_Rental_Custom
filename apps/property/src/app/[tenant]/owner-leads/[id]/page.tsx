@@ -10,6 +10,7 @@ import { db } from '@/server/db';
 import { pageContext } from '@/server/guards';
 import { ActionForm } from '../../action-form';
 import { DocumentsTable, UploadDocument } from '../../documents-table';
+import { FormsSection } from '../../forms-section';
 import { CopyLink } from './copy-link';
 import { Panel } from '../../panel';
 import { Choose, dollars, Page, Table, Text, usd } from '../../ui';
@@ -98,6 +99,8 @@ export default async function OwnerLeadPage({ params }: { params: Promise<{ tena
           </details>
         )}
       </Card>
+
+      <FormsSection slug={slug} tenantId={ctx.tenant.id} subject={{ type: 'owner_lead', id }} manage={manage} title="Forms to sign" />
 
       {manage && (
         <Card className="flex flex-col gap-3 p-5" data-testid="lead-contact">

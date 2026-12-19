@@ -147,7 +147,7 @@ export async function ownerAgreementView(db: Db, token: string) {
     const [c] = a.status !== 'signed' ? [] : await rows<{ id: string; amount: string; status: string }>(tx, sql`select c.id, c.amount_minor::text as amount, c.status
       from property.owner_leads o join property.owner_contributions c on c.property_id = (o.property_setup->>'propertyId')::uuid and c.owner_party_id = o.owner_party_id and c.tenant_id = o.tenant_id
       where o.id = ${a.lead_id} and c.is_reserve and c.status <> 'cancelled' order by c.requested_at desc limit 1`);
-    return { ...a, refund, reserve: c ? { amount: Number(c.amount), paid: c.status === 'received', link: await payLinkTx(tx, ref.tenant_id, c.id) } : null };
+    return { ...a, tenantId: ref.tenant_id, refund, reserve: c ? { amount: Number(c.amount), paid: c.status === 'received', link: await payLinkTx(tx, ref.tenant_id, c.id) } : null };
   });
 }
 

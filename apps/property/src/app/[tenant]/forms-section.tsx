@@ -1,0 +1,145 @@
+import Link from 'next/link';
+import { SIGNER_ROLE_LABELS } from '@rental/property';
+import { listDocuments, listFormTemplates, packetHistory, packetsFor, requiredForms, signerLink, type FormSubject } from '@rental/property/server';
+import { Card, CardHeader, Notice, Pill } from '@rental/ui';
+import { sendPacketAction, signedElsewhereAction, voidPacketAction } from '@/server/actions/forms';
+import { requirePermission } from '@/server/context';
+import { db } from '@/server/db';
+import { FilePick } from './file-pick';
+import { Panel } from './panel';
+import { Choose, Table, Text } from './ui';
+
+type Tone = 'success' | 'warning' | 'neutral' | 'danger' | 'info';
+const REQ: Record<string, [Tone, string]> = { signed: ['success', 'Signed'], uploaded: ['success', 'Signed elsewhere'], given: ['success', 'Given'], sent: ['warning', 'Waiting'], missing: ['danger', 'Not signed'] };
+const PACKET: Record<string, [Tone, string]> = { sent: ['warning', 'Waiting for signatures'], completed: ['success', 'Signed by everyone'], declined: ['danger', 'Declined'], void: ['neutral', 'Cancelled'] };
+const SIGNER: Record<string, [Tone, string]> = { waiting: ['neutral', 'Signs after the others'], sent: ['warning', 'Link sent'], signed: ['success', 'Signed'], declined: ['danger', 'Declined'], void: ['neutral', 'Cancelled'] };
+const EVENT: Record<string, string> = {
+  sent: 'Link sent', viewed: 'Opened the link', code_sent: 'Email code sent', code_failed: 'Wrong email code', code_verified: 'Email code checked', consented: 'Agreed to sign electronically', signed: 'Signed', declined: 'Declined',
+  completed: 'Everyone signed', voided: 'Cancelled', reminded: 'Reminder sent', downloaded: 'Downloaded',
+};
+
+/** The forms of a lease or an owner: what is required, what was sent, and sending more. */
+export async function FormsSection({ slug, tenantId, subject, manage, title, testId = 'forms-section' }: { slug: string; tenantId: string; subject: FormSubject; manage: boolean; title: string; testId?: string }) {
+  // The team member, for the signers' links and the buttons (a read-only view gets neither).
+  const ctx = manage ? await requirePermission(slug, 'property.manage').catch(() => null) : null;
+  const stage = subject.type === 'lease' ? 'lease' : 'owner';
+  const [required, packets, library, docs] = await Promise.all([
+    requiredForms(db, tenantId, subject), packetsFor(db, tenantId, subject), listFormTemplates(db, tenantId),
+    listDocuments(db, tenantId, { subjectType: subject.type, subjectId: subject.id }),
+  ]);
+  const forms = library.filter((f) => f.kind !== 'notice' || f.catalogKey !== 'trec_cn');
+  const pdfs = docs.filter((d) => d.mime === 'application/pdf' && !d.title.startsWith('Signature certificate') && !d.title.endsWith('(signed)'));
+  const open = required.filter((r) => r.status === 'missing');
+  const links = new Map<string, string>();
+  const histories = new Map<string, Awaited<ReturnType<typeof packetHistory>>>();
+  if (ctx) {
+    for (const p of packets.slice(0, 5)) {
+      histories.set(p.id, await packetHistory(db, tenantId, p.id));
+      if (p.status !== 'sent') continue;
+      for (const s of p.signers.filter((x) => x.status === 'sent')) {
+        const url = await signerLink(db, tenantId, ctx.actor, s.id).catch(() => null);
+        if (url) links.set(s.id, url);
+      }
+    }
+  }
+
+  return (
+    <Card className="flex flex-col gap-4 p-5" data-testid={testId}>
+      <CardHeader title={title} sub={`Forms from your library, filled from this ${subject.type === 'lease' ? 'lease' : 'owner'} and signed online. Each signer checks their email with a code; the signed copies carry a certificate and a fingerprint anyone can check.`} />
+
+      {required.length > 0 && (
+        <div data-testid="required-forms">
+          <Table head={['Required form', 'Status']} fit>
+            {required.map((r) => (
+              <tr key={r.familyId} data-testid="required-form">
+                <td><Link href={`/${slug}/forms/${r.templateId}`} className="hover:underline">{r.name}</Link></td>
+                <td><Pill tone={REQ[r.status]![0]}>{REQ[r.status]![1]}</Pill>{r.detail && <span className="ml-2 text-xs text-fg-3">{r.detail}</span>}
+                  {r.documentId && <a href={`/${slug}/documents/${r.documentId}`} target="_blank" rel="noopener" className="ml-2 text-xs text-accent-text hover:underline">Open</a>}</td>
+              </tr>
+            ))}
+          </Table>
+        </div>
+      )}
+      {required.length === 0 && forms.length === 0 && (
+        <Notice kind="info">No forms yet. <Link href={`/${slug}/forms`} className="font-semibold underline">Add your forms</Link> (the TREC notices, your zipForm forms) to send them from here.</Notice>
+      )}
+
+      {packets.map((p) => (
+        <div key={p.id} className="flex flex-col gap-2 rounded-lg border border-subtle p-4" data-testid="packet">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <span className="font-semibold">{p.title} <span className="font-normal text-fg-3">· {p.number} · sent {p.sentAt}</span></span>
+            <Pill tone={p.expired ? 'danger' : PACKET[p.status]![0]}>{p.expired ? 'Link expired' : PACKET[p.status]![1]}</Pill>
+          </div>
+          <ul className="flex flex-col gap-1 text-sm">
+            {p.documents.map((d) => (
+              <li key={d.id}>{d.title}{d.signedDocumentId && <> · <a href={`/${slug}/documents/${d.signedDocumentId}`} target="_blank" rel="noopener" className="text-accent-text hover:underline">signed copy</a></>}</li>
+            ))}
+          </ul>
+          <Table head={['Signer', 'Status', '']} fit>
+            {p.signers.map((s) => (
+              <tr key={s.id} data-testid="packet-signer">
+                <td>{s.name}<span className="block text-xs text-fg-3">{SIGNER_ROLE_LABELS[s.role]} · {s.email}</span></td>
+                <td><Pill tone={SIGNER[s.status]![0]}>{SIGNER[s.status]![1]}</Pill>
+                  <span className="block text-xs text-fg-3">{s.signedAt ? `Signed ${s.signedAt}${s.verified ? ', email checked' : ''}` : s.viewedAt ? `Opened ${s.viewedAt}` : ''}{s.declineReason ? `: ${s.declineReason}` : ''}</span></td>
+                <td>{links.get(s.id) && (
+                  <details><summary className="cursor-pointer text-sm text-accent-text">Link</summary>
+                    <input readOnly value={links.get(s.id)} aria-label={`${s.name}'s signing link`} className="mono mt-1 h-9 w-72 rounded-md border border-control bg-surface-2 px-2 text-xs" />
+                    <span className="block text-xs text-fg-3">Their own private link: send it only to them.</span>
+                  </details>
+                )}</td>
+              </tr>
+            ))}
+          </Table>
+          {histories.get(p.id) && (
+            <details className="text-sm"><summary className="cursor-pointer text-fg-2">History</summary>
+              <ul className="mt-2 flex flex-col gap-0.5 text-xs text-fg-3">
+                {histories.get(p.id)!.map((e, i) => <li key={i}>{e.at} · {EVENT[e.event] ?? e.event}{e.who ? ` · ${e.who}` : ''}{e.ip ? ` · ${e.ip}` : ''}</li>)}
+              </ul>
+            </details>
+          )}
+          {ctx && p.status === 'sent' && (
+            <div><Panel label="Cancel" title={`Cancel ${p.number}`} sub="Open links stop working. Nothing already signed is undone; you can send the forms again." action={voidPacketAction.bind(null, slug)} submit="Cancel the packet" hidden={{ id: p.id }} variant="secondary" plus={false} testId="void-packet">
+              <Text label="Why" name="reason" placeholder="Wrong rent amount" />
+            </Panel></div>
+          )}
+        </div>
+      ))}
+
+      {ctx && (forms.length > 0 || pdfs.length > 0) && (
+        <div className="flex flex-wrap gap-2">
+          <Panel label="Send forms to sign" title="Send forms to sign" sub={`Each form is filled from this ${subject.type === 'lease' ? 'lease' : 'owner'} now and frozen. ${subject.type === 'lease' ? 'The tenants sign first' : 'The owner signs first'}, then you.`}
+            action={sendPacketAction.bind(null, slug)} submit="Send" hidden={{ subjectType: subject.type, subjectId: subject.id }} testId="send-packet">
+            {forms.length > 0 && (
+              <fieldset className="flex flex-col gap-1 text-sm">
+                <legend className="mb-1 font-semibold">Forms</legend>
+                {forms.map((f) => (
+                  <label key={f.id} className="flex items-start gap-2">
+                    <input type="checkbox" name="template" value={f.id} defaultChecked={f.requiredFor === stage && open.some((r) => r.templateId === f.id)} className="mt-1" />
+                    <span>{f.name}{f.requiredFor === stage && <span className="ml-1 text-xs text-fg-3">(required)</span>}</span>
+                  </label>
+                ))}
+              </fieldset>
+            )}
+            {pdfs.length > 0 && (
+              <fieldset className="flex flex-col gap-1 text-sm">
+                <legend className="mb-1 font-semibold">Documents uploaded here (sent as they are)</legend>
+                {pdfs.map((d) => <label key={d.id} className="flex items-center gap-2"><input type="checkbox" name="document" value={d.id} /> {d.title}</label>)}
+              </fieldset>
+            )}
+            <Text label="Title" name="title" required={false} placeholder={subject.type === 'lease' ? 'Lease papers' : 'Management agreement'} />
+            <label className="flex items-center gap-2 text-sm"><input type="checkbox" name="agentSigns" defaultChecked /> I sign for the brokerage after them</label>
+          </Panel>
+          {required.length > 0 && (
+            <Panel label="Signed elsewhere" title="Upload a form signed elsewhere" sub="Signed in zipForm and Authentisign, another e-sign tool, or on paper: upload the signed copy and it counts for that form." action={signedElsewhereAction.bind(null, slug)} submit="Upload"
+              hidden={{ subjectType: subject.type, subjectId: subject.id }} variant="secondary" plus={false} testId="signed-elsewhere">
+              <Choose label="Which form" name="family">{required.map((r) => <option key={r.familyId} value={r.familyId}>{r.name}</option>)}</Choose>
+              <FilePick name="file" label="The signed copy" button="Choose the file" accept="application/pdf,image/*" required />
+              <Text label="Title" name="title" required={false} />
+              {subject.type === 'lease' && <label className="flex items-center gap-2 text-sm"><input type="checkbox" name="shareTenant" defaultChecked /> The tenant can see it in their portal</label>}
+            </Panel>
+          )}
+        </div>
+      )}
+    </Card>
+  );
+}

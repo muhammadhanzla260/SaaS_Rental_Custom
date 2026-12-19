@@ -64,6 +64,7 @@ export const PROPERTY_NAV: { label: string; items: Item[] }[] = [
       { id: 'property-dashboard', label: 'Dashboard', icon: 'reports', href: '/dashboard', permission: 'property.view' },
       { id: 'property-reports', label: 'Reports', icon: 'reports', href: '/reports', permission: 'property.view' },
       { id: 'property-documents', label: 'Documents', icon: 'folder', href: '/documents', permission: 'property.view' },
+      { id: 'property-forms', label: 'Forms', icon: 'folder', href: '/forms', permission: 'property.view' },
       { id: 'property-vendors', label: 'Vendors', icon: 'crew', href: '/vendors', permission: 'property.view' },
       { id: 'property-notices', label: 'Notices', icon: 'messaging', href: '/notices', permission: 'property.view' },
       { id: 'property-records', label: 'Brokerage records', icon: 'folder', href: '/records', permission: 'property.view' },
