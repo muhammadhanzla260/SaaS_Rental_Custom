@@ -38,13 +38,34 @@ export async function checkStripeKeys(p: PaymentAccountInput | undefined, saved?
 
 /**
  * Before a card account is saved: if it ran on pasted keys and the owner is switching away from Stripe or pasting new
- * keys, take Rent Hatch's webhook out of the old account. Best effort.
+ * keys, Rent Hatch's webhook must leave the old account. The old key is read now (the save replaces it) and the
+ * returned step removes the webhook. Call that step only AFTER the save succeeded, so a failed save never leaves the
+ * workspace without a webhook (QA QM-24-02). Best effort: it never throws.
  */
-export async function dropOldStripeWebhook(tenantId: string, saved: SavedAccount, p: PaymentAccountInput | undefined) {
-  if (!saved?.id || !onKeys(saved) || !saved.webhookToken || !p) return;
-  if (p.provider === 'stripe' && !p.secretKey) return;
+export async function planOldStripeWebhookRemoval(tenantId: string, saved: SavedAccount, p: PaymentAccountInput | undefined): Promise<() => Promise<void>> {
+  const noop = async () => {};
+  if (!saved?.id || !onKeys(saved) || !saved.webhookToken || !p) return noop;
+  if (p.provider === 'stripe' && !p.secretKey) return noop;
   const s = await stripeAccountSecrets(db, tenantId, saved.id).catch(() => null);
-  if (s?.apiSecret) await removeStripeWebhook(s.apiSecret, stripeWebhookUrl(saved.webhookToken));
+  const url = stripeWebhookUrl(saved.webhookToken);
+  const secret = s?.apiSecret;
+  return secret ? async () => { await removeStripeWebhook(secret, url).catch(() => {}); } : noop;
+}
+
+/** Takes Rent Hatch's webhook out of the old pasted-keys account now (used when Stripe is removed outright). */
+export async function dropOldStripeWebhook(tenantId: string, saved: SavedAccount, p: PaymentAccountInput | undefined) {
+  await (await planOldStripeWebhookRemoval(tenantId, saved, p))();
+}
+
+/**
+ * A card account linked with Connect with Stripe changes only through Connect and Disconnect, so a settings save that
+ * would change it is refused with a clear message instead of a "saved" that changed nothing (QA QM-24-01).
+ */
+export function refuseConnectedChange(saved: SavedAccount, p: PaymentAccountInput | undefined): { ok: false; result: ActionResult<never> } | null {
+  if (!p || saved?.connectionMode !== 'connect' || !saved.stripeAccountId) return null;
+  if (p.provider === 'stripe' && !p.secretKey) return null;
+  const message = 'Card payments are linked with "Connect with Stripe". Disconnect Stripe first, then save again. Nothing was changed.';
+  return { ok: false, result: { ok: false, error: message, fieldErrors: { 'payments.provider': message } } };
 }
 
 /**

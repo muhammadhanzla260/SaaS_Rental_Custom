@@ -11,7 +11,7 @@ import { invalid, type ActionResult } from '@rental/kernel';
 import { requirePermission } from '../context';
 import { db } from '../db';
 import { sendInviteEmail } from '../invite-mail';
-import { checkStripeKeys, connectStripeWebhook, dropOldStripeWebhook } from '../stripe-check';
+import { checkStripeKeys, connectStripeWebhook, planOldStripeWebhookRemoval, refuseConnectedChange } from '../stripe-check';
 import { run } from './run';
 import { carsEnabled } from '@/lib/features';
 
@@ -64,10 +64,14 @@ export async function saveConnectStepAction(slug: string, input: unknown): Promi
     const parsed = connectStepSchema.safeParse(input);
     if (!parsed.success) return invalid(parsed.error);
     const saved = (await getIntegrations(db, ctx.tenant.id)).orgPayments;
+    const linked = refuseConnectedChange(saved, parsed.data.payments);
+    if (linked) return linked.result;
     const stripe = await checkStripeKeys(parsed.data.payments, saved);
     if (!stripe.ok) return stripe.result;
-    await dropOldStripeWebhook(ctx.tenant.id, saved, parsed.data.payments);
+    // Old webhook out only after the save worked; then the new one is created (QM-24-02).
+    const dropOld = await planOldStripeWebhookRemoval(ctx.tenant.id, saved, parsed.data.payments);
     await saveConnectStep(db, ctx.tenant.id, ctx.actor, parsed.data);
+    await dropOld();
     if (parsed.data.payments.provider === 'stripe') await connectStripeWebhook(ctx.tenant.id, null, parsed.data.payments.secretKey).catch(() => null);
     await markOnboarding(db, ctx.tenant.id, 'connect', 'done', 4);
     done(slug);
