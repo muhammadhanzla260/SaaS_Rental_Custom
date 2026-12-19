@@ -4,6 +4,7 @@ import { getIntegrations, listLocations } from '@rental/db';
 import { listTeam } from '@rental/platform';
 import { fileUrl } from '@/lib/urls';
 import { getTenantContext } from '@/server/context';
+import { stripeConnectInfo } from '@/server/stripe-check';
 import { db } from '@/server/db';
 import { listClasses } from '@rental/cars/server';
 import { CarQuickStart } from './car-quick-start';
@@ -76,7 +77,7 @@ export default async function OnboardingPage({ params, searchParams }: { params:
       sms: { provider: (sms?.provider as 'none') ?? 'none', sendingNumber: sms?.sendingNumber ?? '', accountId: sms?.accountId ?? '', apiKey: '', hasSecret: !!sms?.hasSecret },
       payments: {
         provider: (pay?.provider as 'stripe') ?? 'stripe', publishableKey: pay?.publishableKey ?? '', secretKey: '', merchantId: pay?.merchantId ?? '',
-        hasSecret: !!pay?.hasSecret,
+        hasSecret: !!pay?.hasSecret, keyMode: pay?.keyMode ?? null, hasWebhookSecret: !!pay?.hasWebhookSecret, lastEventAt: pay?.lastEventAt?.toISOString() ?? null,
       },
     },
     invites: team.invites.map((i) => ({ email: i.email, role: i.role })),
@@ -98,6 +99,7 @@ export default async function OnboardingPage({ params, searchParams }: { params:
         startStep={startStep}
         logoUrl={fileUrl(tenant.id, tenant.logoFileId)}
         ownerEmail={ctx.user.email}
+        stripe={stripeConnectInfo(pay)}
       />
     </>
   );

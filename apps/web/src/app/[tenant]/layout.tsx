@@ -53,7 +53,7 @@ export default async function TenantLayout({ children, params }: { children: Rea
   })).filter((g) => g.items.length);
 
   const locCount = mine?.locations ?? 0;
-  const sub = ctx.impersonation ? 'Support · read-only' : `${ROLE_LABELS[role].label} · ${locCount} location${locCount === 1 ? '' : 's'}`;
+  const sub = ctx.impersonation ? (ctx.impersonation.mode === 'fix' ? 'Support · fix mode (Admin)' : 'Support · read-only') : `${ROLE_LABELS[role].label} · ${locCount} location${locCount === 1 ? '' : 's'}`;
 
   return (
     <>
@@ -83,7 +83,7 @@ export default async function TenantLayout({ children, params }: { children: Rea
         <ActivityMount slug={slug} />
         {ctx.impersonation && (
           <div role="status" className="sticky top-0 z-40 flex flex-wrap items-center justify-center gap-x-3 gap-y-1 bg-danger px-4 py-2 text-center text-[13px] font-semibold text-white">
-            <span>Support session · read-only · every action is audited. Reason: {ctx.impersonation.reason}</span>
+            <span>{ctx.impersonation.mode === 'fix' ? 'Support session · fix mode: you work as an Admin and changes are real' : 'Support session · read-only'} · every action is audited. Reason: {ctx.impersonation.reason}</span>
             <EndSupportButton />
           </div>
         )}

@@ -1,15 +1,17 @@
-import { listCategories, listProducts } from '@rental/db';
+import { getWebsiteConnection, listCategories, listProducts } from '@rental/db';
 import { fileUrl } from '@/lib/urls';
 import { pageContext } from '@/server/guards';
 import { db } from '@/server/db';
 import { ProductsView, type ProductCard } from './products-view';
 
 export const metadata = { title: 'Products' };
+// "Sync to website" sends every product with its photo inside the request.
+export const maxDuration = 60;
 
 export default async function ProductsPage({ params }: { params: Promise<{ tenant: string }> }) {
   const { tenant: slug } = await params;
   const ctx = await pageContext(slug, 'orders.view');
-  const [products, categories] = await Promise.all([listProducts(db, ctx.tenant.id, { includeArchived: true }), listCategories(db, ctx.tenant.id)]);
+  const [products, categories, website] = await Promise.all([listProducts(db, ctx.tenant.id, { includeArchived: true }), listCategories(db, ctx.tenant.id), getWebsiteConnection(db, ctx.tenant.id)]);
   const cards: ProductCard[] = products.map((p) => ({
     id: p.id,
     name: p.name,
@@ -34,6 +36,7 @@ export default async function ProductsPage({ params }: { params: Promise<{ tenan
       categories={categories.map((c) => ({ id: c.id, name: c.name, count: c.count }))}
       currency={ctx.tenant.currency}
       canEdit={ctx.can('catalog.manage')}
+      websiteConnected={!!website.url && website.hasKey}
     />
   );
 }

@@ -8,6 +8,7 @@ import { kindInfo, PAYMENT_KINDS, PAYMENT_PRESETS, type PaymentExtras, type Paym
 import { Button, Card, cx, Field, Input, Notice, PageTitle, Pill, Select, Textarea, Toggle, useToast } from '@rental/ui';
 import { PageBody, Topbar } from '@rental/ui/shell';
 import { useConnectTab } from '@/components/use-connect-tab';
+import type { StripeConnectInfo } from '@/components/settings/stripe-connect';
 import {
   applyPaymentPresetAction, deletePaymentOptionAction, disconnectStripeAction, reorderPaymentOptionsAction, savePaymentExtrasAction, savePaymentOptionAction, startStripeConnectAction,
 } from '@/server/actions/payment-options';
@@ -20,7 +21,7 @@ export type CheckItem = { tone: 'ok' | 'info' | 'warning'; text: string; fix?: {
 
 export function PaymentsSettings({ slug, rows, cardState, checks, extras, connect, result, readOnly }: {
   slug: string; rows: OptionRow[]; cardState: 'none' | 'test' | 'live'; checks: CheckItem[]; extras: PaymentExtras;
-  connect: { ready: boolean; connected: boolean; account: string | null }; result: { kind: 'success' | 'warning' | 'danger'; text: string } | null; readOnly: boolean;
+  connect: StripeConnectInfo; result: { kind: 'success' | 'warning' | 'danger'; text: string } | null; readOnly: boolean;
 }) {
   const toast = useToast();
   const router = useRouter();
@@ -89,11 +90,14 @@ export function PaymentsSettings({ slug, rows, cardState, checks, extras, connec
               ) : connect.ready && !readOnly ? (
                 <Button size="sm" disabled={pending} onClick={() => openConnect(() => startStripeConnectAction(slug), done)}>Connect with Stripe</Button>
               ) : null}
-              <Link href={`/${slug}/settings/workspace?tab=payments`} className="press inline-flex h-9 items-center rounded-[var(--radius-control)] border border-control bg-surface px-3 text-sm font-semibold text-fg hover:bg-hover">
-                {connect.ready && !connect.connected ? 'Advanced: use API keys' : cardState === 'none' ? 'Connect cards' : 'Card settings'}
-              </Link>
+              {/* Keys only where Connect is not set up, or for a workspace still on its pasted keys. */}
+              {(!connect.ready || connect.legacyKeys) && (
+                <Link href={`/${slug}/settings/workspace?tab=payments`} className="press inline-flex h-9 items-center rounded-[var(--radius-control)] border border-control bg-surface px-3 text-sm font-semibold text-fg hover:bg-hover">
+                  {cardState === 'none' ? 'Set up card payments' : 'Card settings'}
+                </Link>
+              )}
             </div>
-            {connect.connected && <p className="w-full text-[13px] text-fg-2">Linked with Connect with Stripe ({connect.account}). Rent Hatch never sees your Stripe password or secret key; you can remove its access here or in your Stripe dashboard.</p>}
+            {connect.connected && <p className="w-full text-[13px] text-fg-2">Linked with Connect with Stripe ({connect.account}). Payments go straight to your Stripe account. Rent Hatch never sees your Stripe password; you can remove its access here or in your Stripe dashboard.</p>}
           </Card>
 
           <CardExtras slug={slug} initial={extras} connected={cardState !== 'none'} readOnly={readOnly} onDone={done} />

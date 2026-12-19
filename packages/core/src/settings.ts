@@ -321,6 +321,18 @@ export function onboardingPercent(p: OnboardingProgress, launched: boolean): num
   return Math.round((n / ONBOARDING_STEPS.length) * 100);
 }
 
+/** The workspace's own website, kept in step by the "Sync to website" button. The key is stored encrypted. */
+export const websiteSyncSchema = z.object({
+  /** The website's sync address (https only). Empty = not connected. */
+  url: z.string().max(300).default(''),
+  keyEnc: z.string().max(2000).default(''),
+  /** Set when the website is first connected: only products added from then on are sent. */
+  since: z.string().nullable().default(null),
+  lastSyncAt: z.string().nullable().default(null),
+  lastSummary: z.string().max(500).nullable().default(null),
+});
+export type WebsiteSync = z.infer<typeof websiteSyncSchema>;
+
 /** Everything stored in tenants.settings. Parse with parsePreferences(row.settings). */
 export const tenantPreferencesSchema = z.object({
   formats: formatsSchema.default(formatsSchema.parse({})),
@@ -338,6 +350,8 @@ export const tenantPreferencesSchema = z.object({
   agreement: agreementSchema.default(agreementSchema.parse({})),
   /** Payment plan, release 2: wallets, bank debit, pay later, Cash App Pay and the card fee. */
   payments: paymentExtrasSchema.default(paymentExtrasSchema.parse({})),
+  /** Website sync: where this workspace's products are sent. */
+  website: websiteSyncSchema.default(websiteSyncSchema.parse({})),
 });
 export type TenantPreferences = z.infer<typeof tenantPreferencesSchema>;
 

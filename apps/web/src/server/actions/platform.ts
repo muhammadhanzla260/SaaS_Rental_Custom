@@ -97,13 +97,16 @@ export async function restoreOrgAction(tenantId: string): Promise<ActionResult> 
   });
 }
 
-/** Open an organization as a read-only viewer (support). Returns where to go. */
-export async function startSupportSessionAction(tenantSlug: string, reason: string): Promise<ActionResult<{ href: string }>> {
+/**
+ * Open an organization for support. 'view' is read-only; 'fix' works like a workspace Admin so the platform team can
+ * do technical setup for a client (every change is audited as platform support). Returns where to go.
+ */
+export async function startSupportSessionAction(tenantSlug: string, reason: string, mode: 'view' | 'fix' = 'view'): Promise<ActionResult<{ href: string }>> {
   const admin = await requirePlatformAdmin();
   return run<{ href: string }>(async () => {
     const tenant = await getTenantBySlug(db, tenantSlug);
     if (!tenant || tenant.status === 'closed') return { ok: false, error: 'Organization not found.' };
-    await startImpersonation(db, admin.user.id, tenant.id, admin.sessionToken, reason);
+    await startImpersonation(db, admin.user.id, tenant.id, admin.sessionToken, reason, mode === 'fix' ? 'fix' : 'view');
     return { ok: true, data: { href: `/${tenant.slug}` } };
   });
 }

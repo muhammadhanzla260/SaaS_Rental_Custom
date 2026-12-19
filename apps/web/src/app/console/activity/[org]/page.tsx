@@ -11,6 +11,7 @@ import {
 } from '@/lib/activity-text';
 import { describeAudit, summarizeChanges, timeAgo } from '@/lib/audit-text';
 import { fileUrl } from '@/lib/urls';
+import { ACTIVE_ROW, isUnattended } from '@/lib/activity-human';
 import { requirePlatformAdmin } from '@/server/context';
 import { db } from '@/server/db';
 
@@ -39,11 +40,18 @@ export default async function OrgActivityPage({ params, searchParams }: { params
   const before = sp.before && !Number.isNaN(Date.parse(sp.before)) ? new Date(sp.before) : null;
   const since = sinceFor(range);
 
-  const [people, issues] = await Promise.all([platformActivityPeople(db, admin.id, org.id, since), platformActivityIssues(db, admin.id, org.id, since, sp.user || null)]);
+  const [people, allIssues] = await Promise.all([platformActivityPeople(db, admin.id, org.id, since), platformActivityIssues(db, admin.id, org.id, since, sp.user || null)]);
+  // Rows from before the tracker stopped logging these are left out of the screen.
+  const issues = allIssues.filter((i) => !isUnattended(i.name));
   const userId = sp.user && people.some((p) => p.userId === sp.user) ? sp.user : null;
-  const rows = await listPlatformActivity(db, admin.id, {
-    tenantId: org.id, userId, kinds: KIND_FILTERS[kind].kinds ? [...KIND_FILTERS[kind].kinds!] : null, issuesOnly, since, before, q, limit: PAGE,
-  });
+  const [fetched, activeRows] = await Promise.all([
+    listPlatformActivity(db, admin.id, {
+      tenantId: org.id, userId, kinds: KIND_FILTERS[kind].kinds ? [...KIND_FILTERS[kind].kinds!] : null, issuesOnly, since, before, q, limit: PAGE,
+    }),
+    listPlatformActivity(db, admin.id, { tenantId: org.id, userId, kinds: ['ui'], since, q: ACTIVE_ROW, limit: 1000 }),
+  ]);
+  const rows = fetched.filter((r) => !isUnattended(r.name));
+  const activeMs = activeRows.reduce((ms, r) => ms + (r.name.startsWith(`${ACTIVE_ROW} `) ? (r.durationMs ?? 0) : 0), 0);
   const person = userId ? people.find((p) => p.userId === userId) : null;
 
   const scope = person ? [person] : people;
@@ -76,7 +84,7 @@ export default async function OrgActivityPage({ params, searchParams }: { params
     }
     d.rows.push(r);
   }
-  const oldest = rows[rows.length - 1];
+  const oldest = fetched[fetched.length - 1];
 
   return (
     <>
@@ -89,8 +97,9 @@ export default async function OrgActivityPage({ params, searchParams }: { params
           actions={person ? <Link href={qs({ user: null, before: null })} className="text-sm font-semibold text-accent-text hover:underline">Show everyone</Link> : undefined}
         />
 
-        <div className="mb-6 grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-6">
+        <div className="mb-6 grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-7">
           <Kpi label={person ? 'Sessions' : 'People active'} value={person ? totals.sessions : `${totals.active}/${people.filter((p) => p.member).length}`} sub={person ? `Last seen ${person.lastSeen ? timeAgo(person.lastSeen) : 'never'}` : `${totals.sessions} session${totals.sessions === 1 ? '' : 's'}`} />
+          <Kpi label="Active time" value={activeMs ? (formatDuration(Math.max(60_000, Math.round(activeMs / 60_000) * 60_000)) ?? '–') : '–'} sub={activeMs ? 'Mouse or keyboard in use' : 'None recorded'} />
           <Kpi label="Pages opened" value={totals.pages.toLocaleString('en-US')} />
           <Kpi label="Actions that worked" value={totals.ok.toLocaleString('en-US')} tone="success" />
           <Kpi label="Actions that failed" value={totals.failed.toLocaleString('en-US')} tone={totals.failed ? 'warning' : undefined} sub="Refused, invalid or crashed" />
@@ -140,7 +149,7 @@ export default async function OrgActivityPage({ params, searchParams }: { params
                   </ul>
                 </section>
               ))}
-              {rows.length === PAGE && oldest && (
+              {fetched.length === PAGE && oldest && (
                 <div className="border-t border-subtle px-5 py-4 text-center">
                   <Link href={qs({ before: oldest.at.toISOString() })} className="text-sm font-semibold text-accent-text hover:underline">Show older events</Link>
                 </div>
@@ -228,7 +237,7 @@ function EventRow({ r, time, personHref }: { r: ActivityRow; time: string; perso
             <p className="text-sm text-fg">
               <span className="font-semibold">{who}</span> <span className="break-words">{title}</span>
               {duration && r.kind !== 'page' && <span className="ms-1.5 text-xs text-fg-3">· {duration}</span>}
-              {duration && r.kind === 'page' && <span className="ms-1.5 text-xs text-fg-3">· stayed {duration}</span>}
+              {duration && r.kind === 'page' && <span className="ms-1.5 text-xs text-fg-3">· tab open {duration}</span>}
             </p>
             {r.message && <p className={`break-words text-[13px] ${r.outcome === 'error' ? 'text-danger-fg' : r.outcome === 'fail' ? 'text-warning-fg' : 'text-fg-2'}`}>{r.message}</p>}
             {fields && <p className="text-xs text-warning-fg">Fields: {Object.entries(fields).map(([k, v]) => `${k} (${v})`).join(', ')}</p>}

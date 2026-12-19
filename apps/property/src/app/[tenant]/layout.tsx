@@ -48,7 +48,7 @@ export default async function TenantLayout({ children, params }: { children: Rea
     { title: 'Pay the owner', why: 'One person prepares the payout and a second person approves it.', action: 'Go to owner payouts', href: `${base}/payouts`, done: p.payout },
     { title: 'Close the month', why: 'After the month ends, match your bank statement and send owner statements.', action: 'Go to month end', href: `${base}/month-end`, done: p.monthEnd },
   ];
-  const sub = ctx.impersonation ? 'Support · read-only' : role.charAt(0).toUpperCase() + role.slice(1);
+  const sub = ctx.impersonation ? (ctx.impersonation.mode === 'fix' ? 'Support · fix mode (Admin)' : 'Support · read-only') : role.charAt(0).toUpperCase() + role.slice(1);
 
   return (
     <>
@@ -71,7 +71,7 @@ export default async function TenantLayout({ children, params }: { children: Rea
       >
         {ctx.impersonation && (
           <div role="status" className="sticky top-0 z-40 bg-danger px-4 py-2 text-center text-[13px] font-semibold text-white">
-            Support session · read-only · every action is audited. Reason: {ctx.impersonation.reason}
+            {ctx.impersonation.mode === 'fix' ? 'Support session · fix mode: you work as an Admin and changes are real' : 'Support session · read-only'} · every action is audited. Reason: {ctx.impersonation.reason}
           </div>
         )}
         {mfa === 'suggested' && !mfaOn && (

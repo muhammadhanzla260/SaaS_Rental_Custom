@@ -27,7 +27,7 @@ export async function decideApprovalAction(slug: string, raw: unknown): Promise<
     const command = done.command as { name?: string; payload?: { reservationId?: string } } | null;
     let followUp: string | null = null;
     if (command?.name === 'cars.ConfirmReservation.v1' && command.payload?.reservationId) {
-      const actor = { type: 'user' as const, userId: ctx.user.id };
+      const actor = ctx.actor;
       try {
         if (p.data.decision === 'approved') await completeApprovedConfirm(db, ctx.tenant.id, actor, command.payload.reservationId);
         else await cancelReservation(db, ctx.tenant.id, actor, command.payload.reservationId, p.data.note ?? 'Not approved', 'declined');
@@ -41,7 +41,7 @@ export async function decideApprovalAction(slug: string, raw: unknown): Promise<
     const change = done.command as { name?: string; payload?: { reservationId?: string; change?: Record<string, unknown> } } | null;
     if (change?.name === 'cars.ModifyReservation.v1' && change.payload?.reservationId && p.data.decision === 'approved') {
       try {
-        await completeApprovedChange(db, ctx.tenant.id, { type: 'user', userId: ctx.user.id }, { reservationId: change.payload.reservationId, change: change.payload.change ?? {} });
+        await completeApprovedChange(db, ctx.tenant.id, ctx.actor, { reservationId: change.payload.reservationId, change: change.payload.change ?? {} });
       } catch (e) {
         followUp = e instanceof Error ? e.message : 'unknown error';
       }

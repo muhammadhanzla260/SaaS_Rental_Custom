@@ -24,12 +24,14 @@ const LABELS: Record<string, string> = {
   'integrations.sms_saved': 'saved text-message settings',
   'integrations.payments_saved': 'saved card payment settings',
   'integrations.payments_removed': 'removed a location payment account',
+  'integrations.stripe_keys_removed': 'removed Stripe (card payments)',
   'platform.org_updated': 'edited the organization',
   'platform.org_suspended': 'suspended the organization',
   'platform.org_reactivated': 'reactivated the organization',
   'platform.org_closed': 'deleted the organization (30-day grace)',
   'platform.org_restored': 'restored the organization',
   'platform.impersonation_started': 'opened a read-only support session',
+  'platform.fix_session_started': 'opened a support session to make changes (works as an Admin)',
   'platform.impersonation_ended': 'ended the support session',
 };
 

@@ -121,10 +121,12 @@ export async function isPlatformAdmin(db: Db, userId: string): Promise<boolean> 
   return !!row?.ok;
 }
 
-/** An open support session of this platform admin in this workspace, or null. */
+export type SupportMode = 'view' | 'fix';
+
+/** An open support session of this platform admin in this workspace, or null. 'fix' sessions act as a workspace Admin. */
 export async function activeImpersonation(db: Db, userId: string, sessionToken: string, tenantId: string) {
-  const [row] = await db.execute<{ id: string; reason: string; started_at: string }>(
-    sql`select * from app_active_impersonation(${userId}, ${sha256Hex(sessionToken)}, ${tenantId}::uuid)`,
+  const [row] = await db.execute<{ id: string; reason: string; started_at: string; mode: string }>(
+    sql`select * from app_active_support(${userId}, ${sha256Hex(sessionToken)}, ${tenantId}::uuid)`,
   );
-  return row ? { id: row.id, reason: row.reason, startedAt: new Date(row.started_at) } : null;
+  return row ? { id: row.id, reason: row.reason, startedAt: new Date(row.started_at), mode: (row.mode === 'fix' ? 'fix' : 'view') as SupportMode } : null;
 }

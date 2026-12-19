@@ -235,7 +235,9 @@ export function OrderBuilder({ data, coach = null, accounting = null }: { data: 
   async function save() {
     setBusy('save');
     const wasNew = !meta.id;
-    const r = await persist();
+    // Quiet: the server must not refresh the page itself. A refresh remounts the editor and wipes the
+    // "overpaid: refund, wallet credit or keep?" prompt before it shows (live QA 18 Dec). The refresh happens below.
+    const r = await persist(true);
     setBusy(null);
     if (!r) return;
     toast(wasNew ? `${r.number} saved as a draft.` : `Saved as version ${r.version}${booked ? ' · availability re-checked' : ''}.`);

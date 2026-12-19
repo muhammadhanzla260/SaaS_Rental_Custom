@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { cleanPath, sessionKeyOf, track } from '@/server/activity';
+import { isUnattended } from '@/lib/activity-human';
 import { getSession, getTenantContext } from '@/server/context';
 
 export const dynamic = 'force-dynamic';
@@ -28,7 +29,10 @@ export async function POST(request: Request) {
   try {
     if (Number(request.headers.get('content-length') ?? '0') > 64 * 1024) return done();
     const parsed = body.safeParse(await request.json().catch(() => null));
-    if (!parsed.success || !parsed.data.events.length) return done();
+    if (!parsed.success) return done();
+    // Also drops them from tabs still running an older version of the tracker.
+    const events = parsed.data.events.filter((e) => !isUnattended(e.name));
+    if (!events.length) return done();
     const session = await getSession();
     if (!session) return done();
 
@@ -45,7 +49,7 @@ export async function POST(request: Request) {
     const ip = request.headers.get('x-rh-client-ip');
     const userAgent = request.headers.get('user-agent');
     const now = Date.now();
-    track(parsed.data.events.map((e) => ({
+    track(events.map((e) => ({
       // The browser clock is trusted only within 10 minutes of ours.
       at: e.at && Math.abs(e.at - now) < 600_000 ? new Date(e.at) : new Date(now),
       tenantId,
