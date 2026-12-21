@@ -84,6 +84,15 @@ const skipTour = async (who) => {
 };
 const latest = async (type, to) => (await sql`select m.meta->'fields' as f from messages m join tenants t on t.id = m.tenant_id
   where t.slug = ${SLUG} and m.type = ${type} and lower(m.to_address) = lower(${to}) order by m.created_at desc limit 1`)[0]?.f ?? null;
+/** The newest email of this type, waiting for one that differs from `before` (the action is still saving). */
+async function next(type, to, before) {
+  for (let i = 0; i < 40; i++) {
+    const f = await latest(type, to);
+    if (f && JSON.stringify(f) !== JSON.stringify(before)) return f;
+    await new Promise((r) => setTimeout(r, 250));
+  }
+  return null;
+}
 
 try {
   // ---------------------------------------------------------------- the office: forms in the library
@@ -171,9 +180,11 @@ try {
   const docHref = await tenant.page.$eval('[data-testid=packet-document]', (a) => a.getAttribute('href'));
   const doc = await tenant.page.evaluate(async (u) => { const r = await fetch(u); return [r.status, (await r.text()).slice(0, 5)]; }, docHref);
   check(doc[0] === 200 && doc[1] === '%PDF-', 'the tenant can open the filled copy to read');
+  const before = await latest('prop_sign_code', l.email);
   await tenant.press('Email me a code');
-  check(await tenant.has('code'), 'a code is emailed');
-  const code = (await latest('prop_sign_code', l.email))['sign.code'];
+  const codeMail = await next('prop_sign_code', l.email, before);
+  check(!!codeMail, 'a code is emailed');
+  const code = codeMail['sign.code'];
   await tenant.fill('[data-testid=verify-code] [name=code]', code === '000000' ? '111111' : '000000');
   await tenant.press('Confirm');
   check(await tenant.has('not right'), 'a wrong code is refused');
@@ -194,9 +205,9 @@ try {
   check(!!amsg?.sign_link, 'the agent is emailed their link after the tenant signs');
   const agentPage = await person();
   await agentPage.page.goto(BASE + new URL(amsg.sign_link).pathname, { waitUntil: 'networkidle2' });
+  const agentBefore = await latest('prop_sign_code', me.email);
   await agentPage.press('Email me a code');
-  await agentPage.has('code');
-  await agentPage.fill('[data-testid=verify-code] [name=code]', (await latest('prop_sign_code', me.email))['sign.code']);
+  await agentPage.fill('[data-testid=verify-code] [name=code]', (await next('prop_sign_code', me.email, agentBefore))['sign.code']);
   await agentPage.press('Confirm');
   await agentPage.page.waitForSelector('[data-testid=sign-packet] [name=name]', { timeout: 20000 });
   await agentPage.page.$$eval('[data-testid=sign-packet] input[type=checkbox]', (els) => els.forEach((e) => { if (!e.checked) e.click(); }));
