@@ -13,6 +13,8 @@ import { FormsSection } from '../../../forms-section';
 import { Panel } from '../../../panel';
 import { Choose, Page, Table, Text, usd } from '../../../ui';
 
+/** Sending and the last signature fill and lock every PDF; a big packet takes tens of seconds (QA AC-F-02). */
+export const maxDuration = 60;
 export const metadata = { title: 'New lease' };
 
 const SIGN: Record<string, ['warning' | 'success' | 'neutral', string]> = { sent: ['warning', 'Waiting for the tenant'], signed: ['success', 'Signed'], void: ['neutral', 'Replaced'] };

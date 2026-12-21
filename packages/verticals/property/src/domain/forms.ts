@@ -120,24 +120,30 @@ export const formDataKey = (key: string) => FORM_DATA_KEYS.find((k) => k.key ===
  */
 export function guessMapping(field: string): string | null {
   const f = field.toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
-  const has = (...w: string[]) => w.every((x) => f.includes(x));
-  if (has('tenant') && (has('sign') || has('signature'))) return 'sign.tenant.name';
-  if (has('landlord') && (has('sign') || has('signature'))) return 'sign.owner.name';
-  if (has('broker') && (has('sign') || has('signature'))) return 'sign.agent.name';
-  if (has('tenant') && has('email')) return 'tenant.email';
-  if (has('tenant') && has('phone')) return 'tenant.phone';
-  if (has('tenant')) return 'tenant.name';
-  if ((has('owner') || has('landlord')) && has('email')) return 'owner.email';
-  if ((has('owner') || has('landlord')) && has('phone')) return 'owner.phone';
-  if (has('owner') || has('landlord')) return 'owner.name';
+  const has = (...w: string[]) => w.every((x) => new RegExp(`\\b${x}`).test(f));
+  // Who a signature or a signing date belongs to (QA AM-01, DR: "Owner Signature" is the owner's signature, not their name).
+  const role = has('tenant') || has('resident') || has('lessee') ? 'tenant' : has('owner') || has('landlord') || has('lessor') ? 'owner' : has('broker') || has('agent') ? 'agent' : null;
+  const signs = has('sign') || has('signature') || has('initial');
+  if (role && signs && has('date')) return `sign.${role}.date`;
+  if (role && signs) return `sign.${role}.name`;
+  if (role === 'tenant' && has('email')) return 'tenant.email';
+  if (role === 'tenant' && has('phone')) return 'tenant.phone';
+  if (role === 'tenant') return 'tenant.name';
+  if (role === 'owner' && has('email')) return 'owner.email';
+  if (role === 'owner' && has('phone')) return 'owner.phone';
+  if (role === 'owner') return 'owner.name';
   if (has('license')) return 'broker.license';
+  if ((has('broker') || has('brokerage')) && has('email')) return 'broker.email';
+  if ((has('broker') || has('brokerage')) && (has('phone') || has('tel'))) return 'broker.phone';
   if (has('broker') || has('brokerage')) return 'broker.name';
   if (has('city')) return 'property.city';
   if (has('address') || has('property') || has('premises')) return 'property.full_address';
-  if (has('rent')) return 'lease.rent';
-  if (has('deposit')) return 'lease.deposit';
+  // Only the monthly rent: pet rent, late fees, prorated or daily rent are other amounts, left for a person to match.
+  if (/\brent\b/.test(f) && !/\b(pet|late|prorat\w*|additional|daily|fee|fees|concession)\b/.test(f)) return 'lease.rent';
+  if (has('security') && has('deposit')) return 'lease.deposit';
+  if (has('deposit') && !/\b(pet|key|pool)\b/.test(f)) return 'lease.deposit';
   if (/\b(start|begin|beginning|commencement|commences)\b/.test(f)) return 'lease.start';
   if (/\b(end|ends|ending|expiration|expires|termination)\b/.test(f)) return 'lease.end';
-  if (has('date')) return 'today';
+  if (f === 'date' || f === 'today' || has('date', 'prepared')) return 'today';
   return null;
 }

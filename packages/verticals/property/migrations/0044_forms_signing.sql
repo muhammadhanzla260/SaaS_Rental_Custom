@@ -85,6 +85,17 @@ GRANT UPDATE (status, completed_at, void_reason, expires_at) ON property.signing
 --> statement-breakpoint
 CREATE TRIGGER signing_packet_no_delete BEFORE DELETE ON property.signing_packets FOR EACH ROW EXECUTE FUNCTION platform.journal_immutable();
 --> statement-breakpoint
+-- A finished packet stays finished: completed, declined and cancelled are final.
+CREATE FUNCTION property.signing_packet_final() RETURNS trigger LANGUAGE plpgsql AS $$
+BEGIN
+  IF OLD.status <> 'sent' AND (NEW.status, NEW.completed_at, NEW.void_reason, NEW.expires_at) IS DISTINCT FROM (OLD.status, OLD.completed_at, OLD.void_reason, OLD.expires_at) THEN
+    RAISE EXCEPTION 'PACKET_FINAL: a finished packet cannot change' USING ERRCODE = 'check_violation';
+  END IF;
+  RETURN NEW;
+END $$;
+--> statement-breakpoint
+CREATE TRIGGER signing_packet_final BEFORE UPDATE ON property.signing_packets FOR EACH ROW EXECUTE FUNCTION property.signing_packet_final();
+--> statement-breakpoint
 CREATE TABLE property.packet_documents (
   tenant_id uuid NOT NULL REFERENCES public.tenants (id) ON DELETE CASCADE,
   id uuid NOT NULL DEFAULT gen_random_uuid(),
@@ -213,6 +224,9 @@ CREATE TABLE property.packet_events (
 --> statement-breakpoint
 CREATE INDEX packet_events_packet ON property.packet_events (tenant_id, packet_id, at);
 --> statement-breakpoint
+-- Reminders and the code lockout look up one signer's events.
+CREATE INDEX packet_events_signer ON property.packet_events (tenant_id, signer_id, event, at);
+--> statement-breakpoint
 SELECT app_enable_tenant_rls('property.packet_events'::regclass);
 --> statement-breakpoint
 SELECT app_enable_portal_deny('property.packet_events'::regclass);
@@ -224,6 +238,9 @@ GRANT SELECT, INSERT ON property.packet_events TO rental_app;
 CREATE TRIGGER packet_event_immutable BEFORE UPDATE OR DELETE ON property.packet_events FOR EACH ROW EXECUTE FUNCTION platform.journal_immutable();
 --> statement-breakpoint
 ALTER TABLE property.documents ADD COLUMN form_template_family uuid;
+--> statement-breakpoint
+-- The few documents that stand for a form, found per lease or owner.
+CREATE INDEX documents_signed_elsewhere ON property.documents (tenant_id, subject_type, subject_id) WHERE form_template_family IS NOT NULL;
 --> statement-breakpoint
 ALTER TABLE property.properties ADD COLUMN flood jsonb;
 --> statement-breakpoint

@@ -167,7 +167,7 @@ export const PROPERTY_DEFAULT_TEMPLATES: Record<PropertyMessageType, Partial<Rec
     body: 'Hi {customer.first_name},\n\nYour lease for {property.name} is ready. Read it and sign here: {sign_link}\n\nThe link works for {sign.days} days. Questions? Reply to this email or call {org.phone}.' } },
   prop_sign_packet: { email: { subject: '{packet.title}: ready to sign', button: null, buttonText: '',
     body: 'Hi {customer.first_name},\n\n{org.name} has sent you forms to read and sign: {packet.documents}.\n\nOpen them here: {sign_link}\n\nWe will email you a one-time code to confirm it is you. The link works for {sign.days} days.\n\n{notices.text}\n\nQuestions? Reply to this email or call {org.phone}.' } },
-  prop_sign_code: { email: { subject: 'Your signing code: {sign.code}', button: null, buttonText: '',
+  prop_sign_code: { email: { subject: 'Your code to sign {packet.title}', button: null, buttonText: '',
     body: 'Hi {customer.first_name},\n\nYour code to sign {packet.title} is {sign.code}. It works for 15 minutes.\n\nDid not ask for it? You can ignore this email: nothing is signed without the code.' } },
   prop_sign_reminder: { email: { subject: 'A reminder: {packet.title} is waiting for you', button: null, buttonText: '',
     body: 'Hi {customer.first_name},\n\n{packet.title} is still waiting for your signature: {sign_link}\n\nQuestions? Reply to this email or call {org.phone}.' } },

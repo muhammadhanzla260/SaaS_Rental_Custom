@@ -8,14 +8,14 @@ import { createCustomer, getFile, readFileBytes } from '@rental/platform';
 import { withTenant } from '@rental/platform-db';
 import { P } from '../domain/settings';
 import { schema, setupWorkspace, testDb } from '../testing';
-import { moveInChecklist } from './applications';
+import { listDisclosures, moveInChecklist, saveDisclosure } from './applications';
 import { setPropertySetting } from './config';
 import { listDocuments, uploadDocument } from './documents';
 import {
   fillPdf, formTemplate, formValuesTx, markDocumentAsForm, readPdfFields, requiredForms, saveFloodAnswers, saveFormTemplate, uploadFormTemplate,
 } from './forms';
 import { leadFile } from './onboarding';
-import { markOwnerLeadSigned } from './owner-agreements';
+import { markOwnerLeadSigned, sendOwnerAgreement, signOwnerAgreement } from './owner-agreements';
 import { createOwnerLead } from './owner-leads';
 import { createLease, createProperty, setupTrustAccounting } from './setup';
 import {
@@ -60,12 +60,27 @@ async function workspace() {
   const home = await createProperty(db, tenantId, staff, { code: 'ELM', name: 'Elm House', line1: '12 Elm St', city: 'San Antonio', region: 'TX', managementBp: 800, startsOn: '2020-01-01', owners: [{ partyId: ownerId, shareBp: 10_000 }] });
   const tenantParty = await person('Terry');
   const leaseId = await createLease(db, tenantId, staff, { unitId: home.unitId, tenantPartyId: tenantParty, startsOn: '2027-01-01', rentMinor: 180_000, chargePlacementFee: false });
+  for (const x of (await listDisclosures(db, tenantId)).filter((x) => x.stage === 'lease' && x.active)) {
+    await saveDisclosure(db, tenantId, staff, { id: x.id, stage: 'lease', title: x.title, body: x.body.replace(/\s*\[Placeholder wording[^\]]*\]/, ''), active: true });
+  }
   const messages = (type: string) => owner.client<{ to_address: string; fields: Record<string, string>; attachments: { fileId: string }[] | null }[]>`
     select to_address, meta->'fields' as fields, meta->'attachments' as attachments from messages where tenant_id = ${tenantId} and type = ${type} order by created_at`;
   const q = <T extends Record<string, unknown>>(query: ReturnType<typeof sql>) => withTenant(db, tenantId, async (tx) => Array.from(await tx.execute<T>(query)));
   return { tenantId, home, leaseId, tenantParty, messages, q };
 }
 const tokenOf = (link: string) => link.split('/').pop()!;
+
+const FLOOD_BOXES = ['100yr Yes', '100yr No', '500yr Yes', '500yr No', 'Flooded Yes', 'Flooded No'];
+const FLOOD_MAP: Record<string, string> = {
+  '100yr Yes': 'flood.in100yr:yes', '100yr No': 'flood.in100yr:no', '500yr Yes': 'flood.in500yr:yes', '500yr No': 'flood.in500yr:no', 'Flooded Yes': 'flood.flooded5yrs:yes', 'Flooded No': 'flood.flooded5yrs:no',
+};
+/** TREC's flood notice (54-1) uploaded, its tick boxes matched to the flood answers and saved. */
+async function floodNotice(w: { tenantId: string }) {
+  const id = await uploadFormTemplate(db, w.tenantId, staff, { name: 'x', kind: 'notice', source: 'trec', catalogKey: 'trec_flood', formCode: '54-1' }, pdf(await makeForm({ text: ['Tenant Name', 'Address of Property'], checks: FLOOD_BOXES })));
+  const t = await formTemplate(db, w.tenantId, id);
+  await saveFormTemplate(db, w.tenantId, staff, id, { name: t.name, requiredFor: t.requiredFor, signerRoles: t.signerRoles, mapping: { ...t.mapping, ...FLOOD_MAP } });
+  return id;
+}
 
 /** A person looks at the guessed matches and saves them, as on the form's page. */
 async function checked(w: { tenantId: string }, id: string) {
@@ -131,7 +146,7 @@ describe('signing a lease packet', () => {
   it('goes tenant first, then the agent; each confirms a code; the signed copy has the history and can be checked', async () => {
     const w = await workspace();
     await saveFloodAnswers(db, w.tenantId, staff, w.home.propertyId, { in100yr: 'no', in500yr: 'no', flooded5yrs: 'no' });
-    const flood = await checked(w, await uploadFormTemplate(db, w.tenantId, staff, { name: 'x', kind: 'notice', source: 'trec', catalogKey: 'trec_flood', formCode: '54-1' }, pdf(await makeForm())));
+    const flood = await floodNotice(w);
     const leaseForm = await checked(w, await uploadFormTemplate(db, w.tenantId, staff, { name: 'Residential Lease', kind: 'lease', source: 'association', requiredFor: 'lease', signerRoles: ['tenant', 'agent'] }, pdf(await makeForm({ text: ['Tenant Name', 'Monthly Rent'] }))));
     expect((await requiredForms(db, w.tenantId, { type: 'lease', id: w.leaseId })).map((f) => f.status)).toEqual(['missing', 'missing']);
     await expect(createPacket(db, w.tenantId, staff, { subjectType: 'lease', subjectId: w.leaseId, templateIds: [leaseForm], agentSigns: false })).rejects.toThrow(/agent's signature/);
@@ -260,16 +275,20 @@ describe('what the QA review found (PR forms)', () => {
     const w = await workspace();
     await expect(uploadFormTemplate(db, w.tenantId, staff, { name: 'x', kind: 'notice', source: 'trec', catalogKey: 'trec_flood' }, pdf(await makeForm()))).rejects.toThrow(/form number printed/);
     await expect(uploadFormTemplate(db, w.tenantId, staff, { name: 'x', kind: 'notice', source: 'trec', catalogKey: 'trec_flood', formCode: '54-0' }, pdf(await makeForm()))).rejects.toThrow(/current form is 54-1/);
-    const flood = await uploadFormTemplate(db, w.tenantId, staff, { name: 'x', kind: 'notice', source: 'trec', catalogKey: 'trec_flood', formCode: 'TREC No. 54 1' }, pdf(await makeForm()));
+    const boxes = pdf(await makeForm({ text: ['Tenant Name', 'Address of Property'], checks: FLOOD_BOXES }));
+    const flood = await uploadFormTemplate(db, w.tenantId, staff, { name: 'x', kind: 'notice', source: 'trec', catalogKey: 'trec_flood', formCode: 'TREC No. 54 1' }, boxes);
     expect((await formTemplate(db, w.tenantId, flood)).reviewed).toBe(false);
     await expect(lease(w, [flood])).rejects.toThrow(/Check what each field/);
     const t = await formTemplate(db, w.tenantId, flood);
-    await saveFormTemplate(db, w.tenantId, staff, flood, { name: t.name, requiredFor: 'lease', signerRoles: ['tenant'], mapping: { ...t.mapping, 'Floodplain Yes': 'flood.in100yr:yes', 'Floodplain No': 'flood.in100yr:no' } });
+    // Saved as checked, but only one question matched: still refused, it would go out half ticked (QA DR-F-01).
+    await saveFormTemplate(db, w.tenantId, staff, flood, { name: t.name, requiredFor: 'lease', signerRoles: ['tenant'], mapping: { ...t.mapping, '100yr Yes': 'flood.in100yr:yes', '100yr No': 'flood.in100yr:no' } });
+    await expect(lease(w, [flood])).rejects.toThrow(/tick boxes/);
+    await saveFormTemplate(db, w.tenantId, staff, flood, { name: t.name, requiredFor: 'lease', signerRoles: ['tenant'], mapping: { ...t.mapping, ...FLOOD_MAP } });
     await expect(lease(w, [flood])).rejects.toThrow(/flood answers/);
     await saveFloodAnswers(db, w.tenantId, staff, w.home.propertyId, { in100yr: 'no', in500yr: 'no', flooded5yrs: 'no' });
     await lease(w, [flood]);
     // A new version with only the fields already checked stays checked; a new field needs a look.
-    const same = await uploadFormTemplate(db, w.tenantId, staff, { replaces: flood, name: 'x', kind: 'notice', source: 'trec', catalogKey: 'trec_flood', formCode: '54-1' }, pdf(await makeForm()));
+    const same = await uploadFormTemplate(db, w.tenantId, staff, { replaces: flood, name: 'x', kind: 'notice', source: 'trec', catalogKey: 'trec_flood', formCode: '54-1' }, boxes);
     expect((await formTemplate(db, w.tenantId, same)).reviewed).toBe(true);
     const more = await uploadFormTemplate(db, w.tenantId, staff, { replaces: same, name: 'x', kind: 'notice', source: 'trec', catalogKey: 'trec_flood', formCode: '54-1' }, pdf(await makeForm({ text: ['Tenant Name', 'Pet Rent'] })));
     expect((await formTemplate(db, w.tenantId, more)).reviewed).toBe(false);
@@ -342,7 +361,7 @@ describe('what the QA review found (PR forms)', () => {
   it('counts the lease signed only when a lease was signed (QM-F-04)', async () => {
     const w = await workspace();
     await saveFloodAnswers(db, w.tenantId, staff, w.home.propertyId, { in100yr: 'no', in500yr: 'no', flooded5yrs: 'no' });
-    const flood = await checked(w, await uploadFormTemplate(db, w.tenantId, staff, { name: 'x', kind: 'notice', source: 'trec', catalogKey: 'trec_flood', formCode: '54-1' }, pdf(await makeForm())));
+    const flood = await floodNotice(w);
     await lease(w, [flood]);
     const token = tokenOf((await w.messages('prop_sign_packet'))[0]!.fields.sign_link!);
     await sendSigningCode(db, token, ip, agent);
@@ -374,5 +393,68 @@ describe('what the QA review found (PR forms)', () => {
     await createPacket(db, w.tenantId, staff, { subjectType: 'owner_lead', subjectId: leadId, templateIds: [iabs], agentSigns: false });
     expect(await signAs(w, (await w.messages('prop_sign_packet')).at(-1)!.fields.sign_link!, 'Omar Owens')).toEqual({ completed: true });
     expect((await leadFile(db, w.tenantId, leadId))!.stage).toBe('signed');
+  });
+});
+
+describe('what the QA testers found (PR forms, second round)', () => {
+  it('guesses signatures, brokerage contacts and only the monthly rent (AM-01)', async () => {
+    const { guessMapping } = await import('../domain/forms');
+    expect(['Owner Signature', 'Landlord Signature Date', 'Broker Email', 'Broker Phone', 'Pet Rent', 'Late Fee Rent', 'Monthly Rent', 'Rental Property Address', 'Tenant Initials'].map(guessMapping))
+      .toEqual(['sign.owner.name', 'sign.owner.date', 'broker.email', 'broker.phone', null, null, 'lease.rent', 'property.full_address', 'sign.tenant.name']);
+  });
+
+  it('refuses a value longer than its box instead of cutting it (JG-F-06)', async () => {
+    const doc = await PDFDocument.create();
+    doc.getForm().createTextField('Tenant Name').addToPage(doc.addPage(), { x: 50, y: 700, width: 200, height: 18 });
+    doc.getForm().getTextField('Tenant Name').setMaxLength(5);
+    await expect(fillPdf(Buffer.from(await doc.save()), { 'Tenant Name': 'tenant.name' }, { 'tenant.name': 'Terry Tenant' }, { flatten: true })).rejects.toThrow(/longer than the field/);
+  });
+
+  it('sends lease papers the landlord signs to the owner too, and nothing a missing signer would sign (JG-F-01)', async () => {
+    const w = await workspace();
+    const lease = await checked(w, await uploadFormTemplate(db, w.tenantId, staff, { name: 'Residential Lease', kind: 'lease', source: 'association', signerRoles: ['tenant', 'owner'] }, pdf(await makeForm({ text: ['Tenant Name', 'Landlord Signature'], checks: [] }))));
+    const packetId = await createPacket(db, w.tenantId, staff, { subjectType: 'lease', subjectId: w.leaseId, templateIds: [lease], agentSigns: false });
+    const [packet] = await packetsFor(db, w.tenantId, { type: 'lease', id: w.leaseId });
+    expect(packet!.signers.map((s) => [s.role, s.name])).toEqual([['tenant', 'Terry Tenant'], ['owner', 'Olga Owner']]);
+    await voidPacket(db, w.tenantId, staff, packetId, 'Test done');
+    const ownerOnly = await checked(w, await uploadFormTemplate(db, w.tenantId, staff, { name: 'Owner Notice', kind: 'notice', source: 'broker', signerRoles: ['tenant'] }, pdf(await makeForm({ text: ['Owner Name'], checks: [] }))));
+    const leadId = await createOwnerLead(db, w.tenantId, staff, { name: 'Ned Owner', email: `ned-${randomUUID().slice(0, 6)}@example.test`, phone: '210-555-0152', propertyAddress: '5 Elm Ct' });
+    await expect(createPacket(db, w.tenantId, staff, { subjectType: 'owner_lead', subjectId: leadId, templateIds: [ownerOnly], agentSigns: false })).rejects.toThrow(/does not sign an owner's papers/);
+  });
+
+  it('refuses lease papers while the disclosures have their starting wording, and a document that is not a readable PDF (DR-F-02, 03)', async () => {
+    const w = await workspace();
+    const form = await checked(w, await uploadFormTemplate(db, w.tenantId, staff, { name: 'Pet Addendum', kind: 'addendum', source: 'association', signerRoles: ['tenant'] }, pdf(await makeForm({ text: ['Tenant Name'], checks: [] }))));
+    const [d] = (await listDisclosures(db, w.tenantId)).filter((x) => x.stage === 'lease' && x.active);
+    await saveDisclosure(db, w.tenantId, staff, { id: d!.id, stage: 'lease', title: d!.title, body: `${d!.body}\n\n[Placeholder wording: have Texas counsel review before use.]`, active: true });
+    await expect(createPacket(db, w.tenantId, staff, { subjectType: 'lease', subjectId: w.leaseId, templateIds: [form], agentSigns: false })).rejects.toThrow(/starting wording/);
+    await saveDisclosure(db, w.tenantId, staff, { id: d!.id, stage: 'lease', title: d!.title, body: d!.body, active: true });
+    const junk = await uploadDocument(db, w.tenantId, staff, { subjectType: 'lease', subjectId: w.leaseId, kind: 'lease', title: 'Not really a PDF' }, { bytes: Buffer.from('%PDF-1.4\nnot a pdf at all'), mime: 'application/pdf', filename: 'junk.pdf' });
+    await expect(createPacket(db, w.tenantId, staff, { subjectType: 'lease', subjectId: w.leaseId, documentIds: [junk], agentSigns: false })).rejects.toThrow(/could not be read as a PDF/);
+  });
+
+  it('keeps a finished packet finished (JG-F-02)', async () => {
+    const w = await workspace();
+    const form = await checked(w, await uploadFormTemplate(db, w.tenantId, staff, { name: 'Pet Addendum', kind: 'addendum', source: 'association', signerRoles: ['tenant'] }, pdf(await makeForm({ text: ['Tenant Name'], checks: [] }))));
+    const packetId = await createPacket(db, w.tenantId, staff, { subjectType: 'lease', subjectId: w.leaseId, templateIds: [form], agentSigns: false });
+    await voidPacket(db, w.tenantId, staff, packetId, 'Wrong form');
+    const why = (p: Promise<unknown>) => p.then(() => 'changed', (e: Error & { cause?: Error }) => `${e.message} ${e.cause?.message ?? ''}`);
+    expect(await why(w.q(sql`update property.signing_packets set status = 'sent' where id = ${packetId}`))).toMatch(/PACKET_FINAL/);
+  });
+
+  it('signs an owner up from the proposal only when the other required forms are done (JG-F-03)', async () => {
+    const w = await workspace();
+    await setPropertySetting(db, w.tenantId, staff, P.ownerAgreementText.key, 'The final management agreement wording, approved by counsel for this test.');
+    await setPropertySetting(db, w.tenantId, staff, P.payInstructions.key, 'Mail a check to 1 Main St.');
+    const leadId = await createOwnerLead(db, w.tenantId, staff, { name: 'Pia Owner', email: `pia-${randomUUID().slice(0, 6)}@example.test`, phone: '210-555-0153', propertyAddress: '7 Pecan Way', setup: { name: 'Pecan House' } });
+    const { link } = await sendOwnerAgreement(db, w.tenantId, staff, leadId, { rentMinor: 180_000 });
+    // A form made required after the proposal went out.
+    await checked(w, await uploadFormTemplate(db, w.tenantId, staff, { name: 'x', kind: 'notice', source: 'trec', catalogKey: 'trec_iabs', formCode: 'IABS 1-2', signerRoles: ['owner'] }, pdf(await makeForm({ text: ['Broker Name'], checks: [] }))));
+    await signOwnerAgreement(db, tokenOf(link), { name: 'Pia Owner', agree: true, ip: null });
+    expect((await leadFile(db, w.tenantId, leadId))!.stage).not.toBe('signed');
+    expect(await owner.client`select 1 from messages where tenant_id = ${w.tenantId} and meta->'fields'->>'alert.what' like ${'%Pia Owner signed the management agreement but is not signed up yet%'}`).not.toHaveLength(0);
+    const still = (await requiredForms(db, w.tenantId, { type: 'owner_lead', id: leadId })).filter((f) => f.status === 'missing');
+    expect(still.map((f) => f.name)).toEqual(['Information About Brokerage Services']);
+    await expect(markOwnerLeadSigned(db, w.tenantId, staff, leadId)).rejects.toThrow(/Still to sign: Information About Brokerage Services\./);
   });
 });

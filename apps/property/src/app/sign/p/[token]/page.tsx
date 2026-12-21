@@ -9,6 +9,8 @@ import { ActionForm } from '../../../[tenant]/action-form';
 import { Text } from '../../../[tenant]/ui';
 import { declinePacketAction, sendCodeAction, signPacketAction, verifyCodeAction } from './actions';
 
+/** Sending and the last signature fill and lock every PDF; a big packet takes tens of seconds (QA AC-F-02). */
+export const maxDuration = 60;
 export const metadata = { title: 'Documents to sign', robots: { index: false, follow: false } };
 export const dynamic = 'force-dynamic';
 

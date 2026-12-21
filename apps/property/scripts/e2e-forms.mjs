@@ -38,8 +38,9 @@ async function makeForm(path, title, text, checks = []) {
 }
 const dir = `${tmpdir()}/rh-e2e-forms-${Date.now()}`;
 mkdirSync(dir, { recursive: true });
+const FLOOD_BOXES = ['100yr Yes', '100yr No', '500yr Yes', '500yr No', 'Flooded Yes', 'Flooded No'];
 const leasePdf = await makeForm(`${dir}/lease.pdf`, 'E2E Residential Lease', ['Tenant Name', 'Address of Property', 'Monthly Rent', 'Tenant Signature', 'Date']);
-const floodPdf = await makeForm(`${dir}/flood.pdf`, "Landlord's Floodplain and Flood Notice", ['Tenant Name', 'Address of Property'], ['Floodplain Yes', 'Floodplain No']);
+const floodPdf = await makeForm(`${dir}/flood.pdf`, "Landlord's Floodplain and Flood Notice", ['Tenant Name', 'Address of Property'], FLOOD_BOXES);
 
 const browser = await puppeteer.launch({ executablePath: CHROME, headless: true, args: ['--no-first-run'], protocolTimeout: 60000 });
 
@@ -134,10 +135,10 @@ try {
   check(await staff.has('Saved.'), 'the lease form matches are saved');
 
   await staff.go(`/${SLUG}/forms/${floodForm.id}`);
-  await staff.fill('[data-testid=form-settings] [name="map:Floodplain Yes"]', 'flood.in100yr:yes');
-  await staff.fill('[data-testid=form-settings] [name="map:Floodplain No"]', 'flood.in100yr:no');
+  const box = async (name, key) => staff.fill(`[data-testid=form-settings] [name="map:${name}"]`, key);
+  await box('100yr Yes', 'flood.in100yr:yes'); await box('100yr No', 'flood.in100yr:no');
   await staff.press('Save: the matches are right');
-  check(await staff.has('Saved.'), 'the flood notice tick boxes are matched to the flood answers');
+  check(await staff.has('Saved.'), 'the flood notice is saved with only its first question matched');
   await staff.shot('form');
 
   // ---------------------------------------------------------------- a lease packet
@@ -154,6 +155,15 @@ try {
     await staff.page.$$eval('[data-testid=send-packet] input[name=template]', (els, ids) => els.forEach((e) => { if (ids.includes(e.value) !== e.checked) e.click(); }), [leaseForm.id, floodForm.id]);
     await staff.press('Send', '[data-testid=send-packet]');
   };
+  // The lease disclosures get their final wording, as Mark's office does once counsel approves it.
+  await sql`update property.disclosures d set body = regexp_replace(d.body, '\s*\[Placeholder wording[^\]]*\]', '') from tenants t where t.id = d.tenant_id and t.slug = ${SLUG}`;
+  await send();
+  check(await staff.has('tick boxes'), 'a flood notice with only one question matched is not sent (it would go out half ticked)');
+  await staff.go(`/${SLUG}/forms/${floodForm.id}`);
+  await box('500yr Yes', 'flood.in500yr:yes'); await box('500yr No', 'flood.in500yr:no');
+  await box('Flooded Yes', 'flood.flooded5yrs:yes'); await box('Flooded No', 'flood.flooded5yrs:no');
+  await staff.press('Save', '[data-testid=form-settings]');
+  check(await staff.has('Saved.'), 'all six flood tick boxes are matched to the flood answers');
   await send();
   check(await staff.has("needs the landlord's flood answers"), 'the flood notice is not sent before the home has its flood answers');
 

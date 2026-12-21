@@ -22,6 +22,7 @@ import { P } from '../domain/settings';
 import { settingTx } from './config';
 import { fillPdf, type FormMapping, type FormSubject, formsBlockTx, formValuesTx, unprintable } from './forms';
 import { acknowledge, leaseDisclosuresTx } from './applications';
+import { PLACEHOLDER_MARK } from './owner-agreements';
 import { appUrl, notifyApproversTx, slugOf } from './notices';
 import { nextStepsTx } from './owner-agreements';
 import { moveOwnerLeadTx } from './owner-leads';
@@ -106,6 +107,20 @@ export function createPacket(db: Db, tenantId: string, actor: Actor, input: z.in
       if (l.status !== 'active' && l.status !== 'draft') throw new OrgError('This lease is closed.', 'invalid');
       people.push({ role: 'tenant', party_id: l.party, user_id: null, name: l.name, email: l.email, sort: 0 });
       label = `Lease forms for ${l.address}`;
+      // Lease papers that the landlord signs too go to the home's owner after the tenant (QA JG-F-01).
+      const roles = await rows<{ r: string }>(tx, sql`select distinct unnest(signer_roles) as r from property.form_templates where id = any(${`{${d.templateIds.join(',')}}`}::uuid[])`);
+      if (roles.some((x) => x.r === 'owner')) {
+        const [o] = await rows<{ party: string; name: string; email: string | null }>(tx, sql`select c.id as party, c.display_name as name, c.email::text as email
+          from property.leases l join property.ownership_sets s on s.property_id = l.property_id and s.tenant_id = l.tenant_id and s.effective @> current_date
+          join property.ownership_shares x on x.ownership_set_id = s.id and x.tenant_id = s.tenant_id join public.customers c on c.id = x.owner_party_id and c.tenant_id = x.tenant_id
+          where l.id = ${subject.id} order by x.share_bp desc, c.display_name limit 1`);
+        if (!o) throw new OrgError('These papers need the owner\'s signature, and this home has no owner on file. Add the owner to the home first.', 'invalid');
+        people.push({ role: 'owner', party_id: o.party, user_id: null, name: o.name, email: o.email, sort: 1 });
+      }
+      // The disclosures the tenant ticks while signing must have their final wording (QA DR-F-03).
+      if ((await leaseDisclosuresTx(tx, tenantId)).some((x) => x.body.includes(PLACEHOLDER_MARK))) {
+        throw new OrgError('The lease disclosures still have their starting wording. Have your lawyer approve them, then put the final wording in Settings, under Leasing, before sending lease papers.', 'invalid');
+      }
     } else {
       const [o] = await rows<{ party: string | null; name: string; email: string | null; address: string | null; stage: string }>(tx, sql`select owner_party_id as party, name, email, property_address as address, stage from property.owner_leads where id = ${subject.id}`);
       if (!o) throw new OrgError('Owner not found.', 'not_found');
@@ -115,7 +130,7 @@ export function createPacket(db: Db, tenantId: string, actor: Actor, input: z.in
     }
     if (d.agentSigns) {
       const [u] = await rows<{ name: string; email: string }>(tx, sql`select name, email::text as email from public.users where id = ${by}`);
-      people.push({ role: 'agent', party_id: null, user_id: by, name: u?.name || 'Agent', email: u?.email ?? null, sort: 1 });
+      people.push({ role: 'agent', party_id: null, user_id: by, name: u?.name || 'Agent', email: u?.email ?? null, sort: 2 });
     }
     const missing = people.find((p) => !p.email);
     if (missing) throw new OrgError(`${missing.name} has no email address. Add one first: the signing link goes by email.`, 'invalid');
@@ -131,12 +146,18 @@ export function createPacket(db: Db, tenantId: string, actor: Actor, input: z.in
     // The documents, each frozen now: what is read is what is signed.
     const docs: { title: string; template_id: string | null; family_id: string | null; source_document_id: string | null; file_id: string; sha: string; filled: Record<string, string>; mapping: FormMapping }[] = [];
     for (const id of d.templateIds) {
-      const [t] = await rows<{ id: string; family_id: string; name: string; file_id: string; file_sha256: string; mapping: FormMapping; signer_roles: SignerRole[]; reviewed: boolean }>(tx, sql`
-        select id, family_id, name, file_id, file_sha256, mapping, signer_roles, reviewed_at is not null as reviewed from property.form_templates where id = ${id} and active`);
+      const [t] = await rows<{ id: string; family_id: string; name: string; file_id: string; file_sha256: string; mapping: FormMapping; signer_roles: SignerRole[]; reviewed: boolean; catalog_key: string | null }>(tx, sql`
+        select id, family_id, name, file_id, file_sha256, mapping, signer_roles, reviewed_at is not null as reviewed, catalog_key from property.form_templates where id = ${id} and active`);
       if (!t) throw new OrgError('One of the forms was replaced or retired. Reload the page and choose again.', 'conflict');
-      if (t.signer_roles.includes('agent') && !d.agentSigns) throw new OrgError(`${t.name} needs your agent's signature too. Leave "Our agent signs too" ticked.`, 'invalid');
+      if (t.signer_roles.includes('agent') && !d.agentSigns) throw new OrgError(`${t.name} needs your agent's signature too. Leave "I sign for the brokerage after them" ticked.`, 'invalid');
+      const missingRole = t.signer_roles.find((r) => r !== 'agent' && !people.some((p) => p.role === r));
+      if (missingRole) throw new OrgError(`${t.name} is signed by the ${SIGNER_ROLE_LABELS[missingRole].toLowerCase()}, who does not sign ${subject.type === 'lease' ? 'lease papers' : 'an owner\'s papers'}. Send it from the right page, or change who signs it under Forms.`, 'invalid');
       // Matches guessed from field names are only suggestions (QA QM-F-06).
       if (!t.reviewed) throw new OrgError(`Check what each field of ${t.name} fills with first: open it under Forms, look at the sample copy, and save.`, 'invalid');
+      // TREC's flood notice is the landlord's answers: its tick boxes must be matched to them (QA DR-F-01).
+      if (t.catalog_key === 'trec_flood' && !['flood.in100yr', 'flood.in500yr', 'flood.flooded5yrs'].every((q) => Object.values(t.mapping).some((k) => k.startsWith(`${q}:`)))) {
+        throw new OrgError(`Match the tick boxes of ${t.name} to the three flood answers first (open it under Forms): otherwise it would go out with nothing ticked.`, 'invalid');
+      }
       // The flood notice is the landlord's answer: never sent with the questions unanswered (QA QM-F-03).
       if (Object.values(t.mapping).some((k) => k.startsWith('flood.')) && !flood) {
         throw new OrgError(propertyId ? `${t.name} needs the landlord's flood answers for this home. Answer them under Properties first.` : `${t.name} needs the landlord's flood answers, and this owner's home is not set up yet. Send it once the home is on the books.`, 'invalid');
@@ -158,6 +179,13 @@ export function createPacket(db: Db, tenantId: string, actor: Actor, input: z.in
       const f = await getFile(db, tenantId, doc.file_id);
       const bytes = f ? await readFileBytes(f) : null;
       if (!bytes) throw new OrgError(`The file of ${doc.title} is missing.`, 'invalid');
+      // Read now, as it will be when the signed copy is made: a broken or locked PDF is refused here, not at the last signature.
+      const unreadable = `${doc.title} could not be read as a PDF. Save it again as a PDF and upload that.`;
+      let pages = 0;
+      try { pages = (await PDFDocument.load(bytes, { updateMetadata: false })).getPageCount(); } catch (e) {
+        throw new OrgError(String(e).includes('encrypted') ? `${doc.title} is a locked (encrypted) PDF. Save an unlocked copy and upload that.` : unreadable, 'invalid');
+      }
+      if (!pages) throw new OrgError(unreadable, 'invalid');
       docs.push({ title: doc.title, template_id: null, family_id: null, source_document_id: id, file_id: doc.file_id, sha: sha(bytes), filled: {}, mapping: {} });
     }
 
@@ -463,7 +491,8 @@ async function completeTx(db: Db, tx: Tx, tenantId: string, packetId: string) {
     // The management agreement signed now or in an earlier packet: the owner is signed up once every form
     // required for signing up an owner is done too (QA QM-F-01); until then the team is told what is missing.
     const [agreed] = await rows(tx, sql`select 1 from property.packet_documents d join property.signing_packets k on k.id = d.packet_id and k.tenant_id = d.tenant_id
-      join property.form_templates t on t.id = d.template_id and t.tenant_id = d.tenant_id where k.subject_type = 'owner_lead' and k.subject_id = ${p!.subject_id} and k.status = 'completed' and t.kind = 'owner_agreement'`);
+      join property.form_templates t on t.id = d.template_id and t.tenant_id = d.tenant_id where k.subject_type = 'owner_lead' and k.subject_id = ${p!.subject_id} and k.status = 'completed' and t.kind = 'owner_agreement'
+      union all select 1 from property.owner_agreements a where a.lead_id = ${p!.subject_id} and a.status = 'signed'`);
     const [l] = await rows<{ stage: string; name: string }>(tx, sql`select stage, name from property.owner_leads where id = ${p!.subject_id}`);
     if (agreed && l && l.stage !== 'signed' && l.stage !== 'lost') {
       const block = await formsBlockTx(tx, { type: 'owner_lead', id: p!.subject_id });

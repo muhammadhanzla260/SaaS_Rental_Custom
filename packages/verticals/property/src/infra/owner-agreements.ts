@@ -204,9 +204,14 @@ export async function signOwnerAgreement(db: Db, token: string, input: { name: s
     await tx.execute(sql`update property.owner_leads set email = ${t.email}, phone = ${t.phone}, property_address = ${t.address},
       property_setup = coalesce(property_setup, '{}'::jsonb) || ${JSON.stringify({ city: t.city, region: t.region, feeBp: t.feeBp, minimumMinor: t.minimumMinor, reserveMinor: t.reserveMinor })}::text::jsonb
       where id = ${a.lead_id}`);
-    // Checked when the proposal was sent.
-    await moveOwnerLeadTx(tx, tenantId, actor, a.lead_id, { stage: 'signed' }, { formsChecked: true });
-    const propertyId = await nextStepsTx(tx, tenantId, actor, a.lead_id);
+    // Every other form required for signing up an owner must be done too, also one made required after the
+    // proposal went out (QA JG-F-03). Until then the signed agreement waits on the lead, and the team is told.
+    const block = await formsBlockTx(tx, { type: 'owner_lead', id: a.lead_id });
+    let propertyId: string | null = null;
+    if (!block) {
+      await moveOwnerLeadTx(tx, tenantId, actor, a.lead_id, { stage: 'signed' }, { formsChecked: true });
+      propertyId = await nextStepsTx(tx, tenantId, actor, a.lead_id);
+    }
     const pdf = renderPdf({
       title: 'Signature certificate',
       subtitle: [`${a.business} · ${t.address}`, 'Signed electronically with Rent Hatch: the signer agreed to sign electronically, typed their name and ticked to sign.'],
@@ -217,12 +222,17 @@ export async function signOwnerAgreement(db: Db, token: string, input: { name: s
         ['Signed at (UTC)', new Date().toISOString().replace('T', ' ').slice(0, 19)], ['IP address', input.ip ?? 'not recorded'],
       ] }],
     });
-    if (propertyId) {
+    {
+      // On the home once it is on the books (the owner sees it); on the lead while other forms are still to sign.
       const certificate = await storeFile(tx, tenantId, null, { filename: 'signature-certificate-management-agreement.pdf', mime: 'application/pdf', bytes: pdf }, 'property_document', false);
       for (const [file, label] of [[a.file_id, 'Management agreement (signed)'], [certificate, 'Signature certificate, management agreement']] as const) {
         await tx.execute(sql`insert into property.documents (tenant_id, file_id, subject_type, subject_id, property_id, kind, title, share_owner, share_tenant, created_by)
-          values (${tenantId}, ${file}, 'property', ${propertyId}, ${propertyId}, 'agreement', ${label}, true, false, ${actor.userId!})`);
+          values (${tenantId}, ${file}, ${propertyId ? 'property' : 'owner_lead'}, ${propertyId ?? a.lead_id}, ${propertyId}, 'agreement', ${label}, ${!!propertyId}, false, ${actor.userId!})`);
       }
+    }
+    if (block) {
+      await notifyApproversTx(tx, tenantId, { type: 'prop_deadline', key: `agreement-waiting:${a.id}`, path: `/owner-leads/${a.lead_id}`,
+        what: `${t.name} signed the management agreement but is not signed up yet. ${block}` });
     }
     await audit(tx, tenantId, actor, { type: 'owner_lead', id: a.lead_id }, 'owner_agreement.signed', { agreementId: a.id });
     await notifyApproversTx(tx, tenantId, { type: 'prop_deadline', key: `agreement-signed:${a.id}`, path: `/owner-leads/${a.lead_id}`, what: `${name}${title ? ` (${title})` : ''} signed the management agreement for ${t.address}` });

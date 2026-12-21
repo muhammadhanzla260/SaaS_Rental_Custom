@@ -9,13 +9,14 @@ export type VerifyResult =
   | { state: 'match'; business: string; title: string; number: string; completedAt: string; signers: string[] }
   | { state: 'no_match' | 'not_pdf' | 'too_big' | 'error' };
 
-const MAX = 25 * 1024 * 1024;
+/** Uploads to the server stop at 4.5 MB (next.config, and the hosting limit), so that is the most a check can take (QA AC-F-04). */
+const VERIFY_MAX = 4 * 1024 * 1024;
 
 /** Is this PDF exactly a copy that was signed through Rent Hatch? Only its fingerprint is checked; nothing is kept. */
 export async function verifyAction(_: VerifyResult, f: FormData): Promise<VerifyResult> {
   try {
     const raw = f.get('file');
-    if (raw && typeof raw !== 'string' && raw.size > MAX) return { state: 'too_big' };
+    if (raw && typeof raw !== 'string' && raw.size > VERIFY_MAX) return { state: 'too_big' };
     const file = await readUpload(raw);
     if (!file) return { state: 'not_pdf' };
     const r = await verifySignedCopy(db, file.bytes);

@@ -15,6 +15,8 @@ import { CopyLink } from './copy-link';
 import { Panel } from '../../panel';
 import { Choose, dollars, Page, Table, Text, usd } from '../../ui';
 
+/** Sending and the last signature fill and lock every PDF; a big packet takes tens of seconds (QA AC-F-02). */
+export const maxDuration = 60;
 export const metadata = { title: 'Owner lead' };
 const STAGE: Record<string, string> = { inquiry: 'New', consultation: 'Met', proposal: 'Proposal sent', signed: 'Client', lost: 'Lost' };
 

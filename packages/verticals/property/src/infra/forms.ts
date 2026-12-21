@@ -111,9 +111,10 @@ export async function fillPdf(bytes: Buffer, mapping: FormMapping, values: Recor
     }
     try {
       if (f instanceof PDFTextField) {
-        // A field limited to a few characters (a state code box) takes what fits.
+        // A box limited to a few characters must not cut a name or an amount short (QA JG-F-06).
         const max = f.getMaxLength();
-        f.setText(value ? (max ? value.slice(0, max) : value) : '');
+        if (value && max && value.length > max) throw new OrgError(`“${value}” (${formDataKey(key)?.label ?? key}) is longer than the field “${name}”${of} allows (${max} characters). Match that field to something shorter, or leave it blank.`, 'invalid');
+        f.setText(value ?? '');
       } else if (f instanceof PDFCheckBox) {
         if (value === 'true') f.check(); else f.uncheck();
       } else if (f instanceof PDFRadioGroup && option) {
@@ -121,7 +122,8 @@ export async function fillPdf(bytes: Buffer, mapping: FormMapping, values: Recor
       } else if (f instanceof PDFDropdown && value && f.getOptions().includes(value)) {
         f.select(value);
       }
-    } catch {
+    } catch (e) {
+      if (e instanceof OrgError) throw e;
       throw new OrgError(`The field “${name}”${of} could not be filled. Set it to “Leave blank” on the form's page, or upload a fresh copy of the form.`, 'invalid');
     }
   }
@@ -397,7 +399,9 @@ export async function requiredFormsTx(tx: Tx, subject: FormSubject): Promise<Req
   const uploaded = await rows<{ family: string; id: string; at: string }>(tx, sql`
     select d.form_template_family as family, d.id, d.created_at::date::text as at from property.documents d
     where d.removed_at is null and d.form_template_family is not null and d.subject_type = ${subject.type} and d.subject_id = ${subject.id}`);
-  const [lead] = subject.type === 'owner_lead' ? await rows<{ iabs: string | null }>(tx, sql`select to_char(iabs_given_at, 'YYYY-MM-DD') as iabs from property.owner_leads where id = ${subject.id}`) : [];
+  const [lead] = subject.type === 'owner_lead' ? await rows<{ iabs: string | null; proposal: string | null }>(tx, sql`select to_char(o.iabs_given_at, 'YYYY-MM-DD') as iabs,
+    (select to_char(max(a.signed_at), 'YYYY-MM-DD') from property.owner_agreements a where a.lead_id = o.id and a.status = 'signed') as proposal
+    from property.owner_leads o where o.id = ${subject.id}`) : [];
   return list.map((t): RequiredForm => {
     const base = { familyId: t.family_id, templateId: t.id, name: t.name, kind: t.kind, catalogKey: t.catalog_key, signerRoles: t.signer_roles };
     const s = signed.find((x) => x.family_id === t.family_id && x.status === 'completed');
@@ -405,6 +409,8 @@ export async function requiredFormsTx(tx: Tx, subject: FormSubject): Promise<Req
     const u = uploaded.find((x) => x.family === t.family_id);
     if (u) return { ...base, status: 'uploaded', detail: `Signed copy uploaded ${u.at}`, documentId: u.id };
     if (t.catalog_key === 'trec_iabs' && lead?.iabs) return { ...base, status: 'given', detail: `Given ${lead.iabs}`, documentId: null };
+    // The management agreement signed online with the proposal (QA JG-F-03).
+    if (t.kind === 'owner_agreement' && lead?.proposal) return { ...base, status: 'signed', detail: `Signed with the proposal ${lead.proposal}`, documentId: null };
     const o = signed.find((x) => x.family_id === t.family_id && x.status === 'sent');
     if (o) return { ...base, status: 'sent', detail: `Sent ${o.at}, waiting to be signed`, documentId: null };
     return { ...base, status: 'missing', detail: null, documentId: null };
