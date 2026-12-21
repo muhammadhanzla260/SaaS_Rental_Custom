@@ -115,7 +115,7 @@ export async function FormsSection({ slug, tenantId, subject, manage, title, tes
                 {forms.map((f) => (
                   <label key={f.id} className="flex items-start gap-2">
                     <input type="checkbox" name="template" value={f.id} defaultChecked={f.requiredFor === stage && open.some((r) => r.templateId === f.id)} className="mt-1" />
-                    <span>{f.name}{f.requiredFor === stage && <span className="ml-1 text-xs text-fg-3">(required)</span>}</span>
+                    <span>{f.name}{f.requiredFor === stage && <span className="ml-1 text-xs text-fg-3">(required)</span>}{!f.reviewed && <span className="ml-1 text-xs text-warning">(check its matches under Forms first)</span>}</span>
                   </label>
                 ))}
               </fieldset>
@@ -130,7 +130,7 @@ export async function FormsSection({ slug, tenantId, subject, manage, title, tes
             <label className="flex items-center gap-2 text-sm"><input type="checkbox" name="agentSigns" defaultChecked /> I sign for the brokerage after them</label>
           </Panel>
           {required.length > 0 && (
-            <Panel label="Signed elsewhere" title="Upload a form signed elsewhere" sub="Signed in zipForm and Authentisign, another e-sign tool, or on paper: upload the signed copy and it counts for that form." action={signedElsewhereAction.bind(null, slug)} submit="Upload"
+            <Panel label="Signed elsewhere" title="Upload a form signed elsewhere" sub="Signed in zipForm and Authentisign, another e-sign tool, or on paper: upload the signed copy and it counts for that form. Rent Hatch does not check the copy: it is your office's word, and the upload is recorded with your name." action={signedElsewhereAction.bind(null, slug)} submit="Upload"
               hidden={{ subjectType: subject.type, subjectId: subject.id }} variant="secondary" plus={false} testId="signed-elsewhere">
               <Choose label="Which form" name="family">{required.map((r) => <option key={r.familyId} value={r.familyId}>{r.name}</option>)}</Choose>
               <FilePick name="file" label="The signed copy" button="Choose the file" accept="application/pdf,image/*" required />

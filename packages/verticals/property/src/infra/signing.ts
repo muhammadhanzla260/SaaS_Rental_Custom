@@ -20,7 +20,7 @@ import type { Db, Tx } from '../db';
 import { type FormKind, REGULATOR_FORMS, SIGNER_ROLE_LABELS, type SignerRole, TREC_LINK_LABELS } from '../domain/forms';
 import { P } from '../domain/settings';
 import { settingTx } from './config';
-import { fillPdf, type FormMapping, type FormSubject, formValuesTx } from './forms';
+import { fillPdf, type FormMapping, type FormSubject, formsBlockTx, formValuesTx, unprintable } from './forms';
 import { acknowledge, leaseDisclosuresTx } from './applications';
 import { appUrl, notifyApproversTx, slugOf } from './notices';
 import { nextStepsTx } from './owner-agreements';
@@ -48,6 +48,8 @@ export const ESIGN_CONSENT = [
 
 const CODE_MINUTES = 15;
 const CODE_TRIES = 5;
+/** Wrong codes across all codes in an hour before the link rests for an hour (QA QM-F-09). */
+const HOUR_TRIES = 10;
 const DOC_KIND: Record<FormKind, 'lease' | 'agreement' | 'notice' | 'other'> = { lease: 'lease', owner_agreement: 'agreement', application: 'other', addendum: 'lease', notice: 'notice', other: 'other' };
 
 type Signer = { id: string; sort: number; role: SignerRole; party_id: string | null; user_id: string | null; name: string; email: string; status: string; sealed: string | null; signed_at: string | null };
@@ -89,10 +91,14 @@ export function createPacket(db: Db, tenantId: string, actor: Actor, input: z.in
     const by = member(actor);
     const subject: FormSubject = { type: d.subjectType, id: d.subjectId };
     const { values, propertyId } = await formValuesTx(tx, tenantId, actor, subject);
+    const [home] = propertyId ? await rows<{ flood: unknown }>(tx, sql`select flood from property.properties where id = ${propertyId}`) : [];
+    const flood = !!home?.flood;
 
     // Who signs: the tenant or the owner, then (if asked) the agent sending it.
     const people: { role: SignerRole; party_id: string | null; user_id: string | null; name: string; email: string | null; sort: number }[] = [];
     let label: string;
+    // One send at a time for a lease or owner: a double click waits here, then finds the first packet below.
+    await tx.execute(subject.type === 'lease' ? sql`select 1 from property.leases where id = ${subject.id} for update` : sql`select 1 from property.owner_leads where id = ${subject.id} for update`);
     if (subject.type === 'lease') {
       const [l] = await rows<{ party: string; name: string; email: string | null; number: string; status: string; address: string }>(tx, sql`select l.tenant_party_id as party, c.display_name as name, c.email::text as email, l.number, l.status,
         p.line1 as address from property.leases l join public.customers c on c.id = l.tenant_party_id and c.tenant_id = l.tenant_id join property.properties p on p.id = l.property_id and p.tenant_id = l.tenant_id where l.id = ${subject.id}`);
@@ -114,20 +120,35 @@ export function createPacket(db: Db, tenantId: string, actor: Actor, input: z.in
     const missing = people.find((p) => !p.email);
     if (missing) throw new OrgError(`${missing.name} has no email address. Add one first: the signing link goes by email.`, 'invalid');
 
+    // Already out for signing: sending it again would mean two copies to sign (QA QM-F-13).
+    const busy = await rows<{ number: string; title: string }>(tx, sql`select k.number, d.title from property.signing_packets k
+      join property.packet_documents d on d.packet_id = k.id and d.tenant_id = k.tenant_id
+      where k.subject_type = ${subject.type} and k.subject_id = ${subject.id} and k.status = 'sent' and k.expires_at > now()
+        and (d.template_id = any(${`{${d.templateIds.join(',')}}`}::uuid[]) or d.family_id in (select family_id from property.form_templates where id = any(${`{${d.templateIds.join(',')}}`}::uuid[]))
+          or d.source_document_id = any(${`{${d.documentIds.join(',')}}`}::uuid[])) limit 1`);
+    if (busy[0]) throw new OrgError(`${busy[0].title} is already out for signing (${busy[0].number}). Cancel that packet first to send it again.`, 'conflict');
+
     // The documents, each frozen now: what is read is what is signed.
-    const docs: { title: string; template_id: string | null; family_id: string | null; source_document_id: string | null; file_id: string; sha: string; filled: Record<string, string> }[] = [];
+    const docs: { title: string; template_id: string | null; family_id: string | null; source_document_id: string | null; file_id: string; sha: string; filled: Record<string, string>; mapping: FormMapping }[] = [];
     for (const id of d.templateIds) {
-      const [t] = await rows<{ id: string; family_id: string; name: string; file_id: string; file_sha256: string; mapping: FormMapping; signer_roles: SignerRole[] }>(tx, sql`
-        select id, family_id, name, file_id, file_sha256, mapping, signer_roles from property.form_templates where id = ${id} and active`);
+      const [t] = await rows<{ id: string; family_id: string; name: string; file_id: string; file_sha256: string; mapping: FormMapping; signer_roles: SignerRole[]; reviewed: boolean }>(tx, sql`
+        select id, family_id, name, file_id, file_sha256, mapping, signer_roles, reviewed_at is not null as reviewed from property.form_templates where id = ${id} and active`);
       if (!t) throw new OrgError('One of the forms was replaced or retired. Reload the page and choose again.', 'conflict');
       if (t.signer_roles.includes('agent') && !d.agentSigns) throw new OrgError(`${t.name} needs your agent's signature too. Leave "Our agent signs too" ticked.`, 'invalid');
+      // Matches guessed from field names are only suggestions (QA QM-F-06).
+      if (!t.reviewed) throw new OrgError(`Check what each field of ${t.name} fills with first: open it under Forms, look at the sample copy, and save.`, 'invalid');
+      // The flood notice is the landlord's answer: never sent with the questions unanswered (QA QM-F-03).
+      if (Object.values(t.mapping).some((k) => k.startsWith('flood.')) && !flood) {
+        throw new OrgError(propertyId ? `${t.name} needs the landlord's flood answers for this home. Answer them under Properties first.` : `${t.name} needs the landlord's flood answers, and this owner's home is not set up yet. Send it once the home is on the books.`, 'invalid');
+      }
       const f = await getFile(db, tenantId, t.file_id);
       const bytes = f ? await readFileBytes(f) : null;
       if (!bytes || sha(bytes) !== t.file_sha256) throw new OrgError(`The file of ${t.name} is missing or changed. Upload the form again.`, 'invalid');
       const filled = Object.fromEntries(Object.values(t.mapping).filter((k) => !k.startsWith('sign.')).map((k) => [k, values[k] ?? '']));
-      const out = await fillPdf(bytes, t.mapping, filled, { flatten: true });
+      const out = await fillPdf(bytes, t.mapping, filled, { flatten: true, title: t.name });
       const fileId = await storeFile(tx, tenantId, by, { filename: `${t.name}.pdf`, mime: 'application/pdf', bytes: out }, 'property_document', false);
-      docs.push({ title: t.name, template_id: t.id, family_id: t.family_id, source_document_id: null, file_id: fileId, sha: sha(out), filled });
+      // The matching is frozen with the copy: the signed copy is made the same way, whatever changes on the form later (QA QM-F-05).
+      docs.push({ title: t.name, template_id: t.id, family_id: t.family_id, source_document_id: null, file_id: fileId, sha: sha(out), filled, mapping: t.mapping });
     }
     for (const id of d.documentIds) {
       const [doc] = await rows<{ file_id: string; title: string; mime: string }>(tx, sql`select d.file_id, d.title, f.mime from property.documents d join public.files f on f.id = d.file_id and f.tenant_id = d.tenant_id
@@ -137,7 +158,7 @@ export function createPacket(db: Db, tenantId: string, actor: Actor, input: z.in
       const f = await getFile(db, tenantId, doc.file_id);
       const bytes = f ? await readFileBytes(f) : null;
       if (!bytes) throw new OrgError(`The file of ${doc.title} is missing.`, 'invalid');
-      docs.push({ title: doc.title, template_id: null, family_id: null, source_document_id: id, file_id: doc.file_id, sha: sha(bytes), filled: {} });
+      docs.push({ title: doc.title, template_id: null, family_id: null, source_document_id: id, file_id: doc.file_id, sha: sha(bytes), filled: {}, mapping: {} });
     }
 
     const days = await settingTx(tx, P.signLinkDays);
@@ -147,8 +168,8 @@ export function createPacket(db: Db, tenantId: string, actor: Actor, input: z.in
       values (${tenantId}, ${num!.n}, ${subject.type}, ${subject.id}, ${propertyId}, ${title}, now() + make_interval(days => ${days}), ${by}) returning id`);
     const packetId = packet!.id;
     for (const [i, x] of docs.entries()) {
-      await tx.execute(sql`insert into property.packet_documents (tenant_id, packet_id, sort, template_id, family_id, source_document_id, title, file_id, sha256, filled)
-        values (${tenantId}, ${packetId}, ${i}, ${x.template_id}, ${x.family_id}, ${x.source_document_id}, ${x.title}, ${x.file_id}, ${x.sha}, ${JSON.stringify(x.filled)}::jsonb)`);
+      await tx.execute(sql`insert into property.packet_documents (tenant_id, packet_id, sort, template_id, family_id, source_document_id, title, file_id, sha256, filled, mapping)
+        values (${tenantId}, ${packetId}, ${i}, ${x.template_id}, ${x.family_id}, ${x.source_document_id}, ${x.title}, ${x.file_id}, ${x.sha}, ${JSON.stringify(x.filled)}::jsonb, ${JSON.stringify(x.mapping)}::jsonb)`);
     }
     for (const p of people) {
       await tx.execute(sql`insert into property.packet_signers (tenant_id, packet_id, sort, role, party_id, user_id, name, email)
@@ -252,6 +273,7 @@ export async function sendSigningCode(db: Db, token: string, ip: string | null, 
   return run(db, ref.tenant_id, async (tx) => {
     const s = await signerTx(tx, ref.signer_id, true);
     if (!s || s.status !== 'sent' || s.packet_status !== 'sent') throw new OrgError('There is nothing to sign on this link.', 'invalid');
+    if (await restingTx(tx, s.id)) throw new OrgError(RESTING, 'invalid');
     const [recent] = await rows(tx, sql`select 1 from property.packet_signers where id = ${s.id} and code_expires > now() + make_interval(mins => ${CODE_MINUTES - 1})`);
     if (recent) throw new OrgError('A code was just sent. Check your email (and the spam folder), or ask again in a minute.', 'conflict');
     const code = String(randomInt(0, 1_000_000)).padStart(6, '0');
@@ -265,7 +287,12 @@ export async function sendSigningCode(db: Db, token: string, ip: string | null, 
   });
 }
 
-/** Check the code. Five wrong tries and a new code is needed. */
+const RESTING = 'Too many wrong codes. For your safety this link rests for an hour; then ask for a new code. Not you? Tell the office that sent it.';
+/** Ten wrong codes within the hour, whatever code they were for. */
+const restingTx = async (tx: Tx, signerId: string) => (await rows<{ n: number }>(tx, sql`select count(*)::int as n from property.packet_events
+  where signer_id = ${signerId} and event = 'code_failed' and at > now() - interval '1 hour'`))[0]!.n >= HOUR_TRIES;
+
+/** Check the code. Five wrong tries and a new code is needed; ten in an hour and the link rests for an hour. */
 export async function verifySigningCode(db: Db, token: string, code: string, ip: string | null, agent: string | null) {
   const ref = await byToken(db, token);
   if (!ref) throw new OrgError('This signing link is not valid any more. Ask for a new one.', 'not_found');
@@ -274,6 +301,7 @@ export async function verifySigningCode(db: Db, token: string, code: string, ip:
     const [s] = await rows<{ packet_id: string; code_hash: string | null; live: boolean; code_tries: number; status: string }>(tx, sql`
       select packet_id, code_hash, coalesce(code_expires > now(), false) as live, code_tries, status from property.packet_signers where id = ${ref.signer_id} for update`);
     if (!s || s.status !== 'sent') throw new OrgError('There is nothing to sign on this link.', 'invalid');
+    if (await restingTx(tx, ref.signer_id)) return 'resting' as const;
     if (!s.code_hash || !s.live || s.code_tries >= CODE_TRIES) return 'expired' as const;
     if (sha(`${ref.signer_id}:${c}`) !== s.code_hash) {
       await tx.execute(sql`update property.packet_signers set code_tries = code_tries + 1 where id = ${ref.signer_id}`);
@@ -285,12 +313,14 @@ export async function verifySigningCode(db: Db, token: string, code: string, ip:
     return 'ok' as const;
   });
   // Recorded either way; the refusal comes after, so a wrong try is counted.
+  if (outcome === 'resting') throw new OrgError(RESTING, 'invalid');
   if (outcome === 'expired') throw new OrgError('That code has expired or was tried too many times. Ask for a new code.', 'invalid');
   if (outcome === 'wrong') throw new OrgError('That code is not right. Check the latest email and try again.', 'invalid');
 }
 
 /** Words of a name, ignoring case, accents, punctuation and anything in brackets. */
-const words = (s: string) => s.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase().replace(/\([^)]*\)/g, ' ').replace(/[^a-z0-9\s'-]/g, ' ').split(/\s+/).filter(Boolean);
+const FOLD: Record<string, string> = { ł: 'l', ø: 'o', đ: 'd', ð: 'd', þ: 'th', ß: 'ss', æ: 'ae', œ: 'oe', ı: 'i' };
+const words = (s: string) => s.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase().replace(/[łøđðþßæœı]/g, (c) => FOLD[c]!).replace(/\([^)]*\)/g, ' ').replace(/[^a-z0-9\s'-]/g, ' ').split(/\s+/).filter(Boolean);
 
 const signSchema = z.object({
   name: z.string().trim().min(3, 'Type your full name to sign.').max(120),
@@ -314,6 +344,9 @@ export async function signPacket(db: Db, token: string, input: z.input<typeof si
     if (s.status !== 'sent' || s.packet_status !== 'sent') throw new OrgError('This packet is closed: there is nothing to sign.', 'invalid');
     if ((await settingTx(tx, P.signCodeRequired)) && !s.verified_at) throw new OrgError('Confirm the code from your email first.', 'invalid');
     const title = d.title || null;
+    // The typed name goes on the forms themselves, so it must be printable there (QA QM-F-02).
+    const bad = (await unprintable(d.name)) ?? (title ? await unprintable(title) : null);
+    if (bad) throw new OrgError(`“${bad}” cannot be printed on these forms yet. Type your name with plain letters (for example L for Ł); your email check and this record still show it is you.`, 'invalid');
     if (!title && !words(s.name).every((w) => new Set(words(d.name)).has(w))) {
       throw new OrgError(`Type your full name as it is on the documents (${s.name}). Signing for a company or trust? Fill in your title too.`, 'invalid');
     }
@@ -414,8 +447,8 @@ async function completeTx(db: Db, tx: Tx, tenantId: string, packetId: string) {
     signatures[`sign.${s.role}.name`] = [signatures[`sign.${s.role}.name`], s.typed].filter(Boolean).join(', ');
     signatures[`sign.${s.role}.date`] = `${s.day.slice(5, 7)}/${s.day.slice(8, 10)}/${s.day.slice(0, 4)}`;
   }
-  const docs = await rows<{ id: string; title: string; template_id: string | null; family_id: string | null; file_id: string; filled: Record<string, string>; t_file: string | null; mapping: FormMapping | null; kind: FormKind | null; catalog_key: string | null }>(tx, sql`
-    select d.id, d.title, d.template_id, d.family_id, d.file_id, d.filled, t.file_id as t_file, t.mapping, t.kind, t.catalog_key
+  const docs = await rows<{ id: string; title: string; template_id: string | null; family_id: string | null; file_id: string; filled: Record<string, string>; t_file: string | null; mapping: FormMapping; kind: FormKind | null; catalog_key: string | null }>(tx, sql`
+    select d.id, d.title, d.template_id, d.family_id, d.file_id, d.filled, t.file_id as t_file, d.mapping, t.kind, t.catalog_key
     from property.packet_documents d left join property.form_templates t on t.id = d.template_id and t.tenant_id = d.tenant_id where d.packet_id = ${packetId} order by d.sort`);
 
   // What signing sets off for an owner, first, so their papers can go straight onto the home it puts on the books:
@@ -427,11 +460,19 @@ async function completeTx(db: Db, tx: Tx, tenantId: string, packetId: string) {
       // Recorded for the team member who sent it: they gave the notice.
       if (!l?.given) await recordLeadIabsTx(tx, tenantId, { type: 'user', userId: p!.created_by }, p!.subject_id, 'email');
     }
-    if (docs.some((x) => x.kind === 'owner_agreement')) {
-      const [l] = await rows<{ stage: string }>(tx, sql`select stage from property.owner_leads where id = ${p!.subject_id}`);
-      if (l && l.stage !== 'signed' && l.stage !== 'lost') {
-        await moveOwnerLeadTx(tx, tenantId, actor, p!.subject_id, { stage: 'signed' });
+    // The management agreement signed now or in an earlier packet: the owner is signed up once every form
+    // required for signing up an owner is done too (QA QM-F-01); until then the team is told what is missing.
+    const [agreed] = await rows(tx, sql`select 1 from property.packet_documents d join property.signing_packets k on k.id = d.packet_id and k.tenant_id = d.tenant_id
+      join property.form_templates t on t.id = d.template_id and t.tenant_id = d.tenant_id where k.subject_type = 'owner_lead' and k.subject_id = ${p!.subject_id} and k.status = 'completed' and t.kind = 'owner_agreement'`);
+    const [l] = await rows<{ stage: string; name: string }>(tx, sql`select stage, name from property.owner_leads where id = ${p!.subject_id}`);
+    if (agreed && l && l.stage !== 'signed' && l.stage !== 'lost') {
+      const block = await formsBlockTx(tx, { type: 'owner_lead', id: p!.subject_id });
+      if (!block) {
+        await moveOwnerLeadTx(tx, tenantId, actor, p!.subject_id, { stage: 'signed' }, { formsChecked: true });
         await nextStepsTx(tx, tenantId, actor, p!.subject_id);
+      } else {
+        await notifyApproversTx(tx, tenantId, { type: 'prop_deadline', key: `packet-owner-waiting:${packetId}`, path: `/owner-leads/${p!.subject_id}`,
+          what: `${l.name} signed the management agreement but is not signed up yet. ${block}` });
       }
     }
   }
@@ -449,7 +490,7 @@ async function completeTx(db: Db, tx: Tx, tenantId: string, packetId: string) {
     const source = await getFile(db, tenantId, doc.t_file ?? doc.file_id);
     const bytes = source ? await readFileBytes(source) : null;
     if (!bytes) throw new OrgError(`The file of ${doc.title} is missing, so it cannot be completed. Tell the office.`, 'invalid');
-    const body = doc.template_id ? await fillPdf(bytes, doc.mapping ?? {}, { ...doc.filled, ...signatures }, { flatten: true }) : bytes;
+    const body = doc.template_id ? await fillPdf(bytes, doc.mapping, { ...doc.filled, ...signatures }, { flatten: true, title: doc.title }) : bytes;
     const out = await PDFDocument.load(body, { ignoreEncryption: true });
     for (const page of await out.copyPages(cert, cert.getPageIndices())) out.addPage(page);
     out.setTitle(`${doc.title} (signed)`);

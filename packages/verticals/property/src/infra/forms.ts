@@ -10,7 +10,7 @@
  */
 import { createHash } from 'node:crypto';
 import { sql } from 'drizzle-orm';
-import { PDFCheckBox, PDFDocument, PDFDropdown, PDFRadioGroup, PDFSignature, PDFTextField, StandardFonts } from 'pdf-lib';
+import { PDFCheckBox, PDFDocument, PDFDropdown, type PDFFont, PDFRadioGroup, PDFSignature, PDFTextField, StandardFonts } from 'pdf-lib';
 import { z } from 'zod';
 import { type Actor, audit, getFile, OrgError, readFileBytes, storeFile, type UploadedFile } from '@rental/platform';
 import type { Db, Tx } from '../db';
@@ -69,19 +69,46 @@ function cleanMapping(fields: PdfField[], mapping: Record<string, string>): Form
   return out;
 }
 
+/** The first letter the forms' font (Helvetica, Western European letters) cannot print, or null. Spaces and line breaks are fine. */
+export function unprintableIn(font: PDFFont, text: string): string | null {
+  for (const ch of text) {
+    if (/\s/.test(ch)) continue;
+    try { font.encodeText(ch); } catch { return ch; }
+  }
+  return null;
+}
+
+let standardFont: Promise<PDFFont> | null = null;
+/** The same check without a form at hand (a typed signature, before it is put on the forms). */
+export async function unprintable(text: string): Promise<string | null> {
+  standardFont ??= PDFDocument.create().then((d) => d.embedFont(StandardFonts.Helvetica));
+  return unprintableIn(await standardFont, text);
+}
+
 /**
  * Fill a form. Text fields get their value; tick-boxes are ticked when their value is "true". With
  * `flatten` the fields become part of the page, so the copy cannot be edited afterwards.
+ *
+ * Nothing fails quietly (QA QM-F-02): a value the font cannot print, a field that cannot be filled, or a
+ * copy that cannot be locked stops with a message naming the form and the field, instead of a blank or
+ * still-editable legal form.
  */
-export async function fillPdf(bytes: Buffer, mapping: FormMapping, values: Record<string, string>, opts: { flatten: boolean }): Promise<Buffer> {
+export async function fillPdf(bytes: Buffer, mapping: FormMapping, values: Record<string, string>, opts: { flatten: boolean; title?: string }): Promise<Buffer> {
   const doc = await PDFDocument.load(bytes, { updateMetadata: false });
   const form = doc.getForm();
   const font = await doc.embedFont(StandardFonts.Helvetica);
+  const of = opts.title ? ` of ${opts.title}` : '';
   for (const [field, key] of Object.entries(mapping)) {
     const value = values[key];
     const [name, option] = field.split('#') as [string, string | undefined];
     const f = form.getFieldMaybe(name);
     if (!f) continue;
+    if (f instanceof PDFTextField && value) {
+      const ch = unprintableIn(font, value);
+      if (ch) {
+        throw new OrgError(`“${value}” (${formDataKey(key)?.label ?? key}) has “${ch}”, a letter Rent Hatch cannot print on PDF forms yet. Write it with plain letters where it is recorded (for example L for Ł), or have the form${of} signed elsewhere and upload the signed copy.`, 'invalid');
+      }
+    }
     try {
       if (f instanceof PDFTextField) {
         // A field limited to a few characters (a state code box) takes what fits.
@@ -94,11 +121,19 @@ export async function fillPdf(bytes: Buffer, mapping: FormMapping, values: Recor
       } else if (f instanceof PDFDropdown && value && f.getOptions().includes(value)) {
         f.select(value);
       }
-    } catch { /* A field whose drawing cannot be updated is left as it is. */ }
+    } catch {
+      throw new OrgError(`The field “${name}”${of} could not be filled. Set it to “Leave blank” on the form's page, or upload a fresh copy of the form.`, 'invalid');
+    }
   }
-  try { form.updateFieldAppearances(font); } catch { /* Fields keep the appearance the PDF has. */ }
+  try {
+    form.updateFieldAppearances(font);
+  } catch {
+    // The PDF's own text (typed into it before it was uploaded) may use letters the font cannot draw.
+    if (opts.flatten) throw new OrgError(`The form${of} has text in its fields that cannot be drawn. Upload a blank copy of the form.`, 'invalid');
+  }
   if (opts.flatten) {
-    try { form.flatten(); } catch { /* A form that cannot be flattened stays fillable; the signed copy's fingerprint still shows any change. */ }
+    try { form.flatten(); } catch { throw new OrgError(`The form${of} could not be locked against changes, so it cannot be sent to sign. Upload a fresh copy of the form (zipForm: save it again as a PDF).`, 'invalid'); }
+    if (doc.getForm().getFields().length) throw new OrgError(`The form${of} could not be locked against changes. Upload a fresh copy of the form.`, 'invalid');
   }
   return Buffer.from(await doc.save({ updateFieldAppearances: false }));
 }
@@ -180,12 +215,14 @@ export async function formValuesTx(tx: Tx, tenantId: string, actor: Actor, subje
 export type FormTemplate = {
   id: string; familyId: string; name: string; kind: FormKind; source: (typeof FORM_SOURCES)[number]; catalogKey: string | null; formCode: string | null; effectiveOn: string | null;
   requiredFor: FormStage | null; signerRoles: SignerRole[]; fileId: string; fields: PdfField[]; mapping: FormMapping; active: boolean; createdAt: string; versions: number;
+  /** A person checked and saved what each field fills with. Only a checked form is sent. */
+  reviewed: boolean;
   /** A TREC form whose newer version is out. */
   outdated: boolean;
 };
 
 const TEMPLATE_SELECT = sql`select t.id, t.family_id as "familyId", t.name, t.kind, t.source, t.catalog_key as "catalogKey", t.form_code as "formCode", t.effective_on::text as "effectiveOn",
-  t.required_for as "requiredFor", t.signer_roles as "signerRoles", t.file_id as "fileId", t.fields, t.mapping, t.active, t.created_at::date::text as "createdAt",
+  t.required_for as "requiredFor", t.signer_roles as "signerRoles", t.file_id as "fileId", t.fields, t.mapping, t.reviewed_at is not null as reviewed, t.active, t.created_at::date::text as "createdAt",
   (select count(*)::int from property.form_templates x where x.family_id = t.family_id) as versions from property.form_templates t`;
 
 const withOutdated = (t: Omit<FormTemplate, 'outdated'>): FormTemplate => {
@@ -233,36 +270,52 @@ export function uploadFormTemplate(db: Db, tenantId: string, actor: Actor, input
     if (file.bytes.length > maxMb * 1024 * 1024) throw new OrgError(`The file is larger than ${maxMb} MB.`, 'invalid');
     const reg = regulatorForm(d.catalogKey);
     if (!reg && d.name.length < 2) throw new OrgError('Name the form.', 'invalid');
+    if (reg) {
+      // The file itself says which version it is only in print, so the broker reads it off the PDF (QA QM-F-07).
+      const code = (x: string | null | undefined) => (x ?? '').toUpperCase().replace(/[^A-Z0-9]/g, '').replace(/^TREC/, '').replace(/^(NO|FORM)/, '');
+      if (!d.formCode) throw new OrgError(`Type the form number printed at the bottom of the PDF (TREC's current one is ${reg.code}).`, 'invalid');
+      if (code(d.formCode) !== code(reg.code)) throw new OrgError(`This PDF is ${d.formCode}, but TREC's current form is ${reg.code}. Download the current one from TREC and upload that.`, 'invalid');
+    }
     const fields = await readPdfFields(file.bytes);
     let familyId: string | null = null;
     let oldMapping: FormMapping = {};
     let oldId: string | null = null;
+    let oldFields = new Set<string>();
+    let oldReviewed = false;
     if (d.replaces) {
-      const [old] = await rows<{ id: string; family_id: string; mapping: FormMapping; catalog_key: string | null }>(tx, sql`select id, family_id, mapping, catalog_key from property.form_templates where id = ${d.replaces} and active for update`);
+      const [old] = await rows<{ id: string; family_id: string; mapping: FormMapping; catalog_key: string | null; fields: PdfField[]; reviewed: boolean }>(tx, sql`
+        select id, family_id, mapping, catalog_key, fields, reviewed_at is not null as reviewed from property.form_templates where id = ${d.replaces} and active for update`);
       if (!old) throw new OrgError('That form was already replaced. Open its newest version.', 'conflict');
       familyId = old.family_id;
       oldMapping = old.mapping;
       oldId = old.id;
+      oldFields = new Set(old.fields.map((f) => f.name));
+      oldReviewed = old.reviewed;
     } else if (reg) {
       const [have] = await rows(tx, sql`select 1 from property.form_templates where catalog_key = ${reg.key} and active`);
       if (have) throw new OrgError(`You already have the ${reg.name}. Open it and upload the new version there.`, 'conflict');
     }
     // A field with the same name keeps what it was matched to; new ones get a guess.
     const guessed: Record<string, string> = {};
+    let guessedNew = false;
     for (const f of fields) {
       const g = oldMapping[f.name] ?? guessMapping(f.name.split('#')[0]!);
       if (g) guessed[f.name] = g;
+      if (!oldFields.has(f.name) && f.type !== 'signature') guessedNew = true;
     }
+    // A guess is only a suggestion (QA QM-F-06): a new form, or a version with new fields, is checked by a person before it is sent.
+    // A new version whose fields are all the checked old ones stays checked.
+    const reviewed = oldReviewed && !guessedNew;
     const mapping = cleanMapping(fields, guessed);
     const fileId = await storeFile(tx, tenantId, by, file, 'property_form', false);
     // One version of a form is in use at a time: the old one steps aside first.
     if (oldId) await tx.execute(sql`update property.form_templates set active = false, updated_at = now() where id = ${oldId}`);
     const [row] = await rows<{ id: string }>(tx, sql`insert into property.form_templates (tenant_id, family_id, name, kind, source, catalog_key, form_code, effective_on, required_for, signer_roles,
-        file_id, file_sha256, fields, mapping, created_by)
+        file_id, file_sha256, fields, mapping, reviewed_at, created_by)
       values (${tenantId}, coalesce(${familyId}::uuid, gen_random_uuid()), ${reg?.name ?? d.name}, ${reg ? reg.kind : d.kind}, ${reg ? 'trec' : d.source}, ${reg?.key ?? null},
         ${reg ? reg.code : d.formCode}, ${reg ? reg.effectiveOn : d.effectiveOn ?? null}, ${d.requiredFor ?? (reg?.stage ?? null)},
         ${sql.raw(`ARRAY[${(d.signerRoles.length || !reg ? d.signerRoles : reg.signers).map((r) => `'${r}'`).join(',')}]::text[]`)},
-        ${fileId}, ${sha(file.bytes)}, ${JSON.stringify(fields)}::jsonb, ${JSON.stringify(mapping)}::jsonb, ${by})
+        ${fileId}, ${sha(file.bytes)}, ${JSON.stringify(fields)}::jsonb, ${JSON.stringify(mapping)}::jsonb, ${reviewed ? sql`now()` : sql`null`}, ${by})
       returning id`);
     if (oldId) await tx.execute(sql`update property.form_templates set replaced_by = ${row!.id} where id = ${oldId}`);
     await audit(tx, tenantId, actor, { type: 'form_template', id: row!.id }, oldId ? 'form.new_version' : 'form.added', { name: reg?.name ?? d.name, fields: fields.length });
@@ -287,7 +340,7 @@ export function saveFormTemplate(db: Db, tenantId: string, actor: Actor, id: str
     if (!t.catalog_key && d.name.length < 2) throw new OrgError('Name the form.', 'invalid');
     const mapping = cleanMapping(t.fields, d.mapping);
     await tx.execute(sql`update property.form_templates set name = ${regulatorForm(t.catalog_key)?.name ?? d.name}, required_for = ${d.requiredFor},
-      signer_roles = ${sql.raw(`ARRAY[${d.signerRoles.map((r) => `'${r}'`).join(',')}]::text[]`)}, mapping = ${JSON.stringify(mapping)}::jsonb, updated_at = now() where id = ${id}`);
+      signer_roles = ${sql.raw(`ARRAY[${d.signerRoles.map((r) => `'${r}'`).join(',')}]::text[]`)}, mapping = ${JSON.stringify(mapping)}::jsonb, reviewed_at = now(), updated_at = now() where id = ${id}`);
     await audit(tx, tenantId, actor, { type: 'form_template', id }, 'form.saved', { requiredFor: d.requiredFor, signers: d.signerRoles, fields: Object.keys(mapping).length });
   });
 }
@@ -314,7 +367,7 @@ export async function previewForm(db: Db, tenantId: string, actor: Actor, id: st
   const t = await formTemplate(db, tenantId, id);
   const bytes = await templateBytes(db, tenantId, t.fileId);
   const values = subject ? (await run(db, tenantId, (tx) => formValuesTx(tx, tenantId, actor, subject))).values : sampleValues();
-  return { filename: `${t.name} (sample).pdf`, mime: 'application/pdf', bytes: await fillPdf(bytes, t.mapping, values, { flatten: false }) };
+  return { filename: `${t.name} (sample).pdf`, mime: 'application/pdf', bytes: await fillPdf(bytes, t.mapping, values, { flatten: false, title: t.name }) };
 }
 
 /** What each data key looks like, for a sample copy with nothing real in it. */
@@ -363,8 +416,8 @@ export function requiredForms(db: Db, tenantId: string, subject: FormSubject) {
 }
 
 /** Forms still to sign for a step, as one plain sentence, or null when all are done. */
-export async function formsBlockTx(tx: Tx, subject: FormSubject): Promise<string | null> {
-  const open = (await requiredFormsTx(tx, subject)).filter((f) => f.status === 'missing' || f.status === 'sent');
+export async function formsBlockTx(tx: Tx, subject: FormSubject, opts: { except?: FormKind[] } = {}): Promise<string | null> {
+  const open = (await requiredFormsTx(tx, subject)).filter((f) => (f.status === 'missing' || f.status === 'sent') && !opts.except?.includes(f.kind));
   return open.length ? `Still to sign: ${open.map((f) => f.name).join(', ')}.` : null;
 }
 
@@ -441,7 +494,7 @@ export async function publicIabs(db: Db, slug: string) {
     return { 'broker.name': b?.name ?? '', 'broker.phone': b?.phone ?? '', 'broker.email': b?.email ?? '', 'broker.license': await settingTx(tx, P.brokerLicense) };
   });
   const brokerOnly = Object.fromEntries(Object.entries(tpl.mapping).filter(([, k]) => k.startsWith('broker.')));
-  return { filename: 'Information About Brokerage Services.pdf', mime: 'application/pdf', bytes: await fillPdf(bytes, brokerOnly, values, { flatten: true }) };
+  return { filename: 'Information About Brokerage Services.pdf', mime: 'application/pdf', bytes: await fillPdf(bytes, brokerOnly, values, { flatten: true, title: 'Information About Brokerage Services' }) };
 }
 
 /** The TREC links for a public page of a workspace (rentals, applications, proposals, signing, portals), by its slug. */

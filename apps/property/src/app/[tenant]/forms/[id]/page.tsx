@@ -36,7 +36,7 @@ export default async function FormPage({ params }: { params: Promise<{ tenant: s
           {admin && (
             <Panel label="New version" title={`New version of ${t.name}`} sub="Upload the new PDF. Fields with the same name keep their matches; packets already sent keep the old version." action={uploadFormAction.bind(null, slug)} submit="Add the version"
               hidden={{ replaces: t.id, ...(t.catalogKey ? { catalogKey: t.catalogKey } : { name: t.name, kind: t.kind, source: t.source }) }} variant="secondary" plus={false} testId="form-new-version">
-              <FormUploadFields catalog />
+              <FormUploadFields catalog trecCode={reg?.code} />
               {!t.catalogKey && <><Text label="Form number" name="formCode" required={false} defaultValue={t.formCode ?? ''} /><Text label="Version date" name="effectiveOn" type="date" required={false} /></>}
               {SIGNER_ROLES.filter((r) => t.signerRoles.includes(r)).map((r) => <input key={r} type="hidden" name={`signer_${r}`} value="on" />)}
               {t.requiredFor && <input type="hidden" name="requiredFor" value={t.requiredFor} />}
@@ -46,9 +46,10 @@ export default async function FormPage({ params }: { params: Promise<{ tenant: s
 
       {!t.active && <Notice kind="info">This is an old version. It is kept because packets used it.</Notice>}
       {t.outdated && reg && <Notice kind="warning">TREC has a newer {reg.code}, effective {reg.effectiveOn}. <a href={reg.url} target="_blank" rel="noopener" className="font-semibold underline">Get it from TREC</a>, then upload it as a new version.</Notice>}
+      {t.active && !t.reviewed && <Notice kind="warning">We guessed what each field fills with from its name. Check each match below and open a sample copy, then save: the form can be sent to sign only after that.</Notice>}
       {reg && <Notice kind="info">{reg.use}</Notice>}
 
-      <ActionForm action={saveFormAction.bind(null, slug)} submit="Save" hidden={{ id: t.id }} testId="form-settings" className="flex flex-col gap-4 [&>button]:self-start">
+      <ActionForm action={saveFormAction.bind(null, slug)} submit={t.reviewed ? 'Save' : 'Save: the matches are right'} hidden={{ id: t.id }} testId="form-settings" className="flex flex-col gap-4 [&>button]:self-start">
         <Card className="flex flex-col gap-4 p-5">
           <CardHeader title="How it is used" />
           <div className="flex flex-wrap gap-4">

@@ -25,6 +25,8 @@ CREATE TABLE property.form_templates (
   file_sha256 text NOT NULL,
   fields jsonb NOT NULL DEFAULT '[]',
   mapping jsonb NOT NULL DEFAULT '{}',
+  -- When a person last checked and saved what each field fills with. A form is sent only once checked.
+  reviewed_at timestamptz,
   active boolean NOT NULL DEFAULT true,
   replaced_by uuid,
   created_by text NOT NULL,
@@ -47,7 +49,7 @@ REVOKE ALL ON property.form_templates FROM rental_app;
 GRANT SELECT, INSERT ON property.form_templates TO rental_app;
 --> statement-breakpoint
 -- The file and what the form is are fixed once uploaded: a change of wording is a new version.
-GRANT UPDATE (name, required_for, signer_roles, mapping, active, replaced_by, updated_at) ON property.form_templates TO rental_app;
+GRANT UPDATE (name, required_for, signer_roles, mapping, reviewed_at, active, replaced_by, updated_at) ON property.form_templates TO rental_app;
 --> statement-breakpoint
 CREATE TABLE property.signing_packets (
   tenant_id uuid NOT NULL REFERENCES public.tenants (id) ON DELETE CASCADE,
@@ -96,6 +98,8 @@ CREATE TABLE property.packet_documents (
   sha256 text NOT NULL,
   -- The data filled in when it was sent: the signed copy is made from these, not from today's records.
   filled jsonb NOT NULL DEFAULT '{}',
+  -- What each field filled with when it was sent (the form's matching can change later).
+  mapping jsonb NOT NULL DEFAULT '{}',
   signed_file_id uuid,
   signed_sha256 text,
   signed_document_id uuid,
@@ -120,6 +124,17 @@ GRANT SELECT, INSERT ON property.packet_documents TO rental_app;
 GRANT UPDATE (signed_file_id, signed_sha256, signed_document_id) ON property.packet_documents TO rental_app;
 --> statement-breakpoint
 CREATE TRIGGER packet_document_no_delete BEFORE DELETE ON property.packet_documents FOR EACH ROW EXECUTE FUNCTION platform.journal_immutable();
+--> statement-breakpoint
+-- A signed copy is made once and never replaced.
+CREATE FUNCTION property.packet_document_fixed() RETURNS trigger LANGUAGE plpgsql AS $$
+BEGIN
+  IF OLD.signed_file_id IS NOT NULL AND (NEW.signed_file_id, NEW.signed_sha256, NEW.signed_document_id) IS DISTINCT FROM (OLD.signed_file_id, OLD.signed_sha256, OLD.signed_document_id) THEN
+    RAISE EXCEPTION 'SIGNED_COPY_FIXED: a signed copy cannot be replaced' USING ERRCODE = 'check_violation';
+  END IF;
+  RETURN NEW;
+END $$;
+--> statement-breakpoint
+CREATE TRIGGER packet_document_fixed BEFORE UPDATE ON property.packet_documents FOR EACH ROW EXECUTE FUNCTION property.packet_document_fixed();
 --> statement-breakpoint
 CREATE TABLE property.packet_signers (
   tenant_id uuid NOT NULL REFERENCES public.tenants (id) ON DELETE CASCADE,
@@ -169,6 +184,18 @@ GRANT UPDATE (status, token_hash, token_sealed, code_hash, code_expires, code_tr
   signed_at, signed_ip, signed_agent, declined_at, decline_reason, reminded_at) ON property.packet_signers TO rental_app;
 --> statement-breakpoint
 CREATE TRIGGER packet_signer_no_delete BEFORE DELETE ON property.packet_signers FOR EACH ROW EXECUTE FUNCTION platform.journal_immutable();
+--> statement-breakpoint
+-- A signature, once made, is kept exactly as it was made.
+CREATE FUNCTION property.packet_signer_fixed() RETURNS trigger LANGUAGE plpgsql AS $$
+BEGIN
+  IF OLD.status = 'signed' AND (NEW.status, NEW.name, NEW.email, NEW.verified_at, NEW.consent_text, NEW.consent_at, NEW.signature_text, NEW.signer_title, NEW.signed_at, NEW.signed_ip, NEW.signed_agent)
+     IS DISTINCT FROM (OLD.status, OLD.name, OLD.email, OLD.verified_at, OLD.consent_text, OLD.consent_at, OLD.signature_text, OLD.signer_title, OLD.signed_at, OLD.signed_ip, OLD.signed_agent) THEN
+    RAISE EXCEPTION 'SIGNATURE_FIXED: a signature cannot be changed' USING ERRCODE = 'check_violation';
+  END IF;
+  RETURN NEW;
+END $$;
+--> statement-breakpoint
+CREATE TRIGGER packet_signer_fixed BEFORE UPDATE ON property.packet_signers FOR EACH ROW EXECUTE FUNCTION property.packet_signer_fixed();
 --> statement-breakpoint
 CREATE TABLE property.packet_events (
   tenant_id uuid NOT NULL REFERENCES public.tenants (id) ON DELETE CASCADE,

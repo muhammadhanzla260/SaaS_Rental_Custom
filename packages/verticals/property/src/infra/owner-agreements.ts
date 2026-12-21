@@ -17,6 +17,7 @@ import { payLinkTx, refundTextTx } from './owner-pay-link';
 import { settingTx } from './config';
 import { appUrl, notifyApproversTx } from './notices';
 import { onlineBlockTx } from './online';
+import { formsBlockTx } from './forms';
 import { createChecklistTx, issueProposalTx, recordLeadIabsTx, type Proposal } from './onboarding';
 import { type LeadSetup, moveOwnerLeadTx, SETUP_DEFAULTS } from './owner-leads';
 import { renderPdf } from './pdf';
@@ -68,6 +69,9 @@ export function sendOwnerAgreement(db: Db, tenantId: string, actor: Actor, leadI
     if ((await onlineBlockTx(tx, tenantId, { property_id: '', certified_funds_only: false })) && !(await settingTx(tx, P.payInstructions)).trim()) {
       throw new OrgError('The owner needs to know how to pay the repair reserve. Turn on online payments, or add how to pay you by check or bank transfer in Settings, under Signing up owners.', 'invalid');
     }
+    // The proposal is the management agreement; any other form required for signing up an owner is done first (QA QM-F-01).
+    const forms = await formsBlockTx(tx, { type: 'owner_lead', id: leadId }, { except: ['owner_agreement'] });
+    if (forms) throw new OrgError(`${forms} Send them to sign first, or upload the copies signed elsewhere.`, 'invalid');
     const iabsUrl = (await settingTx(tx, P.iabsUrl)) || null;
     const s = l.setup ?? {};
     const { fileId, bytes, proposal } = await issueProposalTx(tx, tenantId, actor, leadId, { sentVia: 'email', rentMinor: p.rentMinor }, text);
@@ -200,7 +204,8 @@ export async function signOwnerAgreement(db: Db, token: string, input: { name: s
     await tx.execute(sql`update property.owner_leads set email = ${t.email}, phone = ${t.phone}, property_address = ${t.address},
       property_setup = coalesce(property_setup, '{}'::jsonb) || ${JSON.stringify({ city: t.city, region: t.region, feeBp: t.feeBp, minimumMinor: t.minimumMinor, reserveMinor: t.reserveMinor })}::text::jsonb
       where id = ${a.lead_id}`);
-    await moveOwnerLeadTx(tx, tenantId, actor, a.lead_id, { stage: 'signed' });
+    // Checked when the proposal was sent.
+    await moveOwnerLeadTx(tx, tenantId, actor, a.lead_id, { stage: 'signed' }, { formsChecked: true });
     const propertyId = await nextStepsTx(tx, tenantId, actor, a.lead_id);
     const pdf = renderPdf({
       title: 'Signature certificate',

@@ -61,6 +61,19 @@ async function disclosuresTx(tx: Tx, tenantId: string, stage?: 'application' | '
     where (${stage ?? null}::text is null or stage = ${stage ?? null}) and (${!activeOnly} or active) order by stage, sort, title`);
 }
 
+/**
+ * A lease counts as signed when a lease itself was signed: a completed packet holding a lease form or an
+ * uploaded lease, or a lease form signed elsewhere and uploaded. A packet with only notices in it does not
+ * count (QA QM-F-04).
+ */
+const leaseSignedSql = (leaseId: ReturnType<typeof sql> | string) => sql`(exists (select 1 from property.esign_requests e where e.lease_id = ${leaseId} and e.status = 'signed')
+  or exists (select 1 from property.signing_packets k join property.packet_documents d on d.packet_id = k.id and d.tenant_id = k.tenant_id
+    left join property.form_templates t on t.id = d.template_id and t.tenant_id = d.tenant_id
+    left join property.documents x on x.id = d.source_document_id and x.tenant_id = d.tenant_id
+    where k.subject_type = 'lease' and k.subject_id = ${leaseId} and k.status = 'completed' and (t.kind = 'lease' or (d.template_id is null and x.kind = 'lease')))
+  or exists (select 1 from property.documents x join property.form_templates t on t.family_id = x.form_template_family and t.tenant_id = x.tenant_id
+    where x.subject_type = 'lease' and x.subject_id = ${leaseId} and x.removed_at is null and t.kind = 'lease'))`;
+
 /** The lease disclosures a tenant must tick before signing. */
 export const leaseDisclosuresTx = (tx: Tx, tenantId: string) => disclosuresTx(tx, tenantId, 'lease');
 
@@ -739,8 +752,7 @@ async function autoChecksTx(tx: Tx, leaseId: string): Promise<Item[]> {
   const [s] = await rows<{ signed: boolean; disclosures: boolean; deposit: boolean; rent: boolean; inspected: boolean; keys: boolean }>(tx, sql`
     select exists (select 1 from property.inspections where lease_id = ${leaseId} and kind = 'move_in' and status = 'final') as inspected,
       exists (select 1 from property.move_in_checklists where lease_id = ${leaseId} and keys_issued is not null) as keys,
-      (exists (select 1 from property.esign_requests where lease_id = ${leaseId} and status = 'signed')
-        or exists (select 1 from property.signing_packets where subject_type = 'lease' and subject_id = ${leaseId} and status = 'completed')) as signed,
+      ${leaseSignedSql(leaseId)} as signed,
       (exists (select 1 from property.esign_requests where lease_id = ${leaseId} and status = 'signed' and jsonb_array_length(disclosures) >= (select count(*) from property.disclosures where stage = 'lease' and active))
         or exists (select 1 from property.packet_events e join property.signing_packets k on k.id = e.packet_id and k.tenant_id = e.tenant_id
           where k.subject_type = 'lease' and k.subject_id = ${leaseId} and k.status = 'completed' and e.event = 'signed'
@@ -830,8 +842,7 @@ export async function leasesForLeasing(db: Db, tenantId: string) {
     const t = await today(tx);
     return rows<{ id: string; number: string; tenant: string; property: string; starts: string; signed: boolean; moved_in: boolean }>(tx, sql`
       select l.id, l.number, c.display_name as tenant, p.name as property, lower(l.occupancy)::text as starts,
-        (exists (select 1 from property.esign_requests e where e.lease_id = l.id and e.status = 'signed')
-          or exists (select 1 from property.signing_packets k where k.subject_type = 'lease' and k.subject_id = l.id and k.status = 'completed')) as signed,
+        ${leaseSignedSql(sql`l.id`)} as signed,
         exists (select 1 from property.move_in_checklists m where m.lease_id = l.id and m.completed_at is not null) as moved_in
       from property.leases l join property.properties p on p.id = l.property_id and p.tenant_id = l.tenant_id
       join public.customers c on c.id = l.tenant_party_id and c.tenant_id = l.tenant_id

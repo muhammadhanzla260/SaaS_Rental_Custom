@@ -46,12 +46,12 @@ export default async function FormsPage({ params }: { params: Promise<{ tenant: 
               {f.templateId && <Link href={`/${slug}/forms/${f.templateId}`} className="font-semibold text-accent-text hover:underline">Open</Link>}
               {admin && f.key !== 'trec_cn' && !f.templateId && (
                 <Panel label="Upload it" title={`Add the ${f.name}`} sub={`Download ${f.code} from TREC (the link above), then upload it here.`} action={uploadFormAction.bind(null, slug)} submit="Add" hidden={{ catalogKey: f.key }} variant="secondary" plus={false} testId={`upload-${f.key}`}>
-                  <FormUploadFields catalog />
+                  <FormUploadFields catalog trecCode={f.code} />
                 </Panel>
               )}
               {admin && f.templateId && f.status === 'outdated' && (
                 <Panel label="Upload the new version" title={`New version of the ${f.name}`} sub={`TREC's current version is ${f.code}, effective ${f.effectiveOn}.`} action={uploadFormAction.bind(null, slug)} submit="Add" hidden={{ catalogKey: f.key, replaces: f.templateId }} plus={false}>
-                  <FormUploadFields catalog />
+                  <FormUploadFields catalog trecCode={f.code} />
                 </Panel>
               )}
             </div>
@@ -82,7 +82,7 @@ export default async function FormsPage({ params }: { params: Promise<{ tenant: 
               const fillable = f.fields.filter((x) => x.type !== 'signature').length;
               return (
                 <tr key={f.id} data-testid="form-row">
-                  <td><Link href={`/${slug}/forms/${f.id}`} className="font-semibold text-accent-text hover:underline">{f.name}</Link><span className="block text-xs text-fg-3">{FORM_SOURCE_LABELS[f.source]}</span></td>
+                  <td><Link href={`/${slug}/forms/${f.id}`} className="font-semibold text-accent-text hover:underline">{f.name}</Link>{!f.reviewed && <> <Pill tone="warning">Check the matches</Pill></>}<span className="block text-xs text-fg-3">{FORM_SOURCE_LABELS[f.source]}</span></td>
                   <td>{FORM_KIND_LABELS[f.kind]}</td>
                   <td>{f.requiredFor ? FORM_STAGE_LABELS[f.requiredFor] : '-'}</td>
                   <td>{f.signerRoles.length ? f.signerRoles.map((r) => SIGNER_ROLE_LABELS[r].split(' (')[0]).join(', ') : 'Nobody (given)'}</td>

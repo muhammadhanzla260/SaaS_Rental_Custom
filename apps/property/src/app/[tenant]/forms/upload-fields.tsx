@@ -3,11 +3,13 @@ import { FilePick } from '../file-pick';
 import { Choose, Text } from '../ui';
 
 /** The upload fields shared by "Add a form" and the TREC cards. */
-export function FormUploadFields({ catalog }: { catalog?: boolean }) {
+/** `trecCode`: a TREC form, whose number the broker reads off the PDF so an older version is caught. */
+export function FormUploadFields({ catalog, trecCode }: { catalog?: boolean; trecCode?: string }) {
   return (
     <>
       <FilePick name="file" label="The form, as a PDF" button="Choose the PDF" accept="application/pdf" required
         hint="A fillable PDF fills itself. From zipForm: open the form and save or print it as a PDF without your client's details." />
+      {trecCode && <Text label="Form number printed at the bottom of the PDF" name="formCode" placeholder={trecCode} hint={`TREC's current one is ${trecCode}. An older form is refused.`} />}
       {!catalog && (
         <>
           <Text label="Name" name="name" placeholder="Residential Lease" />

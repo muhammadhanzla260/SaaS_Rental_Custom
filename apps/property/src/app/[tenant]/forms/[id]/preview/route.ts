@@ -1,3 +1,4 @@
+import { OrgError } from '@rental/platform';
 import { previewForm, type FormSubject } from '@rental/property/server';
 import { db } from '@/server/db';
 import { privateFileResponse } from '@/server/file-response';
@@ -16,7 +17,9 @@ export async function GET(req: Request, { params }: { params: Promise<{ tenant: 
   try {
     const ctx = await requirePermission(slug, 'property.manage');
     return privateFileResponse(await previewForm(db, ctx.tenant.id, ctx.actor, id, subject), false);
-  } catch {
+  } catch (e) {
+    // A form that cannot be filled says why, so it can be fixed before it is sent.
+    if (e instanceof OrgError && e.code === 'invalid') return new Response(e.message, { status: 422, headers: { 'Content-Type': 'text/plain; charset=utf-8' } });
     return new Response('Not found', { status: 404 });
   }
 }

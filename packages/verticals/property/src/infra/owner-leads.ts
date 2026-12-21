@@ -12,6 +12,7 @@ import type { Db, Tx } from '../db';
 import { type Actor, audit, createCustomerTx, OrgError } from '@rental/platform';
 import { P } from '../domain/settings';
 import { settingTx } from './config';
+import { formsBlockTx } from './forms';
 import { notifyApproversTx } from './notices';
 import { attachInquiryFilesTx, type InquiryFiles } from './owner-uploads';
 import { run, today } from './run';
@@ -170,7 +171,8 @@ export function moveOwnerLead(db: Db, tenantId: string, actor: Actor, id: string
 }
 
 /** The same inside an open transaction: a team member by hand, or the owner through their signing link. */
-export async function moveOwnerLeadTx(tx: Tx, tenantId: string, actor: Actor, id: string, input: z.input<typeof moveSchema>) {
+/** `formsChecked`: the caller already made sure the forms required for signing up an owner are done. */
+export async function moveOwnerLeadTx(tx: Tx, tenantId: string, actor: Actor, id: string, input: z.input<typeof moveSchema>, opts: { formsChecked?: boolean } = {}) {
   {
     const m = moveSchema.parse(input);
     const [o] = await rows<{ stage: LeadStage; name: string; email: string | null; phone: string | null; owner_party_id: string | null }>(tx, sql`
@@ -178,6 +180,11 @@ export async function moveOwnerLeadTx(tx: Tx, tenantId: string, actor: Actor, id
     if (!o) throw new OrgError('Lead not found.', 'not_found');
     if (o.stage === 'signed') throw new OrgError('This owner already signed.', 'conflict');
     if (m.stage === o.stage) return;
+    // The forms required for signing up an owner (Forms page) are signed first, here or elsewhere (QA QM-F-01).
+    if (m.stage === 'signed' && !opts.formsChecked) {
+      const block = await formsBlockTx(tx, { type: 'owner_lead', id });
+      if (block) throw new OrgError(`${block} Send them to sign, or upload the copies signed elsewhere, before marking the owner signed.`, 'invalid');
+    }
     // Decided by hand: a signing link still open must not be able to decide it again.
     if (m.stage === 'signed' || m.stage === 'lost') await tx.execute(sql`update property.owner_agreements set status = 'void' where lead_id = ${id} and status = 'sent'`);
     if (m.stage === 'lost') {
