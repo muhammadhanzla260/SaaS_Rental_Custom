@@ -154,9 +154,14 @@ try {
     await staff.page.waitForSelector('[data-testid=send-packet] input[name=template]');
     await staff.page.$$eval('[data-testid=send-packet] input[name=template]', (els, ids) => els.forEach((e) => { if (ids.includes(e.value) !== e.checked) e.click(); }), [leaseForm.id, floodForm.id]);
     await staff.press('Send', '[data-testid=send-packet]');
+    await new Promise((r) => setTimeout(r, 1500));
+    // What the page said, so a failed check below shows why.
+    console.log('      said:', (await staff.page.$$eval('[data-testid=send-packet] [role=alert], [role=status], [data-testid=send-packet] .text-danger', (els) => els.map((e) => e.textContent.trim()).filter(Boolean).join(' | '))).slice(0, 300));
   };
   // The lease disclosures get their final wording, as Mark's office does once counsel approves it.
-  await sql`update property.disclosures d set body = regexp_replace(d.body, '\s*\[Placeholder wording[^\]]*\]', '') from tenants t where t.id = d.tenant_id and t.slug = ${SLUG}`;
+  const finalWording = await sql`update property.disclosures d set version = d.version + 1, body = regexp_replace(d.body, ${String.raw`\s*\[Placeholder wording[^\]]*\]`}, '') from tenants t
+    where t.id = d.tenant_id and t.slug = ${SLUG} and d.stage = 'lease' and d.active and d.body like '%[Placeholder wording%' returning d.id`;
+  check(finalWording.length > 0, 'the lease disclosures get their final wording');
   await send();
   check(await staff.has('tick boxes'), 'a flood notice with only one question matched is not sent (it would go out half ticked)');
   await staff.go(`/${SLUG}/forms/${floodForm.id}`);
