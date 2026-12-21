@@ -25,7 +25,9 @@ export default async function ProposalPage({ params }: { params: Promise<{ token
       <PageTitle title={v.status === 'signed' ? 'Thank you, you have signed' : v.status === 'declined' ? 'You said no to this proposal' : 'Your management proposal'} sub={`${t.address} · ${v.business}`} />
 
       {v.status === 'signed' && (
-        <Notice kind="success">Signed by {v.signer_name} on {v.signed_at}. We also emailed you a link to open your owner account, where you will find your signed agreement.</Notice>
+        <Notice kind="success">{v.signedUp
+          ? <>Signed by {v.signer_name} on {v.signed_at}. We also emailed you a link to open your owner account, where you will find your signed agreement.</>
+          : <>Signed by {v.signer_name} on {v.signed_at}. A few other papers are still to sign before your owner account opens: we will send them to you{contact ? `, or reach us at ${contact}` : ''}.</>}</Notice>
       )}
       {v.reserve && (
         <Card className={v.reserve.paid ? 'flex flex-col gap-2 p-5' : 'flex flex-col gap-3 border-2 border-accent p-5'} data-testid="proposal-reserve">

@@ -151,7 +151,8 @@ export async function ownerAgreementView(db: Db, token: string) {
     const [c] = a.status !== 'signed' ? [] : await rows<{ id: string; amount: string; status: string }>(tx, sql`select c.id, c.amount_minor::text as amount, c.status
       from property.owner_leads o join property.owner_contributions c on c.property_id = (o.property_setup->>'propertyId')::uuid and c.owner_party_id = o.owner_party_id and c.tenant_id = o.tenant_id
       where o.id = ${a.lead_id} and c.is_reserve and c.status <> 'cancelled' order by c.requested_at desc limit 1`);
-    return { ...a, tenantId: ref.tenant_id, refund, reserve: c ? { amount: Number(c.amount), paid: c.status === 'received', link: await payLinkTx(tx, ref.tenant_id, c.id) } : null };
+    const [lead] = await rows<{ stage: string }>(tx, sql`select stage from property.owner_leads where id = ${a.lead_id}`);
+    return { ...a, tenantId: ref.tenant_id, refund, signedUp: lead?.stage === 'signed', reserve: c ? { amount: Number(c.amount), paid: c.status === 'received', link: await payLinkTx(tx, ref.tenant_id, c.id) } : null };
   });
 }
 
@@ -230,13 +231,13 @@ export async function signOwnerAgreement(db: Db, token: string, input: { name: s
           values (${tenantId}, ${file}, ${propertyId ? 'property' : 'owner_lead'}, ${propertyId ?? a.lead_id}, ${propertyId}, 'agreement', ${label}, ${!!propertyId}, false, ${actor.userId!})`);
       }
     }
+    await audit(tx, tenantId, actor, { type: 'owner_lead', id: a.lead_id }, 'owner_agreement.signed', { agreementId: a.id });
     if (block) {
       await notifyApproversTx(tx, tenantId, { type: 'prop_deadline', key: `agreement-waiting:${a.id}`, path: `/owner-leads/${a.lead_id}`,
         what: `${t.name} signed the management agreement but is not signed up yet. ${block}` });
     }
-    await audit(tx, tenantId, actor, { type: 'owner_lead', id: a.lead_id }, 'owner_agreement.signed', { agreementId: a.id });
-    await notifyApproversTx(tx, tenantId, { type: 'prop_deadline', key: `agreement-signed:${a.id}`, path: `/owner-leads/${a.lead_id}`, what: `${name}${title ? ` (${title})` : ''} signed the management agreement for ${t.address}` });
-    return { propertyId };
+    else await notifyApproversTx(tx, tenantId, { type: 'prop_deadline', key: `agreement-signed:${a.id}`, path: `/owner-leads/${a.lead_id}`, what: `${name}${title ? ` (${title})` : ''} signed the management agreement for ${t.address}` });
+    return { propertyId, signedUp: !block };
   });
 }
 

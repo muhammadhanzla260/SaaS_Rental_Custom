@@ -99,7 +99,7 @@ export async function fillPdf(bytes: Buffer, mapping: FormMapping, values: Recor
   const font = await doc.embedFont(StandardFonts.Helvetica);
   const of = opts.title ? ` of ${opts.title}` : '';
   for (const [field, key] of Object.entries(mapping)) {
-    const value = values[key];
+    const value = values[key]?.normalize('NFC');
     const [name, option] = field.split('#') as [string, string | undefined];
     const f = form.getFieldMaybe(name);
     if (!f) continue;

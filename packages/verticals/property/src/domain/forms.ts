@@ -126,6 +126,7 @@ export function guessMapping(field: string): string | null {
   const signs = has('sign') || has('signature') || has('initial');
   if (role && signs && has('date')) return `sign.${role}.date`;
   if (role && signs) return `sign.${role}.name`;
+  if (role && has('date')) return null;
   if (role === 'tenant' && has('email')) return 'tenant.email';
   if (role === 'tenant' && has('phone')) return 'tenant.phone';
   if (role === 'tenant') return 'tenant.name';
@@ -139,7 +140,7 @@ export function guessMapping(field: string): string | null {
   if (has('city')) return 'property.city';
   if (has('address') || has('property') || has('premises')) return 'property.full_address';
   // Only the monthly rent: pet rent, late fees, prorated or daily rent are other amounts, left for a person to match.
-  if (/\brent\b/.test(f) && !/\b(pet|late|prorat\w*|additional|daily|fee|fees|concession)\b/.test(f)) return 'lease.rent';
+  if (/\brent\b/.test(f) && !/\b(pet|late|prorat\w*|additional|daily|fee|fees|concession|date|due|day|increase|increases)\b/.test(f)) return 'lease.rent';
   if (has('security') && has('deposit')) return 'lease.deposit';
   if (has('deposit') && !/\b(pet|key|pool)\b/.test(f)) return 'lease.deposit';
   if (/\b(start|begin|beginning|commencement|commences)\b/.test(f)) return 'lease.start';

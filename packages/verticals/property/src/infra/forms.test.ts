@@ -15,7 +15,7 @@ import {
   fillPdf, formTemplate, formValuesTx, markDocumentAsForm, readPdfFields, requiredForms, saveFloodAnswers, saveFormTemplate, uploadFormTemplate,
 } from './forms';
 import { leadFile } from './onboarding';
-import { markOwnerLeadSigned, sendOwnerAgreement, signOwnerAgreement } from './owner-agreements';
+import { markOwnerLeadSigned, ownerAgreementView, sendOwnerAgreement, signOwnerAgreement } from './owner-agreements';
 import { createOwnerLead } from './owner-leads';
 import { createLease, createProperty, setupTrustAccounting } from './setup';
 import {
@@ -283,6 +283,8 @@ describe('what the QA review found (PR forms)', () => {
     // Saved as checked, but only one question matched: still refused, it would go out half ticked (QA DR-F-01).
     await saveFormTemplate(db, w.tenantId, staff, flood, { name: t.name, requiredFor: 'lease', signerRoles: ['tenant'], mapping: { ...t.mapping, '100yr Yes': 'flood.in100yr:yes', '100yr No': 'flood.in100yr:no' } });
     await expect(lease(w, [flood])).rejects.toThrow(/tick boxes/);
+    await saveFormTemplate(db, w.tenantId, staff, flood, { name: t.name, requiredFor: 'lease', signerRoles: ['tenant'], mapping: { ...t.mapping, '100yr Yes': 'flood.in100yr:yes', '500yr Yes': 'flood.in500yr:yes', 'Flooded Yes': 'flood.flooded5yrs:yes' } });
+    await expect(lease(w, [flood])).rejects.toThrow(/all six tick boxes/); // a "No" answer would go out with nothing ticked (QA AM-R2-01)
     await saveFormTemplate(db, w.tenantId, staff, flood, { name: t.name, requiredFor: 'lease', signerRoles: ['tenant'], mapping: { ...t.mapping, ...FLOOD_MAP } });
     await expect(lease(w, [flood])).rejects.toThrow(/flood answers/);
     await saveFloodAnswers(db, w.tenantId, staff, w.home.propertyId, { in100yr: 'no', in500yr: 'no', flooded5yrs: 'no' });
@@ -399,8 +401,8 @@ describe('what the QA review found (PR forms)', () => {
 describe('what the QA testers found (PR forms, second round)', () => {
   it('guesses signatures, brokerage contacts and only the monthly rent (AM-01)', async () => {
     const { guessMapping } = await import('../domain/forms');
-    expect(['Owner Signature', 'Landlord Signature Date', 'Broker Email', 'Broker Phone', 'Pet Rent', 'Late Fee Rent', 'Monthly Rent', 'Rental Property Address', 'Tenant Initials'].map(guessMapping))
-      .toEqual(['sign.owner.name', 'sign.owner.date', 'broker.email', 'broker.phone', null, null, 'lease.rent', 'property.full_address', 'sign.tenant.name']);
+    expect(['Owner Signature', 'Landlord Signature Date', 'Broker Email', 'Broker Phone', 'Pet Rent', 'Late Fee Rent', 'Monthly Rent', 'Rental Property Address', 'Tenant Initials', 'Rent Due Date', 'Rent Increase Date', 'Owner Date'].map(guessMapping))
+      .toEqual(['sign.owner.name', 'sign.owner.date', 'broker.email', 'broker.phone', null, null, 'lease.rent', 'property.full_address', 'sign.tenant.name', null, null, null]);
   });
 
   it('refuses a value longer than its box instead of cutting it (JG-F-06)', async () => {
@@ -453,6 +455,9 @@ describe('what the QA testers found (PR forms, second round)', () => {
     await signOwnerAgreement(db, tokenOf(link), { name: 'Pia Owner', agree: true, ip: null });
     expect((await leadFile(db, w.tenantId, leadId))!.stage).not.toBe('signed');
     expect(await owner.client`select 1 from messages where tenant_id = ${w.tenantId} and meta->'fields'->>'alert.what' like ${'%Pia Owner signed the management agreement but is not signed up yet%'}`).not.toHaveLength(0);
+    // One notice, not a second one saying it is all done (QA AM-R2-02); the owner is not promised an account email (AM-R2-03).
+    expect(await owner.client`select 1 from messages where tenant_id = ${w.tenantId} and meta->'fields'->>'alert.what' like ${'%signed the management agreement for%'}`).toHaveLength(0);
+    expect((await ownerAgreementView(db, tokenOf(link)))!.signedUp).toBe(false);
     const still = (await requiredForms(db, w.tenantId, { type: 'owner_lead', id: leadId })).filter((f) => f.status === 'missing');
     expect(still.map((f) => f.name)).toEqual(['Information About Brokerage Services']);
     await expect(markOwnerLeadSigned(db, w.tenantId, staff, leadId)).rejects.toThrow(/Still to sign: Information About Brokerage Services\./);

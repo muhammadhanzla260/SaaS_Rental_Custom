@@ -118,8 +118,8 @@ export function createPacket(db: Db, tenantId: string, actor: Actor, input: z.in
         people.push({ role: 'owner', party_id: o.party, user_id: null, name: o.name, email: o.email, sort: 1 });
       }
       // The disclosures the tenant ticks while signing must have their final wording (QA DR-F-03).
-      if ((await leaseDisclosuresTx(tx, tenantId)).some((x) => x.body.includes(PLACEHOLDER_MARK))) {
-        throw new OrgError('The lease disclosures still have their starting wording. Have your lawyer approve them, then put the final wording in Settings, under Leasing, before sending lease papers.', 'invalid');
+      if ((await leaseDisclosuresTx(tx, tenantId)).some((x) => /\[\s*placeholder\s+wording/i.test(x.body) || x.body.includes(PLACEHOLDER_MARK))) {
+        throw new OrgError('The lease disclosures still have their starting wording. Have your lawyer approve them, then put the final wording under Leasing, Disclosures, before sending lease papers.', 'invalid');
       }
     } else {
       const [o] = await rows<{ party: string | null; name: string; email: string | null; address: string | null; stage: string }>(tx, sql`select owner_party_id as party, name, email, property_address as address, stage from property.owner_leads where id = ${subject.id}`);
@@ -155,8 +155,9 @@ export function createPacket(db: Db, tenantId: string, actor: Actor, input: z.in
       // Matches guessed from field names are only suggestions (QA QM-F-06).
       if (!t.reviewed) throw new OrgError(`Check what each field of ${t.name} fills with first: open it under Forms, look at the sample copy, and save.`, 'invalid');
       // TREC's flood notice is the landlord's answers: its tick boxes must be matched to them (QA DR-F-01).
-      if (t.catalog_key === 'trec_flood' && !['flood.in100yr', 'flood.in500yr', 'flood.flooded5yrs'].every((q) => Object.values(t.mapping).some((k) => k.startsWith(`${q}:`)))) {
-        throw new OrgError(`Match the tick boxes of ${t.name} to the three flood answers first (open it under Forms): otherwise it would go out with nothing ticked.`, 'invalid');
+      const floodBoxes = ['flood.in100yr', 'flood.in500yr', 'flood.flooded5yrs'].flatMap((q) => [`${q}:yes`, `${q}:no`]);
+      if (t.catalog_key === 'trec_flood' && !floodBoxes.every((k) => Object.values(t.mapping).includes(k))) {
+        throw new OrgError(`Match all six tick boxes of ${t.name} (Yes and No for each of the three flood answers) first, under Forms: otherwise an answer could go out with nothing ticked.`, 'invalid');
       }
       // The flood notice is the landlord's answer: never sent with the questions unanswered (QA QM-F-03).
       if (Object.values(t.mapping).some((k) => k.startsWith('flood.')) && !flood) {
@@ -351,8 +352,8 @@ const FOLD: Record<string, string> = { ł: 'l', ø: 'o', đ: 'd', ð: 'd', þ: '
 const words = (s: string) => s.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase().replace(/[łøđðþßæœı]/g, (c) => FOLD[c]!).replace(/\([^)]*\)/g, ' ').replace(/[^a-z0-9\s'-]/g, ' ').split(/\s+/).filter(Boolean);
 
 const signSchema = z.object({
-  name: z.string().trim().min(3, 'Type your full name to sign.').max(120),
-  title: z.string().trim().max(120).nullish(),
+  name: z.string().trim().min(3, 'Type your full name to sign.').max(120).transform((x) => x.normalize('NFC')),
+  title: z.string().trim().max(120).transform((x) => x.normalize('NFC')).nullish(),
   consent: z.literal(true, { error: 'Tick the box to agree to sign electronically.' }),
   agree: z.literal(true, { error: 'Tick the box to sign.' }),
   /** "id:version" of each lease disclosure ticked (tenants signing lease papers). */
