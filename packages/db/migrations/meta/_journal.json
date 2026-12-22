@@ -505,6 +505,13 @@
       "when": 1797912119673,
       "tag": "0072_accounting_link_estimate",
       "breakpoints": true
+    },
+    {
+      "idx": 73,
+      "version": "7",
+      "when": 1797998400000,
+      "tag": "0073_coach_payroll",
+      "breakpoints": true
     }
   ]
 }

@@ -1,11 +1,12 @@
 import { ChevronRight, Navigation, Star } from 'lucide-react';
 import Link from 'next/link';
 import { COACH_PHASES } from '@rental/core';
-import { coachHome } from '@rental/db';
+import { coachHome, coachHours } from '@rental/db';
 import { Card, Progress, Ring } from '@rental/ui';
 import { getTenantContext } from '@/server/context';
 import { db } from '@/server/db';
 import { activityText, ago, fmtTime } from './ui';
+import { ClockCard } from './clock-card';
 
 export const metadata = { title: 'Dashboard' };
 
@@ -13,7 +14,10 @@ export default async function CoachDashboard({ params }: { params: Promise<{ ten
   const { tenant: slug } = await params;
   const ctx = await getTenantContext(slug);
   const tz = ctx.tenant.timezone;
-  const home = await coachHome(db, ctx.tenant.id, ctx.user.id, tz);
+  const [home, hours] = await Promise.all([
+    coachHome(db, ctx.tenant.id, ctx.user.id, tz),
+    ctx.prefs.payroll.enabled ? coachHours(db, ctx.tenant.id, ctx.user.id) : null,
+  ]);
   const hour = Number(new Intl.DateTimeFormat('en-US', { timeZone: tz, hour: 'numeric', hour12: false }).format(new Date()));
   const hello = hour < 12 ? 'Good morning' : hour < 18 ? 'Good afternoon' : 'Good evening';
   const first = ctx.user.name.split(/\s+/)[0];
@@ -37,6 +41,8 @@ export default async function CoachDashboard({ params }: { params: Promise<{ ten
           {home.today.length} event{home.today.length === 1 ? '' : 's'} today
         </span>
       </section>
+
+      {hours && <ClockCard slug={slug} tz={tz} readOnly={ctx.readOnly} compact state={JSON.parse(JSON.stringify(hours))} />}
 
       <section className="anim-rise ink-dots flex items-center gap-4 rounded-[var(--radius-card)] p-4 text-white" style={{ '--d': '60ms' } as React.CSSProperties}>
         <Ring value={home.rating.percent} size={96} stroke={9} label={`Coach rating ${home.rating.stars} out of 5`}>

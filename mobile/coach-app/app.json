@@ -1,0 +1,55 @@
+{
+  "expo": {
+    "name": "Rent Hatch Coach",
+    "slug": "renthatch-coach",
+    "scheme": "renthatchcoach",
+    "version": "1.0.0",
+    "orientation": "portrait",
+    "icon": "./assets/icon.png",
+    "userInterfaceStyle": "automatic",
+    "ios": {
+      "supportsTablet": false,
+      "bundleIdentifier": "org.renthatch.coach",
+      "infoPlist": {
+        "ITSAppUsesNonExemptEncryption": false
+      }
+    },
+    "android": {
+      "package": "org.renthatch.coach",
+      "adaptiveIcon": {
+        "backgroundColor": "#0B0D12",
+        "foregroundImage": "./assets/android-icon-foreground.png",
+        "backgroundImage": "./assets/android-icon-background.png",
+        "monochromeImage": "./assets/android-icon-monochrome.png"
+      },
+      "predictiveBackGestureEnabled": false,
+      "permissions": [
+        "android.permission.ACCESS_COARSE_LOCATION",
+        "android.permission.ACCESS_FINE_LOCATION",
+        "android.permission.ACCESS_BACKGROUND_LOCATION",
+        "android.permission.RECEIVE_BOOT_COMPLETED"
+      ],
+      "allowBackup": false
+    },
+    "plugins": [
+      "expo-secure-store",
+      [
+        "expo-location",
+        {
+          "locationAlwaysAndWhenInUsePermission": "Rent Hatch Coach clocks you in when you arrive at your warehouse and out when you leave after your last event, even when the app is closed. It only watches the warehouse zones your manager set; your manager sees when you clock in and out and where you were at those moments.",
+          "locationWhenInUsePermission": "Rent Hatch Coach checks you are at the warehouse when you press Clock in, and shares your location with the customer while you are on the way to their event.",
+          "isIosBackgroundLocationEnabled": true,
+          "isAndroidBackgroundLocationEnabled": true,
+          "isAndroidForegroundServiceEnabled": false
+        }
+      ]
+    ],
+    "extra": {
+      "appUrl": "https://app.renthatch.org",
+      "eas": {
+        "projectId": "1427bc14-bbb7-42ff-b892-ad85d1d6df78"
+      }
+    },
+    "owner": "muhammadhanzla260"
+  }
+}

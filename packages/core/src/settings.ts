@@ -1,6 +1,7 @@
 import { agreementSchema } from './agreement';
 import { paymentExtrasSchema } from './payment-options';
 import { messagingSettingsSchema } from './messaging';
+import { DEFAULT_PAYROLL_SETTINGS, payrollSettingsSchema } from './payroll';
 import { z } from 'zod';
 import { CORNERS, DEFAULT_LOGO_ADJUST, HEX_RE, checkAccent, logoAdjustSchema } from '@rental/kernel';
 import { isValidTimezone } from './regional';
@@ -352,6 +353,8 @@ export const tenantPreferencesSchema = z.object({
   payments: paymentExtrasSchema.default(paymentExtrasSchema.parse({})),
   /** Website sync: where this workspace's products are sent. */
   website: websiteSyncSchema.default(websiteSyncSchema.parse({})),
+  /** Coach payroll: how hours are logged, pay periods, overtime. Off until turned on. */
+  payroll: payrollSettingsSchema.default(DEFAULT_PAYROLL_SETTINGS),
 });
 export type TenantPreferences = z.infer<typeof tenantPreferencesSchema>;
 
@@ -383,6 +386,8 @@ export const locationSettingsSchema = z.object({
   paused: z.boolean().default(false),
   /** Use the org mail server (false) or this location's own (true). */
   ownMailServer: z.boolean().default(false),
+  /** Payroll: this warehouse's clock-in zone in metres (null = the workspace radius). */
+  geofenceRadiusM: z.coerce.number().int().min(50).max(2000).nullable().default(null),
 });
 export type LocationSettings = z.infer<typeof locationSettingsSchema>;
 

@@ -45,6 +45,7 @@ export const PERMISSIONS = {
   'org.delete': 'Delete the organization',
   'coach.portal': 'Coach portal (assigned orders only)',
   'coach.manage': 'Coaches & crew: live map, checklists, reopen phases, maintenance tickets',
+  'payroll.manage': 'Payroll: pay rates, timesheets, fixing hours, approving and exporting pay',
   'approvals.decide': 'Approve or reject requests in the approvals inbox',
   'rules.manage': 'Edit and publish settings and booking rules',
   'kyc.view': 'See driver ID documents and licences (every view is logged)',
@@ -68,6 +69,8 @@ const MATRIX: Record<Permission, readonly Role[]> = {
   'org.delete': ['owner'],
   'coach.portal': ['coach', 'crew'],
   'coach.manage': ['owner', 'admin', 'manager'],
+  // Wages are private: owners and admins, or someone they grant it to (a manager, the accountant).
+  'payroll.manage': ['owner', 'admin'],
   'approvals.decide': ['owner', 'admin', 'manager'],
   'rules.manage': ['owner', 'admin'],
   'kyc.view': ['owner', 'admin', 'manager', 'sales'],
@@ -83,7 +86,7 @@ export const PERMISSION_MATRIX: { key: Permission; label: string; roles: readonl
 /** Permissions that may be granted to one person on top of their role. */
 export const GRANTABLE: readonly Permission[] = [
   'orders.create', 'orders.override_price', 'orders.override_tax', 'payments.record', 'payments.refund', 'customers.manage', 'catalog.manage', 'reports.view',
-  'kyc.verify',
+  'kyc.verify', 'payroll.manage',
 ];
 
 export function can(role: Role, permission: Permission, extra: readonly string[] = []): boolean {

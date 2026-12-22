@@ -34,6 +34,7 @@ export default async function CoachLayout({ children, params }: { children: Reac
         logoUrl={fileUrl(tenant.id, tenant.logoFileId)}
         user={{ name: ctx.user.name, image: ctx.user.image ?? null }}
         readOnly={ctx.readOnly}
+        showHours={ctx.prefs.payroll.enabled}
       >
         {children}
       </PortalChrome>

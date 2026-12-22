@@ -659,7 +659,7 @@ function GiftCardRedeem({ slug, orderId }: { slug: string; orderId: string }) {
   const [code, setCode] = useState('');
   const [open, setOpen] = useState(false);
   const [busy, setBusy] = useState(false);
-  if (!open) return <button type="button" className="mb-4 text-[13px] font-semibold text-accent hover:underline" onClick={() => setOpen(true)}>Use a gift card on this order</button>;
+  if (!open) return <button type="button" className="mb-4 text-[13px] font-semibold text-accent-text hover:underline" onClick={() => setOpen(true)}>Use a gift card on this order</button>;
   return (
     <div className="mb-4 flex flex-wrap items-center gap-2 rounded-[var(--radius-card)] border border-subtle bg-surface p-3">
       <Input aria-label="Gift card code" className="max-w-[220px]" value={code} placeholder="GC-ABCD-2345" onChange={(e) => setCode(e.target.value)} />

@@ -7,3 +7,4 @@ export * from './gift-cards';
 export * from './accounting';
 export * from './tax';
 export * from './reports';
+export * from './payroll';

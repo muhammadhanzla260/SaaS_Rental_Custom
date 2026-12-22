@@ -19,7 +19,7 @@
   --border-control: #d9dde3;
   --text-primary: #10131a;
   --text-secondary: #535c6b;
-  --text-disabled: #9aa2af;
+  --text-disabled: #646c79; /* 4.5:1 or more on every light background (WCAG AA) */
 
   --accent: #2c4fe0;
   --accent-hover: #2443c8;
@@ -64,7 +64,12 @@
   --border-control: #2e3442;
   --text-primary: #eef0f4;
   --text-secondary: #a3abb9;
-  --text-disabled: #646c7a;
+  --text-disabled: #8a92a0; /* 5.2:1 or more on every dark background */
+  /* Same values themeCss() works out for the default blue (accentTokens in @rental/kernel), for pages with no workspace brand. */
+  --accent: #3359eb;
+  --accent-hover: #2544d6;
+  --accent-soft: rgb(51 89 235 / 0.2);
+  --accent-text: #5f8afd;
   --ink-2: #10131a;
   --success: #3dd39a; --success-bg: #0f2a20; --success-fg: #5fe0ad;
   --info-bg: #17213f; --info-fg: #9fb3ff;
@@ -86,13 +91,23 @@
   --accent: #0b7a55;
   --accent-hover: #09664a;
   --accent-soft: rgb(11 122 85 / 0.14);
-  --accent-text: #0b7a55;
+  --accent-text: #00724d;
+}
+[data-product='property'][data-theme='dark'] {
+  --accent-soft: rgb(11 122 85 / 0.2);
+  --accent-text: #409f77;
 }
 [data-product='cars'] {
   --accent: #6d3fd6;
   --accent-hover: #5b2db0;
   --accent-soft: rgb(109 63 214 / 0.14);
   --accent-text: #6d3fd6;
+}
+[data-product='cars'][data-theme='dark'] {
+  --accent: #7144db;
+  --accent-hover: #612ec6;
+  --accent-soft: rgb(113 68 219 / 0.2);
+  --accent-text: #997dfe;
 }
 
 @theme inline {

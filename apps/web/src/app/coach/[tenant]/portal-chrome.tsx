@@ -1,13 +1,15 @@
 'use client';
 
-import { ClipboardList, LayoutDashboard, UserRound } from 'lucide-react';
+import { ClipboardList, Clock, LayoutDashboard, UserRound } from 'lucide-react';
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { GPS_PING_SECONDS } from '@rental/core';
 import { Avatar, cx } from '@rental/ui';
 import { activeTrackingAction, pingAction } from '@/server/actions/coach';
+import { pairDeviceAction } from '@/server/actions/payroll';
 import { watchFix, type ClientFix } from './gps';
+import { appInfo, toApp } from './native';
 
 type Tracking = {
   /** The order whose GPS is being sent (one at a time), or null. */
@@ -28,8 +30,8 @@ export const useTracking = () => useContext(TrackingContext)!;
  * Reopening the app resumes the one order that is still tracked.
  */
 export function PortalChrome({
-  slug, orgName, logoUrl, user, readOnly, children,
-}: { slug: string; orgName: string; logoUrl: string | null; user: { name: string; image: string | null }; readOnly: boolean; children: ReactNode }) {
+  slug, orgName, logoUrl, user, readOnly, showHours, children,
+}: { slug: string; orgName: string; logoUrl: string | null; user: { name: string; image: string | null }; readOnly: boolean; showHours: boolean; children: ReactNode }) {
   const path = usePathname();
   const router = useRouter();
   const [orderId, setOrderId] = useState<string | null>(null);
@@ -49,6 +51,19 @@ export function PortalChrome({
       if (r.ok && r.data) start(r.data.orderId, r.data.etaMinutes);
     });
   }, [slug, readOnly, start]);
+
+  // Inside the Rent Hatch Coach app: pair this phone once per workspace, so it can send warehouse
+  // arrivals and departures while the app is closed. The token goes straight to the app.
+  useEffect(() => {
+    const app = appInfo();
+    if (readOnly || !app || app.pairedSlug === slug) return;
+    // Once per app session: if the app did not take the token, reloading must not mint new ones.
+    const key = `rh-paired:${slug}`;
+    try { if (sessionStorage.getItem(key)) return; sessionStorage.setItem(key, '1'); } catch { /* storage off: pair anyway */ }
+    pairDeviceAction(slug, { platform: app.platform, label: app.label ?? null, appVersion: app.version }).then((r) => {
+      if (r.ok && r.data) toApp({ type: 'paired', slug, token: r.data.token, deviceId: r.data.deviceId, origin: window.location.origin });
+    });
+  }, [slug, readOnly]);
 
   useEffect(() => {
     if (!orderId) return;
@@ -81,6 +96,7 @@ export function PortalChrome({
   const tabs = [
     { href: base, label: 'Dashboard', icon: LayoutDashboard, active: path === base },
     { href: `${base}/orders`, label: 'Orders', icon: ClipboardList, active: path.startsWith(`${base}/orders`) },
+    ...(showHours ? [{ href: `${base}/hours`, label: 'Hours', icon: Clock, active: path.startsWith(`${base}/hours`) }] : []),
     { href: `${base}/account`, label: 'Account', icon: UserRound, active: path.startsWith(`${base}/account`) },
   ];
 
