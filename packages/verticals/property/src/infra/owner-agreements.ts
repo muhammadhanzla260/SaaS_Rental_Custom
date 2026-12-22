@@ -267,6 +267,15 @@ export async function nextStepsTx(tx: Tx, tenantId: string, actor: Actor, leadId
     where o.id = ${leadId} limit 1`);
   if (!l) return null;
   const propertyId = l.property_id;
+  if (propertyId) {
+    // Papers signed while the owner was still a lead (the agreement, forms signed in packets or elsewhere) go with the
+    // home now, shared with the owner (QA QM-FINAL-01). A document's subject never changes, so the home gets its own copy.
+    await tx.execute(sql`insert into property.documents (tenant_id, file_id, subject_type, subject_id, property_id, kind, title, share_owner, share_tenant, form_template_family, created_by)
+      select d.tenant_id, d.file_id, 'property', ${propertyId}, ${propertyId}, d.kind, d.title, true, false, d.form_template_family, 'system'
+      from property.documents d where d.subject_type = 'owner_lead' and d.subject_id = ${leadId} and d.removed_at is null
+        and (d.kind = 'agreement' or d.form_template_family is not null)
+        and not exists (select 1 from property.documents x where x.subject_type = 'property' and x.subject_id = ${propertyId} and x.file_id = d.file_id and x.removed_at is null)`);
+  }
   if (!(await settingTx(tx, P.signedNextSteps))) return propertyId;
   const [access] = await rows(tx, sql`select 1 from property.portal_access where party_id = ${l.party} and kind = 'owner' and revoked_at is null and (accepted_at is not null or expires_at > now()) limit 1`);
   if (propertyId) {

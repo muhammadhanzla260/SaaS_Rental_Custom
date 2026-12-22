@@ -461,5 +461,16 @@ describe('what the QA testers found (PR forms, second round)', () => {
     const still = (await requiredForms(db, w.tenantId, { type: 'owner_lead', id: leadId })).filter((f) => f.status === 'missing');
     expect(still.map((f) => f.name)).toEqual(['Information About Brokerage Services']);
     await expect(markOwnerLeadSigned(db, w.tenantId, staff, leadId)).rejects.toThrow(/Still to sign: Information About Brokerage Services\./);
+    // The IABS signed elsewhere: the owner can be signed up, and the agreement signed earlier goes with the home, shared with them (QA QM-FINAL-01).
+    const docId = await uploadDocument(db, w.tenantId, staff, { subjectType: 'owner_lead', subjectId: leadId, kind: 'agreement', title: 'IABS signed on paper' }, pdf(await makeForm(), 'iabs.pdf'));
+    const iabs = (await requiredForms(db, w.tenantId, { type: 'owner_lead', id: leadId })).find((f) => f.status === 'missing')!;
+    await markDocumentAsForm(db, w.tenantId, staff, docId, iabs.familyId);
+    await markOwnerLeadSigned(db, w.tenantId, staff, leadId);
+    const lead = (await leadFile(db, w.tenantId, leadId))!;
+    expect(lead.stage).toBe('signed');
+    const onHome = await w.q<{ title: string; share_owner: boolean }>(sql`select d.title, d.share_owner from property.documents d join property.owner_leads o on (o.property_setup->>'propertyId')::uuid = d.subject_id
+      where o.id = ${leadId} and d.subject_type = 'property' order by d.title`);
+    expect(onHome.map((d) => d.title)).toEqual(expect.arrayContaining(['Management agreement (signed)', 'IABS signed on paper']));
+    expect(onHome.every((d) => d.share_owner)).toBe(true);
   });
 });
