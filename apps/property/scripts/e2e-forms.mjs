@@ -156,7 +156,9 @@ try {
     await staff.press('Send', '[data-testid=send-packet]');
     await new Promise((r) => setTimeout(r, 1500));
     // What the page said, so a failed check below shows why.
-    console.log('      said:', (await staff.page.$$eval('[data-testid=send-packet] [role=alert], [role=status], [data-testid=send-packet] .text-danger', (els) => els.map((e) => e.textContent.trim()).filter(Boolean).join(' | '))).slice(0, 300));
+    try {
+      console.log('      said:', (await staff.page.$$eval('[data-testid=send-packet] [role=alert], [role=status], [data-testid=send-packet] .text-danger', (els) => els.map((e) => e.textContent.trim()).filter(Boolean).join(' | '))).slice(0, 300));
+    } catch { console.log('      said: (page was reloading)'); }
   };
   // The lease disclosures get their final wording, as Mark's office does once counsel approves it.
   const finalWording = await sql`update property.disclosures d set version = d.version + 1, body = regexp_replace(d.body, ${String.raw`\s*\[Placeholder wording[^\]]*\]`}, '') from tenants t
