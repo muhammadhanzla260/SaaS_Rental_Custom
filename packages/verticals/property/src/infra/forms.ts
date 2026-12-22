@@ -10,7 +10,7 @@
  */
 import { createHash } from 'node:crypto';
 import { sql } from 'drizzle-orm';
-import { PDFCheckBox, PDFDocument, PDFDropdown, type PDFFont, PDFRadioGroup, PDFSignature, PDFTextField, StandardFonts } from 'pdf-lib';
+import { degrees, PDFCheckBox, PDFDocument, PDFDropdown, type PDFFont, type PDFPage, PDFRadioGroup, PDFSignature, PDFTextField, StandardFonts } from 'pdf-lib';
 import { z } from 'zod';
 import { type Actor, audit, getFile, OrgError, readFileBytes, storeFile, type UploadedFile } from '@rental/platform';
 import type { Db, Tx } from '../db';
@@ -94,7 +94,39 @@ export async function unprintable(text: string): Promise<string | null> {
  * copy that cannot be locked stops with a message naming the form and the field, instead of a blank or
  * still-editable legal form.
  */
-export async function fillPdf(bytes: Buffer, mapping: FormMapping, values: Record<string, string>, opts: { flatten: boolean; title?: string }): Promise<Buffer> {
+/**
+ * Where to write in a drawn box on a page that may be turned (/Rotate, QA QM-TXR-07). Boxes are in the page's own
+ * points; the words must read upright as the page is shown. `at(lx, ly)` turns a point measured from the box's
+ * bottom-left as shown into page points; `w`/`h` are the box's width and height as shown.
+ */
+function shownBox(page: PDFPage, box: { x: number; y: number; w: number; h: number }) {
+  const r = (((page.getRotation().angle % 360) + 360) % 360) as 0 | 90 | 180 | 270;
+  const turned = r === 90 || r === 270;
+  const corner = r === 90 ? [box.x + box.w, box.y] : r === 180 ? [box.x + box.w, box.y + box.h] : r === 270 ? [box.x, box.y + box.h] : [box.x, box.y];
+  const at = (lx: number, ly: number) => {
+    const [dx, dy] = r === 90 ? [-ly, lx] : r === 180 ? [-lx, -ly] : r === 270 ? [ly, -lx] : [lx, ly];
+    return { x: corner[0]! + dx, y: corner[1]! + dy };
+  };
+  return { w: turned ? box.h : box.w, h: turned ? box.w : box.h, at, rotate: degrees(r) };
+}
+
+/** Cut a text to a width, ending in "…" (a sample copy only). */
+function cutTo(font: PDFFont, text: string, size: number, width: number) {
+  if (font.widthOfTextAtSize(text, size) <= width) return text;
+  let t = text;
+  while (t.length > 1 && font.widthOfTextAtSize(`${t}…`, size) > width) t = t.slice(0, -1);
+  return `${t}…`;
+}
+
+/** Letters the font cannot draw become "?" (a sample copy only). */
+function plainFor(font: PDFFont, text: string) {
+  let out = '';
+  for (const ch of text) out += unprintableIn(font, ch) ? '?' : ch;
+  return out;
+}
+
+/** `lenient`: a sample copy, where a value that does not fit is cut short and an unprintable letter shown as "?", instead of refused. */
+export async function fillPdf(bytes: Buffer, mapping: FormMapping, values: Record<string, string>, opts: { flatten: boolean; title?: string; lenient?: boolean }): Promise<Buffer> {
   const doc = await PDFDocument.load(bytes, { updateMetadata: false });
   const form = doc.getForm();
   const font = await doc.embedFont(StandardFonts.Helvetica);
@@ -102,7 +134,8 @@ export async function fillPdf(bytes: Buffer, mapping: FormMapping, values: Recor
   const valueOf = (key: string) => (key === 'fixed.check' ? 'true' : fixedText(key) ?? values[key])?.normalize('NFC');
   const pages = doc.getPages();
   for (const [field, key] of Object.entries(mapping)) {
-    const value = valueOf(key);
+    const raw = valueOf(key);
+    const value = raw && opts.lenient ? plainFor(font, raw) : raw;
     const box = parseBox(field);
     if (box) {
       // A box drawn on a flat PDF: the value is written on the page (QA: never cut short, never off the page).
@@ -110,20 +143,24 @@ export async function fillPdf(bytes: Buffer, mapping: FormMapping, values: Recor
       if (!page) throw new OrgError(`A box${of} is on page ${box.page + 1}, but the form has ${pages.length} pages. Open the form and place it again.`, 'invalid');
       if (!value) continue;
       const label = formDataKey(key)?.label ?? key;
+      const shown = shownBox(page, box);
       if (formDataKey(key)?.type === 'check') {
         if (value !== 'true') continue;
-        const size = Math.min(box.w, box.h) * 0.9;
-        page.drawText('X', { x: box.x + (box.w - font.widthOfTextAtSize('X', size)) / 2, y: box.y + (box.h - size * 0.72) / 2, size, font });
+        const size = Math.min(shown.w, shown.h) * 0.9;
+        page.drawText('X', { ...shown.at((shown.w - font.widthOfTextAtSize('X', size)) / 2, (shown.h - size * 0.72) / 2), size, font, rotate: shown.rotate });
         continue;
       }
       const ch = unprintableIn(font, value);
       if (ch) throw new OrgError(`“${value}” (${label}) has “${ch}”, a letter Rent Hatch cannot print on PDF forms yet. Write it with plain letters where it is recorded (for example L for Ł), or have the form${of} signed elsewhere and upload the signed copy.`, 'invalid');
-      const text = value.replace(/\s+/g, ' ');
-      let size = Math.min(11, box.h * 0.8);
-      while (size > 6 && font.widthOfTextAtSize(text, size) > box.w - 2) size -= 0.5;
-      if (font.widthOfTextAtSize(text, size) > box.w - 2) throw new OrgError(`“${value}” (${label}) does not fit in its box on page ${box.page + 1}${of}. Make the box wider on the form's page.`, 'invalid');
+      let text = value.replace(/\s+/g, ' ');
+      let size = Math.min(11, shown.h * 0.8);
+      while (size > 6 && font.widthOfTextAtSize(text, size) > shown.w - 2) size -= 0.5;
+      if (font.widthOfTextAtSize(text, size) > shown.w - 2) {
+        if (!opts.lenient) throw new OrgError(`“${value}” (${label}) does not fit in its box on page ${box.page + 1}${of}. Make the box wider on the form's page.`, 'invalid');
+        text = cutTo(font, text, size, shown.w - 2);
+      }
       // On the line: a box is drawn over a form's blank line, so the words sit at its bottom.
-      page.drawText(text, { x: box.x + 1, y: box.y + Math.min(3, box.h * 0.2), size, font });
+      page.drawText(text, { ...shown.at(1, Math.min(3, shown.h * 0.2)), size, font, rotate: shown.rotate });
       continue;
     }
     const [name, option] = field.split('#') as [string, string | undefined];
@@ -139,6 +176,7 @@ export async function fillPdf(bytes: Buffer, mapping: FormMapping, values: Recor
       if (f instanceof PDFTextField) {
         // A box limited to a few characters must not cut a name or an amount short (QA JG-F-06).
         const max = f.getMaxLength();
+        if (value && max && value.length > max && opts.lenient) { f.setText(value.slice(0, max)); continue; }
         if (value && max && value.length > max) throw new OrgError(`“${value}” (${formDataKey(key)?.label ?? key}) is longer than the field “${name}”${of} allows (${max} characters). Match that field to something shorter, or leave it blank.`, 'invalid');
         f.setText(value ?? '');
       } else if (f instanceof PDFCheckBox) {
@@ -363,6 +401,18 @@ export function uploadFormTemplate(db: Db, tenantId: string, actor: Actor, input
     if (file.mime !== 'application/pdf' || file.bytes.subarray(0, 5).toString('latin1') !== '%PDF-') throw new OrgError('Upload the form as a PDF.', 'invalid');
     const maxMb = await settingTx(tx, P.documentMaxMb);
     if (file.bytes.length > maxMb * 1024 * 1024) throw new OrgError(`The file is larger than ${maxMb} MB.`, 'invalid');
+    if (d.replaces) {
+      // A new version is the same form (QA QM-TXR-01): where it came from, which catalog form it is, and the step
+      // it is required at come from the old version, never from the request.
+      const [prev] = await rows<{ source: (typeof FORM_SOURCES)[number]; catalog_key: string | null; required_for: (typeof FORM_STAGES)[number] | null; signer_roles: (typeof SIGNER_ROLES)[number][]; kind: (typeof FORM_KINDS)[number] }>(tx, sql`
+        select source, catalog_key, required_for, signer_roles, kind from property.form_templates where id = ${d.replaces} and active`);
+      if (!prev) throw new OrgError('That form was already replaced. Open its newest version.', 'conflict');
+      d.source = prev.source;
+      d.catalogKey = prev.catalog_key;
+      d.kind = prev.kind;
+      if (d.requiredFor === undefined) d.requiredFor = prev.required_for;
+      if (!d.signerRoles.length) d.signerRoles = prev.signer_roles;
+    }
     const reg = regulatorForm(d.catalogKey);
     const assoc = associationForm(d.catalogKey);
     // Only members may use association forms (each says so): a workspace Rent Hatch switched on.
@@ -423,7 +473,7 @@ export function uploadFormTemplate(db: Db, tenantId: string, actor: Actor, input
     const [row] = await rows<{ id: string }>(tx, sql`insert into property.form_templates (tenant_id, family_id, name, kind, source, catalog_key, form_code, effective_on, required_for, signer_roles,
         file_id, file_sha256, fields, mapping, reviewed_at, created_by)
       values (${tenantId}, coalesce(${familyId}::uuid, gen_random_uuid()), ${reg?.name ?? assoc?.name ?? d.name}, ${reg?.kind ?? assoc?.kind ?? d.kind}, ${reg ? 'trec' : assoc ? 'association' : d.source}, ${reg?.key ?? assoc?.key ?? null},
-        ${reg ? reg.code : d.formCode ?? assoc?.code ?? null}, ${reg ? reg.effectiveOn : d.effectiveOn ?? null}, ${d.requiredFor ?? (reg?.stage ?? (d.replaces ? null : assoc?.stage ?? null))},
+        ${reg ? reg.code : d.formCode ?? assoc?.code ?? null}, ${reg ? reg.effectiveOn : d.effectiveOn ?? null}, ${d.replaces ? d.requiredFor ?? null : d.requiredFor ?? reg?.stage ?? assoc?.stage ?? null},
         ${sql.raw(`ARRAY[${(d.signerRoles.length || (!reg && !assoc) ? d.signerRoles : (reg ?? assoc)!.signers).map((r) => `'${r}'`).join(',')}]::text[]`)},
         ${fileId}, ${sha(file.bytes)}, ${JSON.stringify(fields)}::jsonb, ${JSON.stringify(mapping)}::jsonb, ${reviewed ? sql`now()` : sql`null`}, ${by})
       returning id`);
@@ -488,7 +538,7 @@ export function saveFormBoxes(db: Db, tenantId: string, actor: Actor, id: string
   return run(db, tenantId, async (tx) => {
     member(actor);
     const boxes = z.array(boxSchema).max(600).parse(input);
-    const [t] = await rows<{ fields: PdfField[]; mapping: FormMapping; file_id: string; name: string }>(tx, sql`select fields, mapping, file_id, name from property.form_templates where id = ${z.uuid().parse(id)} and active for update`);
+    const [t] = await rows<{ fields: PdfField[]; mapping: FormMapping; file_id: string; name: string; reviewed: boolean }>(tx, sql`select fields, mapping, file_id, name, reviewed_at is not null as reviewed from property.form_templates where id = ${z.uuid().parse(id)} and active for update`);
     if (!t) throw new OrgError('Only the newest version of a form can be changed.', 'invalid');
     const pages = (await PDFDocument.load(await templateBytes(db, tenantId, t.file_id), { updateMetadata: false, ignoreEncryption: true })).getPages();
     const seen = new Set<string>();
@@ -506,8 +556,11 @@ export function saveFormBoxes(db: Db, tenantId: string, actor: Actor, id: string
       placed.push({ name, type: b.type });
       if (k) mapping[name] = k.key;
     }
-    const fields = [...t.fields.filter((f) => !parseBox(f.name)), ...placed];
-    await tx.execute(sql`update property.form_templates set fields = ${JSON.stringify(fields)}::jsonb, mapping = ${JSON.stringify(mapping)}::jsonb, reviewed_at = now(), updated_at = now() where id = ${id}`);
+    const own = t.fields.filter((f) => !parseBox(f.name));
+    const fields = [...own, ...placed];
+    // Saving boxes checks the boxes only (QA QM-TXR-08): a PDF with its own fields still has them checked under the fields table.
+    const reviewed = t.reviewed || !own.some((f) => f.type !== 'signature');
+    await tx.execute(sql`update property.form_templates set fields = ${JSON.stringify(fields)}::jsonb, mapping = ${JSON.stringify(mapping)}::jsonb, reviewed_at = ${reviewed ? sql`coalesce(reviewed_at, now())` : sql`null`}, updated_at = now() where id = ${id}`);
     await audit(tx, tenantId, actor, { type: 'form_template', id }, 'form.boxes_saved', { boxes: placed.length, filled: Object.keys(mapping).filter((f) => parseBox(f)).length });
   });
 }
@@ -569,14 +622,26 @@ export async function templateBytes(db: Db, tenantId: string, fileId: string) {
 export async function previewForm(db: Db, tenantId: string, actor: Actor, id: string, subject: FormSubject | null) {
   const t = await formTemplate(db, tenantId, id);
   const bytes = await templateBytes(db, tenantId, t.fileId);
-  const values = subject ? (await run(db, tenantId, (tx) => formValuesTx(tx, tenantId, actor, subject))).values : sampleValues();
-  return { filename: `${t.name} (sample).pdf`, mime: 'application/pdf', bytes: await fillPdf(bytes, t.mapping, values, { flatten: false, title: t.name }) };
+  const values = await run(db, tenantId, async (tx) => {
+    // A sample is still the form (QA QM-TXR-06): association forms stay members-only here too.
+    if (t.source === 'association' && !(await associationAccessTx(tx))) throw new OrgError(`${t.name} is a Texas REALTORS form, for members only, and they are switched off for your brokerage. Ask Rent Hatch support.`, 'forbidden');
+    return subject ? (await formValuesTx(tx, tenantId, actor, subject)).values : sampleValues();
+  });
+  // A sample shortens what does not fit instead of refusing (QA QM-TXR-02): it is for checking where things land.
+  return { filename: `${t.name} (sample).pdf`, mime: 'application/pdf', bytes: await fillPdf(bytes, t.mapping, values, { flatten: false, title: t.name, lenient: true }) };
 }
 
 /** What each data key looks like, for a sample copy with nothing real in it. */
 export function sampleValues(): Record<string, string> {
   const out: Record<string, string> = {};
   for (const k of FORM_DATA_KEYS) out[k.key] = k.type === 'check' ? String(k.key.endsWith(':no')) : `[${k.label}]`;
+  // Signing boxes are small: short stand-ins that look like what goes there.
+  for (const k of FORM_DATA_KEYS) {
+    if (!k.key.startsWith('sign.')) continue;
+    if (k.key.endsWith('.initials')) out[k.key] = 'AS';
+    else if (k.key.endsWith('.date')) out[k.key] = '01/31/2027';
+    else if (k.key.endsWith('.name')) out[k.key] = 'A. Signer';
+  }
   return out;
 }
 

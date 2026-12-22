@@ -17,7 +17,7 @@ import { z } from 'zod';
 import { type Actor, audit, enqueueMessage, getFile, OrgError, readFileBytes, storeFile } from '@rental/platform';
 import { decryptSecret, encryptSecret } from '@rental/platform-db';
 import type { Db, Tx } from '../db';
-import { type FormKind, initialsOf, REGULATOR_FORMS, SIGNER_ROLE_LABELS, type SignerRole, TREC_LINK_LABELS } from '../domain/forms';
+import { type FormKind, initialsOf, parseBox, REGULATOR_FORMS, SIGNER_ROLE_LABELS, type SignerRole, TREC_LINK_LABELS } from '../domain/forms';
 import { P } from '../domain/settings';
 import { settingTx } from './config';
 import { associationAccessTx, fillPdf, type FormMapping, type FormSubject, formsBlockTx, formValuesTx, unprintable } from './forms';
@@ -409,6 +409,7 @@ export async function signPacket(db: Db, token: string, input: z.input<typeof si
       const bytes = f ? await readFileBytes(f) : null;
       if (!bytes || sha(bytes) !== doc.sha256) throw new OrgError(`${doc.title} changed after it was sent. Ask for a new link.`, 'conflict');
     }
+    await signaturesFitTx(db, tx, tenantId, s.packet_id, s.id, d.name);
     const disclosures = s.subject_type === 'lease' && s.role === 'tenant' ? acknowledge(await leaseDisclosuresTx(tx, tenantId), d.acknowledged) : [];
     await event(tx, tenantId, s.packet_id, s.id, 'consented', { ip: input.ip, agent: input.agent, detail: { sha256: sha(ESIGN_CONSENT) } });
     await tx.execute(sql`update property.packet_signers set status = 'signed', consent_text = ${ESIGN_CONSENT}, consent_at = now(), signature_text = ${d.name}, signer_title = ${title},
@@ -487,6 +488,47 @@ async function certificateTx(tx: Tx, packetId: string): Promise<Buffer> {
   });
 }
 
+/** What the signers' typed names put on the forms: names, the day, initials. */
+function signatureValues(signers: { role: SignerRole; typed: string; day: string }[]) {
+  const out: Record<string, string> = {};
+  for (const s of signers) {
+    out[`sign.${s.role}.name`] = [out[`sign.${s.role}.name`], s.typed].filter(Boolean).join(', ');
+    out[`sign.${s.role}.date`] = `${s.day.slice(5, 7)}/${s.day.slice(8, 10)}/${s.day.slice(0, 4)}`;
+    out[`sign.${s.role}.initials`] = [out[`sign.${s.role}.initials`], initialsOf(s.typed)].filter(Boolean).join(' ');
+  }
+  return out;
+}
+
+/**
+ * Before a signature is taken (QA QM-TXR-09): the names typed so far fit the signature boxes drawn on the forms, so
+ * a long name is caught while that signer is here, not when the last one signs.
+ */
+async function signaturesFitTx(db: Db, tx: Tx, tenantId: string, packetId: string, signerId: string, typed: string) {
+  const docs = await rows<{ title: string; mapping: FormMapping; filled: Record<string, string>; t_file: string | null }>(tx, sql`
+    select d.title, d.mapping, d.filled, t.file_id as t_file from property.packet_documents d join property.form_templates t on t.id = d.template_id and t.tenant_id = d.tenant_id
+    where d.packet_id = ${packetId}`);
+  const boxed = docs.filter((d) => Object.entries(d.mapping).some(([f, k]) => parseBox(f) && k.startsWith('sign.')));
+  if (!boxed.length) return;
+  const signed = await rows<{ role: SignerRole; typed: string; day: string }>(tx, sql`
+    select role, case when id = ${signerId} then ${typed} else signature_text end as typed, coalesce(signed_at, now())::date::text as day
+    from property.packet_signers where packet_id = ${packetId} and (status = 'signed' or id = ${signerId}) order by sort`);
+  const signatures = signatureValues(signed);
+  for (const d of boxed) {
+    const f = d.t_file ? await getFile(db, tenantId, d.t_file) : null;
+    const bytes = f ? await readFileBytes(f) : null;
+    if (!bytes) continue;
+    const only = Object.fromEntries(Object.entries(d.mapping).filter(([fld, k]) => parseBox(fld) && k.startsWith('sign.')));
+    try {
+      await fillPdf(bytes, only, { ...d.filled, ...signatures }, { flatten: false, title: d.title });
+    } catch (e) {
+      if (e instanceof OrgError && /does not fit/.test(e.message)) {
+        throw new OrgError(`Your name is too long for the signature line on ${d.title}. Type it shorter (for example your first initial and last name), or ask the office to make the line wider and send it again.`, 'invalid');
+      }
+      throw e;
+    }
+  }
+}
+
 /** Everyone signed: make each signed copy, file it with the lease or owner, email the copies, and do what signing sets off. */
 async function completeTx(db: Db, tx: Tx, tenantId: string, packetId: string) {
   const [p] = await rows<{ number: string; title: string; subject_type: FormSubject['type']; subject_id: string; property_id: string | null; created_by: string }>(tx, sql`
@@ -495,12 +537,7 @@ async function completeTx(db: Db, tx: Tx, tenantId: string, packetId: string) {
     select role, name, email, party_id, signature_text as typed, signed_at::date::text as day from property.packet_signers where packet_id = ${packetId} order by sort`);
   await tx.execute(sql`update property.signing_packets set status = 'completed', completed_at = now() where id = ${packetId}`);
   await event(tx, tenantId, packetId, null, 'completed');
-  const signatures: Record<string, string> = {};
-  for (const s of signers) {
-    signatures[`sign.${s.role}.name`] = [signatures[`sign.${s.role}.name`], s.typed].filter(Boolean).join(', ');
-    signatures[`sign.${s.role}.date`] = `${s.day.slice(5, 7)}/${s.day.slice(8, 10)}/${s.day.slice(0, 4)}`;
-    signatures[`sign.${s.role}.initials`] = [signatures[`sign.${s.role}.initials`], initialsOf(s.typed)].filter(Boolean).join(' ');
-  }
+  const signatures = signatureValues(signers);
   const docs = await rows<{ id: string; title: string; template_id: string | null; family_id: string | null; file_id: string; filled: Record<string, string>; t_file: string | null; mapping: FormMapping; kind: FormKind | null; catalog_key: string | null }>(tx, sql`
     select d.id, d.title, d.template_id, d.family_id, d.file_id, d.filled, t.file_id as t_file, d.mapping, t.kind, t.catalog_key
     from property.packet_documents d left join property.form_templates t on t.id = d.template_id and t.tenant_id = d.tenant_id where d.packet_id = ${packetId} order by d.sort`);

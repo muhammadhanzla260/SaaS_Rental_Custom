@@ -147,6 +147,22 @@ try {
   const row = await sql`select reviewed_at is not null as reviewed, jsonb_array_length(fields) as n from property.form_templates where id = ${formId}`;
   check(row[0].reviewed && row[0].n === count, 'saving the boxes marks the form checked');
 
+  // On a phone a finger scrolls the form; it draws only once "Finger draws" is on (QA QM-TXR-05).
+  const tap = (fx, fy) => page.$eval('[data-page="0"]', (el, [x, y]) => {
+    const r = el.getBoundingClientRect();
+    const o = { bubbles: true, button: 0, pointerId: 7, pointerType: 'touch', clientX: r.left + x, clientY: r.top + y };
+    el.dispatchEvent(new PointerEvent('pointerdown', o));
+    el.dispatchEvent(new PointerEvent('pointerup', o));
+  }, [fx, fy]);
+  const touchAction = () => page.$eval('[data-page="0"]', (el) => getComputedStyle(el).touchAction);
+  check(/pan-y|manipulation/.test(await touchAction()), `a finger scrolls the page (touch-action: ${await touchAction()})`);
+  await tap(300, 420);
+  check(await page.$$eval('[data-testid=placed-box]', (b) => b.length) === count, 'a finger on the page draws nothing while "Finger draws" is off');
+  await page.click('[data-testid=tool-finger]');
+  check((await touchAction()) === 'none', 'with "Finger draws" on, the page takes the finger');
+  await tap(300, 420);
+  check(await page.$$eval('[data-testid=placed-box]', (b) => b.length) === count + 1, 'a finger draws a box with "Finger draws" on');
+
   // ---------------------------------------------------------------- print, from a lease and an owner
   const [lease] = await sql`select l.id, c.display_name as tenant from property.leases l join tenants w on w.id = l.tenant_id join customers c on c.id = l.tenant_party_id where w.slug = ${SLUG} and l.status = 'active' order by l.number limit 1`;
   await go(`/${SLUG}/leasing/leases/${lease.id}`);

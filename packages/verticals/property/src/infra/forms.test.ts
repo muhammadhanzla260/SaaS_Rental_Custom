@@ -1,7 +1,7 @@
 /** The form library and Rent Hatch's own e-signature: fill, send, confirm by email code, sign in order, signed copies, checks. */
 import { randomUUID } from 'node:crypto';
 import { sql } from 'drizzle-orm';
-import { decodePDFRawStream, PDFArray, PDFDocument, PDFRawStream, PDFTextField } from 'pdf-lib';
+import { decodePDFRawStream, degrees, PDFArray, PDFDocument, PDFRawStream, PDFTextField } from 'pdf-lib';
 import { afterAll, describe, expect, it } from 'vitest';
 import { customerSchema } from '@rental/kernel';
 import { createCustomer, getFile, readFileBytes } from '@rental/platform';
@@ -12,7 +12,7 @@ import { listDisclosures, moveInChecklist, publicListing, publicListings, saveDi
 import { setPropertySetting } from './config';
 import { listDocuments, uploadDocument } from './documents';
 import {
-  associationAccess, associationFormStatus, fillPdf, formTemplate, formValuesTx, markDocumentAsForm, printForm, readPdfFields, requiredForms, saveFloodAnswers, saveFormBoxes, saveFormTemplate, uploadFormTemplate,
+  associationAccess, associationFormStatus, fillPdf, formTemplate, formValuesTx, markDocumentAsForm, previewForm, printForm, readPdfFields, requiredForms, saveFloodAnswers, saveFormBoxes, saveFormTemplate, uploadFormTemplate,
 } from './forms';
 import { leadFile } from './onboarding';
 import { markOwnerLeadSigned, ownerAgreementView, sendOwnerAgreement, signOwnerAgreement } from './owner-agreements';
@@ -681,5 +681,73 @@ describe('forms at every step with owners and tenants', () => {
     const lead = await createOwnerLead(db, w.tenantId, staff, { name: 'Cora Commercial', email: `cora-${randomUUID().slice(0, 6)}@example.test`, phone: '210-555-0152', propertyAddress: '1 Market St', setup: { name: 'Market', use: 'commercial' } });
     expect((await requiredForms(db, w.tenantId, { type: 'owner_lead', id: lead })).map((f) => f.name)).toContain('Commercial Listing Agreement, Exclusive Right to Lease');
     expect((await requiredForms(db, w.tenantId, { type: 'owner_lead', id: lead })).map((f) => f.name)).not.toContain('Residential Listing Agreement, Exclusive Right to Lease');
+  });
+});
+
+/** The page's drawing instructions, as written. */
+async function pageRaw(bytes: Buffer, page = 0) {
+  const doc = await PDFDocument.load(bytes);
+  const contents = doc.getPages()[page]!.node.Contents();
+  const streams = contents instanceof PDFArray ? contents.asArray().map((r) => doc.context.lookup(r)) : [contents];
+  return streams.map((x) => (x instanceof PDFRawStream ? Buffer.from(decodePDFRawStream(x).decode()).toString('latin1') : '')).join('\n');
+}
+
+describe('what the QA review found (Texas REALTORS forms)', () => {
+  it('takes a new version\'s source, form and step from the old one, never from the request (QM-TXR-01, 08)', async () => {
+    const w = await workspace();
+    const id = await uploadFormTemplate(db, w.tenantId, staff, { kind: 'lease', source: 'association', catalogKey: 'txr_2001' }, pdf(await flatForm()));
+    await owner.client`update property.association_access set revoked_at = now() where tenant_id = ${w.tenantId}`;
+    // Switched off, a request that calls it "our own form" is still the Texas REALTORS form.
+    await expect(uploadFormTemplate(db, w.tenantId, staff, { replaces: id, name: 'Mine', kind: 'lease', source: 'broker', catalogKey: null }, pdf(await flatForm()))).rejects.toThrow(/members only/);
+    await owner.client`update property.association_access set revoked_at = null where tenant_id = ${w.tenantId}`;
+    const next = await uploadFormTemplate(db, w.tenantId, staff, { replaces: id, name: 'Mine', kind: 'other', source: 'broker', catalogKey: null }, pdf(await flatForm()));
+    expect(await formTemplate(db, w.tenantId, next)).toMatchObject({ name: 'Residential Lease', source: 'association', catalogKey: 'txr_2001', kind: 'lease', requiredFor: 'lease', signerRoles: ['tenant', 'agent'] });
+
+    // An own form keeps the step and signers it was given when a new version leaves them out.
+    const own = await uploadFormTemplate(db, w.tenantId, staff, { name: 'Pool rules', kind: 'addendum', source: 'broker', requiredFor: 'move_in', signerRoles: ['tenant'] }, pdf(await makeForm()));
+    const own2 = await uploadFormTemplate(db, w.tenantId, staff, { replaces: own, name: 'Pool rules', kind: 'addendum', source: 'broker' }, pdf(await makeForm()));
+    expect(await formTemplate(db, w.tenantId, own2)).toMatchObject({ requiredFor: 'move_in', signerRoles: ['tenant'] });
+    // Drawing boxes on a PDF with its own fields does not count as checking those fields.
+    await saveFormBoxes(db, w.tenantId, staff, own2, [box('b1', 0, 50, 100, 'tenant.name')]);
+    expect((await formTemplate(db, w.tenantId, own2)).reviewed).toBe(false);
+  });
+
+  it('makes a sample copy with small initials boxes, and keeps it members-only (QM-TXR-02, 06)', async () => {
+    const w = await workspace();
+    const id = await uploadFormTemplate(db, w.tenantId, staff, { kind: 'lease', source: 'association', catalogKey: 'txr_2001' }, pdf(await flatForm()));
+    await saveFormBoxes(db, w.tenantId, staff, id, [{ ...box('i1', 0, 500, 40, 'sign.tenant.initials'), w: 18 }, { ...box('a1', 0, 100, 600, 'property.full_address'), w: 30 }]);
+    const sample = await previewForm(db, w.tenantId, staff, id, null);
+    const text = await pageText(sample.bytes);
+    expect(text).toContain('AS');
+    expect(text).toContain('\x85'); // "…" in the PDF's own letters
+    await owner.client`update property.association_access set revoked_at = now() where tenant_id = ${w.tenantId}`;
+    await expect(previewForm(db, w.tenantId, staff, id, null)).rejects.toThrow(/switched off/);
+  });
+
+  it('writes upright on a turned page (QM-TXR-07)', async () => {
+    const w = await workspace();
+    const doc = await PDFDocument.load(await flatForm(1));
+    doc.getPages()[0]!.setRotation(degrees(90));
+    const id = await uploadFormTemplate(db, w.tenantId, staff, { kind: 'lease', source: 'association', catalogKey: 'txr_2001' }, pdf(Buffer.from(await doc.save())));
+    // As shown, the box is 200 wide and 14 high; on the turned page it is 14 by 200.
+    await saveFormBoxes(db, w.tenantId, staff, id, [{ ...box('t1', 0, 300, 100, 'tenant.name'), w: 14, h: 200 }]);
+    const printed = await printForm(db, w.tenantId, staff, id, { type: 'lease', id: w.leaseId });
+    expect(await pageText(printed.bytes)).toContain('Terry Tenant');
+    // Turned a quarter: the words run up the page, from inside the box's edge.
+    expect(await pageRaw(printed.bytes)).toMatch(/ 1 -1 [0-9.]+ 311\.2 101 Tm/);
+  });
+
+  it('catches a name too long for its signature line while that signer is signing (QM-TXR-09)', async () => {
+    const w = await workspace();
+    const id = await uploadFormTemplate(db, w.tenantId, staff, { kind: 'lease', source: 'association', catalogKey: 'txr_2001' }, pdf(await flatForm()));
+    await saveFormBoxes(db, w.tenantId, staff, id, [box('t1', 0, 100, 600, 'tenant.name'), { ...box('s1', 0, 100, 80, 'sign.tenant.name'), w: 60 }]);
+    await saveFormTemplate(db, w.tenantId, staff, id, { name: 'Residential Lease', requiredFor: 'lease', signerRoles: ['tenant'], mapping: {} });
+    await createPacket(db, w.tenantId, staff, { subjectType: 'lease', subjectId: w.leaseId, templateIds: [id], agentSigns: false });
+    const token = tokenOf((await w.messages('prop_sign_packet')).at(-1)!.fields.sign_link!);
+    await sendSigningCode(db, token, ip, agent);
+    await verifySigningCode(db, token, (await w.messages('prop_sign_code')).at(-1)!.fields['sign.code']!, ip, agent);
+    const sign = async (name: string) => signPacket(db, token, { name, consent: true, agree: true, ip, agent, acknowledged: await acksOf(token) });
+    await expect(sign('Terry Alexander Montgomery-Wellington Tenant the Third')).rejects.toThrow(/too long for the signature line/);
+    expect(await sign('Terry Tenant')).toEqual({ completed: true });
   });
 });

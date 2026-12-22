@@ -19,6 +19,7 @@ const label = (fills: string) => (fixedText(fills) !== null ? `“${fixedText(fi
 export function BoxEditor({ slug, formId, initial, canEdit }: { slug: string; formId: string; initial: Box[]; canEdit: boolean }) {
   const [boxes, setBoxes] = useState<Box[]>(initial);
   const [selected, setSelected] = useState<string | null>(null);
+  const [finger, setFinger] = useState(false);
   const [tool, setTool] = useState<'text' | 'check'>('text');
   const [pages, setPages] = useState<Viewport[]>([]);
   const [error, setError] = useState<string | null>(null);
@@ -89,9 +90,11 @@ export function BoxEditor({ slug, formId, initial, canEdit }: { slug: string; fo
   };
   const onDown = (e: React.PointerEvent, page: number, box?: Box, kind: 'move' | 'size' = 'move') => {
     if (!canEdit || e.button !== 0) return;
+    // On a phone a finger scrolls the form (QA QM-TXR-05); it draws only with "Draw with a finger" on. Boxes always move.
+    if (!box && e.pointerType === 'touch' && !finger) return;
     e.preventDefault();
     e.stopPropagation();
-    (e.target as HTMLElement).setPointerCapture(e.pointerId);
+    try { (e.target as HTMLElement).setPointerCapture(e.pointerId); } catch { /* a pointer already gone: the drag still works inside the page */ }
     const p = point(e, page);
     drag.current = box ? { kind, page, sx: p.x, sy: p.y, box } : { kind: 'draw', page, sx: p.x, sy: p.y };
     if (box) setSelected(box.id);
@@ -148,6 +151,8 @@ export function BoxEditor({ slug, formId, initial, canEdit }: { slug: string; fo
             <span className="font-semibold">Draw:</span>
             <button type="button" onClick={() => setTool('text')} className={`rounded-md border px-3 py-1 ${tool === 'text' ? 'border-accent bg-accent text-white' : 'border-subtle'}`} data-testid="tool-text">Text box</button>
             <button type="button" onClick={() => setTool('check')} className={`rounded-md border px-3 py-1 ${tool === 'check' ? 'border-accent bg-accent text-white' : 'border-subtle'}`} data-testid="tool-check">Tick box</button>
+            <button type="button" onClick={() => setFinger((v) => !v)} aria-pressed={finger} className={`rounded-md border px-3 py-1 ${finger ? 'border-accent bg-accent/15' : 'border-subtle'}`} data-testid="tool-finger"
+              title="On a phone or tablet: when on, a finger on the page draws a box; when off, it scrolls.">{finger ? 'Finger draws: on' : 'Finger draws: off'}</button>
             <span className="ml-auto flex items-center gap-2">
               {message && <span role="status" className={message.ok ? 'text-success' : 'text-danger'}>{message.text}</span>}
               <span className="text-fg-3">{boxes.length} boxes{unmatched ? `, ${unmatched} not matched` : ''}</span>
@@ -197,7 +202,7 @@ export function BoxEditor({ slug, formId, initial, canEdit }: { slug: string; fo
         {pages.map((vp, i) => (
           <div key={i} className="flex flex-col gap-1">
             <span className="text-xs text-fg-3">Page {i + 1} of {pages.length}{counts[i] ? ` · ${counts[i]} boxes` : ''}</span>
-            <div data-page={i} className={`relative bg-white shadow ${canEdit ? 'cursor-crosshair' : ''}`} style={{ width: vp.width, height: vp.height, touchAction: 'none' }}
+            <div data-page={i} className={`relative bg-white shadow ${canEdit ? 'cursor-crosshair' : ''}`} style={{ width: vp.width, height: vp.height, touchAction: canEdit && finger ? 'none' : 'pan-x pan-y pinch-zoom' }}
               onPointerDown={(e) => onDown(e, i)} onPointerMove={(e) => onMove(e, i)} onPointerUp={(e) => onUp(e, i)}>
               <canvas ref={(el) => { canvases.current[i] = el; }} style={{ width: vp.width, height: vp.height }} className="pointer-events-none absolute inset-0" />
               {boxes.filter((b) => b.page === i).map((b) => {
@@ -206,7 +211,7 @@ export function BoxEditor({ slug, formId, initial, canEdit }: { slug: string; fo
                 return (
                   <div key={b.id} data-testid="placed-box" title={label(b.fills) || 'Not matched'}
                     className={`absolute overflow-hidden border text-[10px] leading-none ${b.id === selected ? 'border-accent bg-accent/25' : b.fills ? 'border-accent/70 bg-accent/10' : 'border-warning bg-warning/20'} ${canEdit ? 'cursor-move' : ''}`}
-                    style={{ left: s.l, top: s.t, width: s.w, height: s.h }}
+                    style={{ left: s.l, top: s.t, width: s.w, height: s.h, touchAction: canEdit ? 'none' : undefined }}
                     onPointerDown={(e) => onDown(e, i, b)} onPointerMove={(e) => onMove(e, i)} onPointerUp={(e) => onUp(e, i)}>
                     <span className="pointer-events-none block truncate px-0.5 pt-px text-fg-1">{b.type === 'check' ? (b.fills ? '✓' : '?') : label(b.fills) || 'Not matched'}</span>
                     {canEdit && b.id === selected && <span className="absolute bottom-0 right-0 h-2 w-2 cursor-se-resize bg-accent" onPointerDown={(e) => onDown(e, i, b, 'size')} />}

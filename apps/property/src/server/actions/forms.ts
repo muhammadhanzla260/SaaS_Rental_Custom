@@ -44,7 +44,7 @@ export async function uploadFormAction(slug: string, _: unknown, f: FormData) {
     await uploadFormTemplate(db, ctx.tenant.id, ctx.actor, {
       replaces: text(f, 'replaces') || null, name: text(f, 'name'), catalogKey,
       kind: z.enum(FORM_KINDS).parse(text(f, 'kind') || 'other'), source: z.enum(FORM_SOURCES).parse(text(f, 'source') || (catalogKey ? 'trec' : 'broker')),
-      formCode: text(f, 'formCode') || null, effectiveOn: text(f, 'effectiveOn') || null, requiredFor: stage(f), signerRoles: roles(f),
+      formCode: text(f, 'formCode') || null, effectiveOn: text(f, 'effectiveOn') || null, requiredFor: f.has('requiredFor') ? stage(f) : undefined, signerRoles: roles(f),
     }, file);
     return text(f, 'replaces') ? 'New version added. Check the fields below.' : 'Form added. Check what each field fills with.';
   });
