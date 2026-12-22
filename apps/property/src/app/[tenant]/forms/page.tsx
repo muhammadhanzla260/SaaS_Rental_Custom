@@ -1,6 +1,6 @@
 import Link from 'next/link';
 import { FORM_KIND_LABELS, FORM_SOURCE_LABELS, FORM_STAGE_LABELS, P, SIGNER_ROLE_LABELS, TREC_LINK_LABELS } from '@rental/property';
-import { listFormTemplates, regulatorFormStatus, workspaceSettings } from '@rental/property/server';
+import { associationAccess, associationFormStatus, listFormTemplates, regulatorFormStatus, workspaceSettings } from '@rental/property/server';
 import { Card, CardHeader, EmptyState, Notice, PageTitle, Pill } from '@rental/ui';
 import { brokerNoticesAction, uploadFormAction } from '@/server/actions/forms';
 import { db } from '@/server/db';
@@ -15,7 +15,9 @@ export const metadata = { title: 'Forms' };
 export default async function FormsPage({ params }: { params: Promise<{ tenant: string }> }) {
   const { tenant: slug } = await params;
   const ctx = await pageContext(slug, 'property.view');
-  const [forms, trec, settings] = await Promise.all([listFormTemplates(db, ctx.tenant.id), regulatorFormStatus(db, ctx.tenant.id), workspaceSettings(db, ctx.tenant.id)]);
+  const [forms, trec, settings, access, txr] = await Promise.all([
+    listFormTemplates(db, ctx.tenant.id), regulatorFormStatus(db, ctx.tenant.id), workspaceSettings(db, ctx.tenant.id), associationAccess(db, ctx.tenant.id), associationFormStatus(db, ctx.tenant.id),
+  ]);
   const admin = ctx.can('settings.manage');
   const s = settings as Record<string, unknown>;
   const noticesOn = !!s[P.trecNotices.key];
@@ -26,10 +28,42 @@ export default async function FormsPage({ params }: { params: Promise<{ tenant: 
         <PageTitle title="Forms" sub="Your forms, uploaded once: TREC notices, your Texas REALTORS forms from zipForm, your attorney's forms. Each copy fills itself from the lease or the owner and is signed online." />
         {admin && (
           <Panel label="Add a form" title="Add a form" sub="Upload the blank PDF. We read its fill-in fields and match each one to your data; you check the matches next." action={uploadFormAction.bind(null, slug)} submit="Add the form" testId="add-form">
-            <FormUploadFields />
+            <FormUploadFields association={!!access} />
           </Panel>
         )}
       </div>
+
+      {access ? (
+        <Card className="flex flex-col gap-4 p-5" data-testid="txr-forms">
+          <CardHeader title="Texas REALTORS forms" sub={`For members only: switched on for your brokerage${access.board ? ` (${access.board})` : ''} on ${access.grantedAt}. Upload each blank form once from zipForm, draw its boxes, and it is ready: send it to sign from a lease or an owner, or print it to sign on paper.`} />
+          {(['Residential', 'Commercial'] as const).map((group) => (
+            <div key={group} className="flex flex-col gap-2">
+              <span className="text-sm font-semibold">{group}</span>
+              <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-4">
+                {txr.filter((f) => f.group === group).map((f) => (
+                  <div key={f.key} className="flex flex-col gap-2 rounded-lg border border-subtle p-4 text-sm" data-testid={`txr-${f.key}`}>
+                    <div className="flex items-start justify-between gap-2">
+                      <span className="font-semibold">{f.name}</span>
+                      <Pill tone={f.ready ? 'success' : f.templateId ? 'warning' : 'neutral'}>{f.ready ? 'Ready' : f.templateId ? 'Draw the boxes' : 'Not added'}</Pill>
+                    </div>
+                    <span className="text-xs text-fg-3">{f.code}</span>
+                    <span className="text-fg-2">{f.use}</span>
+                    {f.templateId && <Link href={`/${slug}/forms/${f.templateId}`} className="font-semibold text-accent-text hover:underline">Open</Link>}
+                    {admin && !f.templateId && (
+                      <Panel label="Upload it" title={`Add the ${f.name}`} sub={`In zipForm, open a blank ${f.code} and save it as a PDF, then upload it here. You draw where each detail goes next.`}
+                        action={uploadFormAction.bind(null, slug)} submit="Add" hidden={{ catalogKey: f.key }} variant="secondary" plus={false} testId={`upload-${f.key}`}>
+                        <FormUploadFields catalog versionDate />
+                      </Panel>
+                    )}
+                  </div>
+                ))}
+              </div>
+            </div>
+          ))}
+        </Card>
+      ) : (
+        <Notice kind="info">Texas REALTORS forms (lease, listing agreement, application, condition form) are for association members only. Ask Rent Hatch support to switch them on for your brokerage: we check your membership first.</Notice>
+      )}
 
       <Card className="flex flex-col gap-4 p-5" data-testid="trec-forms">
         <CardHeader title="Texas Real Estate Commission (TREC) forms" sub="TREC does not publish management agreements or leases: add those from zipForm or your attorney below. These three TREC forms apply to property management." />
@@ -77,7 +111,7 @@ export default async function FormsPage({ params }: { params: Promise<{ tenant: 
       <Card className="p-0" data-testid="form-library">
         <div className="p-5 pb-0"><CardHeader title={`Your forms (${forms.length})`} sub="A form that is required for a step must be signed (here, or uploaded as signed elsewhere) before that step is done." /></div>
         {forms.length === 0 ? <EmptyState title="No forms yet" sub="Add your management agreement and lease from zipForm, and the TREC forms above." /> : (
-          <Table head={['Form', 'What it is', 'Required for', 'Signed by', 'Fields matched', 'Version']}>
+          <Table head={['Form', 'What it is', 'Required for', 'Signed by', 'Fields and boxes matched', 'Version']}>
             {forms.map((f) => {
               const fillable = f.fields.filter((x) => x.type !== 'signature').length;
               return (
@@ -86,7 +120,7 @@ export default async function FormsPage({ params }: { params: Promise<{ tenant: 
                   <td>{FORM_KIND_LABELS[f.kind]}</td>
                   <td>{f.requiredFor ? FORM_STAGE_LABELS[f.requiredFor] : '-'}</td>
                   <td>{f.signerRoles.length ? f.signerRoles.map((r) => SIGNER_ROLE_LABELS[r].split(' (')[0]).join(', ') : 'Nobody (given)'}</td>
-                  <td>{fillable ? `${Object.keys(f.mapping).length} of ${fillable}` : 'No fill-in fields'}</td>
+                  <td>{fillable ? `${Object.keys(f.mapping).length} of ${fillable}` : 'No boxes yet'}</td>
                   <td className="whitespace-nowrap">{f.formCode ?? ''}{f.effectiveOn ? ` · ${f.effectiveOn}` : ''}{f.versions > 1 ? ` · v${f.versions}` : ''}{f.outdated && <> <Pill tone="warning">New version out</Pill></>}</td>
                 </tr>
               );

@@ -15,7 +15,8 @@ import { z } from 'zod';
 import { type Actor, audit, getFile, OrgError, readFileBytes, storeFile, type UploadedFile } from '@rental/platform';
 import type { Db, Tx } from '../db';
 import {
-  FORM_DATA_KEYS, FORM_KINDS, FORM_SOURCES, FORM_STAGES, type FloodAnswers, type FormKind, type FormStage, formDataKey, guessMapping, REGULATOR_FORMS, regulatorForm, SIGNER_ROLES, type SignerRole,
+  ASSOCIATION_FORMS, type Association, associationForm, boxName, FORM_DATA_KEYS, FORM_KINDS, FORM_SOURCES, FORM_STAGES, type FloodAnswers, type FormKind, type FormStage, fixedText, formDataKey, guessMapping,
+  parseBox, REGULATOR_FORMS, regulatorForm, SIGNER_ROLES, type SignerRole,
 } from '../domain/forms';
 import { P } from '../domain/settings';
 import { settingTx } from './config';
@@ -98,8 +99,33 @@ export async function fillPdf(bytes: Buffer, mapping: FormMapping, values: Recor
   const form = doc.getForm();
   const font = await doc.embedFont(StandardFonts.Helvetica);
   const of = opts.title ? ` of ${opts.title}` : '';
+  const valueOf = (key: string) => (key === 'fixed.check' ? 'true' : fixedText(key) ?? values[key])?.normalize('NFC');
+  const pages = doc.getPages();
   for (const [field, key] of Object.entries(mapping)) {
-    const value = values[key]?.normalize('NFC');
+    const value = valueOf(key);
+    const box = parseBox(field);
+    if (box) {
+      // A box drawn on a flat PDF: the value is written on the page (QA: never cut short, never off the page).
+      const page = pages[box.page];
+      if (!page) throw new OrgError(`A box${of} is on page ${box.page + 1}, but the form has ${pages.length} pages. Open the form and place it again.`, 'invalid');
+      if (!value) continue;
+      const label = formDataKey(key)?.label ?? key;
+      if (formDataKey(key)?.type === 'check') {
+        if (value !== 'true') continue;
+        const size = Math.min(box.w, box.h) * 0.9;
+        page.drawText('X', { x: box.x + (box.w - font.widthOfTextAtSize('X', size)) / 2, y: box.y + (box.h - size * 0.72) / 2, size, font });
+        continue;
+      }
+      const ch = unprintableIn(font, value);
+      if (ch) throw new OrgError(`“${value}” (${label}) has “${ch}”, a letter Rent Hatch cannot print on PDF forms yet. Write it with plain letters where it is recorded (for example L for Ł), or have the form${of} signed elsewhere and upload the signed copy.`, 'invalid');
+      const text = value.replace(/\s+/g, ' ');
+      let size = Math.min(11, box.h * 0.8);
+      while (size > 6 && font.widthOfTextAtSize(text, size) > box.w - 2) size -= 0.5;
+      if (font.widthOfTextAtSize(text, size) > box.w - 2) throw new OrgError(`“${value}” (${label}) does not fit in its box on page ${box.page + 1}${of}. Make the box wider on the form's page.`, 'invalid');
+      // On the line: a box is drawn over a form's blank line, so the words sit at its bottom.
+      page.drawText(text, { x: box.x + 1, y: box.y + Math.min(3, box.h * 0.2), size, font });
+      continue;
+    }
     const [name, option] = field.split('#') as [string, string | undefined];
     const f = form.getFieldMaybe(name);
     if (!f) continue;
@@ -158,6 +184,11 @@ export async function formValuesTx(tx: Tx, tenantId: string, actor: Actor, subje
     'broker.name': t?.name ?? '', 'broker.phone': t?.phone ?? '', 'broker.email': t?.email ?? '', 'broker.license': await settingTx(tx, P.brokerLicense),
     'agent.name': agent?.name ?? '', today: usDate(await today(tx)),
   };
+  // The money terms of a lease, as set for the home (or the whole business).
+  const terms = async (pid?: string) => Object.assign(v, {
+    'lease.rent_due_day': String(await settingTx(tx, P.rentDueDay, pid)), 'lease.late_fee': usdText(await settingTx(tx, P.lateFeeMinor, pid)),
+    'lease.late_fee_grace_days': String(await settingTx(tx, P.lateFeeGraceDays, pid)), 'lease.returned_fee': usdText(await settingTx(tx, P.returnedFeeMinor, pid)),
+  });
   let propertyId: string | null = null;
   const home = async (id: string) => {
     const [p] = await rows<{ line1: string; city: string; region: string; year_built: number | null; flood: FloodAnswers | null; owner: string | null; owner_email: string | null; owner_phone: string | null }>(tx, sql`
@@ -169,6 +200,7 @@ export async function formValuesTx(tx: Tx, tenantId: string, actor: Actor, subje
       where p.id = ${id}`);
     if (!p) return;
     propertyId = id;
+    await terms(id);
     Object.assign(v, {
       'property.address': p.line1, 'property.city': p.city, 'property.state': p.region, 'property.full_address': `${p.line1}, ${p.city}, ${p.region}`,
       'property.year_built': p.year_built ? String(p.year_built) : '',
@@ -188,7 +220,9 @@ export async function formValuesTx(tx: Tx, tenantId: string, actor: Actor, subje
       from property.leases l join property.units u on u.id = l.unit_id and u.tenant_id = l.tenant_id
       join public.customers c on c.id = l.tenant_party_id and c.tenant_id = l.tenant_id where l.id = ${subject.id}`);
     if (!l) throw new OrgError('Lease not found.', 'not_found');
+    const months = l.ends ? Math.round((Date.parse(l.ends) - Date.parse(l.starts)) / (1000 * 60 * 60 * 24 * 30.4375)) : null;
     Object.assign(v, {
+      'lease.term_months': months && months > 0 ? String(months) : '',
       'lease.number': l.number, 'lease.start': usDate(l.starts), 'lease.end': l.ends ? usDate(l.ends) : 'Month to month', 'lease.rent': usdText(Number(l.rent)),
       'lease.deposit': l.deposit ? usdText(Number(l.deposit)) : '', 'tenant.name': l.tenant, 'tenant.email': l.email ?? '', 'tenant.phone': l.phone ?? '', 'property.unit': l.unit,
     });
@@ -207,7 +241,7 @@ export async function formValuesTx(tx: Tx, tenantId: string, actor: Actor, subje
       'property.address': o.address ?? '', 'property.city': s.city ?? '', 'property.state': s.region ?? '',
       'property.full_address': [o.address, s.city, s.region].filter(Boolean).join(', '),
     });
-    if (s.propertyId) await home(s.propertyId);
+    if (s.propertyId) await home(s.propertyId); else await terms();
   }
   return { values: v, propertyId };
 }
@@ -255,7 +289,7 @@ const uploadSchema = z.object({
   name: z.string().trim().max(200).default(''),
   kind: z.enum(FORM_KINDS),
   source: z.enum(FORM_SOURCES),
-  catalogKey: z.enum(REGULATOR_FORMS.map((f) => f.key) as [string, ...string[]]).nullish(),
+  catalogKey: z.enum([...REGULATOR_FORMS, ...ASSOCIATION_FORMS].map((f) => f.key) as [string, ...string[]]).nullish(),
   formCode: z.string().trim().max(40).nullish().transform((v) => v || null),
   effectiveOn: z.iso.date().nullish(),
   requiredFor: z.enum(FORM_STAGES).nullish(),
@@ -271,28 +305,43 @@ export function uploadFormTemplate(db: Db, tenantId: string, actor: Actor, input
     const maxMb = await settingTx(tx, P.documentMaxMb);
     if (file.bytes.length > maxMb * 1024 * 1024) throw new OrgError(`The file is larger than ${maxMb} MB.`, 'invalid');
     const reg = regulatorForm(d.catalogKey);
-    if (!reg && d.name.length < 2) throw new OrgError('Name the form.', 'invalid');
+    const assoc = associationForm(d.catalogKey);
+    // Only members may use association forms (each says so): a workspace Rent Hatch switched on.
+    if ((assoc || d.source === 'association') && !(await associationAccessTx(tx))) {
+      throw new OrgError('Texas REALTORS forms are for members only. Ask Rent Hatch support to switch them on: we check your membership first.', 'forbidden');
+    }
+    if (assoc && !d.replaces) {
+      const [have] = await rows(tx, sql`select 1 from property.form_templates where catalog_key = ${assoc.key} and active`);
+      if (have) throw new OrgError(`You already have the ${assoc.name}. Open it and upload the new version there.`, 'conflict');
+    }
+    if (!reg && !assoc && d.name.length < 2) throw new OrgError('Name the form.', 'invalid');
     if (reg) {
       // The file itself says which version it is only in print, so the broker reads it off the PDF (QA QM-F-07).
       const code = (x: string | null | undefined) => (x ?? '').toUpperCase().replace(/[^A-Z0-9]/g, '').replace(/^TREC/, '').replace(/^(NO|FORM)/, '');
       if (!d.formCode) throw new OrgError(`Type the form number printed at the bottom of the PDF (TREC's current one is ${reg.code}).`, 'invalid');
       if (code(d.formCode) !== code(reg.code)) throw new OrgError(`This PDF is ${d.formCode}, but TREC's current form is ${reg.code}. Download the current one from TREC and upload that.`, 'invalid');
     }
-    const fields = await readPdfFields(file.bytes);
+    let fields = await readPdfFields(file.bytes);
     let familyId: string | null = null;
     let oldMapping: FormMapping = {};
     let oldId: string | null = null;
     let oldFields = new Set<string>();
     let oldReviewed = false;
     if (d.replaces) {
-      const [old] = await rows<{ id: string; family_id: string; mapping: FormMapping; catalog_key: string | null; fields: PdfField[]; reviewed: boolean }>(tx, sql`
-        select id, family_id, mapping, catalog_key, fields, reviewed_at is not null as reviewed from property.form_templates where id = ${d.replaces} and active for update`);
+      const [old] = await rows<{ id: string; family_id: string; mapping: FormMapping; catalog_key: string | null; fields: PdfField[]; reviewed: boolean; file_id: string }>(tx, sql`
+        select id, family_id, mapping, catalog_key, fields, reviewed_at is not null as reviewed, file_id from property.form_templates where id = ${d.replaces} and active for update`);
       if (!old) throw new OrgError('That form was already replaced. Open its newest version.', 'conflict');
       familyId = old.family_id;
       oldMapping = old.mapping;
       oldId = old.id;
       oldFields = new Set(old.fields.map((f) => f.name));
       oldReviewed = old.reviewed;
+      // Boxes drawn on the old version stay where they were; the new version is checked again if its pages moved.
+      const boxes = old.fields.filter((f) => parseBox(f.name));
+      if (boxes.length) {
+        fields = [...fields, ...boxes];
+        if (!(await samePages(file.bytes, await templateBytes(db, tenantId, old.file_id)))) oldReviewed = false;
+      }
     } else if (reg) {
       const [have] = await rows(tx, sql`select 1 from property.form_templates where catalog_key = ${reg.key} and active`);
       if (have) throw new OrgError(`You already have the ${reg.name}. Open it and upload the new version there.`, 'conflict');
@@ -314,13 +363,13 @@ export function uploadFormTemplate(db: Db, tenantId: string, actor: Actor, input
     if (oldId) await tx.execute(sql`update property.form_templates set active = false, updated_at = now() where id = ${oldId}`);
     const [row] = await rows<{ id: string }>(tx, sql`insert into property.form_templates (tenant_id, family_id, name, kind, source, catalog_key, form_code, effective_on, required_for, signer_roles,
         file_id, file_sha256, fields, mapping, reviewed_at, created_by)
-      values (${tenantId}, coalesce(${familyId}::uuid, gen_random_uuid()), ${reg?.name ?? d.name}, ${reg ? reg.kind : d.kind}, ${reg ? 'trec' : d.source}, ${reg?.key ?? null},
-        ${reg ? reg.code : d.formCode}, ${reg ? reg.effectiveOn : d.effectiveOn ?? null}, ${d.requiredFor ?? (reg?.stage ?? null)},
-        ${sql.raw(`ARRAY[${(d.signerRoles.length || !reg ? d.signerRoles : reg.signers).map((r) => `'${r}'`).join(',')}]::text[]`)},
+      values (${tenantId}, coalesce(${familyId}::uuid, gen_random_uuid()), ${reg?.name ?? assoc?.name ?? d.name}, ${reg?.kind ?? assoc?.kind ?? d.kind}, ${reg ? 'trec' : assoc ? 'association' : d.source}, ${reg?.key ?? assoc?.key ?? null},
+        ${reg ? reg.code : d.formCode ?? assoc?.code ?? null}, ${reg ? reg.effectiveOn : d.effectiveOn ?? null}, ${d.requiredFor ?? (reg?.stage ?? (d.replaces ? null : assoc?.stage ?? null))},
+        ${sql.raw(`ARRAY[${(d.signerRoles.length || (!reg && !assoc) ? d.signerRoles : (reg ?? assoc)!.signers).map((r) => `'${r}'`).join(',')}]::text[]`)},
         ${fileId}, ${sha(file.bytes)}, ${JSON.stringify(fields)}::jsonb, ${JSON.stringify(mapping)}::jsonb, ${reviewed ? sql`now()` : sql`null`}, ${by})
       returning id`);
     if (oldId) await tx.execute(sql`update property.form_templates set replaced_by = ${row!.id} where id = ${oldId}`);
-    await audit(tx, tenantId, actor, { type: 'form_template', id: row!.id }, oldId ? 'form.new_version' : 'form.added', { name: reg?.name ?? d.name, fields: fields.length });
+    await audit(tx, tenantId, actor, { type: 'form_template', id: row!.id }, oldId ? 'form.new_version' : 'form.added', { name: reg?.name ?? assoc?.name ?? d.name, fields: fields.length });
     return row!.id;
   });
 }
@@ -337,11 +386,14 @@ export function saveFormTemplate(db: Db, tenantId: string, actor: Actor, id: str
   return run(db, tenantId, async (tx) => {
     member(actor);
     const d = settingsSchema.parse(input);
-    const [t] = await rows<{ fields: PdfField[]; catalog_key: string | null }>(tx, sql`select fields, catalog_key from property.form_templates where id = ${z.uuid().parse(id)} and active for update`);
+    const [t] = await rows<{ fields: PdfField[]; catalog_key: string | null; mapping: FormMapping }>(tx, sql`select fields, catalog_key, mapping from property.form_templates where id = ${z.uuid().parse(id)} and active for update`);
     if (!t) throw new OrgError('Only the newest version of a form can be changed.', 'invalid');
     if (!t.catalog_key && d.name.length < 2) throw new OrgError('Name the form.', 'invalid');
-    const mapping = cleanMapping(t.fields, d.mapping);
-    await tx.execute(sql`update property.form_templates set name = ${regulatorForm(t.catalog_key)?.name ?? d.name}, required_for = ${d.requiredFor},
+    // The drawn boxes are matched on the page itself (saveFormBoxes); this form saves the PDF's own fields.
+    const boxes = Object.fromEntries(Object.entries(t.mapping).filter(([f]) => parseBox(f)));
+    const mapping = { ...cleanMapping(t.fields.filter((f) => !parseBox(f.name)), d.mapping), ...boxes };
+    const fixedName = regulatorForm(t.catalog_key)?.name ?? associationForm(t.catalog_key)?.name;
+    await tx.execute(sql`update property.form_templates set name = ${fixedName ?? d.name}, required_for = ${d.requiredFor},
       signer_roles = ${sql.raw(`ARRAY[${d.signerRoles.map((r) => `'${r}'`).join(',')}]::text[]`)}, mapping = ${JSON.stringify(mapping)}::jsonb, reviewed_at = now(), updated_at = now() where id = ${id}`);
     await audit(tx, tenantId, actor, { type: 'form_template', id }, 'form.saved', { requiredFor: d.requiredFor, signers: d.signerRoles, fields: Object.keys(mapping).length });
   });
@@ -355,6 +407,96 @@ export function retireFormTemplate(db: Db, tenantId: string, actor: Actor, id: s
     if (!r.length) throw new OrgError('Form not found.', 'not_found');
     await audit(tx, tenantId, actor, { type: 'form_template', id }, 'form.retired');
   });
+}
+
+/** Pages of the same count and size: boxes drawn on one version land in the same place on the other. */
+async function samePages(a: Buffer, b: Buffer) {
+  const size = async (x: Buffer) => (await PDFDocument.load(x, { updateMetadata: false, ignoreEncryption: true })).getPages().map((p) => `${Math.round(p.getWidth())}x${Math.round(p.getHeight())}`).join(',');
+  try { return (await size(a)) === (await size(b)); } catch { return false; }
+}
+
+const boxSchema = z.object({
+  id: z.string().regex(/^[a-z0-9]{1,12}$/), page: z.number().int().min(0).max(999),
+  x: z.number().min(-10).max(2000), y: z.number().min(-10).max(2000), w: z.number().min(4).max(2000), h: z.number().min(4).max(2000),
+  type: z.enum(['text', 'check']), fills: z.string().max(220).default(''),
+});
+
+/**
+ * Save the boxes drawn on a form and what each fills with. They replace the drawn boxes before them; the PDF's
+ * own fields are kept. Saving them is the person checking the form, so it can be sent once saved.
+ */
+export function saveFormBoxes(db: Db, tenantId: string, actor: Actor, id: string, input: z.input<typeof boxSchema>[]) {
+  return run(db, tenantId, async (tx) => {
+    member(actor);
+    const boxes = z.array(boxSchema).max(600).parse(input);
+    const [t] = await rows<{ fields: PdfField[]; mapping: FormMapping; file_id: string; name: string }>(tx, sql`select fields, mapping, file_id, name from property.form_templates where id = ${z.uuid().parse(id)} and active for update`);
+    if (!t) throw new OrgError('Only the newest version of a form can be changed.', 'invalid');
+    const pages = (await PDFDocument.load(await templateBytes(db, tenantId, t.file_id), { updateMetadata: false, ignoreEncryption: true })).getPages();
+    const seen = new Set<string>();
+    const placed: PdfField[] = [];
+    const mapping: FormMapping = Object.fromEntries(Object.entries(t.mapping).filter(([f]) => !parseBox(f)));
+    for (const b of boxes) {
+      if (seen.has(b.id)) throw new OrgError('Two boxes have the same id. Reload the page and try again.', 'invalid');
+      seen.add(b.id);
+      const page = pages[b.page];
+      if (!page) throw new OrgError(`A box is on page ${b.page + 1}, but ${t.name} has ${pages.length} pages.`, 'invalid');
+      const name = boxName(b);
+      const k = b.fills ? formDataKey(b.fills) : null;
+      if (b.fills && !k) throw new OrgError(`A box on page ${b.page + 1} fills with something Rent Hatch does not know. Choose again.`, 'invalid');
+      if (k && (k.type === 'check') !== (b.type === 'check')) throw new OrgError(`A ${b.type === 'check' ? 'tick box' : 'text box'} on page ${b.page + 1} cannot fill with “${k.label}”.`, 'invalid');
+      placed.push({ name, type: b.type });
+      if (k) mapping[name] = k.key;
+    }
+    const fields = [...t.fields.filter((f) => !parseBox(f.name)), ...placed];
+    await tx.execute(sql`update property.form_templates set fields = ${JSON.stringify(fields)}::jsonb, mapping = ${JSON.stringify(mapping)}::jsonb, reviewed_at = now(), updated_at = now() where id = ${id}`);
+    await audit(tx, tenantId, actor, { type: 'form_template', id }, 'form.boxes_saved', { boxes: placed.length, filled: Object.keys(mapping).filter((f) => parseBox(f)).length });
+  });
+}
+
+/** The blank form, for drawing boxes on it. */
+export async function formBlank(db: Db, tenantId: string, id: string) {
+  const t = await formTemplate(db, tenantId, id);
+  return { filename: `${t.name}.pdf`, mime: 'application/pdf', bytes: await templateBytes(db, tenantId, t.fileId) };
+}
+
+/** Whether the workspace may use the association's forms (Rent Hatch checked the broker is a member). */
+export async function associationAccessTx(tx: Tx, association: Association = 'texas_realtors') {
+  const [a] = await rows<{ member_id: string; board: string | null; granted_at: string }>(tx, sql`
+    select member_id, board, granted_at::date::text as granted_at from property.association_access where association = ${association} and revoked_at is null`);
+  return a ? { memberId: a.member_id, board: a.board, grantedAt: a.granted_at } : null;
+}
+export function associationAccess(db: Db, tenantId: string, association: Association = 'texas_realtors') {
+  return run(db, tenantId, (tx) => associationAccessTx(tx, association));
+}
+
+/** The association forms list with the workspace's copy of each, if it has one. */
+export function associationFormStatus(db: Db, tenantId: string) {
+  return run(db, tenantId, async (tx) => {
+    const have = await rows<{ id: string; catalog_key: string; reviewed: boolean }>(tx, sql`select id, catalog_key, reviewed_at is not null as reviewed from property.form_templates where active and source = 'association' and catalog_key is not null`);
+    return ASSOCIATION_FORMS.map((f) => {
+      const t = have.find((h) => h.catalog_key === f.key);
+      return { ...f, templateId: t?.id ?? null, ready: !!t?.reviewed };
+    });
+  });
+}
+
+/**
+ * A copy to print and sign on paper, filled from a lease or an owner and locked. It is recorded, not kept: the
+ * signed paper is uploaded afterwards ("Signed elsewhere") and counts for the form.
+ */
+export async function printForm(db: Db, tenantId: string, actor: Actor, id: string, subject: FormSubject) {
+  member(actor);
+  const t = await formTemplate(db, tenantId, id);
+  if (!t.active) throw new OrgError('This is an old version of the form. Use the newest one.', 'invalid');
+  if (!t.reviewed) throw new OrgError(`Check what each field of ${t.name} fills with first (under Forms), then print it.`, 'invalid');
+  const bytes = await templateBytes(db, tenantId, t.fileId);
+  const { values, who } = await run(db, tenantId, async (tx) => {
+    if (t.source === 'association' && !(await associationAccessTx(tx))) throw new OrgError(`${t.name} is a Texas REALTORS form, for members only, and they are switched off for your brokerage. Ask Rent Hatch support.`, 'forbidden');
+    const { values } = await formValuesTx(tx, tenantId, actor, subject);
+    await audit(tx, tenantId, actor, { type: 'form_template', id }, 'form.printed', { subjectType: subject.type, subjectId: subject.id });
+    return { values, who: subject.type === 'lease' ? values['lease.number'] : values['owner.name'] };
+  });
+  return { filename: `${t.name}${who ? ` - ${who}` : ''}.pdf`, mime: 'application/pdf', bytes: await fillPdf(bytes, t.mapping, values, { flatten: true, title: t.name }) };
 }
 
 export async function templateBytes(db: Db, tenantId: string, fileId: string) {

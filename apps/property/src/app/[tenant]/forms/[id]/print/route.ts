@@ -1,0 +1,25 @@
+import { OrgError } from '@rental/platform';
+import { printForm, type FormSubject } from '@rental/property/server';
+import { db } from '@/server/db';
+import { privateFileResponse } from '@/server/file-response';
+import { requirePermission } from '@/server/context';
+
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+/** A copy to print and sign on paper, filled from a lease (?lease=) or an owner (?owner=) and locked. Recorded. */
+export async function GET(req: Request, { params }: { params: Promise<{ tenant: string; id: string }> }) {
+  const { tenant: slug, id } = await params;
+  if (!UUID.test(id)) return new Response('Not found', { status: 404 });
+  const q = new URL(req.url).searchParams;
+  const lease = q.get('lease');
+  const owner = q.get('owner');
+  const subject: FormSubject | null = lease && UUID.test(lease) ? { type: 'lease', id: lease } : owner && UUID.test(owner) ? { type: 'owner_lead', id: owner } : null;
+  if (!subject) return new Response('Not found', { status: 404 });
+  try {
+    const ctx = await requirePermission(slug, 'property.manage');
+    return privateFileResponse(await printForm(db, ctx.tenant.id, ctx.actor, id, subject), false);
+  } catch (e) {
+    if (e instanceof OrgError && (e.code === 'invalid' || e.code === 'forbidden')) return new Response(e.message, { status: e.code === 'invalid' ? 422 : 403, headers: { 'Content-Type': 'text/plain; charset=utf-8' } });
+    return new Response('Not found', { status: 404 });
+  }
+}

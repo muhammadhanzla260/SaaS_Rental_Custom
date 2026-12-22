@@ -58,6 +58,54 @@ export const REGULATOR_FORMS = [
 export type RegulatorFormKey = (typeof REGULATOR_FORMS)[number]['key'];
 export const regulatorForm = (key: string | null | undefined) => REGULATOR_FORMS.find((f) => f.key === key) ?? null;
 
+/**
+ * Association forms: the Texas REALTORS forms a member broker uses, as zipForm exports them (flat PDFs, no
+ * fill-in fields). Each form says only members may use it, so they are not shipped with Rent Hatch: the broker
+ * uploads their own copies, and only a workspace Rent Hatch has checked is a member can (association_access).
+ * The list says which slots to fill; the broker's copy is the form.
+ */
+export const ASSOCIATIONS = { texas_realtors: 'Texas REALTORS' } as const;
+export type Association = keyof typeof ASSOCIATIONS;
+export const ASSOCIATION_FORMS = [
+  { key: 'txr_1102', group: 'Residential', code: 'TXR-1102', name: 'Residential Listing Agreement, Exclusive Right to Lease', kind: 'owner_agreement' as FormKind, stage: 'owner' as FormStage | null, signers: ['owner', 'agent'] as SignerRole[],
+    use: 'The owner hires you to lease the home. You fill it and the owner signs, then you.' },
+  { key: 'txr_2003', group: 'Residential', code: 'TXR-2003', name: 'Residential Lease Application', kind: 'application' as FormKind, stage: null, signers: ['tenant'] as SignerRole[],
+    use: 'Filled by the applicant. Rent Hatch\u2019s online application asks the same; print this one when an applicant wants the paper form.' },
+  { key: 'txr_2001', group: 'Residential', code: 'TXR-2001', name: 'Residential Lease', kind: 'lease' as FormKind, stage: 'lease' as FormStage | null, signers: ['tenant', 'agent'] as SignerRole[],
+    use: 'Filled from the lease. The tenants sign, then you for the landlord (or tick the owner as a signer).' },
+  { key: 'tar_2006', group: 'Residential', code: 'TAR-2006', name: 'Residential Lease Inventory and Condition Form', kind: 'other' as FormKind, stage: null, signers: ['tenant'] as SignerRole[],
+    use: 'The tenant notes the condition of each room at move-in. Kept for the deposit at move-out.' },
+  { key: 'txr_1302', group: 'Commercial', code: 'TXR-1302', name: 'Commercial Listing Agreement, Exclusive Right to Lease', kind: 'owner_agreement' as FormKind, stage: null, signers: ['owner', 'agent'] as SignerRole[],
+    use: 'The owner of a commercial property hires you to lease it.' },
+  { key: 'txr_2120', group: 'Commercial', code: 'TXR-2120', name: 'Commercial Lease Application', kind: 'application' as FormKind, stage: null, signers: ['tenant'] as SignerRole[],
+    use: 'Filled by the business applying, with its guarantor.' },
+  { key: 'txr_2101', group: 'Commercial', code: 'TXR-2101', name: 'Commercial Lease', kind: 'lease' as FormKind, stage: null, signers: ['tenant', 'agent'] as SignerRole[],
+    use: 'The commercial lease. Rent per square foot and shared building costs are filled by hand for now.' },
+  { key: 'tar_2121', group: 'Commercial', code: 'TAR-2121', name: 'Commercial Lease Inventory and Condition Form', kind: 'other' as FormKind, stage: null, signers: ['tenant'] as SignerRole[],
+    use: 'The tenant notes the condition of the space at move-in.' },
+] as const;
+export const associationForm = (key: string | null | undefined) => ASSOCIATION_FORMS.find((f) => f.key === key) ?? null;
+
+/**
+ * A box drawn on a flat PDF, where Rent Hatch writes a value. Its place is kept in its name
+ * ("box:<id>:<page>:<x>:<y>:<w>:<h>", PDF points from the bottom left of the page), so every copy made from the
+ * form, and every signed copy, carries it without anything else to keep in step.
+ */
+export type PlacedBox = { id: string; page: number; x: number; y: number; w: number; h: number };
+const pt = (n: number) => Math.round(n * 10) / 10;
+export const boxName = (b: PlacedBox) => `box:${b.id}:${b.page}:${pt(b.x)}:${pt(b.y)}:${pt(b.w)}:${pt(b.h)}`;
+export function parseBox(name: string): PlacedBox | null {
+  const m = /^box:([a-z0-9]{1,12}):(\d{1,3}):(-?\d+(?:\.\d)?):(-?\d+(?:\.\d)?):(\d+(?:\.\d)?):(\d+(?:\.\d)?)$/.exec(name);
+  if (!m) return null;
+  const [, id, page, x, y, w, h] = m;
+  const b = { id: id!, page: Number(page), x: Number(x), y: Number(y), w: Number(w), h: Number(h) };
+  return b.w >= 4 && b.h >= 4 && b.w <= 2000 && b.h <= 2000 ? b : null;
+}
+
+/** A box or field that always shows the same words (the broker's standard terms), instead of data. */
+export const FIXED_PREFIX = 'fixed:';
+export const fixedText = (key: string) => (key.startsWith(FIXED_PREFIX) ? key.slice(FIXED_PREFIX.length) : null);
+
 /** The labels TREC asks for on the links to the two website notices. */
 export const TREC_LINK_LABELS = {
   iabs: 'Texas Real Estate Commission Information About Brokerage Services',
@@ -103,6 +151,12 @@ export const FORM_DATA_KEYS: FormDataKey[] = [
   { key: 'lease.end', label: 'Lease ends', group: 'Lease', type: 'text' },
   { key: 'lease.rent', label: 'Monthly rent', group: 'Lease', type: 'text' },
   { key: 'lease.deposit', label: 'Security deposit', group: 'Lease', type: 'text' },
+  { key: 'lease.term_months', label: 'Lease length (months)', group: 'Lease', type: 'text' },
+  { key: 'lease.rent_due_day', label: 'Rent due day of the month', group: 'Lease', type: 'text' },
+  { key: 'lease.late_fee', label: 'Late fee', group: 'Lease', type: 'text' },
+  { key: 'lease.late_fee_grace_days', label: 'Days before a late fee', group: 'Lease', type: 'text' },
+  { key: 'lease.returned_fee', label: 'Returned payment fee', group: 'Lease', type: 'text' },
+  { key: 'fixed.check', label: 'Always ticked', group: 'Always', type: 'check' },
   ...yesNo('flood.in100yr', 'In a 100-year floodplain', 'Flood answers'),
   ...yesNo('flood.in500yr', 'In a 500-year floodplain', 'Flood answers'),
   ...yesNo('flood.flooded5yrs', 'Flooded in the last 5 years', 'Flood answers'),
@@ -110,9 +164,17 @@ export const FORM_DATA_KEYS: FormDataKey[] = [
   ...SIGNER_ROLES.flatMap((r): FormDataKey[] => [
     { key: `sign.${r}.name`, label: `${SIGNER_ROLE_LABELS[r]}: signature`, group: 'Signatures (filled when signed)', type: 'text' },
     { key: `sign.${r}.date`, label: `${SIGNER_ROLE_LABELS[r]}: date signed`, group: 'Signatures (filled when signed)', type: 'text' },
+    { key: `sign.${r}.initials`, label: `${SIGNER_ROLE_LABELS[r]}: initials`, group: 'Signatures (filled when signed)', type: 'text' },
   ]),
 ];
-export const formDataKey = (key: string) => FORM_DATA_KEYS.find((k) => k.key === key) ?? null;
+export const formDataKey = (key: string): FormDataKey | null => {
+  const fixed = fixedText(key);
+  if (fixed !== null) return fixed.trim() && fixed.length <= 200 && !/[\r\n]/.test(fixed) ? { key, label: `“${fixed}”`, group: 'Always', type: 'text' } : null;
+  return FORM_DATA_KEYS.find((k) => k.key === key) ?? null;
+};
+
+/** Initials of a typed signature: "Ana María Ruiz" is "AMR". Several signers in one role are joined. */
+export const initialsOf = (typed: string) => typed.split(/\s+/).filter(Boolean).map((w) => w[0]!.toUpperCase()).join('');
 
 /**
  * A good first guess for each PDF field, from its name ("Tenant Name", "Landlord", "Address of Property"...).

@@ -1,6 +1,6 @@
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
-import { FORM_DATA_KEYS, FORM_KIND_LABELS, FORM_SOURCE_LABELS, FORM_STAGE_LABELS, FORM_STAGES, regulatorForm, SIGNER_ROLE_LABELS, SIGNER_ROLES } from '@rental/property';
+import { associationForm, FORM_DATA_KEYS, FORM_KIND_LABELS, FORM_SOURCE_LABELS, FORM_STAGE_LABELS, FORM_STAGES, parseBox, regulatorForm, SIGNER_ROLE_LABELS, SIGNER_ROLES } from '@rental/property';
 import { formTemplate } from '@rental/property/server';
 import { Card, CardHeader, Notice, PageTitle, Pill } from '@rental/ui';
 import { retireFormAction, saveFormAction, uploadFormAction } from '@/server/actions/forms';
@@ -10,6 +10,7 @@ import { ActionForm } from '../../action-form';
 import { Panel } from '../../panel';
 import { Choose, Page, Table, Text } from '../../ui';
 import { FormUploadFields } from '../upload-fields';
+import { BoxEditor } from './box-editor';
 
 export const metadata = { title: 'Form' };
 
@@ -24,8 +25,14 @@ export default async function FormPage({ params }: { params: Promise<{ tenant: s
   if (!t) notFound();
   const admin = ctx.can('settings.manage') && t.active;
   const reg = regulatorForm(t.catalogKey);
-  const fields = t.fields.filter((f) => f.type !== 'signature');
+  const fields = t.fields.filter((f) => f.type !== 'signature' && !parseBox(f.name));
   const signatureFields = t.fields.filter((f) => f.type === 'signature');
+  const assoc = associationForm(t.catalogKey);
+  const boxes = t.fields.flatMap((f) => {
+    const b = parseBox(f.name);
+    return b ? [{ ...b, type: f.type === 'check' ? ('check' as const) : ('text' as const), fills: t.mapping[f.name] ?? '' }] : [];
+  });
+  const fieldMatches = Object.keys(t.mapping).filter((k) => !parseBox(k)).length;
 
   return (
     <Page>
@@ -46,8 +53,11 @@ export default async function FormPage({ params }: { params: Promise<{ tenant: s
 
       {!t.active && <Notice kind="info">This is an old version. It is kept because packets used it.</Notice>}
       {t.outdated && reg && <Notice kind="warning">TREC has a newer {reg.code}, effective {reg.effectiveOn}. <a href={reg.url} target="_blank" rel="noopener" className="font-semibold underline">Get it from TREC</a>, then upload it as a new version.</Notice>}
-      {t.active && !t.reviewed && <Notice kind="warning">We guessed what each field fills with from its name. Check each match below and open a sample copy, then save: the form can be sent to sign only after that.</Notice>}
+      {t.active && !t.reviewed && (fields.length
+        ? <Notice kind="warning">We guessed what each field fills with from its name. Check each match below and open a sample copy, then save: the form can be sent to sign only after that.</Notice>
+        : <Notice kind="warning">This PDF has no fill-in fields (zipForm saves flat PDFs). Draw a box wherever Rent Hatch should write something, choose what it fills with, and save the boxes: the form can be sent or printed after that.</Notice>)}
       {reg && <Notice kind="info">{reg.use}</Notice>}
+      {assoc && <Notice kind="info">{assoc.code}: {assoc.use} Your own copy from zipForm, for your brokerage only (Texas REALTORS members).</Notice>}
 
       <ActionForm action={saveFormAction.bind(null, slug)} submit={t.reviewed ? 'Save' : 'Save: the matches are right'} hidden={{ id: t.id }} testId="form-settings" className="flex flex-col gap-4 [&>button]:self-start">
         <Card className="flex flex-col gap-4 p-5">
@@ -68,11 +78,11 @@ export default async function FormPage({ params }: { params: Promise<{ tenant: s
 
         <Card className="p-0" data-testid="form-fields">
           <div className="p-5 pb-0">
-            <CardHeader title={`What each field fills with (${Object.keys(t.mapping).length} of ${fields.length} matched)`}
+            <CardHeader title={`What each field fills with (${fieldMatches} of ${fields.length} matched)`}
               sub="We matched by the field names; check each one. A field left on “Leave blank” is filled by hand on the PDF or left empty. Open a sample copy to see it filled." />
           </div>
           {fields.length === 0 ? (
-            <div className="p-5"><Notice kind="info">This PDF has no fill-in fields, so it is sent as it is. The signature and date are on the signing certificate added at the end. To have it fill itself, upload a fillable version (zipForm can save one).</Notice></div>
+            <div className="p-5"><Notice kind="info">This PDF has no fill-in fields of its own. Use the boxes below to say where each detail goes; without boxes it is sent as it is, with the signatures on the certificate page added at the end.</Notice></div>
           ) : (
             <Table head={['Field on the PDF', 'Fills with']}>
               {fields.map((f) => (
@@ -94,6 +104,12 @@ export default async function FormPage({ params }: { params: Promise<{ tenant: s
           {signatureFields.length > 0 && <p className="p-5 pt-3 text-xs text-fg-3">{signatureFields.length} signature field{signatureFields.length === 1 ? '' : 's'} on the PDF: they show the signer&rsquo;s typed name once signed.</p>}
         </Card>
       </ActionForm>
+
+      <Card className="flex flex-col gap-3 p-5" data-testid="form-boxes">
+        <CardHeader title={`Boxes on the pages (${boxes.length})`}
+          sub="For a PDF without fill-in fields, or a detail its fields miss: draw a box where Rent Hatch writes a value, a signature, a date or initials. Copy the initials box to every page. Then open a sample copy to check." />
+        {admin ? <BoxEditor slug={slug} formId={t.id} initial={boxes} canEdit /> : <p className="text-sm text-fg-3">{boxes.length ? `${boxes.length} boxes placed. Open a sample copy to see them.` : 'No boxes.'} An admin places them.</p>}
+      </Card>
 
       <Card className="p-0">
         <div className="p-5 pb-0"><CardHeader title="Versions" /></div>

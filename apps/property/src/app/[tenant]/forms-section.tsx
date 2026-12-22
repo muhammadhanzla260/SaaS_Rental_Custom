@@ -129,10 +129,21 @@ export async function FormsSection({ slug, tenantId, subject, manage, title, tes
             <Text label="Title" name="title" required={false} placeholder={subject.type === 'lease' ? 'Lease papers' : 'Management agreement'} />
             <label className="flex items-center gap-2 text-sm"><input type="checkbox" name="agentSigns" defaultChecked /> I sign for the brokerage after them</label>
           </Panel>
-          {required.length > 0 && (
-            <Panel label="Signed elsewhere" title="Upload a form signed elsewhere" sub="Signed in zipForm and Authentisign, another e-sign tool, or on paper: upload the signed copy and it counts for that form. Rent Hatch does not check the copy: it is your office's word, and the upload is recorded with your name." action={signedElsewhereAction.bind(null, slug)} submit="Upload"
+          {forms.length > 0 && (
+            <details className="w-full" data-testid="print-forms">
+              <summary className="inline-flex cursor-pointer items-center rounded-md border border-subtle px-3 py-1.5 text-sm font-semibold hover:bg-surface-2">Print to sign on paper</summary>
+              <div className="mt-2 flex flex-col gap-1.5 rounded-lg border border-subtle p-3 text-sm">
+                <span className="text-fg-3">Each opens filled from this {subject.type === 'lease' ? 'lease' : 'owner'} and locked, ready to print. Once it is signed, upload it with &ldquo;Signed elsewhere&rdquo; so it counts.</span>
+                {forms.map((f) => f.reviewed
+                  ? <a key={f.id} href={`/${slug}/forms/${f.id}/print?${subject.type === 'lease' ? 'lease' : 'owner'}=${subject.id}`} target="_blank" rel="noopener" className="font-semibold text-accent-text hover:underline" data-testid="print-form">{f.name}</a>
+                  : <span key={f.id} className="text-fg-3">{f.name} <Link href={`/${slug}/forms/${f.id}`} className="text-xs text-warning hover:underline">(check its boxes under Forms first)</Link></span>)}
+              </div>
+            </details>
+          )}
+          {forms.length > 0 && (
+            <Panel label="Signed elsewhere" title="Upload a form signed elsewhere" sub="Printed and signed on paper, or signed in zipForm and Authentisign or another e-sign tool: upload the signed copy and it counts for that form. Rent Hatch does not check the copy: it is your office's word, and the upload is recorded with your name." action={signedElsewhereAction.bind(null, slug)} submit="Upload"
               hidden={{ subjectType: subject.type, subjectId: subject.id }} variant="secondary" plus={false} testId="signed-elsewhere">
-              <Choose label="Which form" name="family">{required.map((r) => <option key={r.familyId} value={r.familyId}>{r.name}</option>)}</Choose>
+              <Choose label="Which form" name="family">{forms.map((f) => <option key={f.familyId} value={f.familyId}>{f.name}{f.requiredFor === stage ? ' (required)' : ''}</option>)}</Choose>
               <FilePick name="file" label="The signed copy" button="Choose the file" accept="application/pdf,image/*" required />
               <Text label="Title" name="title" required={false} />
               {subject.type === 'lease' && <label className="flex items-center gap-2 text-sm"><input type="checkbox" name="shareTenant" defaultChecked /> The tenant can see it in their portal</label>}

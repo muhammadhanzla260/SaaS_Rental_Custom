@@ -1,7 +1,7 @@
 /** The form library and Rent Hatch's own e-signature: fill, send, confirm by email code, sign in order, signed copies, checks. */
 import { randomUUID } from 'node:crypto';
 import { sql } from 'drizzle-orm';
-import { PDFDocument, PDFTextField } from 'pdf-lib';
+import { decodePDFRawStream, PDFArray, PDFDocument, PDFRawStream, PDFTextField } from 'pdf-lib';
 import { afterAll, describe, expect, it } from 'vitest';
 import { customerSchema } from '@rental/kernel';
 import { createCustomer, getFile, readFileBytes } from '@rental/platform';
@@ -12,7 +12,7 @@ import { listDisclosures, moveInChecklist, saveDisclosure } from './applications
 import { setPropertySetting } from './config';
 import { listDocuments, uploadDocument } from './documents';
 import {
-  fillPdf, formTemplate, formValuesTx, markDocumentAsForm, readPdfFields, requiredForms, saveFloodAnswers, saveFormTemplate, uploadFormTemplate,
+  associationAccess, associationFormStatus, fillPdf, formTemplate, formValuesTx, markDocumentAsForm, printForm, readPdfFields, requiredForms, saveFloodAnswers, saveFormBoxes, saveFormTemplate, uploadFormTemplate,
 } from './forms';
 import { leadFile } from './onboarding';
 import { markOwnerLeadSigned, ownerAgreementView, sendOwnerAgreement, signOwnerAgreement } from './owner-agreements';
@@ -53,6 +53,8 @@ const pdf = (bytes: Buffer, filename = 'form.pdf') => ({ bytes, mime: 'applicati
 async function workspace() {
   await owner.db.insert(schema.users).values({ id: staff.userId, name: 'Jordan Agent', email: `${staff.userId}@example.test` }).onConflictDoNothing();
   const tenantId = (await setupWorkspace(db, { userId: staff.userId }, { slug: `fs-${randomUUID().slice(0, 8)}`, name: 'Forms Realty' })).id;
+  // A member brokerage: Texas REALTORS forms are switched on (only Rent Hatch can, as the database owner).
+  await owner.client`insert into property.association_access (tenant_id, association, member_id, board, granted_by) values (${tenantId}, 'texas_realtors', 'NRDS-TEST', 'SABOR', 'vitest')`;
   const bank = { institution: 'Bank', title: 'T', routingNumber: '111000025', accountNumber: '000123456' };
   await setupTrustAccounting(db, tenantId, staff, { trust: bank, operating: bank });
   const person = async (first: string, last = 'Tenant') => (await createCustomer(db, tenantId, staff, customerSchema.parse({ firstName: first, lastName: last, email: `${first}-${randomUUID().slice(0, 6)}@example.test`, address: { country: 'US' } }))).id;
@@ -472,5 +474,112 @@ describe('what the QA testers found (PR forms, second round)', () => {
       where o.id = ${leadId} and d.subject_type = 'property' order by d.title`);
     expect(onHome.map((d) => d.title)).toEqual(expect.arrayContaining(['Management agreement (signed)', 'IABS signed on paper']));
     expect(onHome.every((d) => d.share_owner)).toBe(true);
+  });
+});
+
+/** A flat PDF, as zipForm exports it: words on the page and no fill-in fields. */
+async function flatForm(pages = 2) {
+  const doc = await PDFDocument.create();
+  for (let i = 0; i < pages; i++) doc.addPage([612, 792]).drawText(`RESIDENTIAL LEASE page ${i + 1}  Tenant: ________`, { x: 50, y: 700, size: 11 });
+  return Buffer.from(await doc.save());
+}
+/** The text drawn on a page (pdf-lib writes Helvetica text as hex strings). */
+async function pageText(bytes: Buffer, page = 0) {
+  const doc = await PDFDocument.load(bytes);
+  const node = doc.getPages()[page]!.node;
+  const contents = node.Contents();
+  const streams = contents instanceof PDFArray ? contents.asArray().map((r) => doc.context.lookup(r)) : [contents];
+  const raw = streams.map((x) => (x instanceof PDFRawStream ? Buffer.from(decodePDFRawStream(x).decode()).toString('latin1') : '')).join('\n');
+  return [...raw.matchAll(/<([0-9A-Fa-f]+)>\s*Tj/g)].map((m) => Buffer.from(m[1]!, 'hex').toString('latin1')).join(' | ');
+}
+const box = (id: string, page: number, x: number, y: number, fills: string, type: 'text' | 'check' = 'text') => ({ id, page, x, y, w: type === 'check' ? 10 : 200, h: type === 'check' ? 10 : 14, type, fills });
+
+describe('Texas REALTORS forms and boxes on flat PDFs', () => {
+  it('is for member brokerages only: refused, then allowed once Rent Hatch switches it on, and off again', async () => {
+    const w = await workspace();
+    await owner.client`update property.association_access set revoked_at = now() where tenant_id = ${w.tenantId}`;
+    expect(await associationAccess(db, w.tenantId)).toBeNull();
+    await expect(uploadFormTemplate(db, w.tenantId, staff, { kind: 'lease', source: 'broker', catalogKey: 'txr_2001' }, pdf(await flatForm()))).rejects.toThrow(/members only/);
+    await expect(uploadFormTemplate(db, w.tenantId, staff, { name: 'Lease', kind: 'lease', source: 'association' }, pdf(await flatForm()))).rejects.toThrow(/members only/);
+    // The app cannot switch itself on, and the database refuses an association form without it.
+    await expect(w.q(sql`insert into property.association_access (tenant_id, association, member_id, granted_by) values (${w.tenantId}, 'texas_realtors', 'x', 'me')`)).rejects.toThrow();
+    await expect(w.q(sql`update property.association_access set revoked_at = null`)).rejects.toThrow();
+    await expect(owner.client`insert into property.form_templates (tenant_id, family_id, name, kind, source, file_id, file_sha256, created_by)
+      values (${w.tenantId}, gen_random_uuid(), 'Sneaky', 'lease', 'association', gen_random_uuid(), 'x', 'me')`).rejects.toThrow(/not switched on/);
+
+    await owner.client`update property.association_access set revoked_at = null where tenant_id = ${w.tenantId}`;
+    expect(await associationAccess(db, w.tenantId)).toMatchObject({ memberId: 'NRDS-TEST', board: 'SABOR' });
+    const id = await uploadFormTemplate(db, w.tenantId, staff, { kind: 'other', source: 'broker', catalogKey: 'txr_2001', effectiveOn: '2026-01-01' }, pdf(await flatForm()));
+    // It takes its name, kind, number, step and signers from the list; a flat PDF waits for its boxes.
+    expect(await formTemplate(db, w.tenantId, id)).toMatchObject({ name: 'Residential Lease', kind: 'lease', source: 'association', formCode: 'TXR-2001', requiredFor: 'lease', signerRoles: ['tenant', 'agent'], fields: [], reviewed: false });
+    await expect(uploadFormTemplate(db, w.tenantId, staff, { kind: 'lease', source: 'association', catalogKey: 'txr_2001' }, pdf(await flatForm()))).rejects.toThrow(/already have/);
+    const status = await associationFormStatus(db, w.tenantId);
+    expect(status).toHaveLength(8);
+    expect(status.find((f) => f.key === 'txr_2001')).toMatchObject({ templateId: id, ready: false });
+
+    await saveFormBoxes(db, w.tenantId, staff, id, [box('a1', 0, 100, 600, 'tenant.name')]);
+    expect((await printForm(db, w.tenantId, staff, id, { type: 'lease', id: w.leaseId })).bytes.subarray(0, 5).toString()).toBe('%PDF-');
+    // Switched off: what was added cannot be printed or sent any more.
+    await owner.client`update property.association_access set revoked_at = now() where tenant_id = ${w.tenantId}`;
+    await expect(printForm(db, w.tenantId, staff, id, { type: 'lease', id: w.leaseId })).rejects.toThrow(/switched off/);
+    await expect(createPacket(db, w.tenantId, staff, { subjectType: 'lease', subjectId: w.leaseId, templateIds: [id] })).rejects.toThrow(/switched off/);
+  });
+
+  it('writes each box on its page: data, the same words every time, a tick, and the initials when signed', async () => {
+    const w = await workspace();
+    const id = await uploadFormTemplate(db, w.tenantId, staff, { kind: 'lease', source: 'association', catalogKey: 'txr_2001' }, pdf(await flatForm(2)));
+    await expect(saveFormBoxes(db, w.tenantId, staff, id, [box('a1', 5, 10, 10, 'tenant.name')])).rejects.toThrow(/page 6/);
+    await expect(saveFormBoxes(db, w.tenantId, staff, id, [box('a1', 0, 10, 10, 'lease.rent', 'check')])).rejects.toThrow(/tick box/);
+    await expect(saveFormBoxes(db, w.tenantId, staff, id, [box('a1', 0, 10, 10, 'made.up')])).rejects.toThrow(/does not know/);
+    await saveFormBoxes(db, w.tenantId, staff, id, [
+      box('t1', 0, 100, 600, 'tenant.name'), box('r1', 0, 100, 580, 'lease.rent'), box('f1', 0, 100, 560, 'fixed:Pets: none allowed'),
+      box('c1', 0, 100, 540, 'fixed.check', 'check'), box('i1', 0, 500, 40, 'sign.tenant.initials'), box('i2', 1, 500, 40, 'sign.tenant.initials'), box('b1', 1, 100, 500, ''),
+    ]);
+    const t = await formTemplate(db, w.tenantId, id);
+    expect(t.reviewed).toBe(true);
+    expect(t.fields).toHaveLength(7);
+    expect(Object.keys(t.mapping)).toHaveLength(6); // the blank box is kept, matched to nothing
+
+    // Saving the settings keeps the boxes' matches.
+    await saveFormTemplate(db, w.tenantId, staff, id, { name: t.name, requiredFor: 'lease', signerRoles: ['tenant'], mapping: {} });
+    expect(Object.keys((await formTemplate(db, w.tenantId, id)).mapping)).toHaveLength(6);
+
+    const printed = await printForm(db, w.tenantId, staff, id, { type: 'lease', id: w.leaseId });
+    expect(printed.filename).toMatch(/^Residential Lease - /);
+    const text = await pageText(printed.bytes);
+    expect(text).toContain('Terry Tenant');
+    expect(text).toContain('$1,800.00');
+    expect(text).toContain('Pets: none allowed');
+    expect(text).toContain('X');
+    expect(text).not.toContain('TT'); // initials only once signed
+
+    // A value too wide for its box is refused, never cut.
+    await saveFormBoxes(db, w.tenantId, staff, id, [{ ...box('t1', 0, 100, 600, 'property.full_address'), w: 20 }]);
+    await expect(printForm(db, w.tenantId, staff, id, { type: 'lease', id: w.leaseId })).rejects.toThrow(/does not fit/);
+    await saveFormBoxes(db, w.tenantId, staff, id, [box('t1', 0, 100, 600, 'tenant.name'), box('i1', 0, 500, 40, 'sign.tenant.initials'), box('i2', 1, 500, 40, 'sign.tenant.initials')]);
+
+    // Signed online: the tenant's initials go on every page of the signed copy.
+    await createPacket(db, w.tenantId, staff, { subjectType: 'lease', subjectId: w.leaseId, templateIds: [id], agentSigns: false });
+    const link = (await w.messages('prop_sign_packet')).at(-1)!.fields.sign_link!;
+    const token = tokenOf(link);
+    await sendSigningCode(db, token, ip, agent);
+    await verifySigningCode(db, token, (await w.messages('prop_sign_code')).at(-1)!.fields['sign.code']!, ip, agent);
+    expect(await signPacket(db, token, { name: 'Terry Tenant', consent: true, agree: true, ip, agent, acknowledged: await acksOf(token) })).toEqual({ completed: true });
+    const signedDoc = (await listDocuments(db, w.tenantId, { subjectType: 'lease', subjectId: w.leaseId })).find((d) => d.title === 'Residential Lease (signed)')!;
+    const bytes = (await readFileBytes((await getFile(db, w.tenantId, signedDoc.fileId))!))!;
+    expect(await pageText(bytes, 0)).toContain('TT');
+    expect(await pageText(bytes, 1)).toContain('TT');
+    expect(await pageText(bytes, 0)).toContain('Terry Tenant');
+  });
+
+  it('keeps the boxes on a new version, and asks to check them again when the pages changed', async () => {
+    const w = await workspace();
+    const id = await uploadFormTemplate(db, w.tenantId, staff, { kind: 'lease', source: 'association', catalogKey: 'txr_2001' }, pdf(await flatForm(2)));
+    await saveFormBoxes(db, w.tenantId, staff, id, [box('t1', 0, 100, 600, 'tenant.name')]);
+    const same = await uploadFormTemplate(db, w.tenantId, staff, { replaces: id, kind: 'lease', source: 'association', catalogKey: 'txr_2001' }, pdf(await flatForm(2)));
+    expect(await formTemplate(db, w.tenantId, same)).toMatchObject({ reviewed: true, mapping: { [Object.keys((await formTemplate(db, w.tenantId, id)).mapping)[0]!]: 'tenant.name' } });
+    const moved = await uploadFormTemplate(db, w.tenantId, staff, { replaces: same, kind: 'lease', source: 'association', catalogKey: 'txr_2001' }, pdf(await flatForm(3)));
+    expect(await formTemplate(db, w.tenantId, moved)).toMatchObject({ reviewed: false });
+    expect((await formTemplate(db, w.tenantId, moved)).fields).toHaveLength(1);
   });
 });

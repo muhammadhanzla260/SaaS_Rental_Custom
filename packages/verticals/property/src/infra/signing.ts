@@ -17,10 +17,10 @@ import { z } from 'zod';
 import { type Actor, audit, enqueueMessage, getFile, OrgError, readFileBytes, storeFile } from '@rental/platform';
 import { decryptSecret, encryptSecret } from '@rental/platform-db';
 import type { Db, Tx } from '../db';
-import { type FormKind, REGULATOR_FORMS, SIGNER_ROLE_LABELS, type SignerRole, TREC_LINK_LABELS } from '../domain/forms';
+import { type FormKind, initialsOf, REGULATOR_FORMS, SIGNER_ROLE_LABELS, type SignerRole, TREC_LINK_LABELS } from '../domain/forms';
 import { P } from '../domain/settings';
 import { settingTx } from './config';
-import { fillPdf, type FormMapping, type FormSubject, formsBlockTx, formValuesTx, unprintable } from './forms';
+import { associationAccessTx, fillPdf, type FormMapping, type FormSubject, formsBlockTx, formValuesTx, unprintable } from './forms';
 import { acknowledge, leaseDisclosuresTx } from './applications';
 import { PLACEHOLDER_MARK } from './owner-agreements';
 import { appUrl, notifyApproversTx, slugOf } from './notices';
@@ -146,9 +146,10 @@ export function createPacket(db: Db, tenantId: string, actor: Actor, input: z.in
     // The documents, each frozen now: what is read is what is signed.
     const docs: { title: string; template_id: string | null; family_id: string | null; source_document_id: string | null; file_id: string; sha: string; filled: Record<string, string>; mapping: FormMapping }[] = [];
     for (const id of d.templateIds) {
-      const [t] = await rows<{ id: string; family_id: string; name: string; file_id: string; file_sha256: string; mapping: FormMapping; signer_roles: SignerRole[]; reviewed: boolean; catalog_key: string | null }>(tx, sql`
-        select id, family_id, name, file_id, file_sha256, mapping, signer_roles, reviewed_at is not null as reviewed, catalog_key from property.form_templates where id = ${id} and active`);
+      const [t] = await rows<{ id: string; family_id: string; name: string; file_id: string; file_sha256: string; mapping: FormMapping; signer_roles: SignerRole[]; reviewed: boolean; catalog_key: string | null; source: string }>(tx, sql`
+        select id, family_id, name, file_id, file_sha256, mapping, signer_roles, reviewed_at is not null as reviewed, catalog_key, source from property.form_templates where id = ${id} and active`);
       if (!t) throw new OrgError('One of the forms was replaced or retired. Reload the page and choose again.', 'conflict');
+      if (t.source === 'association' && !(await associationAccessTx(tx))) throw new OrgError(`${t.name} is a Texas REALTORS form, for members only, and they are switched off for your brokerage. Ask Rent Hatch support.`, 'forbidden');
       if (t.signer_roles.includes('agent') && !d.agentSigns) throw new OrgError(`${t.name} needs your agent's signature too. Leave "I sign for the brokerage after them" ticked.`, 'invalid');
       const missingRole = t.signer_roles.find((r) => r !== 'agent' && !people.some((p) => p.role === r));
       if (missingRole) throw new OrgError(`${t.name} is signed by the ${SIGNER_ROLE_LABELS[missingRole].toLowerCase()}, who does not sign ${subject.type === 'lease' ? 'lease papers' : 'an owner\'s papers'}. Send it from the right page, or change who signs it under Forms.`, 'invalid');
@@ -475,6 +476,7 @@ async function completeTx(db: Db, tx: Tx, tenantId: string, packetId: string) {
   for (const s of signers) {
     signatures[`sign.${s.role}.name`] = [signatures[`sign.${s.role}.name`], s.typed].filter(Boolean).join(', ');
     signatures[`sign.${s.role}.date`] = `${s.day.slice(5, 7)}/${s.day.slice(8, 10)}/${s.day.slice(0, 4)}`;
+    signatures[`sign.${s.role}.initials`] = [signatures[`sign.${s.role}.initials`], initialsOf(s.typed)].filter(Boolean).join(' ');
   }
   const docs = await rows<{ id: string; title: string; template_id: string | null; family_id: string | null; file_id: string; filled: Record<string, string>; t_file: string | null; mapping: FormMapping; kind: FormKind | null; catalog_key: string | null }>(tx, sql`
     select d.id, d.title, d.template_id, d.family_id, d.file_id, d.filled, t.file_id as t_file, d.mapping, t.kind, t.catalog_key

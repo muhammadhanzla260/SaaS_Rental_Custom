@@ -3,10 +3,10 @@
 import { revalidatePath } from 'next/cache';
 import { z } from 'zod';
 import type { ActionResult } from '@rental/kernel';
-import { FORM_KINDS, FORM_SOURCES, FORM_STAGES, P, REGULATOR_FORMS, SIGNER_ROLES, type PropertyPermission as Permission } from '@rental/property';
+import { ASSOCIATION_FORMS, FORM_KINDS, FORM_SOURCES, FORM_STAGES, P, REGULATOR_FORMS, SIGNER_ROLES, type PropertyPermission as Permission } from '@rental/property';
 import { readUpload } from '@rental/platform';
 import {
-  createPacket, markDocumentAsForm, retireFormTemplate, saveFloodAnswers, saveFormTemplate, setPropertySetting, uploadDocument, uploadFormTemplate, voidPacket,
+  createPacket, markDocumentAsForm, retireFormTemplate, saveFloodAnswers, saveFormBoxes, saveFormTemplate, setPropertySetting, uploadDocument, uploadFormTemplate, voidPacket,
 } from '@rental/property/server';
 import { ActionError, requirePermission } from '../context';
 import { db } from '../db';
@@ -40,7 +40,7 @@ export async function uploadFormAction(slug: string, _: unknown, f: FormData) {
   return act(slug, 'settings.manage', async (ctx) => {
     const file = await readUpload(f.get('file'));
     if (!file) throw new ActionError('Choose the PDF of the form.');
-    const catalogKey = text(f, 'catalogKey') ? z.enum(REGULATOR_FORMS.map((x) => x.key) as [string, ...string[]]).parse(text(f, 'catalogKey')) : null;
+    const catalogKey = text(f, 'catalogKey') ? z.enum([...REGULATOR_FORMS, ...ASSOCIATION_FORMS].map((x) => x.key) as [string, ...string[]]).parse(text(f, 'catalogKey')) : null;
     await uploadFormTemplate(db, ctx.tenant.id, ctx.actor, {
       replaces: text(f, 'replaces') || null, name: text(f, 'name'), catalogKey,
       kind: z.enum(FORM_KINDS).parse(text(f, 'kind') || 'other'), source: z.enum(FORM_SOURCES).parse(text(f, 'source') || (catalogKey ? 'trec' : 'broker')),
@@ -57,6 +57,14 @@ export async function saveFormAction(slug: string, _: unknown, f: FormData) {
     for (const [k, v] of f.entries()) if (k.startsWith('map:') && typeof v === 'string' && v) mapping[k.slice(4)] = v;
     await saveFormTemplate(db, ctx.tenant.id, ctx.actor, uuid(f, 'id'), { name: text(f, 'name'), requiredFor: stage(f), signerRoles: roles(f), mapping });
     return 'Saved.';
+  });
+}
+
+/** The boxes drawn on a form, from the form's page (sent as data, not a form post). */
+export async function saveFormBoxesAction(slug: string, id: string, boxes: { id: string; page: number; x: number; y: number; w: number; h: number; type: 'text' | 'check'; fills: string }[]) {
+  return act(slug, 'settings.manage', async (ctx) => {
+    await saveFormBoxes(db, ctx.tenant.id, ctx.actor, z.uuid().parse(id), boxes);
+    return `Saved ${boxes.length} box${boxes.length === 1 ? '' : 'es'}. Open a sample copy to see them filled.`;
   });
 }
 

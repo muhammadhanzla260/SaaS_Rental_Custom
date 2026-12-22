@@ -1,0 +1,182 @@
+/**
+ * Texas REALTORS forms in a real browser: a member brokerage adds a flat PDF from zipForm, draws boxes on its
+ * pages (a text box, a tick box, initials copied to every page), saves them, and prints a copy filled from a
+ * lease; the owner and lease pages offer "Print to sign on paper". Run after e2e-property.mjs, with the
+ * workspace switched on (association-access.mjs grant mg-property-demo ...).
+ *
+ *   E2E_BASE_URL=http://localhost:3022 E2E_FORM_PDF=<a flat PDF> node apps/property/scripts/e2e-association-forms.mjs
+ */
+import { createRequire } from 'node:module';
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import puppeteer from 'puppeteer-core';
+
+const BASE = process.env.E2E_BASE_URL ?? 'http://localhost:3002';
+const CHROME = process.env.CHROME_PATH ?? 'C:/Program Files/Google/Chrome/Application/chrome.exe';
+const SLUG = 'mg-property-demo';
+const OUT = process.env.E2E_SHOTS ?? `${tmpdir()}/rh-e2e-assoc-${Date.now()}`;
+mkdirSync(OUT, { recursive: true });
+const ownerUrl = () => process.env.DATABASE_URL_OWNER ?? /^DATABASE_URL_OWNER=["']?([^"'\r\n]+)/m.exec(readFileSync(new URL('../../../.env.property', import.meta.url), 'utf8'))[1];
+const { PDFDocument } = createRequire(new URL('../../../packages/verticals/property/package.json', import.meta.url))('pdf-lib');
+const sql = createRequire(new URL('../../../packages/platform-db/package.json', import.meta.url))('postgres')(ownerUrl(), { max: 1 });
+
+let failures = 0;
+const check = (ok, label) => { console.log(`${ok ? 'PASS' : 'FAIL'}  ${label}`); if (!ok) failures++; };
+const errors = [];
+
+let formPdf = process.env.E2E_FORM_PDF;
+if (!formPdf) {
+  const doc = await PDFDocument.create();
+  for (let i = 0; i < 3; i++) doc.addPage([612, 792]).drawText(`E2E RESIDENTIAL LEASE page ${i + 1}`, { x: 50, y: 740, size: 14 });
+  formPdf = `${OUT}/flat.pdf`;
+  writeFileSync(formPdf, await doc.save());
+}
+const pageCount = (await PDFDocument.load(readFileSync(formPdf), { ignoreEncryption: true })).getPageCount();
+
+const browser = await puppeteer.launch({ executablePath: CHROME, headless: true, args: ['--no-first-run'], protocolTimeout: 60000 });
+try {
+  const context = await browser.createBrowserContext();
+  const page = await context.newPage();
+  await page.setViewport({ width: 1440, height: 1000 });
+  page.on('pageerror', (e) => errors.push(e.message));
+  page.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()); });
+  const go = async (p) => { await page.goto(BASE + p, { waitUntil: 'load', timeout: 60000 }); await page.waitForNetworkIdle({ idleTime: 400, timeout: 8000, concurrency: 2 }).catch(() => {}); };
+  const has = (needle, timeout = 20000) => page.waitForFunction((n) => document.body.innerText.includes(n), { timeout }, needle).then(() => true, () => false);
+  const press = async (label, within = 'body') => {
+    await page.waitForFunction((l, w) => [...document.querySelectorAll(`${w} button`)].some((b) => b.textContent.trim() === l && !b.disabled), { timeout: 20000 }, label, within);
+    await page.evaluate((l, w) => [...document.querySelectorAll(`${w} button`)].find((b) => b.textContent.trim() === l && !b.disabled).click(), label, within);
+  };
+
+  await go('/sign-in');
+  await page.type('#si-email', 'jordan@demo.tentpole.test');
+  await page.keyboard.press('Enter');
+  await page.waitForSelector('#si-pass', { visible: true });
+  await page.type('#si-pass', /#si-pass', '([^']+)'/.exec(readFileSync(new URL('./e2e-property.mjs', import.meta.url), 'utf8'))[1]);
+  await page.keyboard.press('Enter');
+  await page.waitForFunction(() => !location.pathname.startsWith('/sign-in'), { timeout: 30000 });
+
+  // ---------------------------------------------------------------- the Texas REALTORS card
+  await go(`/${SLUG}/forms`);
+  if (await page.$('[data-testid=tour-buttons]')) await page.evaluate(() => [...document.querySelectorAll('[data-testid=tour-buttons] button')].find((b) => b.textContent.trim() === 'Skip tour')?.click());
+  check(await has('Texas REALTORS forms'), 'forms page shows the Texas REALTORS card to a member brokerage');
+  check((await page.$$('[data-testid^=txr-txr_], [data-testid^=txr-tar_]')).length === 8, 'all 8 forms are listed, residential and commercial');
+  let formId = await sql`select t.id from property.form_templates t join tenants w on w.id = t.tenant_id where w.slug = ${SLUG} and t.catalog_key = 'txr_2001' and t.active`.then((r) => r[0]?.id);
+  if (!formId) {
+    await press('Upload it', '[data-testid=txr-txr_2001]');
+    await (await page.waitForSelector('[data-testid=upload-txr_2001] input[type=file]')).uploadFile(formPdf);
+    await press('Add', '[data-testid=upload-txr_2001]');
+    for (let i = 0; i < 40 && !formId; i++) {
+      await new Promise((r) => setTimeout(r, 300));
+      formId = await sql`select t.id from property.form_templates t join tenants w on w.id = t.tenant_id where w.slug = ${SLUG} and t.catalog_key = 'txr_2001' and t.active`.then((r) => r[0]?.id);
+    }
+  }
+  check(!!formId, 'the Residential Lease PDF is added from its card');
+  await go(`/${SLUG}/forms`);
+  check(await page.$eval('[data-testid=txr-txr_2001]', (el) => el.innerText.includes('Draw the boxes') || el.innerText.includes('Ready')), 'its card says what is next');
+  await page.screenshot({ path: `${OUT}/1-forms-page.png`, fullPage: true });
+
+  // ---------------------------------------------------------------- drawing boxes
+  await go(`/${SLUG}/forms/${formId}`);
+  check(await has('This PDF has no fill-in fields') || await has('Boxes on the pages'), 'the form page explains the boxes');
+  await page.waitForSelector('[data-page="0"]', { timeout: 30000 });
+  const drawn = await page.waitForFunction(() => {
+    const c = document.querySelector('[data-page="0"] canvas');
+    if (!c || !c.width) return false;
+    const d = c.getContext('2d').getImageData(0, 0, c.width, c.height).data;
+    let dark = 0;
+    for (let i = 0; i < d.length; i += 4 * 97) if (d[i] < 128) dark++;
+    return dark > 50;
+  }, { timeout: 30000 }).then(() => true, () => false);
+  check(drawn, 'pdf.js shows the page');
+  check(await page.$$eval('[data-page]', (els) => els.length) === pageCount, `all ${pageCount} pages are shown`);
+  // Start clean, so the run can be repeated.
+  for (let i = 0; i < 400 && await page.$('[data-testid=placed-box]'); i++) {
+    await page.$eval('[data-testid=placed-box]', (el) => el.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, button: 0, clientX: el.getBoundingClientRect().left + 2, clientY: el.getBoundingClientRect().top + 2, pointerId: 1 })));
+    await page.$eval('[data-testid=placed-box]', (el) => el.dispatchEvent(new PointerEvent('pointerup', { bubbles: true, button: 0, pointerId: 1 })));
+    await press('Delete', '[data-testid=box-panel]');
+  }
+
+  /** A point on a page (px from its top left), scrolled into view below the bar, in window coordinates. */
+  const at = async (n, fx, fy) => {
+    let r = await (await page.$(`[data-page="${n}"]`)).boundingBox();
+    if (r.y + fy < 250 || r.y + fy > 900) {
+      await page.evaluate((dy) => window.scrollBy(0, dy), r.y + fy - 600);
+      await new Promise((res) => setTimeout(res, 150));
+      r = await (await page.$(`[data-page="${n}"]`)).boundingBox();
+    }
+    return { x: r.x + fx, y: r.y + fy, w: r.width, h: r.height };
+  };
+  // A text box, dragged.
+  let p = await at(0, 150, 200);
+  await page.mouse.move(p.x, p.y);
+  await page.mouse.down();
+  await page.mouse.move(p.x + 150, p.y + 10, { steps: 5 });
+  await page.mouse.move(p.x + 270, p.y + 18, { steps: 5 });
+  await page.mouse.up();
+  await page.waitForSelector('[data-testid=box-fills]');
+  await page.select('[data-testid=box-fills]', 'tenant.name');
+  check(await page.$$eval('[data-testid=placed-box]', (b) => b.some((x) => x.innerText.includes('Tenant: name'))), 'a dragged text box shows what it fills with');
+  // The same words every time.
+  p = await at(0, 150, 260);
+  await page.mouse.click(p.x, p.y);
+  await page.select('[data-testid=box-fills]', '__fixed');
+  await page.type('[data-testid=box-fixed]', 'No pets');
+  // A tick box, clicked.
+  await page.click('[data-testid=tool-check]');
+  p = await at(0, 120, 320);
+  await page.mouse.click(p.x, p.y);
+  await page.select('[data-testid=box-fills]', 'fixed.check');
+  // Initials, on every page.
+  await page.click('[data-testid=tool-text]');
+  const size = await at(0, 0, 0);
+  p = await at(0, size.w - 160, size.h - 40);
+  await page.mouse.click(p.x, p.y);
+  await page.select('[data-testid=box-fills]', 'sign.tenant.initials');
+  await page.click('[data-testid=box-every-page]');
+  const count = await page.$$eval('[data-testid=placed-box]', (b) => b.length);
+  check(count === 3 + pageCount, `boxes drawn: ${count} (3 on page 1 and initials on each of ${pageCount} pages)`);
+  check(await page.$$eval('[data-testid=placed-box]', (b) => ['Tenant: name', 'No pets', 'Tenant: initials'].every((t) => b.some((x) => x.innerText.includes(t)))), 'each box shows what it fills with');
+  p = await at(0, 0, 150);
+  await page.screenshot({ path: `${OUT}/2-boxes.png` });
+  await page.click('[data-testid=save-boxes]');
+  check(await has('Saved'), 'the boxes are saved');
+
+  await go(`/${SLUG}/forms/${formId}`);
+  await page.waitForSelector('[data-testid=placed-box]', { timeout: 30000 });
+  check(await page.$$eval('[data-testid=placed-box]', (b) => b.length) === count, 'the boxes are there after a reload');
+  const row = await sql`select reviewed_at is not null as reviewed, jsonb_array_length(fields) as n from property.form_templates where id = ${formId}`;
+  check(row[0].reviewed && row[0].n === count, 'saving the boxes marks the form checked');
+
+  // ---------------------------------------------------------------- print, from a lease and an owner
+  const [lease] = await sql`select l.id, c.display_name as tenant from property.leases l join tenants w on w.id = l.tenant_id join customers c on c.id = l.tenant_party_id where w.slug = ${SLUG} and l.status = 'active' order by l.number limit 1`;
+  await go(`/${SLUG}/leasing/leases/${lease.id}`);
+  check(await page.$('[data-testid=print-forms]') !== null, 'the lease page offers "Print to sign on paper"');
+  const printHref = await page.$eval('[data-testid=print-forms]', (d, id) => [...d.querySelectorAll('a[data-testid=print-form]')].map((a) => a.getAttribute('href')).find((h) => h.includes(`/forms/${id}/print?lease=`)) ?? null, formId);
+  check(!!printHref, 'the Residential Lease can be printed from the lease');
+  const printed = await page.evaluate(async (h) => {
+    const r = await fetch(h);
+    const b = new Uint8Array(await r.arrayBuffer());
+    return { status: r.status, type: r.headers.get('content-type'), bytes: Array.from(b) };
+  }, printHref);
+  check(printed.status === 200 && printed.type === 'application/pdf', `the print copy is a PDF (${printed.status})`);
+  writeFileSync(`${OUT}/printed-lease.pdf`, Buffer.from(printed.bytes));
+  const out = await PDFDocument.load(Buffer.from(printed.bytes), { ignoreEncryption: true });
+  check(out.getPageCount() === pageCount && out.getForm().getFields().length === 0, `the print copy has all ${pageCount} pages and nothing left to edit`);
+
+  const [lead] = await sql`select o.id from property.owner_leads o join tenants w on w.id = o.tenant_id where w.slug = ${SLUG} limit 1`;
+  if (lead) {
+    await go(`/${SLUG}/owner-leads/${lead.id}`);
+    check(await has('Send forms to sign'), 'the owner page sends forms to sign');
+    check(await page.$('[data-testid=print-forms]') !== null, 'the owner page offers "Print to sign on paper"');
+    await page.screenshot({ path: `${OUT}/3-owner.png`, fullPage: true });
+  }
+  const audit = await sql`select count(*)::int as n from audit_log a join tenants w on w.id = a.tenant_id where w.slug = ${SLUG} and a.action = 'form.printed'`.catch(() => [{ n: -1 }]);
+  check(audit[0].n !== 0, 'printing is recorded');
+} finally {
+  check(errors.filter((e) => !/favicon|ResizeObserver/.test(e)).length === 0, `no browser errors${errors.length ? `: ${errors.slice(0, 3).join(' / ')}` : ''}`);
+  await browser.close();
+  await sql.end();
+  console.log(`Screenshots and the printed copy: ${OUT}`);
+  console.log(failures ? `${failures} FAILED` : 'All passed.');
+  process.exitCode = failures ? 1 : 0;
+}
