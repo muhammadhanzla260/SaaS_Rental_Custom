@@ -99,7 +99,7 @@ export function MessagingSettings({
             { value: 'log', label: 'Message log', href: `/${slug}/settings/messaging?tab=log`, badge: log.counts.failed ? <span className="rounded-full bg-danger px-1.5 text-[11px] font-bold text-white">{log.counts.failed}</span> : undefined },
           ]}
         />
-        {tab === 'server' && <ServerTab slug={slug} orgName={orgName} initial={server} locations={locations} readOnly={readOnly} />}
+        {tab === 'server' && <ServerTab slug={slug} orgName={orgName} initial={server} locations={locations} readOnly={readOnly} ccTypes={ccTypesFor(cars, both)} />}
         {tab === 'cars' && <CarEmailsTab slug={slug} initial={settings} customTemplates={customTemplates} readOnly={readOnly} />}
         {tab === 'auto' && <AutomationsTab slug={slug} initial={settings} customTemplates={customTemplates} readOnly={readOnly} timezone={timezone} />}
         {tab === 'log' && <LogTab slug={slug} log={log} readOnly={readOnly} timezone={timezone} />}
@@ -112,7 +112,11 @@ export function MessagingSettings({
 
 type LocationMailRow = { id: string; name: string; code: string; own: { fromEmail: string | null; verified: boolean } | null; mail: LocationMailAccount | null };
 
-function ServerTab({ slug, orgName, initial, locations, readOnly }: { slug: string; orgName: string; initial: ServerDraft; locations: LocationMailRow[]; readOnly: boolean }) {
+/** The emails the CC can be copied on: only this workspace's kind of rental (events, cars, or both). */
+const CAR_SET = new Set<string>(CAR_MESSAGE_TYPES);
+const ccTypesFor = (cars: boolean, both: boolean) => (both ? CC_TYPES : CC_TYPES.filter((t) => CAR_SET.has(t) === cars));
+
+function ServerTab({ slug, orgName, initial, locations, readOnly, ccTypes }: { slug: string; orgName: string; initial: ServerDraft; locations: LocationMailRow[]; readOnly: boolean; ccTypes: readonly MessageType[] }) {
   const toast = useToast();
   const router = useRouter();
   const [editing, setEditing] = useState<LocationMailRow | null>(null);
@@ -161,7 +165,7 @@ function ServerTab({ slug, orgName, initial, locations, readOnly }: { slug: stri
             <div className="flex flex-col gap-2">
               <p className="text-[13px] font-semibold text-fg">Copy the CC addresses on</p>
               <div className="grid grid-cols-1 gap-x-6 gap-y-2 sm:grid-cols-2">
-                {CC_TYPES.map((t) => (
+                {ccTypes.map((t) => (
                   <Toggle key={t} checked={!!v.ccOn[t]} onChange={(on) => form.set('ccOn', { ...v.ccOn, [t]: on })} label={MESSAGE_TYPES[t].label} />
                 ))}
               </div>
