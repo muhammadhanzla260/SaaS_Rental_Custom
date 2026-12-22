@@ -61,7 +61,7 @@ export function SummaryPanel({
       <fieldset disabled={readOnly} className="min-w-0">
         <div className="mb-2 flex items-center justify-between">
           <h2 className="eyebrow !text-white/60">Summary</h2>
-          <span className="mono text-[11px] text-white/40">every value editable</span>
+          <span className="mono text-[11px] text-white/60">every value editable</span>
         </div>
         <Row label="Rental items" amount={money(s.merchandiseCents)} />
         {s.customCents > 0 && <Row label="Custom items" amount={money(s.customCents)} />}
@@ -124,7 +124,7 @@ export function SummaryPanel({
           <div className="mt-3 rounded-[14px] border border-white/10 bg-white/[0.04] p-3">
             <div className="mb-1 flex items-center justify-between">
               <span className="text-[11px] font-bold uppercase tracking-[0.08em] text-[#9FD8FF]">Rain checks & credits</span>
-              <span className="text-[11px] text-white/40">applied after tax</span>
+              <span className="text-[11px] text-white/60">applied after tax</span>
             </div>
             {credits.map((c) => {
               const st = d.credits[c.id] ?? { on: false, amount: (c.balanceCents / 100).toFixed(2) };
