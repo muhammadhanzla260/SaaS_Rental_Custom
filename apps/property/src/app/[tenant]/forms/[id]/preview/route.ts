@@ -11,9 +11,9 @@ export async function GET(req: Request, { params }: { params: Promise<{ tenant: 
   const { tenant: slug, id } = await params;
   if (!UUID.test(id)) return new Response('Not found', { status: 404 });
   const q = new URL(req.url).searchParams;
-  const lease = q.get('lease');
-  const owner = q.get('owner');
-  const subject: FormSubject | null = lease && UUID.test(lease) ? { type: 'lease', id: lease } : owner && UUID.test(owner) ? { type: 'owner_lead', id: owner } : null;
+  // ?lease=, ?owner= (an owner lead), ?application= or ?property= (a home and its owner).
+  const pick = ([['lease', 'lease'], ['owner', 'owner_lead'], ['application', 'application'], ['property', 'property']] as const).find(([k]) => UUID.test(q.get(k) ?? ''));
+  const subject: FormSubject | null = pick ? { type: pick[1], id: q.get(pick[0])! } : null;
   try {
     const ctx = await requirePermission(slug, 'property.manage');
     return privateFileResponse(await previewForm(db, ctx.tenant.id, ctx.actor, id, subject), false);

@@ -13,7 +13,7 @@ import { settingTx } from './config';
 import { asPortal, type PortalKind } from './portal';
 import { run } from './run';
 
-export const DOCUMENT_SUBJECTS = ['property', 'lease', 'owner', 'tenant', 'vendor', 'work_order', 'owner_lead'] as const;
+export const DOCUMENT_SUBJECTS = ['property', 'lease', 'owner', 'tenant', 'vendor', 'work_order', 'owner_lead', 'application'] as const;
 export const DOCUMENT_KINDS = ['lease', 'agreement', 'inspection', 'photo', 'invoice', 'receipt', 'w9', 'insurance', 'license', 'notice', 'id', 'other'] as const;
 export type DocumentSubject = (typeof DOCUMENT_SUBJECTS)[number];
 export type DocumentKind = (typeof DOCUMENT_KINDS)[number];
@@ -61,6 +61,7 @@ async function subjectPropertyTx(tx: Tx, type: DocumentSubject, id: string): Pro
   else if (type === 'vendor') row = await found(sql`select null::uuid as p from property.vendors where party_id = ${id}`);
   else if (type === 'work_order') row = await found(sql`select property_id as p from property.work_orders where id = ${id}`);
   else if (type === 'owner_lead') row = await found(sql`select null::uuid as p from property.owner_leads where id = ${id}`);
+  else if (type === 'application') row = await found(sql`select property_id as p from property.applications where id = ${id}`);
   else row = await found(sql`select null::uuid as p from platform.party_roles where party_id = ${id} and role = ${type}`);
   if (!row) throw new OrgError('Not found.', 'not_found');
   return row.p;
@@ -81,6 +82,7 @@ export async function uploadDocumentTx(tx: Tx, tenantId: string, actor: Actor, i
   // Vendors never see owner or tenant documents; papers about a vendor are for the office.
   if (d.subjectType === 'vendor' && (d.shareOwner || d.shareTenant)) throw new OrgError('Vendor papers are for your team only.', 'invalid');
   if (d.subjectType === 'owner_lead' && (d.shareOwner || d.shareTenant)) throw new OrgError('Files from an owner inquiry are for your team only.', 'invalid');
+  if (d.subjectType === 'application' && (d.shareOwner || d.shareTenant)) throw new OrgError('An application\'s papers are for your team only.', 'invalid');
   if (d.subjectType === 'owner' && d.shareTenant) throw new OrgError('A tenant cannot see an owner\'s papers.', 'invalid');
   if (d.subjectType === 'work_order' && d.shareTenant) throw new OrgError('Share repair papers with the owner only.', 'invalid');
   if (d.subjectType === 'tenant' && d.shareOwner) throw new OrgError('Share a tenant\'s papers through their lease instead.', 'invalid');
@@ -107,7 +109,7 @@ export function updateDocument(db: Db, tenantId: string, actor: Actor, id: strin
     const [cur] = await tx.execute<{ subject_type: DocumentSubject }>(sql`select subject_type from property.documents where id = ${id} and removed_at is null`);
     if (!cur) throw new OrgError('Document not found.', 'not_found');
     await holdCheckTx(tx, id, 'changed');
-    if (((cur.subject_type === 'vendor' || cur.subject_type === 'owner_lead') && (d.shareOwner || d.shareTenant)) || (cur.subject_type === 'owner' && d.shareTenant) || (cur.subject_type === 'tenant' && d.shareOwner)) {
+    if (((cur.subject_type === 'vendor' || cur.subject_type === 'owner_lead' || cur.subject_type === 'application') && (d.shareOwner || d.shareTenant)) || (cur.subject_type === 'owner' && d.shareTenant) || (cur.subject_type === 'tenant' && d.shareOwner)) {
       throw new OrgError('That person cannot be shown this document.', 'invalid');
     }
     await tx.execute(sql`update property.documents set title = ${d.title}, kind = ${d.kind}, share_owner = ${d.shareOwner}, share_tenant = ${d.shareTenant} where id = ${id}`);
@@ -152,7 +154,8 @@ const DOC_SELECT = sql`
   select d.id, d.file_id as "fileId", d.subject_type as "subjectType", d.subject_id as "subjectId", d.property_id as "propertyId", p.name as property,
     coalesce(case d.subject_type when 'property' then p.name when 'lease' then (select 'Lease ' || l.number from property.leases l where l.id = d.subject_id)
       when 'work_order' then (select w.number || ' ' || w.title from property.work_orders w where w.id = d.subject_id)
-      when 'owner_lead' then (select 'Owner lead: ' || o.name from property.owner_leads o where o.id = d.subject_id) end,
+      when 'owner_lead' then (select 'Owner lead: ' || o.name from property.owner_leads o where o.id = d.subject_id)
+      when 'application' then (select 'Application ' || a.number from property.applications a where a.id = d.subject_id) end,
       (select c.display_name from public.customers c where c.id = d.subject_id), '-') as subject,
     d.kind, d.title, d.share_owner as "shareOwner", d.share_tenant as "shareTenant", d.proof, f.filename, f.mime, f.size_bytes as size,
     d.created_at::text as at,

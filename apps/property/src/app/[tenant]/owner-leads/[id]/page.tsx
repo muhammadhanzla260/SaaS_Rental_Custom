@@ -116,6 +116,7 @@ export default async function OwnerLeadPage({ params }: { params: Promise<{ tena
             <Text label="Short code" name="code" maxLength={20} required={false} defaultValue={su.code ?? ''} placeholder="Made for you" />
             <Text label="City" name="city" required={false} defaultValue={su.city ?? 'San Antonio'} />
             <Text label="State" name="region" maxLength={2} required={false} defaultValue={su.region ?? 'TX'} />
+            <Choose label="What it is" name="use" defaultValue={su.use ?? 'residential'}><option value="residential">Residential (a home)</option><option value="commercial">Commercial</option></Choose>
             <Text label="Your fee %" name="fee" inputMode="decimal" required={false} defaultValue={String((su.feeBp ?? (settings[P.managementBp.key] as number)) / 100)} />
             <Text label="Minimum fee $" name="minimum" inputMode="decimal" required={false} defaultValue={dollars(su.minimumMinor ?? (settings[P.minimumFeeMinor.key] as number))} />
             <Text label="Repair reserve $" name="reserve" inputMode="decimal" required={false} defaultValue={dollars(su.reserveMinor ?? (settings[P.reserveMinor.key] as number))} />

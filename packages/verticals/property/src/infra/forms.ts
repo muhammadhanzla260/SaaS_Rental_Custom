@@ -15,8 +15,8 @@ import { z } from 'zod';
 import { type Actor, audit, getFile, OrgError, readFileBytes, storeFile, type UploadedFile } from '@rental/platform';
 import type { Db, Tx } from '../db';
 import {
-  ASSOCIATION_FORMS, type Association, associationForm, boxName, FORM_DATA_KEYS, FORM_KINDS, FORM_SOURCES, FORM_STAGES, type FloodAnswers, type FormKind, type FormStage, fixedText, formDataKey, guessMapping,
-  parseBox, REGULATOR_FORMS, regulatorForm, SIGNER_ROLES, type SignerRole,
+  ASSOCIATION_FORMS, type Association, associationForm, boxName, FORM_DATA_KEYS, FORM_KINDS, FORM_SOURCES, FORM_STAGES, type FloodAnswers, type FormKind, type FormStage, fixedText, formDataKey, formFits, guessMapping,
+  parseBox, type PropertyUse, REGULATOR_FORMS, regulatorForm, SIGNER_ROLES, type SignerRole,
 } from '../domain/forms';
 import { P } from '../domain/settings';
 import { settingTx } from './config';
@@ -174,25 +174,42 @@ const yesNo = (out: Record<string, string>, key: string, v: 'yes' | 'no' | undef
   out[`${key}:no`] = String(v === 'no');
 };
 
-export type FormSubject = { type: 'lease' | 'owner_lead'; id: string };
+/**
+ * What a form is filled from and sent about: a lease (its tenants), an owner lead (an owner being signed up),
+ * an application (the applicant), or a home (its owner, already on the books).
+ */
+export type FormSubject = { type: 'lease' | 'owner_lead' | 'application' | 'property'; id: string };
+export const FORM_SUBJECTS = ['lease', 'owner_lead', 'application', 'property'] as const;
 
-/** Every data key's value for one lease or one owner. Signatures are added when people sign. */
-export async function formValuesTx(tx: Tx, tenantId: string, actor: Actor, subject: FormSubject): Promise<{ values: Record<string, string>; propertyId: string | null }> {
+const address = (...parts: (string | null | undefined)[]) => parts.map((x) => x?.trim()).filter(Boolean).join(', ');
+
+/** Every data key's value for one lease, owner, application or home. Signatures are added when people sign. */
+export async function formValuesTx(tx: Tx, tenantId: string, actor: Actor, subject: FormSubject): Promise<{ values: Record<string, string>; propertyId: string | null; use: PropertyUse }> {
   const [t] = await rows<{ name: string; phone: string | null; email: string | null }>(tx, sql`select name, phone, email::text as email from public.tenants where id = ${tenantId}`);
   const [agent] = actor.userId && actor.type === 'user' ? await rows<{ name: string }>(tx, sql`select name from public.users where id = ${actor.userId}`) : [];
   const v: Record<string, string> = {
     'broker.name': t?.name ?? '', 'broker.phone': t?.phone ?? '', 'broker.email': t?.email ?? '', 'broker.license': await settingTx(tx, P.brokerLicense),
     'agent.name': agent?.name ?? '', today: usDate(await today(tx)),
   };
-  // The money terms of a lease, as set for the home (or the whole business).
-  const terms = async (pid?: string) => Object.assign(v, {
-    'lease.rent_due_day': String(await settingTx(tx, P.rentDueDay, pid)), 'lease.late_fee': usdText(await settingTx(tx, P.lateFeeMinor, pid)),
-    'lease.late_fee_grace_days': String(await settingTx(tx, P.lateFeeGraceDays, pid)), 'lease.returned_fee': usdText(await settingTx(tx, P.returnedFeeMinor, pid)),
-  });
+  // The money terms of a lease and of the owner's agreement, as set for the home (or the whole business).
+  const terms = async (pid?: string) => {
+    const placementBasisPoints = await settingTx(tx, P.placementFeeBp, pid);
+    const placementPercent = placementBasisPoints / 100; // a percent, not money
+    Object.assign(v, {
+      'lease.rent_due_day': String(await settingTx(tx, P.rentDueDay, pid)), 'lease.late_fee': usdText(await settingTx(tx, P.lateFeeMinor, pid)),
+      'lease.late_fee_grace_days': String(await settingTx(tx, P.lateFeeGraceDays, pid)), 'lease.returned_fee': usdText(await settingTx(tx, P.returnedFeeMinor, pid)),
+      'lease.notice_days': String(await settingTx(tx, P.renewalNoticeDays, pid)), 'owner.renewal_fee': usdText(await settingTx(tx, P.renewalFeeMinor, pid)),
+      'owner.leasing_fee': (await settingTx(tx, P.placementFeeMode, pid)) === 'flat' ? usdText(await settingTx(tx, P.placementFeeMinor, pid))
+        : `${placementPercent.toFixed(Number.isInteger(placementPercent) ? 0 : 2)}% of one month's rent`,
+    });
+  };
   let propertyId: string | null = null;
+  let use: PropertyUse = 'residential';
   const home = async (id: string) => {
-    const [p] = await rows<{ line1: string; city: string; region: string; year_built: number | null; flood: FloodAnswers | null; owner: string | null; owner_email: string | null; owner_phone: string | null }>(tx, sql`
-      select p.line1, p.city, p.region, p.year_built, p.flood, c.display_name as owner, c.email::text as owner_email, c.phone as owner_phone
+    const [p] = await rows<{ line1: string; city: string; region: string; year_built: number | null; flood: FloodAnswers | null; owner: string | null; owner_email: string | null; owner_phone: string | null;
+      county: string | null; zip: string | null; use: PropertyUse; owner_address: string | null }>(tx, sql`
+      select p.line1, p.city, p.region, p.year_built, p.flood, c.display_name as owner, c.email::text as owner_email, c.phone as owner_phone,
+        p.county, p.postal_code as zip, p.use, concat_ws(', ', nullif(c.line1, ''), nullif(c.line2, ''), nullif(c.city, ''), nullif(trim(concat_ws(' ', c.region, c.postal_code)), '')) as owner_address
       from property.properties p
       left join property.ownership_sets s on s.property_id = p.id and s.tenant_id = p.tenant_id and s.effective @> current_date
       left join lateral (select x.owner_party_id from property.ownership_shares x where x.ownership_set_id = s.id and x.tenant_id = s.tenant_id order by x.share_bp desc limit 1) o on true
@@ -200,9 +217,11 @@ export async function formValuesTx(tx: Tx, tenantId: string, actor: Actor, subje
       where p.id = ${id}`);
     if (!p) return;
     propertyId = id;
+    use = p.use;
     await terms(id);
     Object.assign(v, {
-      'property.address': p.line1, 'property.city': p.city, 'property.state': p.region, 'property.full_address': `${p.line1}, ${p.city}, ${p.region}`,
+      'property.address': p.line1, 'property.city': p.city, 'property.state': p.region, 'property.full_address': `${address(p.line1, p.city, p.region)}${p.zip ? ` ${p.zip}` : ''}`,
+      'property.county': p.county ?? '', 'property.zip': p.zip ?? '', 'owner.mailing_address': v['owner.mailing_address'] || (p.owner_address ?? ''),
       'property.year_built': p.year_built ? String(p.year_built) : '',
       'owner.name': v['owner.name'] || (p.owner ?? ''), 'owner.email': v['owner.email'] || (p.owner_email ?? ''), 'owner.phone': v['owner.phone'] || (p.owner_phone ?? ''),
     });
@@ -220,6 +239,9 @@ export async function formValuesTx(tx: Tx, tenantId: string, actor: Actor, subje
       from property.leases l join property.units u on u.id = l.unit_id and u.tenant_id = l.tenant_id
       join public.customers c on c.id = l.tenant_party_id and c.tenant_id = l.tenant_id where l.id = ${subject.id}`);
     if (!l) throw new OrgError('Lease not found.', 'not_found');
+    const [app] = await rows<{ occupants: string | null; pets: string | null }>(tx, sql`select details->>'occupants' as occupants, details->>'pets' as pets from property.applications where lease_id = ${subject.id} order by created_at desc limit 1`);
+    v['tenant.occupants'] = app?.occupants ?? '';
+    v['tenant.pets'] = app?.pets ?? '';
     const months = l.ends ? Math.round((Date.parse(l.ends) - Date.parse(l.starts)) / (1000 * 60 * 60 * 24 * 30.4375)) : null;
     Object.assign(v, {
       'lease.term_months': months && months > 0 ? String(months) : '',
@@ -227,15 +249,39 @@ export async function formValuesTx(tx: Tx, tenantId: string, actor: Actor, subje
       'lease.deposit': l.deposit ? usdText(Number(l.deposit)) : '', 'tenant.name': l.tenant, 'tenant.email': l.email ?? '', 'tenant.phone': l.phone ?? '', 'property.unit': l.unit,
     });
     await home(l.property_id);
+  } else if (subject.type === 'application') {
+    const [a] = await rows<{ property_id: string; name: string; email: string | null; phone: string | null; d: { currentAddress?: string; employer?: string | null; occupants?: number; pets?: string | null };
+      income: string | null; move_in: string | null; rent: string | null; fee: string }>(tx, sql`
+      select a.property_id, c.display_name as name, c.email::text as email, c.phone, a.details as d, a.monthly_income_minor::text as income, a.move_in_on::text as move_in,
+        l.rent_minor::text as rent, a.fee_minor::text as fee
+      from property.applications a join public.customers c on c.id = a.party_id and c.tenant_id = a.tenant_id
+      left join property.listings l on l.id = a.listing_id and l.tenant_id = a.tenant_id where a.id = ${subject.id}`);
+    if (!a) throw new OrgError('Application not found.', 'not_found');
+    Object.assign(v, {
+      'applicant.name': a.name, 'applicant.email': a.email ?? '', 'applicant.phone': a.phone ?? '', 'applicant.current_address': a.d.currentAddress ?? '',
+      'applicant.employer': a.d.employer ?? '', 'applicant.monthly_income': a.income ? usdText(Number(a.income)) : '', 'applicant.occupants': String(a.d.occupants ?? ''),
+      'applicant.pets': a.d.pets ?? '', 'applicant.move_in': usDate(a.move_in), 'applicant.fee': usdText(Number(a.fee)),
+      // The same person is the tenant to be: a form matched to the tenant fills too.
+      'tenant.name': a.name, 'tenant.email': a.email ?? '', 'tenant.phone': a.phone ?? '', 'tenant.occupants': String(a.d.occupants ?? ''), 'tenant.pets': a.d.pets ?? '',
+      'lease.rent': a.rent ? usdText(Number(a.rent)) : '', 'lease.start': usDate(a.move_in),
+    });
+    await home(a.property_id);
+  } else if (subject.type === 'property') {
+    await home(z.uuid().parse(subject.id));
+    if (!propertyId) throw new OrgError('Home not found.', 'not_found');
   } else {
-    const [o] = await rows<{ name: string; email: string | null; phone: string | null; address: string | null; setup: { city?: string; region?: string; feeBp?: number; minimumMinor?: number; reserveMinor?: number; propertyId?: string } | null; rent: string | null }>(tx, sql`
-      select name, email, phone, property_address as address, property_setup as setup, coalesce(recommended_rent_minor, rent_estimate_minor)::text as rent from property.owner_leads where id = ${subject.id}`);
+    const [o] = await rows<{ name: string; email: string | null; phone: string | null; address: string | null; setup: { city?: string; region?: string; feeBp?: number; minimumMinor?: number; reserveMinor?: number; propertyId?: string; use?: PropertyUse } | null; rent: string | null;
+      mailing: string | null }>(tx, sql`
+      select o.name, o.email, o.phone, o.property_address as address, o.property_setup as setup, coalesce(o.recommended_rent_minor, o.rent_estimate_minor)::text as rent,
+        concat_ws(', ', nullif(c.line1, ''), nullif(c.line2, ''), nullif(c.city, ''), nullif(trim(concat_ws(' ', c.region, c.postal_code)), '')) as mailing
+      from property.owner_leads o left join public.customers c on c.id = o.owner_party_id and c.tenant_id = o.tenant_id where o.id = ${subject.id}`);
     if (!o) throw new OrgError('Owner not found.', 'not_found');
     const s = o.setup ?? {};
     const feeBasisPoints = s.feeBp ?? (await settingTx(tx, P.managementBp));
     const feePercent = feeBasisPoints / 100; // a percent, not money
+    use = s.use ?? 'residential';
     Object.assign(v, {
-      'owner.name': o.name, 'owner.email': o.email ?? '', 'owner.phone': o.phone ?? '',
+      'owner.name': o.name, 'owner.email': o.email ?? '', 'owner.phone': o.phone ?? '', 'owner.mailing_address': o.mailing ?? '',
       'owner.fee_percent': `${feePercent.toFixed(Number.isInteger(feePercent) ? 0 : 2)}%`, 'owner.minimum_fee': usdText(s.minimumMinor ?? (await settingTx(tx, P.minimumFeeMinor))),
       'owner.reserve': usdText(s.reserveMinor ?? (await settingTx(tx, P.reserveMinor))), 'owner.recommended_rent': o.rent ? usdText(Number(o.rent)) : '',
       'property.address': o.address ?? '', 'property.city': s.city ?? '', 'property.state': s.region ?? '',
@@ -243,7 +289,20 @@ export async function formValuesTx(tx: Tx, tenantId: string, actor: Actor, subje
     });
     if (s.propertyId) await home(s.propertyId); else await terms();
   }
-  return { values: v, propertyId };
+  return { values: v, propertyId, use };
+}
+
+/** Whether the subject is a residential or a commercial home (an owner lead says so in its setup). */
+export async function subjectUseTx(tx: Tx, subject: FormSubject): Promise<PropertyUse> {
+  const q = subject.type === 'lease' ? sql`select p.use from property.leases l join property.properties p on p.id = l.property_id and p.tenant_id = l.tenant_id where l.id = ${subject.id}`
+    : subject.type === 'application' ? sql`select p.use from property.applications a join property.properties p on p.id = a.property_id and p.tenant_id = a.tenant_id where a.id = ${subject.id}`
+    : subject.type === 'property' ? sql`select use from property.properties where id = ${subject.id}`
+    : sql`select coalesce(p.use, o.property_setup->>'use', 'residential') as use from property.owner_leads o
+        left join property.properties p on p.id = (o.property_setup->>'propertyId')::uuid and p.tenant_id = o.tenant_id where o.id = ${subject.id}`;
+  return ((await rows<{ use: PropertyUse }>(tx, q))[0]?.use ?? 'residential');
+}
+export function subjectUse(db: Db, tenantId: string, subject: FormSubject) {
+  return run(db, tenantId, (tx) => subjectUseTx(tx, subject));
 }
 
 // ---------------------------------------------------------------- the library
@@ -494,7 +553,7 @@ export async function printForm(db: Db, tenantId: string, actor: Actor, id: stri
     if (t.source === 'association' && !(await associationAccessTx(tx))) throw new OrgError(`${t.name} is a Texas REALTORS form, for members only, and they are switched off for your brokerage. Ask Rent Hatch support.`, 'forbidden');
     const { values } = await formValuesTx(tx, tenantId, actor, subject);
     await audit(tx, tenantId, actor, { type: 'form_template', id }, 'form.printed', { subjectType: subject.type, subjectId: subject.id });
-    return { values, who: subject.type === 'lease' ? values['lease.number'] : values['owner.name'] };
+    return { values, who: subject.type === 'lease' ? values['lease.number'] : subject.type === 'application' ? values['applicant.name'] : subject.type === 'property' ? values['property.address'] : values['owner.name'] };
   });
   return { filename: `${t.name}${who ? ` - ${who}` : ''}.pdf`, mime: 'application/pdf', bytes: await fillPdf(bytes, t.mapping, values, { flatten: true, title: t.name }) };
 }
@@ -528,11 +587,20 @@ export type RequiredForm = {
   status: 'signed' | 'uploaded' | 'given' | 'sent' | 'missing'; detail: string | null; documentId: string | null;
 };
 
-/** The forms a lease or an owner needs, and where each one stands. */
-export async function requiredFormsTx(tx: Tx, subject: FormSubject): Promise<RequiredForm[]> {
-  const stage: FormStage = subject.type === 'lease' ? 'lease' : 'owner';
-  const list = await rows<{ family_id: string; id: string; name: string; kind: FormKind; catalog_key: string | null; signer_roles: SignerRole[] }>(tx, sql`
-    select family_id, id, name, kind, catalog_key, signer_roles from property.form_templates where active and required_for = ${stage} order by kind, name`);
+/** The step a subject's required forms are for: a lease's signing, an owner's sign-up. Applications and homes have none. */
+const stageOf = (subject: FormSubject): FormStage | null => (subject.type === 'lease' ? 'lease' : subject.type === 'owner_lead' ? 'owner' : null);
+
+/**
+ * The forms a step needs, and where each one stands: a lease's papers (or, with `stage: 'move_in'`, what the
+ * tenant signs at move-in), an owner's sign-up papers. Only forms for the kind of home: a commercial lease
+ * is not asked of a house.
+ */
+export async function requiredFormsTx(tx: Tx, subject: FormSubject, opts: { stage?: FormStage } = {}): Promise<RequiredForm[]> {
+  const stage = opts.stage ?? stageOf(subject);
+  if (!stage) return [];
+  const use = await subjectUseTx(tx, subject);
+  const list = (await rows<{ family_id: string; id: string; name: string; kind: FormKind; catalog_key: string | null; signer_roles: SignerRole[] }>(tx, sql`
+    select family_id, id, name, kind, catalog_key, signer_roles from property.form_templates where active and required_for = ${stage} order by kind, name`)).filter((t) => formFits(t.catalog_key, use));
   if (!list.length) return [];
   const signed = await rows<{ family_id: string; at: string; document_id: string | null; status: string }>(tx, sql`
     select d.family_id, to_char(coalesce(p.completed_at, p.created_at), 'YYYY-MM-DD') as at, d.signed_document_id as document_id, p.status
@@ -559,8 +627,8 @@ export async function requiredFormsTx(tx: Tx, subject: FormSubject): Promise<Req
   });
 }
 
-export function requiredForms(db: Db, tenantId: string, subject: FormSubject) {
-  return run(db, tenantId, (tx) => requiredFormsTx(tx, subject));
+export function requiredForms(db: Db, tenantId: string, subject: FormSubject, opts: { stage?: FormStage } = {}) {
+  return run(db, tenantId, (tx) => requiredFormsTx(tx, subject, opts));
 }
 
 /** Forms still to sign for a step, as one plain sentence, or null when all are done. */
@@ -578,7 +646,7 @@ export function markDocumentAsForm(db: Db, tenantId: string, actor: Actor, docum
     member(actor);
     const [d] = await rows<{ subject_type: string }>(tx, sql`select subject_type from property.documents where id = ${z.uuid().parse(documentId)} and removed_at is null`);
     if (!d) throw new OrgError('Document not found.', 'not_found');
-    if (!['lease', 'owner_lead'].includes(d.subject_type)) throw new OrgError('Upload the signed copy to the lease or the owner it is for.', 'invalid');
+    if (!['lease', 'owner_lead', 'application', 'property'].includes(d.subject_type)) throw new OrgError('Upload the signed copy to the lease, owner, application or home it is for.', 'invalid');
     const [t] = await rows<{ name: string }>(tx, sql`select name from property.form_templates where family_id = ${z.uuid().parse(familyId)} order by created_at desc limit 1`);
     if (!t) throw new OrgError('Form not found.', 'not_found');
     await tx.execute(sql`update property.documents set form_template_family = ${familyId} where id = ${documentId}`);

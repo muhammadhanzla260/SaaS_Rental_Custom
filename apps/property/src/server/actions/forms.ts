@@ -6,7 +6,7 @@ import type { ActionResult } from '@rental/kernel';
 import { ASSOCIATION_FORMS, FORM_KINDS, FORM_SOURCES, FORM_STAGES, P, REGULATOR_FORMS, SIGNER_ROLES, type PropertyPermission as Permission } from '@rental/property';
 import { readUpload } from '@rental/platform';
 import {
-  createPacket, markDocumentAsForm, retireFormTemplate, saveFloodAnswers, saveFormBoxes, saveFormTemplate, setPropertySetting, uploadDocument, uploadFormTemplate, voidPacket,
+  createPacket, FORM_SUBJECTS, markDocumentAsForm, savePropertyFormDetails, retireFormTemplate, saveFloodAnswers, saveFormBoxes, saveFormTemplate, setPropertySetting, uploadDocument, uploadFormTemplate, voidPacket,
 } from '@rental/property/server';
 import { ActionError, requirePermission } from '../context';
 import { db } from '../db';
@@ -85,6 +85,16 @@ export async function brokerNoticesAction(slug: string, _: unknown, f: FormData)
   });
 }
 
+/** Residential or commercial, county and ZIP of a home: which forms are offered for it, and what they fill with. */
+export async function propertyFormDetailsAction(slug: string, _: unknown, f: FormData) {
+  return act(slug, 'property.manage', async (ctx) => {
+    await savePropertyFormDetails(db, ctx.tenant.id, ctx.actor, uuid(f, 'propertyId'), {
+      use: z.enum(['residential', 'commercial']).parse(text(f, 'use') || 'residential'), county: text(f, 'county') || null, postalCode: text(f, 'postalCode') || null,
+    });
+    return 'Saved. The forms offered for this home follow.';
+  });
+}
+
 export async function floodAnswersAction(slug: string, _: unknown, f: FormData) {
   return act(slug, 'property.manage', async (ctx) => {
     const yn = (k: string) => z.enum(['yes', 'no'], { error: 'Answer each question.' }).parse(text(f, k));
@@ -96,11 +106,12 @@ export async function floodAnswersAction(slug: string, _: unknown, f: FormData) 
 /** Send forms and documents to sign, from a lease or an owner. */
 export async function sendPacketAction(slug: string, _: unknown, f: FormData) {
   return act(slug, 'property.manage', async (ctx) => {
-    const subjectType = z.enum(['lease', 'owner_lead']).parse(text(f, 'subjectType'));
+    const subjectType = z.enum(FORM_SUBJECTS).parse(text(f, 'subjectType'));
     const templateIds = f.getAll('template').map(String).filter(Boolean);
     const documentIds = f.getAll('document').map(String).filter(Boolean);
     await createPacket(db, ctx.tenant.id, ctx.actor, { subjectType, subjectId: uuid(f, 'subjectId'), templateIds, documentIds, agentSigns: checked(f, 'agentSigns'), title: text(f, 'title') || null });
-    return subjectType === 'lease' ? 'Sent. The tenant has an email with their signing link; you sign after them.' : 'Sent. The owner has an email with their signing link; you sign after them.';
+    const who = subjectType === 'lease' ? 'The tenant has' : subjectType === 'application' ? 'The applicant has' : 'The owner has';
+    return `Sent. ${who} an email with their signing link; you sign after them.`;
   });
 }
 
@@ -116,11 +127,12 @@ export async function signedElsewhereAction(slug: string, _: unknown, f: FormDat
   return act(slug, 'property.manage', async (ctx) => {
     const file = await readUpload(f.get('file'));
     if (!file) throw new ActionError('Choose the signed copy.');
-    const subjectType = z.enum(['lease', 'owner_lead']).parse(text(f, 'subjectType'));
+    const subjectType = z.enum(FORM_SUBJECTS).parse(text(f, 'subjectType'));
     const subjectId = uuid(f, 'subjectId');
     const familyId = uuid(f, 'family');
     const documentId = await uploadDocument(db, ctx.tenant.id, ctx.actor, {
-      subjectType, subjectId, kind: subjectType === 'lease' ? 'lease' : 'agreement', title: text(f, 'title') || undefined, shareTenant: subjectType === 'lease' && checked(f, 'shareTenant'),
+      subjectType, subjectId, kind: subjectType === 'lease' ? 'lease' : subjectType === 'application' ? 'other' : 'agreement', title: text(f, 'title') || undefined,
+      shareTenant: subjectType === 'lease' && checked(f, 'shareTenant'), shareOwner: subjectType === 'property',
     }, file);
     await markDocumentAsForm(db, ctx.tenant.id, ctx.actor, documentId, familyId);
     return 'Uploaded. It counts as signed.';

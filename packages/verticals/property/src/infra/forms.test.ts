@@ -8,7 +8,7 @@ import { createCustomer, getFile, readFileBytes } from '@rental/platform';
 import { withTenant } from '@rental/platform-db';
 import { P } from '../domain/settings';
 import { schema, setupWorkspace, testDb } from '../testing';
-import { listDisclosures, moveInChecklist, saveDisclosure } from './applications';
+import { listDisclosures, moveInChecklist, publicListing, publicListings, saveDisclosure, saveListing, setListingStatus, submitApplication } from './applications';
 import { setPropertySetting } from './config';
 import { listDocuments, uploadDocument } from './documents';
 import {
@@ -17,7 +17,7 @@ import {
 import { leadFile } from './onboarding';
 import { markOwnerLeadSigned, ownerAgreementView, sendOwnerAgreement, signOwnerAgreement } from './owner-agreements';
 import { createOwnerLead } from './owner-leads';
-import { createLease, createProperty, setupTrustAccounting } from './setup';
+import { createLease, createProperty, savePropertyFormDetails, setupTrustAccounting } from './setup';
 import {
   createPacket, declinePacket, ESIGN_CONSENT, packetDocumentFile, packetsFor, regulatorFormStatus, remindSigners, sendSigningCode, signerLink, signerView, signPacket, verifySignedCopy, verifySigningCode, voidPacket,
 } from './signing';
@@ -52,7 +52,8 @@ const pdf = (bytes: Buffer, filename = 'form.pdf') => ({ bytes, mime: 'applicati
 
 async function workspace() {
   await owner.db.insert(schema.users).values({ id: staff.userId, name: 'Jordan Agent', email: `${staff.userId}@example.test` }).onConflictDoNothing();
-  const tenantId = (await setupWorkspace(db, { userId: staff.userId }, { slug: `fs-${randomUUID().slice(0, 8)}`, name: 'Forms Realty' })).id;
+  const slug = `fs-${randomUUID().slice(0, 8)}`;
+  const tenantId = (await setupWorkspace(db, { userId: staff.userId }, { slug, name: 'Forms Realty' })).id;
   // A member brokerage: Texas REALTORS forms are switched on (only Rent Hatch can, as the database owner).
   await owner.client`insert into property.association_access (tenant_id, association, member_id, board, granted_by) values (${tenantId}, 'texas_realtors', 'NRDS-TEST', 'SABOR', 'vitest')`;
   const bank = { institution: 'Bank', title: 'T', routingNumber: '111000025', accountNumber: '000123456' };
@@ -68,7 +69,7 @@ async function workspace() {
   const messages = (type: string) => owner.client<{ to_address: string; fields: Record<string, string>; attachments: { fileId: string }[] | null }[]>`
     select to_address, meta->'fields' as fields, meta->'attachments' as attachments from messages where tenant_id = ${tenantId} and type = ${type} order by created_at`;
   const q = <T extends Record<string, unknown>>(query: ReturnType<typeof sql>) => withTenant(db, tenantId, async (tx) => Array.from(await tx.execute<T>(query)));
-  return { tenantId, home, leaseId, tenantParty, messages, q };
+  return { tenantId, slug, home, leaseId, tenantParty, ownerId, messages, q };
 }
 const tokenOf = (link: string) => link.split('/').pop()!;
 
@@ -581,5 +582,104 @@ describe('Texas REALTORS forms and boxes on flat PDFs', () => {
     const moved = await uploadFormTemplate(db, w.tenantId, staff, { replaces: same, kind: 'lease', source: 'association', catalogKey: 'txr_2001' }, pdf(await flatForm(3)));
     expect(await formTemplate(db, w.tenantId, moved)).toMatchObject({ reviewed: false });
     expect((await formTemplate(db, w.tenantId, moved)).fields).toHaveLength(1);
+  });
+});
+
+/** Sign as the person with the newest signing link sent to this address. */
+async function signNewest(w: Awaited<ReturnType<typeof workspace>>, to: string, name: string) {
+  const link = (await w.messages('prop_sign_packet')).filter((m) => m.to_address.toLowerCase() === to.toLowerCase()).at(-1)!.fields.sign_link!;
+  return signAs(w, link, name);
+}
+const ownerEmail = async (w: Awaited<ReturnType<typeof workspace>>) => (await w.q<{ email: string }>(sql`select email::text as email from public.customers where id = ${w.ownerId}`))[0]!.email;
+
+describe('forms at every step with owners and tenants', () => {
+  it('fills the application form from what the applicant wrote, sends it to them, and keeps the signed copy with the application', async () => {
+    const w = await workspace();
+    const listing = await saveListing(db, w.tenantId, staff, { unitId: w.home.unitId, headline: 'Elm House', rentMinor: 150_000, depositMinor: 150_000, applicationFeeMinor: 0 });
+    await setPropertySetting(db, w.tenantId, staff, P.requireOnboardingApproval.key, false);
+    await setListingStatus(db, w.tenantId, staff, listing, 'published');
+    const listingSlug = (await publicListings(db, w.slug))!.listings[0]!.slug;
+    const pub = (await publicListing(db, w.slug, listingSlug))!;
+    const email = `ana-${randomUUID().slice(0, 6)}@example.test`;
+    const applied = await submitApplication(db, w.slug, listingSlug, {
+      firstName: 'Ana', lastName: 'Applicant', email, phone: '210-555-0199', currentAddress: '9 Oak St, San Antonio', monthlyIncomeMinor: 600_000, employer: 'HEB', occupants: 2, pets: 'One cat',
+      moveInOn: '2027-03-01', acknowledged: pub.disclosures.map((d) => d.id), screeningConsent: true,
+    }, ip);
+    const subject = { type: 'application' as const, id: applied.id };
+    const { values } = await withTenant(db, w.tenantId, (tx) => formValuesTx(tx, w.tenantId, staff, subject));
+    expect(values).toMatchObject({ 'applicant.name': 'Ana Applicant', 'applicant.employer': 'HEB', 'applicant.occupants': '2', 'applicant.pets': 'One cat', 'applicant.monthly_income': '$6,000.00',
+      'applicant.move_in': '03/01/2027', 'tenant.name': 'Ana Applicant', 'lease.rent': '$1,500.00', 'property.address': '12 Elm St' });
+
+    const form = await uploadFormTemplate(db, w.tenantId, staff, { kind: 'application', source: 'association', catalogKey: 'txr_2003' }, pdf(await flatForm(1)));
+    expect(await formTemplate(db, w.tenantId, form)).toMatchObject({ name: 'Residential Lease Application', signerRoles: ['tenant'], requiredFor: null });
+    await saveFormBoxes(db, w.tenantId, staff, form, [box('n', 0, 50, 600, 'applicant.name'), box('e', 0, 50, 580, 'applicant.employer'), box('s', 0, 50, 100, 'sign.tenant.name')]);
+    const printed = await pageText((await printForm(db, w.tenantId, staff, form, subject)).bytes);
+    expect(printed).toContain('Ana Applicant');
+    expect(printed).toContain('HEB');
+
+    await createPacket(db, w.tenantId, staff, { subjectType: 'application', subjectId: applied.id, templateIds: [form], agentSigns: false });
+    expect(await signNewest(w, email, 'Ana Applicant')).toEqual({ completed: true });
+    const docs = await listDocuments(db, w.tenantId, { subjectType: 'application', subjectId: applied.id });
+    expect(docs.map((d) => [d.title, d.shareOwner, d.shareTenant])).toEqual([['Residential Lease Application (signed)', false, false]]);
+    expect(await pageText((await readFileBytes((await getFile(db, w.tenantId, docs[0]!.fileId))!))!)).toContain('Ana Applicant');
+  });
+
+  it('asks for the condition form at move-in, not with the lease papers', async () => {
+    const w = await workspace();
+    const form = await uploadFormTemplate(db, w.tenantId, staff, { kind: 'other', source: 'association', catalogKey: 'tar_2006' }, pdf(await flatForm(1)));
+    expect((await formTemplate(db, w.tenantId, form)).requiredFor).toBe('move_in');
+    await saveFormBoxes(db, w.tenantId, staff, form, [box('n', 0, 50, 600, 'tenant.name')]);
+    expect(await requiredForms(db, w.tenantId, { type: 'lease', id: w.leaseId })).toEqual([]);
+    expect((await requiredForms(db, w.tenantId, { type: 'lease', id: w.leaseId }, { stage: 'move_in' })).map((f) => [f.name, f.status])).toEqual([['Residential Lease Inventory and Condition Form', 'missing']]);
+    const item = async () => (await moveInChecklist(db, w.tenantId, w.leaseId)).auto.find((i) => i.key === 'move_in_forms');
+    expect(await item()).toMatchObject({ done: false });
+    expect((await item())!.label).toContain('Residential Lease Inventory and Condition Form');
+    await createPacket(db, w.tenantId, staff, { subjectType: 'lease', subjectId: w.leaseId, templateIds: [form], agentSigns: false });
+    const tenantEmail = (await w.q<{ email: string }>(sql`select email::text as email from public.customers where id = ${w.tenantParty}`))[0]!.email;
+    const link = (await w.messages('prop_sign_packet')).filter((m) => m.to_address.toLowerCase() === tenantEmail.toLowerCase()).at(-1)!.fields.sign_link!;
+    const token = tokenOf(link);
+    await sendSigningCode(db, token, ip, agent);
+    await verifySigningCode(db, token, (await w.messages('prop_sign_code')).at(-1)!.fields['sign.code']!, ip, agent);
+    await signPacket(db, token, { name: 'Terry Tenant', consent: true, agree: true, ip, agent, acknowledged: await acksOf(token) });
+    expect(await item()).toMatchObject({ done: true });
+  });
+
+  it('sends an owner already on the books a listing agreement for their home, with the home\'s county, ZIP and the leasing fee', async () => {
+    const w = await workspace();
+    await savePropertyFormDetails(db, w.tenantId, staff, w.home.propertyId, { use: 'residential', county: 'Bexar', postalCode: '78201' });
+    await expect(savePropertyFormDetails(db, w.tenantId, staff, w.home.propertyId, { use: 'residential', postalCode: '782' })).rejects.toThrow(/ZIP/);
+    const subject = { type: 'property' as const, id: w.home.propertyId };
+    const { values } = await withTenant(db, w.tenantId, (tx) => formValuesTx(tx, w.tenantId, staff, subject));
+    expect(values).toMatchObject({ 'owner.name': 'Olga Owner', 'property.county': 'Bexar', 'property.zip': '78201', 'property.full_address': '12 Elm St, San Antonio, TX 78201',
+      'owner.leasing_fee': "50% of one month's rent", 'owner.renewal_fee': '$200.00', 'lease.notice_days': expect.stringMatching(/^\d+$/) });
+    const listing = await uploadFormTemplate(db, w.tenantId, staff, { kind: 'owner_agreement', source: 'association', catalogKey: 'txr_1102' }, pdf(await flatForm(1)));
+    await saveFormBoxes(db, w.tenantId, staff, listing, [box('o', 0, 50, 600, 'owner.name'), box('c', 0, 50, 580, 'property.county'), box('f', 0, 50, 560, 'owner.leasing_fee')]);
+    await createPacket(db, w.tenantId, staff, { subjectType: 'property', subjectId: w.home.propertyId, templateIds: [listing] });
+    expect(await signNewest(w, await ownerEmail(w), 'Olga Owner')).toEqual({ completed: false });
+    expect(await signNewest(w, `${staff.userId}@example.test`, 'Jordan Agent')).toEqual({ completed: true });
+    const docs = (await listDocuments(db, w.tenantId, { subjectType: 'property', subjectId: w.home.propertyId })).filter((d) => d.title.endsWith('(signed)'));
+    expect(docs.map((d) => [d.title, d.shareOwner])).toEqual([['Residential Listing Agreement, Exclusive Right to Lease (signed)', true]]);
+    const text = await pageText((await readFileBytes((await getFile(db, w.tenantId, docs[0]!.fileId))!))!);
+    expect(text).toContain('Bexar');
+    expect(text).toContain("50% of one month's rent");
+  });
+
+  it('asks only for the forms that fit the home: the commercial lease for a commercial property, not for a house', async () => {
+    const w = await workspace();
+    const house = await uploadFormTemplate(db, w.tenantId, staff, { kind: 'lease', source: 'association', catalogKey: 'txr_2001' }, pdf(await flatForm(1)));
+    const shop = await uploadFormTemplate(db, w.tenantId, staff, { kind: 'lease', source: 'association', catalogKey: 'txr_2101' }, pdf(await flatForm(1)));
+    for (const id of [house, shop]) await saveFormBoxes(db, w.tenantId, staff, id, [box('n', 0, 50, 600, 'tenant.name')]);
+    const lease = { type: 'lease' as const, id: w.leaseId };
+    expect((await requiredForms(db, w.tenantId, lease)).map((f) => f.name)).toEqual(['Residential Lease']);
+    await savePropertyFormDetails(db, w.tenantId, staff, w.home.propertyId, { use: 'commercial' });
+    expect((await requiredForms(db, w.tenantId, lease)).map((f) => f.name)).toEqual(['Commercial Lease']);
+
+    // An owner lead says what the property is before it is on the books.
+    const l1 = await uploadFormTemplate(db, w.tenantId, staff, { kind: 'owner_agreement', source: 'association', catalogKey: 'txr_1102' }, pdf(await flatForm(1)));
+    const l2 = await uploadFormTemplate(db, w.tenantId, staff, { kind: 'owner_agreement', source: 'association', catalogKey: 'txr_1302' }, pdf(await flatForm(1)));
+    expect(l1 && l2).toBeTruthy();
+    const lead = await createOwnerLead(db, w.tenantId, staff, { name: 'Cora Commercial', email: `cora-${randomUUID().slice(0, 6)}@example.test`, phone: '210-555-0152', propertyAddress: '1 Market St', setup: { name: 'Market', use: 'commercial' } });
+    expect((await requiredForms(db, w.tenantId, { type: 'owner_lead', id: lead })).map((f) => f.name)).toContain('Commercial Listing Agreement, Exclusive Right to Lease');
+    expect((await requiredForms(db, w.tenantId, { type: 'owner_lead', id: lead })).map((f) => f.name)).not.toContain('Residential Listing Agreement, Exclusive Right to Lease');
   });
 });

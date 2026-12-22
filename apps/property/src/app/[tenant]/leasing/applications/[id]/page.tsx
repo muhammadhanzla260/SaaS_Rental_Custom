@@ -13,6 +13,7 @@ import { ActionForm } from '../../../action-form';
 import { Panel } from '../../../panel';
 import { Choose, Page, Text, today, usd, dollars } from '../../../ui';
 import { FilePick } from '../../../file-pick';
+import { FormsSection } from '../../../forms-section';
 
 export const metadata = { title: 'Application' };
 
@@ -169,6 +170,10 @@ export default async function ApplicationPage({ params }: { params: Promise<{ te
           </div>
         ) : null}
       </Card>
+
+      {a.status !== 'withdrawn' && a.status !== 'denied' && (
+        <FormsSection slug={slug} tenantId={ctx.tenant.id} subject={{ type: 'application', id: a.id }} manage={manage} title="Application forms" testId="application-forms" />
+      )}
     </Page>
   );
 }

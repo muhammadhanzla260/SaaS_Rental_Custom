@@ -764,6 +764,9 @@ async function autoChecksTx(tx: Tx, leaseId: string): Promise<Item[]> {
   // A move-in already finished stays finished: a form made required later applies to leases from then on.
   const [closed] = await rows(tx, sql`select 1 from property.move_in_checklists where lease_id = ${leaseId} and completed_at is not null`);
   const forms = closed ? [] : await requiredFormsTx(tx, { type: 'lease', id: leaseId });
+  // What the tenant signs at move-in (the condition form): asked once the lease papers are out of the way.
+  const moveIn = closed ? [] : await requiredFormsTx(tx, { type: 'lease', id: leaseId }, { stage: 'move_in' });
+  const ok = (f: { status: string }) => ['signed', 'uploaded', 'given'].includes(f.status);
   return [
     { key: 'lease_signed', label: 'Lease signed', auto: true, done: s!.signed },
     ...(forms.length ? [{ key: 'lease_forms', label: `Required forms signed (${forms.filter((f) => ['signed', 'uploaded', 'given'].includes(f.status)).length} of ${forms.length})`, auto: true, done: forms.every((f) => ['signed', 'uploaded', 'given'].includes(f.status)) }] : []),
@@ -771,6 +774,7 @@ async function autoChecksTx(tx: Tx, leaseId: string): Promise<Item[]> {
     { key: 'deposit', label: 'Security deposit paid', auto: true, done: s!.deposit },
     { key: 'first_rent', label: 'First rent paid', auto: true, done: s!.rent },
     { key: 'move_in_inspection', label: 'Move-in inspection finished (condition and photos)', auto: true, done: s!.inspected },
+    ...(moveIn.length ? [{ key: 'move_in_forms', label: `Move-in forms signed: ${moveIn.map((f) => f.name).join(', ')} (${moveIn.filter(ok).length} of ${moveIn.length})`, auto: true, done: moveIn.every(ok) }] : []),
     { key: 'keys', label: 'Keys and access recorded', auto: true, done: s!.keys },
   ];
 }

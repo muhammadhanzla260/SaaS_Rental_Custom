@@ -53,6 +53,10 @@ const propertySchema = z.object({
   line1: z.string().min(1),
   city: z.string().min(1),
   region: z.string().length(2),
+  /** Residential or commercial: the forms offered for it follow. */
+  use: z.enum(['residential', 'commercial']).default('residential'),
+  county: z.string().trim().max(80).nullish().transform((v) => v || null),
+  postalCode: z.string().trim().regex(/^[0-9]{5}(-[0-9]{4})?$/, 'Enter a 5-digit ZIP code.').nullish().or(z.literal('')).transform((v) => v || null),
   owners: z.array(z.object({ partyId: z.uuid(), shareBp: z.number().int().min(1).max(10_000) })).min(1),
   managementBp: z.number().int().min(0).max(10_000),
   feeMode: z.enum(FEE_MODES).default('percent'),
@@ -72,8 +76,8 @@ export async function createPropertyTx(tx: Tx, tenantId: string, actor: Actor, i
   const p = propertySchema.parse(input);
   {
     const one = async (q: SQL) => (await tx.execute<{ id: string }>(q))[0]!.id;
-    const propertyId = await one(sql`insert into property.properties (tenant_id, code, name, line1, city, region)
-      values (${tenantId}, ${p.code}, ${p.name}, ${p.line1}, ${p.city}, ${p.region.toUpperCase()}) returning id`);
+    const propertyId = await one(sql`insert into property.properties (tenant_id, code, name, line1, city, region, use, county, postal_code)
+      values (${tenantId}, ${p.code}, ${p.name}, ${p.line1}, ${p.city}, ${p.region.toUpperCase()}, ${p.use}, ${p.county}, ${p.postalCode}) returning id`);
     const unitId = await one(sql`insert into property.units (tenant_id, property_id, label) values (${tenantId}, ${propertyId}, 'Main') returning id`);
     const setId = await one(sql`insert into property.ownership_sets (tenant_id, property_id, effective)
       values (${tenantId}, ${propertyId}, daterange(${p.startsOn}::date, null)) returning id`);
@@ -171,5 +175,22 @@ export function setFeeTerms(db: Db, tenantId: string, actor: Actor, propertyId: 
         values (${tenantId}, ${propertyId}, daterange(${day.d}::date, null), ${t.bp}, ${t.mode}, ${t.flatMinor}, ${cur.minimum_minor}, ${cur.reserve_target_minor})`);
     }
     await audit(tx, tenantId, actor, { type: 'property', id: propertyId }, 'property.fee_changed', { ...t, from: day.d });
+  });
+}
+
+const formDetailsSchema = z.object({
+  use: z.enum(['residential', 'commercial']),
+  county: z.string().trim().max(80).nullish().transform((v) => v || null),
+  postalCode: z.union([z.literal(''), z.string().trim().regex(/^[0-9]{5}(-[0-9]{4})?$/, 'Enter a 5-digit ZIP code.')]).nullish().transform((v) => v || null),
+});
+
+/** What the forms need to know about a home: residential or commercial (which forms are offered), its county and ZIP. */
+export function savePropertyFormDetails(db: Db, tenantId: string, actor: Actor, propertyId: string, input: z.input<typeof formDetailsSchema>) {
+  return withTenant(db, tenantId, async (tx) => {
+    if (actor.type !== 'user' || !actor.userId) throw new OrgError('A team member must do this.', 'forbidden');
+    const d = formDetailsSchema.parse(input);
+    const r = await tx.execute(sql`update property.properties set use = ${d.use}, county = ${d.county}, postal_code = ${d.postalCode} where id = ${z.uuid().parse(propertyId)} returning id`);
+    if (!r.length) throw new OrgError('Home not found.', 'not_found');
+    await audit(tx, tenantId, actor, { type: 'property', id: propertyId }, 'property.form_details', d);
   });
 }

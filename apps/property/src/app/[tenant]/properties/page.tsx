@@ -3,7 +3,7 @@ import { P } from '@rental/property';
 import { customValuesMap, floodAnswersAll, listCustomFields, listOwnerLeads, listProperties, workspaceSettings } from '@rental/property/server';
 import { Card, EmptyState, PageTitle, Pill } from '@rental/ui';
 import { addLeaseAction, addPropertyAction, feeTermsAction, saveCustomValuesAction } from '@/server/actions/property';
-import { floodAnswersAction } from '@/server/actions/forms';
+import { floodAnswersAction, propertyFormDetailsAction } from '@/server/actions/forms';
 import { db } from '@/server/db';
 import { pageContext } from '@/server/guards';
 import { Panel } from '../panel';
@@ -37,6 +37,14 @@ export default async function PropertiesPage({ params, searchParams }: { params:
         <Text label="City" name="city" defaultValue="San Antonio" />
         <Text label="State" name="region" defaultValue="TX" maxLength={2} />
       </div>
+      <div className="grid grid-cols-2 gap-3">
+        <Text label="County" name="county" required={false} placeholder="Bexar" />
+        <Text label="ZIP code" name="postalCode" required={false} inputMode="numeric" maxLength={10} />
+      </div>
+      <Choose label="What it is" name="use" defaultValue="residential">
+        <option value="residential">Residential (a home)</option>
+        <option value="commercial">Commercial (office, retail, warehouse)</option>
+      </Choose>
       <Choose label="Owner who signed" name="ownerPartyId" defaultValue={signed[0]?.ownerPartyId ?? ''}>
         <option value="">A new owner (fill in below)</option>
         {signed.map((l) => <option key={l.ownerPartyId!} value={l.ownerPartyId!}>{l.name}{l.propertyAddress ? ` · ${l.propertyAddress}` : ''}</option>)}
@@ -89,6 +97,15 @@ export default async function PropertiesPage({ params, searchParams }: { params:
                     </Choose>
                     <Text label="Percent %" name="percent" inputMode="decimal" required={false} defaultValue={String(p.managementBp / 100)} hint="Not used for a flat fee" />
                     <Text label="Flat amount $" name="flat" inputMode="decimal" required={false} defaultValue={p.feeFlat ? String(p.feeFlat / 100) : ''} hint="Not used for a % fee" />
+                  </Panel>
+                  <Panel label={p.use === 'commercial' ? 'Commercial · form details' : 'Form details'} title={`Form details for ${p.name}`} sub="What the forms need: residential or commercial decides which forms are offered for this home; county and ZIP fill in on them."
+                    action={propertyFormDetailsAction.bind(null, slug)} submit="Save" hidden={{ propertyId: p.id }} variant="secondary" plus={false} testId="form-details">
+                    <Choose label="What it is" name="use" defaultValue={p.use}>
+                      <option value="residential">Residential (a home)</option>
+                      <option value="commercial">Commercial (office, retail, warehouse)</option>
+                    </Choose>
+                    <Text label="County" name="county" required={false} defaultValue={p.county ?? ''} placeholder="Bexar" />
+                    <Text label="ZIP code" name="postalCode" required={false} defaultValue={p.postalCode ?? ''} inputMode="numeric" maxLength={10} />
                   </Panel>
                   <Panel label={flood.has(p.id) ? 'Flood answers' : 'Add flood answers'} title={`Flood answers for ${p.name}`} sub="Texas Property Code 92.0135: every lease needs the landlord's flood notice (TREC 54-1). These answers fill it on each new lease. Ask the owner; they are the landlord's answers." action={floodAnswersAction.bind(null, slug)} submit="Save" hidden={{ propertyId: p.id }} variant="secondary" plus={false} testId="flood-form">
                     <Choose label="Is the home in a 100-year floodplain?" name="in100yr" defaultValue={flood.get(p.id)?.in100yr ?? ''}><option value="">Choose</option><option value="yes">Yes</option><option value="no">No</option></Choose>

@@ -170,6 +170,59 @@ try {
     check(await page.$('[data-testid=print-forms]') !== null, 'the owner page offers "Print to sign on paper"');
     await page.screenshot({ path: `${OUT}/3-owner.png`, fullPage: true });
   }
+  // ---------------------------------------------------------------- the rest of the flow (forms at every step)
+  // A home's form details: residential or commercial, county, ZIP.
+  await go(`/${SLUG}/properties`);
+  await press('Form details');
+  await page.waitForSelector('[data-testid=form-details] [name=county]');
+  await page.$eval('[data-testid=form-details] [name=county]', (el) => { el.value = ''; });
+  await page.type('[data-testid=form-details] [name=county]', 'Bexar');
+  await page.$eval('[data-testid=form-details] [name=postalCode]', (el) => { el.value = ''; });
+  await page.type('[data-testid=form-details] [name=postalCode]', '78201');
+  await press('Save', '[data-testid=form-details]');
+  check(await has('The forms offered for this home follow'), 'a home\'s form details are saved from Properties');
+
+  // The condition form at move-in, from its card.
+  let tarId = await sql`select t.id from property.form_templates t join tenants w on w.id = t.tenant_id where w.slug = ${SLUG} and t.catalog_key = 'tar_2006' and t.active`.then((r) => r[0]?.id);
+  const tarPdf = process.env.E2E_TAR_PDF ?? formPdf;
+  if (!tarId) {
+    await go(`/${SLUG}/forms`);
+    await press('Upload it', '[data-testid=txr-tar_2006]');
+    await (await page.waitForSelector('[data-testid=upload-tar_2006] input[type=file]')).uploadFile(tarPdf);
+    await press('Add', '[data-testid=upload-tar_2006]');
+    for (let i = 0; i < 40 && !tarId; i++) {
+      await new Promise((r) => setTimeout(r, 300));
+      tarId = await sql`select t.id from property.form_templates t join tenants w on w.id = t.tenant_id where w.slug = ${SLUG} and t.catalog_key = 'tar_2006' and t.active`.then((r) => r[0]?.id);
+    }
+  }
+  check(!!tarId, 'the condition form is added from its card');
+  await go(`/${SLUG}/forms/${tarId}`);
+  await page.waitForSelector('[data-page="0"]', { timeout: 30000 });
+  if (!(await page.$('[data-testid=placed-box]'))) {
+    p = await at(0, 150, 200);
+    await page.mouse.click(p.x, p.y);
+    await page.select('[data-testid=box-fills]', 'tenant.name');
+    await page.click('[data-testid=save-boxes]');
+    check(await has('Saved'), 'its boxes are saved');
+  }
+  await go(`/${SLUG}/leasing/leases/${lease.id}`);
+  check(await page.$$eval('[data-testid=required-form]', (rows) => rows.some((r) => r.innerText.includes('Inventory and Condition') && r.innerText.includes('Move-in'))), 'the lease page lists the condition form for move-in');
+
+  // An application: its forms, filled from what the applicant wrote.
+  const [application] = await sql`select a.id from property.applications a join tenants w on w.id = a.tenant_id where w.slug = ${SLUG} and a.status not in ('withdrawn','denied') order by a.created_at limit 1`;
+  if (application) {
+    await go(`/${SLUG}/leasing/applications/${application.id}`);
+    check(await page.$('[data-testid=application-forms]') !== null, 'the application page has its forms');
+    check(await page.$('[data-testid=application-forms] [data-testid=print-forms]') !== null, 'an application form can be printed from it');
+  } else console.log('SKIP  no open application in this database');
+
+  // An owner already on the books: forms for each of their homes.
+  const [client] = await sql`select distinct x.owner_party_id as id from property.ownership_shares x join tenants w on w.id = x.tenant_id where w.slug = ${SLUG} limit 1`;
+  await go(`/${SLUG}/clients/${client.id}`);
+  check(await page.$('[data-testid=client-forms]') !== null, 'an owner\'s client page has forms for their home');
+  check(await page.$$eval('[data-testid=client-forms] [data-testid=print-form]', (a) => a.some((x) => x.getAttribute('href').includes('?property='))), 'the owner forms print for the home');
+  await page.screenshot({ path: `${OUT}/4-client.png`, fullPage: true });
+
   const audit = await sql`select count(*)::int as n from audit_log a join tenants w on w.id = a.tenant_id where w.slug = ${SLUG} and a.action = 'form.printed'`.catch(() => [{ n: -1 }]);
   check(audit[0].n !== 0, 'printing is recorded');
 } finally {

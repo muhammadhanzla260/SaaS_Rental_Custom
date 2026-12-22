@@ -24,9 +24,13 @@ export type SignerRole = (typeof SIGNER_ROLES)[number];
 export const SIGNER_ROLE_LABELS: Record<SignerRole, string> = { tenant: 'Tenant', owner: 'Owner', agent: 'Our agent (for the brokerage)' };
 
 /** A step a form can be required for: nothing moves on until it is signed, here or outside (an uploaded signed copy). */
-export const FORM_STAGES = ['owner', 'lease'] as const;
+export const FORM_STAGES = ['owner', 'lease', 'move_in'] as const;
 export type FormStage = (typeof FORM_STAGES)[number];
-export const FORM_STAGE_LABELS: Record<FormStage, string> = { owner: 'Signing up an owner', lease: 'A new lease' };
+export const FORM_STAGE_LABELS: Record<FormStage, string> = { owner: 'Signing up an owner', lease: 'A new lease', move_in: 'Move-in' };
+
+/** What a home is, so the forms for it are offered: residential or commercial. */
+export const PROPERTY_USES = ['residential', 'commercial'] as const;
+export type PropertyUse = (typeof PROPERTY_USES)[number];
 
 /**
  * TREC forms that apply to property management, as TREC lists them (trec.texas.gov, checked 20 Dec 2026).
@@ -73,18 +77,25 @@ export const ASSOCIATION_FORMS = [
     use: 'Filled by the applicant. Rent Hatch\u2019s online application asks the same; print this one when an applicant wants the paper form.' },
   { key: 'txr_2001', group: 'Residential', code: 'TXR-2001', name: 'Residential Lease', kind: 'lease' as FormKind, stage: 'lease' as FormStage | null, signers: ['tenant', 'agent'] as SignerRole[],
     use: 'Filled from the lease. The tenants sign, then you for the landlord (or tick the owner as a signer).' },
-  { key: 'tar_2006', group: 'Residential', code: 'TAR-2006', name: 'Residential Lease Inventory and Condition Form', kind: 'other' as FormKind, stage: null, signers: ['tenant'] as SignerRole[],
+  { key: 'tar_2006', group: 'Residential', code: 'TAR-2006', name: 'Residential Lease Inventory and Condition Form', kind: 'other' as FormKind, stage: 'move_in' as FormStage | null, signers: ['tenant'] as SignerRole[],
     use: 'The tenant notes the condition of each room at move-in. Kept for the deposit at move-out.' },
-  { key: 'txr_1302', group: 'Commercial', code: 'TXR-1302', name: 'Commercial Listing Agreement, Exclusive Right to Lease', kind: 'owner_agreement' as FormKind, stage: null, signers: ['owner', 'agent'] as SignerRole[],
+  { key: 'txr_1302', group: 'Commercial', code: 'TXR-1302', name: 'Commercial Listing Agreement, Exclusive Right to Lease', kind: 'owner_agreement' as FormKind, stage: 'owner' as FormStage | null, signers: ['owner', 'agent'] as SignerRole[],
     use: 'The owner of a commercial property hires you to lease it.' },
   { key: 'txr_2120', group: 'Commercial', code: 'TXR-2120', name: 'Commercial Lease Application', kind: 'application' as FormKind, stage: null, signers: ['tenant'] as SignerRole[],
     use: 'Filled by the business applying, with its guarantor.' },
-  { key: 'txr_2101', group: 'Commercial', code: 'TXR-2101', name: 'Commercial Lease', kind: 'lease' as FormKind, stage: null, signers: ['tenant', 'agent'] as SignerRole[],
+  { key: 'txr_2101', group: 'Commercial', code: 'TXR-2101', name: 'Commercial Lease', kind: 'lease' as FormKind, stage: 'lease' as FormStage | null, signers: ['tenant', 'agent'] as SignerRole[],
     use: 'The commercial lease. Rent per square foot and shared building costs are filled by hand for now.' },
-  { key: 'tar_2121', group: 'Commercial', code: 'TAR-2121', name: 'Commercial Lease Inventory and Condition Form', kind: 'other' as FormKind, stage: null, signers: ['tenant'] as SignerRole[],
+  { key: 'tar_2121', group: 'Commercial', code: 'TAR-2121', name: 'Commercial Lease Inventory and Condition Form', kind: 'other' as FormKind, stage: 'move_in' as FormStage | null, signers: ['tenant'] as SignerRole[],
     use: 'The tenant notes the condition of the space at move-in.' },
 ] as const;
 export const associationForm = (key: string | null | undefined) => ASSOCIATION_FORMS.find((f) => f.key === key) ?? null;
+/** The kind of home an association form is for, or null for any form that is not one (it fits every home). */
+export const formUse = (catalogKey: string | null | undefined): PropertyUse | null => {
+  const f = associationForm(catalogKey);
+  return f ? (f.group === 'Commercial' ? 'commercial' : 'residential') : null;
+};
+/** Whether a form fits a home of this kind. */
+export const formFits = (catalogKey: string | null | undefined, use: PropertyUse) => (formUse(catalogKey) ?? use) === use;
 
 /**
  * A box drawn on a flat PDF, where Rent Hatch writes a value. Its place is kept in its name
@@ -136,9 +147,14 @@ export const FORM_DATA_KEYS: FormDataKey[] = [
   { key: 'property.full_address', label: 'Home: full address', group: 'Home', type: 'text' },
   { key: 'property.unit', label: 'Home: unit', group: 'Home', type: 'text' },
   { key: 'property.year_built', label: 'Home: year built', group: 'Home', type: 'text' },
+  { key: 'property.county', label: 'Home: county', group: 'Home', type: 'text' },
+  { key: 'property.zip', label: 'Home: ZIP code', group: 'Home', type: 'text' },
   { key: 'owner.name', label: 'Owner: name', group: 'Owner', type: 'text' },
   { key: 'owner.email', label: 'Owner: email', group: 'Owner', type: 'text' },
   { key: 'owner.phone', label: 'Owner: phone', group: 'Owner', type: 'text' },
+  { key: 'owner.mailing_address', label: 'Owner: mailing address', group: 'Owner', type: 'text' },
+  { key: 'owner.leasing_fee', label: 'Leasing (placement) fee', group: 'Owner', type: 'text' },
+  { key: 'owner.renewal_fee', label: 'Renewal fee', group: 'Owner', type: 'text' },
   { key: 'owner.fee_percent', label: 'Management fee (%)', group: 'Owner', type: 'text' },
   { key: 'owner.minimum_fee', label: 'Minimum monthly fee', group: 'Owner', type: 'text' },
   { key: 'owner.reserve', label: 'Repair reserve', group: 'Owner', type: 'text' },
@@ -146,6 +162,18 @@ export const FORM_DATA_KEYS: FormDataKey[] = [
   { key: 'tenant.name', label: 'Tenant: name', group: 'Tenant', type: 'text' },
   { key: 'tenant.email', label: 'Tenant: email', group: 'Tenant', type: 'text' },
   { key: 'tenant.phone', label: 'Tenant: phone', group: 'Tenant', type: 'text' },
+  { key: 'tenant.occupants', label: 'Number of people living there', group: 'Tenant', type: 'text' },
+  { key: 'tenant.pets', label: 'Pets', group: 'Tenant', type: 'text' },
+  { key: 'applicant.name', label: 'Applicant: name', group: 'Applicant', type: 'text' },
+  { key: 'applicant.email', label: 'Applicant: email', group: 'Applicant', type: 'text' },
+  { key: 'applicant.phone', label: 'Applicant: phone', group: 'Applicant', type: 'text' },
+  { key: 'applicant.current_address', label: 'Applicant: where they live now', group: 'Applicant', type: 'text' },
+  { key: 'applicant.employer', label: 'Applicant: employer', group: 'Applicant', type: 'text' },
+  { key: 'applicant.monthly_income', label: 'Applicant: monthly income', group: 'Applicant', type: 'text' },
+  { key: 'applicant.occupants', label: 'Applicant: number of people', group: 'Applicant', type: 'text' },
+  { key: 'applicant.pets', label: 'Applicant: pets', group: 'Applicant', type: 'text' },
+  { key: 'applicant.move_in', label: 'Applicant: move-in date wanted', group: 'Applicant', type: 'text' },
+  { key: 'applicant.fee', label: 'Application fee', group: 'Applicant', type: 'text' },
   { key: 'lease.number', label: 'Lease number', group: 'Lease', type: 'text' },
   { key: 'lease.start', label: 'Lease starts', group: 'Lease', type: 'text' },
   { key: 'lease.end', label: 'Lease ends', group: 'Lease', type: 'text' },
@@ -156,6 +184,7 @@ export const FORM_DATA_KEYS: FormDataKey[] = [
   { key: 'lease.late_fee', label: 'Late fee', group: 'Lease', type: 'text' },
   { key: 'lease.late_fee_grace_days', label: 'Days before a late fee', group: 'Lease', type: 'text' },
   { key: 'lease.returned_fee', label: 'Returned payment fee', group: 'Lease', type: 'text' },
+  { key: 'lease.notice_days', label: 'Days of notice before the lease ends', group: 'Lease', type: 'text' },
   { key: 'fixed.check', label: 'Always ticked', group: 'Always', type: 'check' },
   ...yesNo('flood.in100yr', 'In a 100-year floodplain', 'Flood answers'),
   ...yesNo('flood.in500yr', 'In a 500-year floodplain', 'Flood answers'),

@@ -40,6 +40,8 @@ export const setupSchema = z.object({
   minimumMinor: z.number().int().min(0).nullish(),
   reserveMinor: z.number().int().min(0).nullish(),
   propertyId: z.uuid().nullish(),
+  /** A commercial property: its owner is offered the commercial forms. */
+  use: z.enum(['residential', 'commercial']).optional(),
 });
 export type LeadSetup = z.infer<typeof setupSchema>;
 export const SETUP_DEFAULTS = { city: 'San Antonio', region: 'TX' };
@@ -147,7 +149,7 @@ async function createLeadPropertyTx(tx: Tx, tenantId: string, actor: Actor, lead
   while (taken.has(code)) code = `${base.slice(0, 17)}${n++}`;
   const { propertyId } = await createPropertyTx(tx, tenantId, actor, {
     code, name: s.name || l.address.slice(0, 120), line1: l.address, city: s.city || SETUP_DEFAULTS.city, region: s.region?.length === 2 ? s.region : SETUP_DEFAULTS.region,
-    owners: [{ partyId: ownerPartyId, shareBp: 10_000 }],
+    owners: [{ partyId: ownerPartyId, shareBp: 10_000 }], use: s.use ?? 'residential',
     managementBp: s.feeBp ?? (await settingTx(tx, P.managementBp)), minimumMinor: s.minimumMinor ?? (await settingTx(tx, P.minimumFeeMinor)),
     reserveTargetMinor: s.reserveMinor ?? (await settingTx(tx, P.reserveMinor)), startsOn: await today(tx),
   });

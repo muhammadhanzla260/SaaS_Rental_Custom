@@ -44,11 +44,11 @@ export function listMoneyProblems(db: Db, tenantId: string): Promise<MoneyProble
   });
 }
 
-export type PropertyRow = { id: string; code: string; name: string; line1: string; city: string; owners: { name: string; shareBp: number }[]; tenant: string | null; managementBp: number; feeMode: 'percent' | 'flat' | 'flat_plus_percent' | 'greater_of'; feeFlat: number; reserve: number; leaseId: string | null };
+export type PropertyRow = { id: string; code: string; name: string; line1: string; city: string; use: 'residential' | 'commercial'; county: string | null; postalCode: string | null; owners: { name: string; shareBp: number }[]; tenant: string | null; managementBp: number; feeMode: 'percent' | 'flat' | 'flat_plus_percent' | 'greater_of'; feeFlat: number; reserve: number; leaseId: string | null };
 
 export function listProperties(db: Db, tenantId: string) {
   return run(db, tenantId, (tx) => rows<PropertyRow>(tx, sql`
-    select p.id, p.code, p.name, p.line1, p.city,
+    select p.id, p.code, p.name, p.line1, p.city, p.use, p.county, p.postal_code as "postalCode",
       coalesce((select json_agg(json_build_object('name', c.display_name, 'shareBp', s.share_bp)) from property.ownership_sets o
         join property.ownership_shares s on s.ownership_set_id = o.id and s.tenant_id = o.tenant_id
         join public.customers c on c.id = s.owner_party_id and c.tenant_id = s.tenant_id

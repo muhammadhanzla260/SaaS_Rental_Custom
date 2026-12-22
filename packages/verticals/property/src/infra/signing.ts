@@ -72,8 +72,11 @@ async function noticesTextTx(tx: Tx): Promise<string> {
 
 // ---------------------------------------------------------------- sending
 
+/** The office page a packet is about, for its notices. */
+const subjectPath = (type: string, id: string) => (type === 'lease' ? `/leasing/leases/${id}` : type === 'application' ? `/leasing/applications/${id}` : type === 'property' ? '/properties' : `/owner-leads/${id}`);
+
 const createSchema = z.object({
-  subjectType: z.enum(['lease', 'owner_lead']),
+  subjectType: z.enum(['lease', 'owner_lead', 'application', 'property']),
   subjectId: z.uuid(),
   /** Forms from the library, filled from the lease or owner. */
   templateIds: z.array(z.uuid()).max(20).default([]),
@@ -99,7 +102,10 @@ export function createPacket(db: Db, tenantId: string, actor: Actor, input: z.in
     const people: { role: SignerRole; party_id: string | null; user_id: string | null; name: string; email: string | null; sort: number }[] = [];
     let label: string;
     // One send at a time for a lease or owner: a double click waits here, then finds the first packet below.
-    await tx.execute(subject.type === 'lease' ? sql`select 1 from property.leases where id = ${subject.id} for update` : sql`select 1 from property.owner_leads where id = ${subject.id} for update`);
+    await tx.execute(subject.type === 'lease' ? sql`select 1 from property.leases where id = ${subject.id} for update`
+      : subject.type === 'application' ? sql`select 1 from property.applications where id = ${subject.id} for update`
+      : subject.type === 'property' ? sql`select 1 from property.properties where id = ${subject.id} for update`
+      : sql`select 1 from property.owner_leads where id = ${subject.id} for update`);
     if (subject.type === 'lease') {
       const [l] = await rows<{ party: string; name: string; email: string | null; number: string; status: string; address: string }>(tx, sql`select l.tenant_party_id as party, c.display_name as name, c.email::text as email, l.number, l.status,
         p.line1 as address from property.leases l join public.customers c on c.id = l.tenant_party_id and c.tenant_id = l.tenant_id join property.properties p on p.id = l.property_id and p.tenant_id = l.tenant_id where l.id = ${subject.id}`);
@@ -121,6 +127,23 @@ export function createPacket(db: Db, tenantId: string, actor: Actor, input: z.in
       if ((await leaseDisclosuresTx(tx, tenantId)).some((x) => /\[\s*placeholder\s+wording/i.test(x.body) || x.body.includes(PLACEHOLDER_MARK))) {
         throw new OrgError('The lease disclosures still have their starting wording. Have your lawyer approve them, then put the final wording under Leasing, Disclosures, before sending lease papers.', 'invalid');
       }
+    } else if (subject.type === 'application') {
+      // The applicant signs the application form (Texas REALTORS TXR-2003, or the commercial one).
+      const [a] = await rows<{ party: string; name: string; email: string | null; status: string; address: string }>(tx, sql`select a.party_id as party, c.display_name as name, c.email::text as email, a.status,
+        p.line1 as address from property.applications a join public.customers c on c.id = a.party_id and c.tenant_id = a.tenant_id join property.properties p on p.id = a.property_id and p.tenant_id = a.tenant_id where a.id = ${subject.id}`);
+      if (!a) throw new OrgError('Application not found.', 'not_found');
+      if (a.status === 'withdrawn' || a.status === 'denied') throw new OrgError('This application is closed.', 'invalid');
+      people.push({ role: 'tenant', party_id: a.party, user_id: null, name: a.name, email: a.email, sort: 0 });
+      label = `Application papers for ${a.address}`;
+    } else if (subject.type === 'property') {
+      // An owner already on the books: a new listing agreement, a renewal. The home's main owner signs.
+      const [o] = await rows<{ party: string; name: string; email: string | null; address: string }>(tx, sql`select c.id as party, c.display_name as name, c.email::text as email, p.line1 as address
+        from property.properties p join property.ownership_sets s on s.property_id = p.id and s.tenant_id = p.tenant_id and s.effective @> current_date
+        join property.ownership_shares x on x.ownership_set_id = s.id and x.tenant_id = s.tenant_id join public.customers c on c.id = x.owner_party_id and c.tenant_id = x.tenant_id
+        where p.id = ${subject.id} order by x.share_bp desc, c.display_name limit 1`);
+      if (!o) throw new OrgError('This home has no owner on file. Add the owner to the home first.', 'invalid');
+      people.push({ role: 'owner', party_id: o.party, user_id: null, name: o.name, email: o.email, sort: 0 });
+      label = `Owner papers for ${o.address}`;
     } else {
       const [o] = await rows<{ party: string | null; name: string; email: string | null; address: string | null; stage: string }>(tx, sql`select owner_party_id as party, name, email, property_address as address, stage from property.owner_leads where id = ${subject.id}`);
       if (!o) throw new OrgError('Owner not found.', 'not_found');
@@ -152,7 +175,7 @@ export function createPacket(db: Db, tenantId: string, actor: Actor, input: z.in
       if (t.source === 'association' && !(await associationAccessTx(tx))) throw new OrgError(`${t.name} is a Texas REALTORS form, for members only, and they are switched off for your brokerage. Ask Rent Hatch support.`, 'forbidden');
       if (t.signer_roles.includes('agent') && !d.agentSigns) throw new OrgError(`${t.name} needs your agent's signature too. Leave "I sign for the brokerage after them" ticked.`, 'invalid');
       const missingRole = t.signer_roles.find((r) => r !== 'agent' && !people.some((p) => p.role === r));
-      if (missingRole) throw new OrgError(`${t.name} is signed by the ${SIGNER_ROLE_LABELS[missingRole].toLowerCase()}, who does not sign ${subject.type === 'lease' ? 'lease papers' : 'an owner\'s papers'}. Send it from the right page, or change who signs it under Forms.`, 'invalid');
+      if (missingRole) throw new OrgError(`${t.name} is signed by the ${SIGNER_ROLE_LABELS[missingRole].toLowerCase()}, who does not sign ${subject.type === 'lease' ? 'lease papers' : subject.type === 'application' ? 'an application' : 'an owner\'s papers'}. Send it from the right page, or change who signs it under Forms.`, 'invalid');
       // Matches guessed from field names are only suggestions (QA QM-F-06).
       if (!t.reviewed) throw new OrgError(`Check what each field of ${t.name} fills with first: open it under Forms, look at the sample copy, and save.`, 'invalid');
       // TREC's flood notice is the landlord's answers: its tick boxes must be matched to them (QA DR-F-01).
@@ -176,7 +199,7 @@ export function createPacket(db: Db, tenantId: string, actor: Actor, input: z.in
     for (const id of d.documentIds) {
       const [doc] = await rows<{ file_id: string; title: string; mime: string }>(tx, sql`select d.file_id, d.title, f.mime from property.documents d join public.files f on f.id = d.file_id and f.tenant_id = d.tenant_id
         where d.id = ${id} and d.subject_type = ${subject.type} and d.subject_id = ${subject.id} and d.removed_at is null`);
-      if (!doc) throw new OrgError('Upload the document to this lease or owner first, then choose it.', 'invalid');
+      if (!doc) throw new OrgError('Upload the document here first, then choose it.', 'invalid');
       if (doc.mime !== 'application/pdf') throw new OrgError(`${doc.title} is not a PDF. Save it as a PDF to send it to sign.`, 'invalid');
       const f = await getFile(db, tenantId, doc.file_id);
       const bytes = f ? await readFileBytes(f) : null;
@@ -413,7 +436,7 @@ export async function declinePacket(db: Db, token: string, reason: string, ip: s
     await tx.execute(sql`update property.packet_signers set status = 'void' where packet_id = ${s.packet_id} and status in ('waiting','sent')`);
     await tx.execute(sql`update property.signing_packets set status = 'declined' where id = ${s.packet_id}`);
     await event(tx, ref.tenant_id, s.packet_id, s.id, 'declined', { ip, agent, detail: { reason: why } });
-    await notifyApproversTx(tx, ref.tenant_id, { type: 'prop_deadline', key: `packet-declined:${s.packet_id}`, path: s.subject_type === 'lease' ? `/leasing/leases/${s.subject_id}` : `/owner-leads/${s.subject_id}`,
+    await notifyApproversTx(tx, ref.tenant_id, { type: 'prop_deadline', key: `packet-declined:${s.packet_id}`, path: subjectPath(s.subject_type, s.subject_id),
       what: `${s.name} did not sign ${s.title}: ${why}` });
   });
 }
@@ -466,7 +489,7 @@ async function certificateTx(tx: Tx, packetId: string): Promise<Buffer> {
 
 /** Everyone signed: make each signed copy, file it with the lease or owner, email the copies, and do what signing sets off. */
 async function completeTx(db: Db, tx: Tx, tenantId: string, packetId: string) {
-  const [p] = await rows<{ number: string; title: string; subject_type: 'lease' | 'owner_lead'; subject_id: string; property_id: string | null; created_by: string }>(tx, sql`
+  const [p] = await rows<{ number: string; title: string; subject_type: FormSubject['type']; subject_id: string; property_id: string | null; created_by: string }>(tx, sql`
     select number, title, subject_type, subject_id, property_id, created_by from property.signing_packets where id = ${packetId} for update`);
   const signers = await rows<{ role: SignerRole; name: string; email: string; party_id: string | null; typed: string; day: string }>(tx, sql`
     select role, name, email, party_id, signature_text as typed, signed_at::date::text as day from property.packet_signers where packet_id = ${packetId} order by sort`);
@@ -510,8 +533,12 @@ async function completeTx(db: Db, tx: Tx, tenantId: string, packetId: string) {
   }
 
   // A lease's papers go with the lease (the tenant sees them); an owner's with their home once it is on the books (the owner sees them).
-  let target: { type: 'lease' | 'owner_lead' | 'property'; id: string; propertyId: string | null; owner: boolean; tenant: boolean } = p!.subject_type === 'lease'
-    ? { type: 'lease', id: p!.subject_id, propertyId: p!.property_id, owner: false, tenant: true } : { type: 'owner_lead', id: p!.subject_id, propertyId: null, owner: false, tenant: false };
+  // An application's stay with the application (the office's file); a home owner's go on the home, where the owner sees them.
+  let target: { type: 'lease' | 'owner_lead' | 'property' | 'application'; id: string; propertyId: string | null; owner: boolean; tenant: boolean } = p!.subject_type === 'lease'
+    ? { type: 'lease', id: p!.subject_id, propertyId: p!.property_id, owner: false, tenant: true }
+    : p!.subject_type === 'application' ? { type: 'application', id: p!.subject_id, propertyId: p!.property_id, owner: false, tenant: false }
+    : p!.subject_type === 'property' ? { type: 'property', id: p!.subject_id, propertyId: p!.subject_id, owner: true, tenant: false }
+    : { type: 'owner_lead', id: p!.subject_id, propertyId: null, owner: false, tenant: false };
   if (p!.subject_type === 'owner_lead') {
     const [l] = await rows<{ pid: string | null; stage: string }>(tx, sql`select (property_setup->>'propertyId')::uuid as pid, stage from property.owner_leads where id = ${p!.subject_id}`);
     if (l?.pid && l.stage === 'signed') target = { type: 'property', id: l.pid, propertyId: l.pid, owner: true, tenant: false };
@@ -543,7 +570,7 @@ async function completeTx(db: Db, tx: Tx, tenantId: string, packetId: string) {
       meta: { ...(s.party_id ? { partyId: s.party_id } : {}), attachments, fields: { 'customer.name': s.name, 'customer.first_name': firstName(s.name), 'packet.title': p!.title } },
     });
   }
-  await notifyApproversTx(tx, tenantId, { type: 'prop_deadline', key: `packet-done:${packetId}`, path: p!.subject_type === 'lease' ? `/leasing/leases/${p!.subject_id}` : `/owner-leads/${p!.subject_id}`,
+  await notifyApproversTx(tx, tenantId, { type: 'prop_deadline', key: `packet-done:${packetId}`, path: subjectPath(p!.subject_type, p!.subject_id),
     what: `Everyone signed ${p!.title} (${p!.number})` });
 }
 

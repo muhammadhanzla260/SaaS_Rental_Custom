@@ -1,6 +1,6 @@
 import Link from 'next/link';
-import { SIGNER_ROLE_LABELS } from '@rental/property';
-import { listDocuments, listFormTemplates, packetHistory, packetsFor, requiredForms, signerLink, type FormSubject } from '@rental/property/server';
+import { FORM_STAGE_LABELS, formFits, SIGNER_ROLE_LABELS } from '@rental/property';
+import { listDocuments, listFormTemplates, packetHistory, packetsFor, requiredForms, signerLink, subjectUse, type FormSubject } from '@rental/property/server';
 import { Card, CardHeader, Notice, Pill } from '@rental/ui';
 import { sendPacketAction, signedElsewhereAction, voidPacketAction } from '@/server/actions/forms';
 import { requirePermission } from '@/server/context';
@@ -18,16 +18,31 @@ const EVENT: Record<string, string> = {
   completed: 'Everyone signed', voided: 'Cancelled', reminded: 'Reminder sent', downloaded: 'Downloaded',
 };
 
-/** The forms of a lease or an owner: what is required, what was sent, and sending more. */
+/** What each kind of page is called, who signs first, and the print link's query. */
+const SUBJECT: Record<FormSubject['type'], { what: string; first: string; query: string; title: string }> = {
+  lease: { what: 'lease', first: 'The tenants sign first', query: 'lease', title: 'Lease papers' },
+  owner_lead: { what: 'owner', first: 'The owner signs first', query: 'owner', title: 'Management agreement' },
+  application: { what: 'application', first: 'The applicant signs first', query: 'application', title: 'Application papers' },
+  property: { what: 'home and its owner', first: 'The owner signs first', query: 'property', title: 'Owner papers' },
+};
+
+/** The forms of a lease, an owner, an application or a home: what is required, what was sent, and sending more. */
 export async function FormsSection({ slug, tenantId, subject, manage, title, testId = 'forms-section' }: { slug: string; tenantId: string; subject: FormSubject; manage: boolean; title: string; testId?: string }) {
   // The team member, for the signers' links and the buttons (a read-only view gets neither).
   const ctx = manage ? await requirePermission(slug, 'property.manage').catch(() => null) : null;
-  const stage = subject.type === 'lease' ? 'lease' : 'owner';
-  const [required, packets, library, docs] = await Promise.all([
-    requiredForms(db, tenantId, subject), packetsFor(db, tenantId, subject), listFormTemplates(db, tenantId),
-    listDocuments(db, tenantId, { subjectType: subject.type, subjectId: subject.id }),
+  const stage = subject.type === 'lease' ? 'lease' : subject.type === 'owner_lead' ? 'owner' : null;
+  const S = SUBJECT[subject.type];
+  const [leaseRequired, moveIn, packets, library, docs, use] = await Promise.all([
+    requiredForms(db, tenantId, subject), subject.type === 'lease' ? requiredForms(db, tenantId, subject, { stage: 'move_in' }) : Promise.resolve([]),
+    packetsFor(db, tenantId, subject), listFormTemplates(db, tenantId),
+    listDocuments(db, tenantId, { subjectType: subject.type, subjectId: subject.id }), subjectUse(db, tenantId, subject),
   ]);
-  const forms = library.filter((f) => f.kind !== 'notice' || f.catalogKey !== 'trec_cn');
+  const required = [...leaseRequired.map((r) => ({ ...r, step: stage })), ...moveIn.map((r) => ({ ...r, step: 'move_in' as const }))];
+  // Only the forms for this kind of home: a house is not offered the commercial lease.
+  const forms = library.filter((f) => (f.kind !== 'notice' || f.catalogKey !== 'trec_cn') && formFits(f.catalogKey, use));
+  const hidden = library.length - forms.length - library.filter((f) => f.catalogKey === 'trec_cn').length;
+  const suggested = (f: (typeof forms)[number]) => subject.type === 'application' ? f.kind === 'application' : subject.type === 'property' ? f.kind === 'owner_agreement'
+    : f.requiredFor === stage && open.some((r) => r.templateId === f.id);
   const pdfs = docs.filter((d) => d.mime === 'application/pdf' && !d.title.startsWith('Signature certificate') && !d.title.endsWith('(signed)'));
   const open = required.filter((r) => r.status === 'missing');
   const links = new Map<string, string>();
@@ -45,14 +60,14 @@ export async function FormsSection({ slug, tenantId, subject, manage, title, tes
 
   return (
     <Card className="flex flex-col gap-4 p-5" data-testid={testId}>
-      <CardHeader title={title} sub={`Forms from your library, filled from this ${subject.type === 'lease' ? 'lease' : 'owner'} and signed online. Each signer checks their email with a code; the signed copies carry a certificate and a fingerprint anyone can check.`} />
+      <CardHeader title={title} sub={`Forms from your library, filled from this ${S.what}: sent to sign online, or printed to sign on paper. Each signer checks their email with a code; the signed copies carry a certificate and a fingerprint anyone can check.${use === 'commercial' ? ' A commercial property: the commercial forms are offered.' : ''}`} />
 
       {required.length > 0 && (
         <div data-testid="required-forms">
           <Table head={['Required form', 'Status']} fit>
             {required.map((r) => (
-              <tr key={r.familyId} data-testid="required-form">
-                <td><Link href={`/${slug}/forms/${r.templateId}`} className="hover:underline">{r.name}</Link></td>
+              <tr key={`${r.step}:${r.familyId}`} data-testid="required-form">
+                <td><Link href={`/${slug}/forms/${r.templateId}`} className="hover:underline">{r.name}</Link>{r.step === 'move_in' && <span className="ml-1 text-xs text-fg-3">({FORM_STAGE_LABELS.move_in})</span>}</td>
                 <td><Pill tone={REQ[r.status]![0]}>{REQ[r.status]![1]}</Pill>{r.detail && <span className="ml-2 text-xs text-fg-3">{r.detail}</span>}
                   {r.documentId && <a href={`/${slug}/documents/${r.documentId}`} target="_blank" rel="noopener" className="ml-2 text-xs text-accent-text hover:underline">Open</a>}</td>
               </tr>
@@ -107,15 +122,15 @@ export async function FormsSection({ slug, tenantId, subject, manage, title, tes
 
       {ctx && (forms.length > 0 || pdfs.length > 0) && (
         <div className="flex flex-wrap gap-2">
-          <Panel label="Send forms to sign" title="Send forms to sign" sub={`Each form is filled from this ${subject.type === 'lease' ? 'lease' : 'owner'} now and frozen. ${subject.type === 'lease' ? 'The tenants sign first' : 'The owner signs first'}, then you.`}
+          <Panel label="Send forms to sign" title="Send forms to sign" sub={`Each form is filled from this ${S.what} now and frozen. ${S.first}, then you.`}
             action={sendPacketAction.bind(null, slug)} submit="Send" hidden={{ subjectType: subject.type, subjectId: subject.id }} testId="send-packet">
             {forms.length > 0 && (
               <fieldset className="flex flex-col gap-1 text-sm">
                 <legend className="mb-1 font-semibold">Forms</legend>
                 {forms.map((f) => (
                   <label key={f.id} className="flex items-start gap-2">
-                    <input type="checkbox" name="template" value={f.id} defaultChecked={f.requiredFor === stage && open.some((r) => r.templateId === f.id)} className="mt-1" />
-                    <span>{f.name}{f.requiredFor === stage && <span className="ml-1 text-xs text-fg-3">(required)</span>}{!f.reviewed && <span className="ml-1 text-xs text-warning">(check its matches under Forms first)</span>}</span>
+                    <input type="checkbox" name="template" value={f.id} defaultChecked={suggested(f)} className="mt-1" />
+                    <span>{f.name}{f.requiredFor && f.requiredFor === stage && <span className="ml-1 text-xs text-fg-3">(required)</span>}{f.requiredFor === 'move_in' && subject.type === 'lease' && <span className="ml-1 text-xs text-fg-3">(at move-in)</span>}{!f.reviewed && <span className="ml-1 text-xs text-warning">(check its matches under Forms first)</span>}</span>
                   </label>
                 ))}
               </fieldset>
@@ -126,16 +141,17 @@ export async function FormsSection({ slug, tenantId, subject, manage, title, tes
                 {pdfs.map((d) => <label key={d.id} className="flex items-center gap-2"><input type="checkbox" name="document" value={d.id} /> {d.title}</label>)}
               </fieldset>
             )}
-            <Text label="Title" name="title" required={false} placeholder={subject.type === 'lease' ? 'Lease papers' : 'Management agreement'} />
+            {hidden > 0 && <p className="text-xs text-fg-3">{hidden} form{hidden === 1 ? '' : 's'} for {use === 'commercial' ? 'residential' : 'commercial'} homes not shown. A home is marked residential or commercial under Properties.</p>}
+            <Text label="Title" name="title" required={false} placeholder={S.title} />
             <label className="flex items-center gap-2 text-sm"><input type="checkbox" name="agentSigns" defaultChecked /> I sign for the brokerage after them</label>
           </Panel>
           {forms.length > 0 && (
-            <details className="w-full" data-testid="print-forms">
+            <details className="group open:basis-full" data-testid="print-forms">
               <summary className="inline-flex cursor-pointer items-center rounded-md border border-subtle px-3 py-1.5 text-sm font-semibold hover:bg-surface-2">Print to sign on paper</summary>
               <div className="mt-2 flex flex-col gap-1.5 rounded-lg border border-subtle p-3 text-sm">
-                <span className="text-fg-3">Each opens filled from this {subject.type === 'lease' ? 'lease' : 'owner'} and locked, ready to print. Once it is signed, upload it with &ldquo;Signed elsewhere&rdquo; so it counts.</span>
+                <span className="text-fg-3">Each opens filled from this {S.what} and locked, ready to print. Once it is signed, upload it with &ldquo;Signed elsewhere&rdquo; so it counts.</span>
                 {forms.map((f) => f.reviewed
-                  ? <a key={f.id} href={`/${slug}/forms/${f.id}/print?${subject.type === 'lease' ? 'lease' : 'owner'}=${subject.id}`} target="_blank" rel="noopener" className="font-semibold text-accent-text hover:underline" data-testid="print-form">{f.name}</a>
+                  ? <a key={f.id} href={`/${slug}/forms/${f.id}/print?${S.query}=${subject.id}`} target="_blank" rel="noopener" className="font-semibold text-accent-text hover:underline" data-testid="print-form">{f.name}</a>
                   : <span key={f.id} className="text-fg-3">{f.name} <Link href={`/${slug}/forms/${f.id}`} className="text-xs text-warning hover:underline">(check its boxes under Forms first)</Link></span>)}
               </div>
             </details>
@@ -143,7 +159,7 @@ export async function FormsSection({ slug, tenantId, subject, manage, title, tes
           {forms.length > 0 && (
             <Panel label="Signed elsewhere" title="Upload a form signed elsewhere" sub="Printed and signed on paper, or signed in zipForm and Authentisign or another e-sign tool: upload the signed copy and it counts for that form. Rent Hatch does not check the copy: it is your office's word, and the upload is recorded with your name." action={signedElsewhereAction.bind(null, slug)} submit="Upload"
               hidden={{ subjectType: subject.type, subjectId: subject.id }} variant="secondary" plus={false} testId="signed-elsewhere">
-              <Choose label="Which form" name="family">{forms.map((f) => <option key={f.familyId} value={f.familyId}>{f.name}{f.requiredFor === stage ? ' (required)' : ''}</option>)}</Choose>
+              <Choose label="Which form" name="family">{forms.map((f) => <option key={f.familyId} value={f.familyId}>{f.name}{f.requiredFor && f.requiredFor === stage ? ' (required)' : ''}</option>)}</Choose>
               <FilePick name="file" label="The signed copy" button="Choose the file" accept="application/pdf,image/*" required />
               <Text label="Title" name="title" required={false} />
               {subject.type === 'lease' && <label className="flex items-center gap-2 text-sm"><input type="checkbox" name="shareTenant" defaultChecked /> The tenant can see it in their portal</label>}

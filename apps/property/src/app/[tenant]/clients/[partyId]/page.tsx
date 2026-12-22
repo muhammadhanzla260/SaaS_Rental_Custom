@@ -9,6 +9,7 @@ import { ActionForm } from '../../action-form';
 import { Panel } from '../../panel';
 import { Page, usd } from '../../ui';
 import { HOME } from '../labels';
+import { FormsSection } from '../../forms-section';
 
 export const metadata = { title: 'Client' };
 
@@ -51,6 +52,11 @@ export default async function ClientPage({ params }: { params: Promise<{ tenant:
           </ul>
         )}
       </Card>
+
+      {/* An owner already on the books: a new listing agreement, a renewal, any owner form, for each home. */}
+      {c.homes.map((h) => (
+        <FormsSection key={h.id} slug={slug} tenantId={ctx.tenant.id} subject={{ type: 'property', id: h.id }} manage={manage} title={`Forms for ${h.name}`} testId="client-forms" />
+      ))}
 
       <Card className="p-0" data-testid="client-agreements">
         <div className="p-5 pb-2"><CardHeader title="Agreements" sub="The signed agreement, with the photos and papers they sent." /></div>
