@@ -414,8 +414,9 @@ export function uploadFormTemplate(db: Db, tenantId: string, actor: Actor, input
       d.source = prev.source;
       d.catalogKey = prev.catalog_key;
       d.kind = prev.kind;
-      if (d.requiredFor === undefined) d.requiredFor = prev.required_for;
-      if (!d.signerRoles.length) d.signerRoles = prev.signer_roles;
+      // Where it is required and who signs are changed only on the form's page (saveFormTemplate), never by an upload (QA JG-01).
+      d.requiredFor = prev.required_for;
+      d.signerRoles = prev.signer_roles;
     }
     const reg = regulatorForm(d.catalogKey);
     const assoc = associationForm(d.catalogKey);
@@ -544,7 +545,7 @@ export function boxesVersion(fields: PdfField[], mapping: FormMapping) {
  * Save the boxes drawn on a form and what each fills with. They replace the drawn boxes before them; the PDF's
  * own fields are kept. Saving them is the person checking the form, so it can be sent once saved.
  */
-export function saveFormBoxes(db: Db, tenantId: string, actor: Actor, id: string, input: z.input<typeof boxSchema>[], expectedVersion?: string) {
+export function saveFormBoxes(db: Db, tenantId: string, actor: Actor, id: string, input: z.input<typeof boxSchema>[], expectedVersion: string) {
   return run(db, tenantId, async (tx) => {
     member(actor);
     const boxes = z.array(boxSchema).max(600).parse(input);
@@ -552,7 +553,7 @@ export function saveFormBoxes(db: Db, tenantId: string, actor: Actor, id: string
     if (!t) throw new OrgError('Only the newest version of a form can be changed.', 'invalid');
     if (t.source === 'association' && !(await associationAccessTx(tx))) throw new OrgError(`${t.name} is a Texas REALTORS form, for members only, and they are switched off for your brokerage. Ask Rent Hatch support.`, 'forbidden');
     // Saved by someone else since this page was opened (QA AM-03): never drop their boxes quietly.
-    if (expectedVersion && expectedVersion !== boxesVersion(t.fields, t.mapping)) {
+    if (expectedVersion !== boxesVersion(t.fields, t.mapping)) {
       throw new OrgError('Someone else saved the boxes of this form after you opened it. Reload the page to see their boxes, then add yours again.', 'conflict');
     }
     const pages = (await PDFDocument.load(await templateBytes(db, tenantId, t.file_id), { updateMetadata: false, ignoreEncryption: true })).getPages();
@@ -690,7 +691,9 @@ export async function requiredFormsTx(tx: Tx, subject: FormSubject, opts: { stag
   if (!stage) return [];
   const use = await subjectUseTx(tx, subject);
   const list = (await rows<{ family_id: string; id: string; name: string; kind: FormKind; catalog_key: string | null; signer_roles: SignerRole[] }>(tx, sql`
-    select family_id, id, name, kind, catalog_key, signer_roles from property.form_templates where active and required_for = ${stage} order by kind, name`)).filter((t) => !use || formFits(t.catalog_key, use));
+    select family_id, id, name, kind, catalog_key, signer_roles from property.form_templates where active and required_for = ${stage}
+      -- Required from the moment it is added, boxes drawn or not: a copy signed in zipForm and uploaded counts for it (QA JG-08, kept on purpose).
+      order by kind, name`)).filter((t) => !use || formFits(t.catalog_key, use));
   if (!list.length) return [];
   const signed = await rows<{ family_id: string; at: string; document_id: string | null; status: string }>(tx, sql`
     select d.family_id, to_char(coalesce(p.completed_at, p.created_at), 'YYYY-MM-DD') as at, d.signed_document_id as document_id, p.status

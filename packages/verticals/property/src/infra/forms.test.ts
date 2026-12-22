@@ -16,7 +16,7 @@ import {
   associationAccess, associationFormStatus, fillPdf, formTemplate, boxesVersion, formValuesTx, markDocumentAsForm, previewForm, printForm, subjectUse, readPdfFields, requiredForms, saveFloodAnswers, saveFormBoxes, saveFormTemplate, uploadFormTemplate,
 } from './forms';
 import { leadFile, saveLeadContact } from './onboarding';
-import { joinUploadParts, storeUploadPart } from './upload-parts';
+import { joinUploadParts, purgeUploadParts, storeUploadPart } from './upload-parts';
 import { markOwnerLeadSigned, ownerAgreementView, sendOwnerAgreement, signOwnerAgreement } from './owner-agreements';
 import { createOwnerLead } from './owner-leads';
 import { createLease, createProperty, savePropertyFormDetails, setupTrustAccounting } from './setup';
@@ -480,6 +480,12 @@ describe('what the QA testers found (PR forms, second round)', () => {
   });
 });
 
+/** Save boxes as the editor does: with the version of the boxes the page was opened on (now, unless given). */
+async function saveBoxesNow(w: { tenantId: string }, id: string, boxes: Parameters<typeof saveFormBoxes>[4], version?: string) {
+  const t = await formTemplate(db, w.tenantId, id);
+  return saveFormBoxes(db, w.tenantId, staff, id, boxes, version ?? boxesVersion(t.fields, t.mapping));
+}
+
 /** A flat PDF, as zipForm exports it: words on the page and no fill-in fields. */
 async function flatForm(pages = 2) {
   const doc = await PDFDocument.create();
@@ -520,7 +526,7 @@ describe('Texas REALTORS forms and boxes on flat PDFs', () => {
     expect(status).toHaveLength(8);
     expect(status.find((f) => f.key === 'txr_2001')).toMatchObject({ templateId: id, ready: false });
 
-    await saveFormBoxes(db, w.tenantId, staff, id, [box('a1', 0, 100, 600, 'tenant.name')]);
+    await saveBoxesNow(w, id, [box('a1', 0, 100, 600, 'tenant.name')]);
     expect((await printForm(db, w.tenantId, staff, id, { type: 'lease', id: w.leaseId })).bytes.subarray(0, 5).toString()).toBe('%PDF-');
     // Switched off: what was added cannot be printed or sent any more.
     await owner.client`update property.association_access set revoked_at = now() where tenant_id = ${w.tenantId}`;
@@ -531,10 +537,10 @@ describe('Texas REALTORS forms and boxes on flat PDFs', () => {
   it('writes each box on its page: data, the same words every time, a tick, and the initials when signed', async () => {
     const w = await workspace();
     const id = await uploadFormTemplate(db, w.tenantId, staff, { kind: 'lease', source: 'association', catalogKey: 'txr_2001' }, pdf(await flatForm(2)));
-    await expect(saveFormBoxes(db, w.tenantId, staff, id, [box('a1', 5, 10, 10, 'tenant.name')])).rejects.toThrow(/page 6/);
-    await expect(saveFormBoxes(db, w.tenantId, staff, id, [box('a1', 0, 10, 10, 'lease.rent', 'check')])).rejects.toThrow(/tick box/);
-    await expect(saveFormBoxes(db, w.tenantId, staff, id, [box('a1', 0, 10, 10, 'made.up')])).rejects.toThrow(/does not know/);
-    await saveFormBoxes(db, w.tenantId, staff, id, [
+    await expect(saveBoxesNow(w, id, [box('a1', 5, 10, 10, 'tenant.name')])).rejects.toThrow(/page 6/);
+    await expect(saveBoxesNow(w, id, [box('a1', 0, 10, 10, 'lease.rent', 'check')])).rejects.toThrow(/tick box/);
+    await expect(saveBoxesNow(w, id, [box('a1', 0, 10, 10, 'made.up')])).rejects.toThrow(/does not know/);
+    await saveBoxesNow(w, id, [
       box('t1', 0, 100, 600, 'tenant.name'), box('r1', 0, 100, 580, 'lease.rent'), box('f1', 0, 100, 560, 'fixed:Pets: none allowed'),
       box('c1', 0, 100, 540, 'fixed.check', 'check'), box('i1', 0, 380, 40, 'sign.tenant.initials'), box('i2', 1, 380, 40, 'sign.tenant.initials'), box('b1', 1, 100, 500, ''),
     ]);
@@ -557,9 +563,9 @@ describe('Texas REALTORS forms and boxes on flat PDFs', () => {
     expect(text).not.toContain('TT'); // initials only once signed
 
     // A value too wide for its box is refused, never cut.
-    await saveFormBoxes(db, w.tenantId, staff, id, [{ ...box('t1', 0, 100, 600, 'property.full_address'), w: 20 }]);
+    await saveBoxesNow(w, id, [{ ...box('t1', 0, 100, 600, 'property.full_address'), w: 20 }]);
     await expect(printForm(db, w.tenantId, staff, id, { type: 'lease', id: w.leaseId })).rejects.toThrow(/does not fit/);
-    await saveFormBoxes(db, w.tenantId, staff, id, [box('t1', 0, 100, 600, 'tenant.name'), box('i1', 0, 380, 40, 'sign.tenant.initials'), box('i2', 1, 380, 40, 'sign.tenant.initials')]);
+    await saveBoxesNow(w, id, [box('t1', 0, 100, 600, 'tenant.name'), box('i1', 0, 380, 40, 'sign.tenant.initials'), box('i2', 1, 380, 40, 'sign.tenant.initials')]);
 
     // Signed online: the tenant's initials go on every page of the signed copy.
     await createPacket(db, w.tenantId, staff, { subjectType: 'lease', subjectId: w.leaseId, templateIds: [id], agentSigns: false });
@@ -578,7 +584,7 @@ describe('Texas REALTORS forms and boxes on flat PDFs', () => {
   it('keeps the boxes on a new version, and asks to check them again when the pages changed', async () => {
     const w = await workspace();
     const id = await uploadFormTemplate(db, w.tenantId, staff, { kind: 'lease', source: 'association', catalogKey: 'txr_2001' }, pdf(await flatForm(2)));
-    await saveFormBoxes(db, w.tenantId, staff, id, [box('t1', 0, 100, 600, 'tenant.name')]);
+    await saveBoxesNow(w, id, [box('t1', 0, 100, 600, 'tenant.name')]);
     const same = await uploadFormTemplate(db, w.tenantId, staff, { replaces: id, kind: 'lease', source: 'association', catalogKey: 'txr_2001' }, pdf(await flatForm(2)));
     expect(await formTemplate(db, w.tenantId, same)).toMatchObject({ reviewed: true, mapping: { [Object.keys((await formTemplate(db, w.tenantId, id)).mapping)[0]!]: 'tenant.name' } });
     const moved = await uploadFormTemplate(db, w.tenantId, staff, { replaces: same, kind: 'lease', source: 'association', catalogKey: 'txr_2001' }, pdf(await flatForm(3)));
@@ -614,7 +620,7 @@ describe('forms at every step with owners and tenants', () => {
 
     const form = await uploadFormTemplate(db, w.tenantId, staff, { kind: 'application', source: 'association', catalogKey: 'txr_2003' }, pdf(await flatForm(1)));
     expect(await formTemplate(db, w.tenantId, form)).toMatchObject({ name: 'Residential Lease Application', signerRoles: ['tenant'], requiredFor: null });
-    await saveFormBoxes(db, w.tenantId, staff, form, [box('n', 0, 50, 600, 'applicant.name'), box('e', 0, 50, 580, 'applicant.employer'), box('s', 0, 50, 100, 'sign.tenant.name')]);
+    await saveBoxesNow(w, form, [box('n', 0, 50, 600, 'applicant.name'), box('e', 0, 50, 580, 'applicant.employer'), box('s', 0, 50, 100, 'sign.tenant.name')]);
     const printed = await pageText((await printForm(db, w.tenantId, staff, form, subject)).bytes);
     expect(printed).toContain('Ana Applicant');
     expect(printed).toContain('HEB');
@@ -630,7 +636,7 @@ describe('forms at every step with owners and tenants', () => {
     const w = await workspace();
     const form = await uploadFormTemplate(db, w.tenantId, staff, { kind: 'other', source: 'association', catalogKey: 'tar_2006' }, pdf(await flatForm(1)));
     expect((await formTemplate(db, w.tenantId, form)).requiredFor).toBe('move_in');
-    await saveFormBoxes(db, w.tenantId, staff, form, [box('n', 0, 50, 600, 'tenant.name')]);
+    await saveBoxesNow(w, form, [box('n', 0, 50, 600, 'tenant.name')]);
     expect(await requiredForms(db, w.tenantId, { type: 'lease', id: w.leaseId })).toEqual([]);
     expect((await requiredForms(db, w.tenantId, { type: 'lease', id: w.leaseId }, { stage: 'move_in' })).map((f) => [f.name, f.status])).toEqual([['Residential Lease Inventory and Condition Form', 'missing']]);
     const item = async () => (await moveInChecklist(db, w.tenantId, w.leaseId)).auto.find((i) => i.key === 'move_in_forms');
@@ -655,7 +661,7 @@ describe('forms at every step with owners and tenants', () => {
     expect(values).toMatchObject({ 'owner.name': 'Olga Owner', 'property.county': 'Bexar', 'property.zip': '78201', 'property.full_address': '12 Elm St, San Antonio, TX 78201',
       'owner.leasing_fee': "50% of one month's rent", 'owner.renewal_fee': '$200.00', 'lease.notice_days': expect.stringMatching(/^\d+$/) });
     const listing = await uploadFormTemplate(db, w.tenantId, staff, { kind: 'owner_agreement', source: 'association', catalogKey: 'txr_1102' }, pdf(await flatForm(1)));
-    await saveFormBoxes(db, w.tenantId, staff, listing, [box('o', 0, 50, 600, 'owner.name'), box('c', 0, 50, 580, 'property.county'), box('f', 0, 50, 560, 'owner.leasing_fee')]);
+    await saveBoxesNow(w, listing, [box('o', 0, 50, 600, 'owner.name'), box('c', 0, 50, 580, 'property.county'), box('f', 0, 50, 560, 'owner.leasing_fee')]);
     await createPacket(db, w.tenantId, staff, { subjectType: 'property', subjectId: w.home.propertyId, templateIds: [listing] });
     expect(await signNewest(w, await ownerEmail(w), 'Olga Owner')).toEqual({ completed: false });
     expect(await signNewest(w, `${staff.userId}@example.test`, 'Jordan Agent')).toEqual({ completed: true });
@@ -670,7 +676,7 @@ describe('forms at every step with owners and tenants', () => {
     const w = await workspace();
     const house = await uploadFormTemplate(db, w.tenantId, staff, { kind: 'lease', source: 'association', catalogKey: 'txr_2001' }, pdf(await flatForm(1)));
     const shop = await uploadFormTemplate(db, w.tenantId, staff, { kind: 'lease', source: 'association', catalogKey: 'txr_2101' }, pdf(await flatForm(1)));
-    for (const id of [house, shop]) await saveFormBoxes(db, w.tenantId, staff, id, [box('n', 0, 50, 600, 'tenant.name')]);
+    for (const id of [house, shop]) await saveBoxesNow(w, id, [box('n', 0, 50, 600, 'tenant.name')]);
     const lease = { type: 'lease' as const, id: w.leaseId };
     expect((await requiredForms(db, w.tenantId, lease)).map((f) => f.name)).toEqual(['Residential Lease']);
     await savePropertyFormDetails(db, w.tenantId, staff, w.home.propertyId, { use: 'commercial' });
@@ -731,14 +737,14 @@ describe('what the QA review found (Texas REALTORS forms)', () => {
     const own2 = await uploadFormTemplate(db, w.tenantId, staff, { replaces: own, name: 'Pool rules', kind: 'addendum', source: 'broker' }, pdf(await makeForm()));
     expect(await formTemplate(db, w.tenantId, own2)).toMatchObject({ requiredFor: 'move_in', signerRoles: ['tenant'] });
     // Drawing boxes on a PDF with its own fields does not count as checking those fields.
-    await saveFormBoxes(db, w.tenantId, staff, own2, [box('b1', 0, 50, 100, 'tenant.name')]);
+    await saveBoxesNow(w, own2, [box('b1', 0, 50, 100, 'tenant.name')]);
     expect((await formTemplate(db, w.tenantId, own2)).reviewed).toBe(false);
   });
 
   it('makes a sample copy with small initials boxes, and keeps it members-only (QM-TXR-02, 06)', async () => {
     const w = await workspace();
     const id = await uploadFormTemplate(db, w.tenantId, staff, { kind: 'lease', source: 'association', catalogKey: 'txr_2001' }, pdf(await flatForm()));
-    await saveFormBoxes(db, w.tenantId, staff, id, [{ ...box('i1', 0, 380, 40, 'sign.tenant.initials'), w: 18 }, { ...box('a1', 0, 100, 600, 'property.full_address'), w: 30 }]);
+    await saveBoxesNow(w, id, [{ ...box('i1', 0, 380, 40, 'sign.tenant.initials'), w: 18 }, { ...box('a1', 0, 100, 600, 'property.full_address'), w: 30 }]);
     const sample = await previewForm(db, w.tenantId, staff, id, null);
     const text = await pageText(sample.bytes);
     expect(text).toContain('AS');
@@ -753,7 +759,7 @@ describe('what the QA review found (Texas REALTORS forms)', () => {
     doc.getPages()[0]!.setRotation(degrees(90));
     const id = await uploadFormTemplate(db, w.tenantId, staff, { kind: 'lease', source: 'association', catalogKey: 'txr_2001' }, pdf(Buffer.from(await doc.save())));
     // As shown, the box is 200 wide and 14 high; on the turned page it is 14 by 200.
-    await saveFormBoxes(db, w.tenantId, staff, id, [{ ...box('t1', 0, 300, 100, 'tenant.name'), w: 14, h: 200 }]);
+    await saveBoxesNow(w, id, [{ ...box('t1', 0, 300, 100, 'tenant.name'), w: 14, h: 200 }]);
     const printed = await printForm(db, w.tenantId, staff, id, { type: 'lease', id: w.leaseId });
     expect(await pageText(printed.bytes)).toContain('Terry Tenant');
     // Turned a quarter: the words run up the page, from inside the box's edge.
@@ -763,7 +769,7 @@ describe('what the QA review found (Texas REALTORS forms)', () => {
   it('catches a name too long for its signature line while that signer is signing (QM-TXR-09)', async () => {
     const w = await workspace();
     const id = await uploadFormTemplate(db, w.tenantId, staff, { kind: 'lease', source: 'association', catalogKey: 'txr_2001' }, pdf(await flatForm()));
-    await saveFormBoxes(db, w.tenantId, staff, id, [box('t1', 0, 100, 600, 'tenant.name'), { ...box('s1', 0, 100, 80, 'sign.tenant.name'), w: 60 }]);
+    await saveBoxesNow(w, id, [box('t1', 0, 100, 600, 'tenant.name'), { ...box('s1', 0, 100, 80, 'sign.tenant.name'), w: 60 }]);
     await saveFormTemplate(db, w.tenantId, staff, id, { name: 'Residential Lease', requiredFor: 'lease', signerRoles: ['tenant'], mapping: {} });
     await createPacket(db, w.tenantId, staff, { subjectType: 'lease', subjectId: w.leaseId, templateIds: [id], agentSigns: false });
     const token = tokenOf((await w.messages('prop_sign_packet')).at(-1)!.fields.sign_link!);
@@ -799,12 +805,12 @@ describe('what the testers found (Texas REALTORS forms)', () => {
   it('refuses to send when a signer\'s name does not fit the signature box, and tells the office when a signer cannot sign (AM-01)', async () => {
     const w = await workspace();
     const id = await uploadFormTemplate(db, w.tenantId, staff, { kind: 'lease', source: 'association', catalogKey: 'txr_2001' }, pdf(await flatForm()));
-    await saveFormBoxes(db, w.tenantId, staff, id, [{ ...box('s1', 0, 100, 80, 'sign.tenant.name'), w: 20 }]);
+    await saveBoxesNow(w, id, [{ ...box('s1', 0, 100, 80, 'sign.tenant.name'), w: 20 }]);
     await saveFormTemplate(db, w.tenantId, staff, id, { name: 'Residential Lease', requiredFor: 'lease', signerRoles: ['tenant'], mapping: {} });
     await expect(createPacket(db, w.tenantId, staff, { subjectType: 'lease', subjectId: w.leaseId, templateIds: [id], agentSigns: false })).rejects.toThrow(/Terry Tenant.*does not fit.*wider/);
     // Wide enough for the name on file; a longer name typed at signing is refused and the office is told.
     const t = await formTemplate(db, w.tenantId, id);
-    await saveFormBoxes(db, w.tenantId, staff, id, [{ ...box('s1', 0, 100, 80, 'sign.tenant.name'), w: 60 }], boxesVersion(t.fields, t.mapping));
+    await saveBoxesNow(w, id, [{ ...box('s1', 0, 100, 80, 'sign.tenant.name'), w: 60 }], boxesVersion(t.fields, t.mapping));
     await createPacket(db, w.tenantId, staff, { subjectType: 'lease', subjectId: w.leaseId, templateIds: [id], agentSigns: false });
     const token = tokenOf((await w.messages('prop_sign_packet')).at(-1)!.fields.sign_link!);
     await sendSigningCode(db, token, ip, agent);
@@ -818,10 +824,10 @@ describe('what the testers found (Texas REALTORS forms)', () => {
     const id = await uploadFormTemplate(db, w.tenantId, staff, { kind: 'lease', source: 'association', catalogKey: 'txr_2001' }, pdf(await flatForm(1)));
     const t0 = await formTemplate(db, w.tenantId, id);
     const opened = boxesVersion(t0.fields, t0.mapping);
-    await saveFormBoxes(db, w.tenantId, staff, id, [box('a1', 0, 100, 600, 'tenant.name')], opened);
-    await expect(saveFormBoxes(db, w.tenantId, staff, id, [box('b1', 0, 100, 500, 'lease.rent')], opened)).rejects.toThrow(/Someone else saved/);
+    await saveBoxesNow(w, id, [box('a1', 0, 100, 600, 'tenant.name')], opened);
+    await expect(saveBoxesNow(w, id, [box('b1', 0, 100, 500, 'lease.rent')], opened)).rejects.toThrow(/Someone else saved/);
     const t1 = await formTemplate(db, w.tenantId, id);
-    await expect(saveFormBoxes(db, w.tenantId, staff, id, [box('c1', 0, 500, 600, 'tenant.name')], boxesVersion(t1.fields, t1.mapping))).rejects.toThrow(/runs off the page/);
+    await expect(saveBoxesNow(w, id, [box('c1', 0, 500, 600, 'tenant.name')], boxesVersion(t1.fields, t1.mapping))).rejects.toThrow(/runs off the page/);
     expect(initialsOf('Ann Bell & Carl Dee')).toBe('ABCD');
     expect(initialsOf('Zoë  Ötztal-Vance')).toBe('ZÖ');
   });
@@ -832,4 +838,33 @@ describe('what the testers found (Texas REALTORS forms)', () => {
     expect(await subjectUse(db, w.tenantId, { type: 'owner_lead', id: lead })).toBeNull();
     expect(await subjectUse(db, w.tenantId, { type: 'lease', id: w.leaseId })).toBe('residential');
   });
+});
+
+describe('what the code review found (Texas REALTORS forms)', () => {
+  it('keeps where a form is required and who signs it on a new version, whatever the upload says (JG-01)', async () => {
+    const w = await workspace();
+    const id = await uploadFormTemplate(db, w.tenantId, staff, { kind: 'lease', source: 'association', catalogKey: 'txr_2001' }, pdf(await flatForm()));
+    const next = await uploadFormTemplate(db, w.tenantId, staff, { replaces: id, kind: 'lease', source: 'association', catalogKey: 'txr_2001', requiredFor: 'owner', signerRoles: ['owner'] }, pdf(await flatForm()));
+    expect(await formTemplate(db, w.tenantId, next)).toMatchObject({ requiredFor: 'lease', signerRoles: ['tenant', 'agent'] });
+    const again = await uploadFormTemplate(db, w.tenantId, staff, { replaces: next, kind: 'lease', source: 'association', catalogKey: 'txr_2001', requiredFor: null }, pdf(await flatForm()));
+    expect((await formTemplate(db, w.tenantId, again)).requiredFor).toBe('lease');
+  });
+
+  it('removes parts never joined after an hour, and caps the parts waiting (JG-02)', async () => {
+    const w = await workspace();
+    const part = await storeUploadPart(db, w.tenantId, staff, randomBytes(1024));
+    expect(await purgeUploadParts(db, w.tenantId)).toBe(0);
+    await owner.client`update public.files set created_at = now() - interval '2 hours' where id = ${part}`;
+    expect(await purgeUploadParts(db, w.tenantId)).toBe(1);
+    for (let i = 0; i < 18; i++) await storeUploadPart(db, w.tenantId, staff, randomBytes(16));
+    await expect(storeUploadPart(db, w.tenantId, staff, randomBytes(16))).rejects.toThrow(/Too many files/);
+  });
+
+  it('refuses a Texas REALTORS catalog form in the database while switched off, however it is labelled (JG-07)', async () => {
+    const w = await workspace();
+    await owner.client`update property.association_access set revoked_at = now() where tenant_id = ${w.tenantId}`;
+    await expect(w.q(sql`insert into property.form_templates (tenant_id, family_id, name, kind, source, catalog_key, file_id, file_sha256, created_by)
+      values (${w.tenantId}, gen_random_uuid(), 'Sneaky', 'lease', 'broker', 'txr_2001', gen_random_uuid(), 'x', 'me')`)).rejects.toThrow();
+  });
+
 });

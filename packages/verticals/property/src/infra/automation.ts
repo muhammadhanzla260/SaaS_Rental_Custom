@@ -17,6 +17,7 @@ import { watchPayments } from './payment-safety';
 import { recordDeadlines } from './records';
 import { run } from './run';
 import { remindSigners } from './signing';
+import { purgeUploadParts } from './upload-parts';
 
 export async function runPropertyAutomation(db: Db, tenantId: string) {
   const system = { type: 'system' as const };
@@ -34,6 +35,7 @@ export async function runPropertyAutomation(db: Db, tenantId: string) {
   await part('agreement reminders', () => remindOwnerAgreements(db, tenantId));
   await part('signing reminders', () => remindSigners(db, tenantId));
   await part('deadlines', () => recordDeadlines(db, tenantId));
+  await part('upload parts', () => purgeUploadParts(db, tenantId));
   await part('reviews', () => run(db, tenantId, (tx) => ensureRecurringReviewsTx(tx, tenantId)));
   await part('checklists', async () => {
     const ready = (await listChecklists(db, tenantId, undefined, 0)).rows.filter((c) => c.ready);

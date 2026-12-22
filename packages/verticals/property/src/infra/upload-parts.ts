@@ -18,11 +18,27 @@ const userOf = (actor: Actor) => {
   return actor.userId;
 };
 
+/** Parts one person may have waiting at once: two of the largest forms (QA JG-02). */
+const MAX_WAITING_PARTS = 2 * Math.ceil(UPLOAD_PARTS_MAX_BYTES / UPLOAD_PART_BYTES);
+
 /** Keep one part. Returns its id. */
 export function storeUploadPart(db: Db, tenantId: string, actor: Actor, bytes: Buffer) {
   const by = userOf(actor);
   if (!bytes.length || bytes.length > UPLOAD_PART_BYTES) throw new OrgError('That part of the file is the wrong size. Try again.', 'invalid');
-  return run(db, tenantId, (tx) => storeFile(tx, tenantId, by, { filename: 'part', mime: 'application/octet-stream', bytes }, PURPOSE, false));
+  return run(db, tenantId, async (tx) => {
+    const [w] = Array.from(await tx.execute<{ n: number }>(sql`select count(*)::int as n from public.files where purpose = ${PURPOSE} and uploaded_by_user_id = ${by} and created_at > now() - interval '1 hour'`));
+    if (w!.n >= MAX_WAITING_PARTS) throw new OrgError('Too many files are on their way. Wait a few minutes and try again.', 'invalid');
+    return storeFile(tx, tenantId, by, { filename: 'part', mime: 'application/octet-stream', bytes }, PURPOSE, false);
+  });
+}
+
+/** Parts never joined (a closed tab, a refused form) are removed after an hour (QA JG-02). Returns how many. */
+export async function purgeUploadParts(db: Db, tenantId: string) {
+  const store = objectStore();
+  const gone = await run(db, tenantId, async (tx) => Array.from(await tx.execute<{ storage_key: string | null }>(sql`
+    delete from public.files where purpose = ${PURPOSE} and created_at < now() - interval '1 hour' returning storage_key`)));
+  if (store?.remove) for (const g of gone) if (g.storage_key) await store.remove(g.storage_key).catch(() => undefined);
+  return gone.length;
 }
 
 export const uploadPartsSchema = z.object({

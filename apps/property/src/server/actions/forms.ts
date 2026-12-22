@@ -82,7 +82,7 @@ export async function saveFormAction(slug: string, _: unknown, f: FormData) {
 export async function saveFormBoxesAction(slug: string, id: string, boxes: { id: string; page: number; x: number; y: number; w: number; h: number; type: 'text' | 'check'; fills: string }[], version: string): Promise<ActionResult<{ version: string }>> {
   return run(async () => {
     const ctx = await requirePermission(slug, 'settings.manage');
-    const next = await saveFormBoxes(db, ctx.tenant.id, ctx.actor, z.uuid().parse(id), boxes, z.string().max(64).parse(version));
+    const next = await saveFormBoxes(db, ctx.tenant.id, ctx.actor, z.uuid().parse(id), boxes, z.string().min(1, 'Reload the page and try again.').max(64).parse(version));
     revalidatePath(`/${slug}/forms/${id}`);
     return { ok: true, message: `Saved ${boxes.length} box${boxes.length === 1 ? '' : 'es'}. Open a sample copy to see them filled.`, data: { version: next } };
   });
