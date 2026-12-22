@@ -9,6 +9,10 @@ import { ActionForm } from '../action-form';
 import { Panel } from '../panel';
 import { Page, Table, Text } from '../ui';
 import { FormUploadFields } from './upload-fields';
+import { LEGAL } from '@rental/ui/legal';
+
+/** The forms a broker needs most first: the lease, then the application, the condition form, the listing agreement. */
+const KIND_ORDER = ['lease', 'application', 'other', 'addendum', 'notice', 'owner_agreement'];
 
 export const metadata = { title: 'Forms' };
 
@@ -40,15 +44,16 @@ export default async function FormsPage({ params }: { params: Promise<{ tenant: 
             <div key={group} className="flex flex-col gap-2">
               <span className="text-sm font-semibold">{group}</span>
               <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-4">
-                {txr.filter((f) => f.group === group).map((f) => (
+                {txr.filter((f) => f.group === group).sort((a, b) => KIND_ORDER.indexOf(a.kind) - KIND_ORDER.indexOf(b.kind)).map((f) => (
                   <div key={f.key} className="flex flex-col gap-2 rounded-lg border border-subtle p-4 text-sm" data-testid={`txr-${f.key}`}>
                     <div className="flex items-start justify-between gap-2">
                       <span className="font-semibold">{f.name}</span>
-                      <Pill tone={f.ready ? 'success' : f.templateId ? 'warning' : 'neutral'}>{f.ready ? 'Ready' : f.templateId ? 'Draw the boxes' : 'Not added'}</Pill>
+                      <Pill tone={f.ready ? 'success' : f.templateId ? 'warning' : 'neutral'}>{f.ready ? 'Ready' : !f.templateId ? 'Not added' : f.boxes ? 'Check the boxes' : 'No boxes yet'}</Pill>
                     </div>
                     <span className="text-xs text-fg-3">{f.code}</span>
                     <span className="text-fg-2">{f.use}</span>
-                    {f.templateId && <Link href={`/${slug}/forms/${f.templateId}`} className="font-semibold text-accent-text hover:underline">Open</Link>}
+                    {f.templateId && (f.ready ? <Link href={`/${slug}/forms/${f.templateId}`} className="font-semibold text-accent-text hover:underline">Open</Link>
+                      : <Link href={`/${slug}/forms/${f.templateId}#boxes`} className="inline-flex min-h-11 items-center self-start rounded-md bg-accent px-3 font-semibold text-white" data-testid="draw-boxes">Draw the boxes</Link>)}
                     {admin && !f.templateId && (
                       <Panel label="Upload it" title={`Add the ${f.name}`} sub={`In zipForm, open a blank ${f.code} and save it as a PDF, then upload it here. You draw where each detail goes next.`}
                         action={uploadFormAction.bind(null, slug)} parts={uploadPartAction.bind(null, slug)} submit="Add" hidden={{ catalogKey: f.key }} variant="secondary" plus={false} testId={`upload-${f.key}`}>
@@ -62,7 +67,13 @@ export default async function FormsPage({ params }: { params: Promise<{ tenant: 
           ))}
         </Card>
       ) : (
-        <Notice kind="info">Texas REALTORS forms (lease, listing agreement, application, condition form) are for association members only. Ask Rent Hatch support to switch them on for your brokerage: we check your membership first.</Notice>
+        <Notice kind="warning">
+          <span className="block font-semibold">Texas REALTORS forms are for members only</span>
+          The lease, listing agreement, application and condition form from zipForm can be used here once we have checked your brokerage is a member.
+          <a href={`mailto:${LEGAL.emails.support}?subject=${encodeURIComponent('Switch on Texas REALTORS forms')}&body=${encodeURIComponent('Brokerage name:\nNRDS member number:\nLocal board (for example SABOR):\n')}`}
+            className="mt-2 inline-flex min-h-11 items-center rounded-md bg-accent px-3 font-semibold text-white" data-testid="ask-txr">Ask to switch them on</a>
+          <span className="mt-1 block text-xs">Send your NRDS member number and board. We reply within one working day.</span>
+        </Notice>
       )}
 
       <Card className="flex flex-col gap-4 p-5" data-testid="trec-forms">
@@ -72,7 +83,7 @@ export default async function FormsPage({ params }: { params: Promise<{ tenant: 
             <div key={f.key} className="flex flex-col gap-2 rounded-lg border border-subtle p-4 text-sm" data-testid={`trec-${f.key}`}>
               <div className="flex items-start justify-between gap-2">
                 <span className="font-semibold">{f.name}</span>
-                <Pill tone={f.status === 'current' ? 'success' : f.status === 'outdated' ? 'warning' : 'neutral'}>{f.status === 'current' ? 'Up to date' : f.status === 'outdated' ? 'New version out' : 'Not added'}</Pill>
+                <Pill tone={f.status === 'current' ? 'success' : f.status === 'outdated' ? 'warning' : 'neutral'}>{f.key === 'trec_cn' ? 'Link only' : f.status === 'current' ? 'Up to date' : f.status === 'outdated' ? 'New version out' : 'Not added'}</Pill>
               </div>
               <span className="text-xs text-fg-3">{f.code} · effective {f.effectiveOn}</span>
               <span className="text-fg-2">{f.use}</span>
@@ -128,7 +139,7 @@ export default async function FormsPage({ params }: { params: Promise<{ tenant: 
           </Table>
         )}
       </Card>
-      <p className="text-sm text-fg-3">Anyone can check a signed copy at <Link href="/sign/verify" className="text-accent-text hover:underline">/sign/verify</Link>: it says whether the PDF is exactly what was signed.</p>
+      <p className="text-sm text-fg-3">Anyone can check a signed copy at <Link href="/sign/verify" className="text-accent-text underline">/sign/verify</Link>: it says whether the PDF is exactly what was signed.</p>
     </Page>
   );
 }

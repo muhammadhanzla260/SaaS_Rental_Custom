@@ -470,7 +470,8 @@ export function uploadFormTemplate(db: Db, tenantId: string, actor: Actor, input
     }
     // A guess is only a suggestion (QA QM-F-06): a new form, or a version with new fields, is checked by a person before it is sent.
     // A new version whose fields are all the checked old ones stays checked.
-    const reviewed = oldReviewed && !guessedNew;
+    // Nothing to fill (a flat PDF, no boxes yet) is nothing to check: it can be sent or printed as it is (QA DR-03).
+    const reviewed = (oldReviewed && !guessedNew) || fields.length === 0;
     const mapping = cleanMapping(fields, guessed);
     const fileId = await storeFile(tx, tenantId, by, file, 'property_form', false);
     // One version of a form is in use at a time: the old one steps aside first.
@@ -607,10 +608,11 @@ export function associationAccess(db: Db, tenantId: string, association: Associa
 /** The association forms list with the workspace's copy of each, if it has one. */
 export function associationFormStatus(db: Db, tenantId: string) {
   return run(db, tenantId, async (tx) => {
-    const have = await rows<{ id: string; catalog_key: string; reviewed: boolean }>(tx, sql`select id, catalog_key, reviewed_at is not null as reviewed from property.form_templates where active and source = 'association' and catalog_key is not null`);
+    const have = await rows<{ id: string; catalog_key: string; reviewed: boolean; boxes: number }>(tx, sql`select id, catalog_key, reviewed_at is not null as reviewed,
+      (select count(*)::int from jsonb_array_elements(fields) e where e->>'name' like 'box:%') as boxes from property.form_templates where active and source = 'association' and catalog_key is not null`);
     return ASSOCIATION_FORMS.map((f) => {
       const t = have.find((h) => h.catalog_key === f.key);
-      return { ...f, templateId: t?.id ?? null, ready: !!t?.reviewed };
+      return { ...f, templateId: t?.id ?? null, ready: !!t?.reviewed && t.boxes > 0, boxes: t?.boxes ?? 0 };
     });
   });
 }

@@ -170,6 +170,18 @@ export async function leadUseMissingTx(tx: Tx, leadId: string): Promise<string |
   return `${USE_REQUIRED.replace('the home', `${l.address}`)} Set it under Contact and property.`;
 }
 
+/** Mark an owner lead's property residential or commercial, on its own (the choice its papers wait for). */
+export function setLeadUse(db: Db, tenantId: string, actor: Actor, leadId: string, use: 'residential' | 'commercial') {
+  return run(db, tenantId, async (tx) => {
+    member(actor);
+    const u = z.enum(['residential', 'commercial']).parse(use);
+    const r = await rows(tx, sql`update property.owner_leads set property_setup = coalesce(property_setup, '{}'::jsonb) || ${JSON.stringify({ use: u })}::jsonb, updated_at = now()
+      where id = ${z.uuid().parse(leadId)} and stage <> 'signed' returning id`);
+    if (!r.length) throw new OrgError('Lead not found, or the owner already signed (change it under Properties).', 'not_found');
+    await audit(tx, tenantId, actor, { type: 'owner_lead', id: leadId }, 'owner_lead.use_set', { use: u });
+  });
+}
+
 const ORDER: Record<LeadStage, number> = { inquiry: 0, consultation: 1, proposal: 2, signed: 3, lost: -1 };
 
 const moveSchema = z.object({ stage: z.enum(LEAD_STAGES), lostReason: z.string().trim().max(500).optional(), rentEstimateMinor: z.number().int().min(0).max(100_000_00).nullish() });

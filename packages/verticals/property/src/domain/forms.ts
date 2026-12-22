@@ -106,6 +106,17 @@ export const formUse = (catalogKey: string | null | undefined): PropertyUse | nu
   const f = associationForm(catalogKey);
   return f ? (f.group === 'Commercial' ? 'commercial' : 'residential') : null;
 };
+/** The kinds of form offered from each place (QA DR-11): a lease is not offered on an owner, nor a listing agreement on a lease. */
+const KINDS_FOR: Record<'lease' | 'owner_lead' | 'application' | 'property', readonly FormKind[]> = {
+  lease: ['lease', 'addendum', 'notice', 'other'],
+  application: ['application', 'other'],
+  owner_lead: ['owner_agreement', 'addendum', 'notice', 'other'],
+  property: ['owner_agreement', 'addendum', 'notice', 'other'],
+};
+/** Whether a form of this kind is offered from this place. A condition form (other, at move-in) is not offered to an owner. */
+export const formFitsSubject = (f: { kind: FormKind; requiredFor: FormStage | null }, subject: keyof typeof KINDS_FOR) =>
+  KINDS_FOR[subject].includes(f.kind) && !(f.requiredFor === 'move_in' && subject !== 'lease');
+
 /** Whether a form fits a home of this kind. */
 export const formFits = (catalogKey: string | null | undefined, use: PropertyUse) => (formUse(catalogKey) ?? use) === use;
 

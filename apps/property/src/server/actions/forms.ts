@@ -3,10 +3,10 @@
 import { revalidatePath } from 'next/cache';
 import { z } from 'zod';
 import type { ActionResult } from '@rental/kernel';
-import { ASSOCIATION_FORMS, FORM_KINDS, FORM_SOURCES, FORM_STAGES, P, REGULATOR_FORMS, SIGNER_ROLES, type PropertyPermission as Permission } from '@rental/property';
+import { ASSOCIATION_FORMS, FORM_KINDS, FORM_SOURCES, FORM_STAGES, P, parseBox, REGULATOR_FORMS, SIGNER_ROLES, type PropertyPermission as Permission } from '@rental/property';
 import { readUpload } from '@rental/platform';
 import {
-  createPacket, FORM_SUBJECTS, joinUploadParts, storeUploadPart, markDocumentAsForm, savePropertyFormDetails, retireFormTemplate, saveFloodAnswers, saveFormBoxes, saveFormTemplate, setPropertySetting, uploadDocument, uploadFormTemplate, voidPacket,
+  createPacket, FORM_SUBJECTS, formTemplate, setLeadUse, joinUploadParts, storeUploadPart, markDocumentAsForm, savePropertyFormDetails, retireFormTemplate, saveFloodAnswers, saveFormBoxes, saveFormTemplate, setPropertySetting, uploadDocument, uploadFormTemplate, voidPacket,
 } from '@rental/property/server';
 import { ActionError, chosenUse, requirePermission } from '../context';
 import { db } from '../db';
@@ -54,7 +54,20 @@ export async function uploadFormAction(slug: string, _: unknown, f: FormData) {
     }, file);
     // A new version opens itself, so the page shows it and not the old one (QA AM-09).
     if (text(f, 'replaces')) return { message: 'New version added. Check the fields and boxes below.', href: `/${slug}/forms/${id}` };
-    return 'Form added. Check what each field fills with.';
+    // A new form opens too, on the next step (QA DR-08): its fields to check, or the boxes to draw on a flat PDF.
+    const added = await formTemplate(db, ctx.tenant.id, id);
+    const ownFields = added.fields.some((x) => x.type !== 'signature' && !parseBox(x.name));
+    return ownFields
+      ? { message: 'Form added. Next: check what each field fills with, then open a sample copy.', href: `/${slug}/forms/${id}` }
+      : { message: 'Form added. Next: draw the boxes where Rent Hatch writes.', href: `/${slug}/forms/${id}#boxes` };
+  });
+}
+
+/** Residential or commercial for an owner lead, from the notice on its forms (QA DR-07). */
+export async function leadUseAction(slug: string, _: unknown, f: FormData) {
+  return act(slug, 'property.manage', async (ctx) => {
+    await setLeadUse(db, ctx.tenant.id, ctx.actor, uuid(f, 'id'), chosenUse(f));
+    return 'Saved. The forms for this kind of property are shown now.';
   });
 }
 

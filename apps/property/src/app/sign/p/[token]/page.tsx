@@ -1,4 +1,4 @@
-import { headers } from 'next/headers';
+import { cookies, headers } from 'next/headers';
 import { notFound } from 'next/navigation';
 import { SIGNER_ROLE_LABELS } from '@rental/property';
 import { markPacketViewed, signerView } from '@rental/property/server';
@@ -7,6 +7,7 @@ import { clientIp } from '@/server/context';
 import { db } from '@/server/db';
 import { ActionForm } from '../../../[tenant]/action-form';
 import { Text } from '../../../[tenant]/ui';
+import { SIGN_BROWSER_COOKIE } from './browser';
 import { declinePacketAction, sendCodeAction, signPacketAction, verifyCodeAction } from './actions';
 
 /** Sending and the last signature fill and lock every PDF; a big packet takes tens of seconds (QA AC-F-02). */
@@ -19,7 +20,7 @@ const OTHER: Record<string, string> = { waiting: 'Signs after you', sent: 'Has a
 /** A signer reads every document, confirms their email with a code, and signs once for the whole packet. No sign-in. */
 export default async function SignPacketPage({ params }: { params: Promise<{ token: string }> }) {
   const { token } = await params;
-  const v = await signerView(db, token);
+  const v = await signerView(db, token, (await cookies()).get(SIGN_BROWSER_COOKIE)?.value ?? null);
   if (!v) notFound();
   if (v.status === 'sent' && v.packet_status === 'sent') await markPacketViewed(db, token, await clientIp(), (await headers()).get('user-agent'));
   const open = v.status === 'sent' && v.packet_status === 'sent';
@@ -42,7 +43,7 @@ export default async function SignPacketPage({ params }: { params: Promise<{ tok
           {v.documents.map((d) => (
             <li key={d.id} className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-subtle p-3 text-sm">
               <span className="font-semibold">{d.title}</span>
-              <a href={link(d.id)} target="_blank" rel="noopener" className="font-semibold text-accent-text hover:underline" data-testid="packet-document">{d.signed ? 'Open the signed copy' : 'Open to read'}</a>
+              <a href={link(d.id)} target="_blank" rel="noopener" className="inline-flex min-h-11 items-center px-1 font-semibold text-accent-text underline" data-testid="packet-document">{d.signed ? 'Open the signed copy' : 'Open to read'}</a>
             </li>
           ))}
         </ul>
@@ -54,21 +55,21 @@ export default async function SignPacketPage({ params }: { params: Promise<{ tok
       {needCode && (
         <Card className="flex flex-col gap-3 p-5" data-testid="sign-code">
           <CardHeader title="1. Confirm it is you" sub={`We email a 6-digit code to ${v.email.replace(/^(.).*(@.*)$/, '$1…$2')}. It shows the signature is yours.`} />
-          <ActionForm action={sendCodeAction.bind(null, token)} submit="Email me a code" variant="secondary" testId="send-code" />
-          <ActionForm action={verifyCodeAction.bind(null, token)} submit="Confirm" testId="verify-code" className="flex flex-col gap-2 [&>button]:self-start">
+          <ActionForm action={sendCodeAction.bind(null, token)} submit="Email me a code" variant="secondary" size="lg" testId="send-code" className="flex flex-col [&>button]:w-full sm:[&>button]:w-auto sm:[&>button]:self-start" />
+          <ActionForm action={verifyCodeAction.bind(null, token)} submit="Confirm" size="lg" testId="verify-code" className="flex flex-col gap-2 [&>button]:w-full sm:[&>button]:w-auto sm:[&>button]:self-start">
             <Text label="The code" name="code" inputMode="numeric" autoComplete="one-time-code" maxLength={6} pattern="\d{6}" className="w-36" />
           </ActionForm>
         </Card>
       )}
 
       {open && !needCode && (
-        <ActionForm action={signPacketAction.bind(null, token)} submit="Sign" testId="sign-packet" className="stack flex flex-col gap-4 [&>button]:self-start">
+        <ActionForm action={signPacketAction.bind(null, token)} submit="Sign" size="lg" testId="sign-packet" className="stack flex flex-col gap-4 [&>button]:w-full sm:[&>button]:w-auto sm:[&>button]:min-w-40 sm:[&>button]:self-start">
           {v.disclosures.length > 0 && (
             <Card className="flex flex-col gap-3 p-5">
               <CardHeader title="Please read and tick each one" />
               {v.disclosures.map((d) => (
-                <label key={d.id} className="flex items-start gap-3 rounded-lg border border-subtle p-3 text-sm">
-                  <input type="checkbox" name="ack" value={`${d.id}:${d.version}`} required className="mt-1" />
+                <label key={d.id} className="flex cursor-pointer items-start gap-3 rounded-lg border border-subtle p-3 text-sm">
+                  <input type="checkbox" name="ack" value={`${d.id}:${d.version}`} className="mt-0.5 size-5 shrink-0" />
                   <span><span className="font-semibold">{d.title}</span><span className="mt-1 block whitespace-pre-line text-fg-2">{d.body}</span></span>
                 </label>
               ))}
@@ -76,14 +77,15 @@ export default async function SignPacketPage({ params }: { params: Promise<{ tok
           )}
           <Card className="flex flex-col gap-3 p-5">
             <CardHeader title={v.codeRequired ? '2. Sign' : 'Sign'} sub={`Signing as ${v.name} (${SIGNER_ROLE_LABELS[v.role].split(' (')[0]}). Typing your name and ticking the boxes is your signature.`} />
-            <label className="flex items-start gap-3 rounded-lg border border-subtle p-3 text-sm" data-testid="esign-consent">
-              <input type="checkbox" name="consent" required className="mt-1" />
+            <label className="flex cursor-pointer items-start gap-3 rounded-lg border border-subtle p-3 text-sm" data-testid="esign-consent">
+              <input type="checkbox" name="consent" className="mt-0.5 size-5 shrink-0" />
               <span><span className="font-semibold">Consent to sign electronically</span><span className="mt-1 block text-fg-2">{v.consent}</span></span>
             </label>
-            <Text label="Your full name" name="name" autoComplete="name" defaultValue="" placeholder={v.name} />
+            {/* Not required in the browser: an empty name gets our own message, not the browser's (QA DR-10). */}
+            <Text label="Your full name" name="name" autoComplete="name" defaultValue="" placeholder={v.name} required={false} />
             <Text label="Your title (only if signing for a company or trust)" name="title" required={false} placeholder="Trustee" />
-            <label className="flex items-start gap-3 text-sm">
-              <input type="checkbox" name="agree" required className="mt-1" />
+            <label className="flex min-h-11 cursor-pointer items-start gap-3 rounded-lg border border-subtle p-3 text-sm">
+              <input type="checkbox" name="agree" className="mt-0.5 size-5 shrink-0" />
               <span>I have read {v.documents.length === 1 ? 'the document' : `all ${v.documents.length} documents`} and I sign {v.documents.length === 1 ? 'it' : 'them'}.</span>
             </label>
           </Card>
@@ -92,7 +94,7 @@ export default async function SignPacketPage({ params }: { params: Promise<{ tok
 
       {open && (
         <details className="rounded-lg border border-subtle p-4 text-sm" data-testid="decline">
-          <summary className="cursor-pointer font-semibold">I will not sign</summary>
+          <summary className="flex min-h-11 cursor-pointer items-center font-semibold">I will not sign</summary>
           <ActionForm action={declinePacketAction.bind(null, token)} submit="Tell them I will not sign" variant="danger" className="mt-3 flex flex-col gap-3 [&>button]:self-start">
             <Text label="Why" name="reason" placeholder="The rent is wrong" />
           </ActionForm>

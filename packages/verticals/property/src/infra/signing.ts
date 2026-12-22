@@ -87,6 +87,13 @@ const createSchema = z.object({
   title: z.string().trim().max(200).nullish(),
 });
 
+const isStartingWording = (x: { body: string }) => /\[\s*placeholder\s+wording/i.test(x.body) || x.body.includes(PLACEHOLDER_MARK);
+
+/** How many lease disclosures still have their starting wording: lease papers wait for them (shown before sending, QA DR-02). */
+export function leaseDisclosuresPending(db: Db, tenantId: string) {
+  return run(db, tenantId, async (tx) => (await leaseDisclosuresTx(tx, tenantId)).filter(isStartingWording).length);
+}
+
 /** Send documents to sign. Returns the packet id. The first signers are emailed their private link now. */
 export function createPacket(db: Db, tenantId: string, actor: Actor, input: z.input<typeof createSchema>) {
   const d = createSchema.parse(input);
@@ -124,7 +131,7 @@ export function createPacket(db: Db, tenantId: string, actor: Actor, input: z.in
         people.push({ role: 'owner', party_id: o.party, user_id: null, name: o.name, email: o.email, sort: 1 });
       }
       // The disclosures the tenant ticks while signing must have their final wording (QA DR-F-03).
-      if ((await leaseDisclosuresTx(tx, tenantId)).some((x) => /\[\s*placeholder\s+wording/i.test(x.body) || x.body.includes(PLACEHOLDER_MARK))) {
+      if ((await leaseDisclosuresTx(tx, tenantId)).some(isStartingWording)) {
         throw new OrgError('The lease disclosures still have their starting wording. Have your lawyer approve them, then put the final wording under Leasing, Disclosures, before sending lease papers.', 'invalid');
       }
     } else if (subject.type === 'application') {
@@ -277,22 +284,27 @@ async function byToken(db: Db, token: string) {
 }
 
 type SignerRow = {
-  id: string; packet_id: string; role: SignerRole; name: string; email: string; status: string; verified_at: string | null; code_expires: string | null; code_tries: number;
+  id: string; packet_id: string; role: SignerRole; name: string; email: string; status: string; verified_at: string | null; verified_browser: string | null; code_expires: string | null; code_tries: number;
   signed_at: string | null; signature_text: string | null; packet_status: string; number: string; title: string; subject_type: string; subject_id: string; business: string; phone: string | null;
 };
 const signerTx = async (tx: Tx, id: string, lock = false) => (await rows<SignerRow>(tx, sql`
-  select s.id, s.packet_id, s.role, s.name, s.email, s.status, s.verified_at::text, s.code_expires::text, s.code_tries, to_char(s.signed_at, 'YYYY-MM-DD HH24:MI TZ') as signed_at, s.signature_text,
+  select s.id, s.packet_id, s.role, s.name, s.email, s.status, s.verified_at::text, s.verified_browser, s.code_expires::text, s.code_tries, to_char(s.signed_at, 'YYYY-MM-DD HH24:MI TZ') as signed_at, s.signature_text,
     p.status as packet_status, p.number, p.title, p.subject_type, p.subject_id, t.name as business, t.phone
   from property.packet_signers s join property.signing_packets p on p.id = s.packet_id and p.tenant_id = s.tenant_id join public.tenants t on t.id = s.tenant_id
   where s.id = ${id} ${lock ? sql`for update of s, p` : sql``}`))[0];
 
-/** What a signer sees on their link. */
-export async function signerView(db: Db, token: string) {
+/** The code was confirmed in this browser: the one holding the secret it was given then (QA DR-10). */
+const verifiedHere = (s: { verified_at: string | null; verified_browser: string | null }, browser: string | null | undefined) =>
+  !!s.verified_at && !!s.verified_browser && !!browser && sha(browser) === s.verified_browser;
+
+/** What a signer sees on their link; `browser` is the secret this browser got when it confirmed the code. */
+export async function signerView(db: Db, token: string, browser?: string | null) {
   const ref = await byToken(db, token);
   if (!ref) return null;
   return run(db, ref.tenant_id, async (tx) => {
-    const s = await signerTx(tx, ref.signer_id);
-    if (!s) return null;
+    const row = await signerTx(tx, ref.signer_id);
+    if (!row) return null;
+    const { verified_browser: _secret, ...s } = row;
     const documents = await rows<{ id: string; title: string; signed: boolean }>(tx, sql`select id, title, signed_file_id is not null as signed from property.packet_documents where packet_id = ${s.packet_id} order by sort`);
     const others = await rows<{ name: string; role: SignerRole; status: string }>(tx, sql`select name, role, status from property.packet_signers where packet_id = ${s.packet_id} and id <> ${s.id} order by sort, name`);
     const notices = await noticesTextTx(tx);
@@ -300,7 +312,7 @@ export async function signerView(db: Db, token: string) {
     const disclosures = s.subject_type === 'lease' && s.role === 'tenant' ? (await leaseDisclosuresTx(tx, ref.tenant_id)).map((x) => ({ id: x.id, title: x.title, body: x.body, version: x.version })) : [];
     return {
       ...s, documents, disclosures, others: others.map((o) => ({ ...o, roleLabel: SIGNER_ROLE_LABELS[o.role] })), codeRequired: await settingTx(tx, P.signCodeRequired),
-      verified: !!s.verified_at, consent: ESIGN_CONSENT, notices: notices ? notices.split('\n').map((l) => { const i = l.indexOf(': '); return { label: l.slice(0, i), url: l.slice(i + 2) }; }) : [],
+      verified: verifiedHere(row, browser), consent: ESIGN_CONSENT, notices: notices ? notices.split('\n').map((l) => { const i = l.indexOf(': '); return { label: l.slice(0, i), url: l.slice(i + 2) }; }) : [],
     };
   });
 }
@@ -354,11 +366,15 @@ const RESTING = 'Too many wrong codes. For your safety this link rests for an ho
 const restingTx = async (tx: Tx, signerId: string) => (await rows<{ n: number }>(tx, sql`select count(*)::int as n from property.packet_events
   where signer_id = ${signerId} and event = 'code_failed' and at > now() - interval '1 hour'`))[0]!.n >= HOUR_TRIES;
 
-/** Check the code. Five wrong tries and a new code is needed; ten in an hour and the link rests for an hour. */
-export async function verifySigningCode(db: Db, token: string, code: string, ip: string | null, agent: string | null) {
+/**
+ * Check the code. Five wrong tries and a new code is needed; ten in an hour and the link rests for an hour.
+ * Returns a secret for this browser to keep: the confirmation holds only where it is presented.
+ */
+export async function verifySigningCode(db: Db, token: string, code: string, ip: string | null, agent: string | null): Promise<{ browser: string }> {
   const ref = await byToken(db, token);
   if (!ref) throw new OrgError('This signing link is not valid any more. Ask for a new one.', 'not_found');
   const c = z.string().trim().regex(/^\d{6}$/, 'Type the 6-digit code from the email.').parse(code);
+  const browser = randomBytes(24).toString('base64url');
   const outcome = await run(db, ref.tenant_id, async (tx) => {
     const [s] = await rows<{ packet_id: string; code_hash: string | null; live: boolean; code_tries: number; status: string }>(tx, sql`
       select packet_id, code_hash, coalesce(code_expires > now(), false) as live, code_tries, status from property.packet_signers where id = ${ref.signer_id} for update`);
@@ -370,7 +386,7 @@ export async function verifySigningCode(db: Db, token: string, code: string, ip:
       await event(tx, ref.tenant_id, s.packet_id, ref.signer_id, 'code_failed', { ip, agent });
       return 'wrong' as const;
     }
-    await tx.execute(sql`update property.packet_signers set verified_at = now(), code_hash = null where id = ${ref.signer_id}`);
+    await tx.execute(sql`update property.packet_signers set verified_at = now(), verified_browser = ${sha(browser)}, code_hash = null where id = ${ref.signer_id}`);
     await event(tx, ref.tenant_id, s.packet_id, ref.signer_id, 'code_verified', { ip, agent });
     return 'ok' as const;
   });
@@ -378,6 +394,7 @@ export async function verifySigningCode(db: Db, token: string, code: string, ip:
   if (outcome === 'resting') throw new OrgError(RESTING, 'invalid');
   if (outcome === 'expired') throw new OrgError('That code has expired or was tried too many times. Ask for a new code.', 'invalid');
   if (outcome === 'wrong') throw new OrgError('That code is not right. Check the latest email and try again.', 'invalid');
+  return { browser };
 }
 
 /** Words of a name, ignoring case, accents, punctuation and anything in brackets. */
@@ -394,7 +411,7 @@ const signSchema = z.object({
 });
 
 /** The signer signs everything in the packet. The last signature makes the signed copies. */
-export async function signPacket(db: Db, token: string, input: z.input<typeof signSchema> & { ip: string | null; agent: string | null }) {
+export async function signPacket(db: Db, token: string, input: z.input<typeof signSchema> & { ip: string | null; agent: string | null; browser?: string | null }) {
   const ref = await byToken(db, token);
   if (!ref) throw new OrgError('This signing link is not valid any more. Ask for a new one.', 'not_found');
   const d = signSchema.parse(input);
@@ -404,7 +421,9 @@ export async function signPacket(db: Db, token: string, input: z.input<typeof si
     if (!s) throw new OrgError('Not found.', 'not_found');
     if (s.status === 'signed') throw new OrgError('You already signed.', 'conflict');
     if (s.status !== 'sent' || s.packet_status !== 'sent') throw new OrgError('This packet is closed: there is nothing to sign.', 'invalid');
-    if ((await settingTx(tx, P.signCodeRequired)) && !s.verified_at) throw new OrgError('Confirm the code from your email first.', 'invalid');
+    if ((await settingTx(tx, P.signCodeRequired)) && !verifiedHere(s, input.browser)) {
+      throw new OrgError(s.verified_at ? 'Confirm the code from your email in this browser first: the code was confirmed in another one.' : 'Confirm the code from your email first.', 'invalid');
+    }
     const title = d.title || null;
     // The typed name goes on the forms themselves, so it must be printable there (QA QM-F-02).
     const bad = (await unprintable(d.name)) ?? (title ? await unprintable(title) : null);

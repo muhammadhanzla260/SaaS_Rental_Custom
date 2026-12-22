@@ -1,10 +1,11 @@
 import Link from 'next/link';
-import { FORM_STAGE_LABELS, formFits, SIGNER_ROLE_LABELS } from '@rental/property';
-import { listDocuments, listFormTemplates, packetHistory, packetsFor, requiredForms, signerLink, subjectUse, type FormSubject } from '@rental/property/server';
+import { FORM_STAGE_LABELS, formFits, formFitsSubject, SIGNER_ROLE_LABELS } from '@rental/property';
+import { leaseDisclosuresPending, listDocuments, listFormTemplates, packetHistory, packetsFor, requiredForms, signerLink, subjectUse, type FormSubject } from '@rental/property/server';
 import { Card, CardHeader, Notice, Pill } from '@rental/ui';
-import { sendPacketAction, signedElsewhereAction, voidPacketAction } from '@/server/actions/forms';
+import { leadUseAction, sendPacketAction, signedElsewhereAction, voidPacketAction } from '@/server/actions/forms';
 import { requirePermission } from '@/server/context';
 import { db } from '@/server/db';
+import { ActionForm } from './action-form';
 import { FilePick } from './file-pick';
 import { Panel } from './panel';
 import { Choose, Table, Text } from './ui';
@@ -32,17 +33,22 @@ export async function FormsSection({ slug, tenantId, subject, manage, title, tes
   const ctx = manage ? await requirePermission(slug, 'property.manage').catch(() => null) : null;
   const stage = subject.type === 'lease' ? 'lease' : subject.type === 'owner_lead' ? 'owner' : null;
   const S = SUBJECT[subject.type];
-  const [leaseRequired, moveIn, packets, library, docs, use] = await Promise.all([
+  const [leaseRequired, moveIn, packets, library, docs, use, disclosuresPending] = await Promise.all([
     requiredForms(db, tenantId, subject), subject.type === 'lease' ? requiredForms(db, tenantId, subject, { stage: 'move_in' }) : Promise.resolve([]),
     packetsFor(db, tenantId, subject), listFormTemplates(db, tenantId),
     listDocuments(db, tenantId, { subjectType: subject.type, subjectId: subject.id }), subjectUse(db, tenantId, subject),
+    subject.type === 'lease' ? leaseDisclosuresPending(db, tenantId) : Promise.resolve(0),
   ]);
   const required = [...leaseRequired.map((r) => ({ ...r, step: stage })), ...moveIn.map((r) => ({ ...r, step: 'move_in' as const }))];
   // Only the forms for this kind of home: a house is not offered the commercial lease.
   // An owner lead not yet marked residential or commercial: nothing is ticked for them until the team chooses (QA AM-07).
   const unchosen = use === null;
-  const forms = library.filter((f) => (f.kind !== 'notice' || f.catalogKey !== 'trec_cn') && (!use || formFits(f.catalogKey, use)));
-  const hidden = library.length - forms.length - library.filter((f) => f.catalogKey === 'trec_cn').length;
+  // ...and only the kinds of form that belong here (QA DR-11).
+  const here = library.filter((f) => (f.kind !== 'notice' || f.catalogKey !== 'trec_cn') && formFitsSubject(f, subject.type));
+  const forms = here.filter((f) => !use || formFits(f.catalogKey, use));
+  const hidden = here.length - forms.length;
+  // What has to happen before anything is sent from here, said up front with the way to do it (QA DR-02, DR-07).
+  const blocked = unchosen || disclosuresPending > 0;
   const suggested = (f: (typeof forms)[number]) => unchosen ? false : subject.type === 'application' ? f.kind === 'application' : subject.type === 'property' ? f.kind === 'owner_agreement'
     : f.requiredFor === stage && open.some((r) => r.templateId === f.id);
   const pdfs = docs.filter((d) => d.mime === 'application/pdf' && !d.title.startsWith('Signature certificate') && !d.title.endsWith('(signed)'));
@@ -63,7 +69,26 @@ export async function FormsSection({ slug, tenantId, subject, manage, title, tes
   return (
     <Card className="flex flex-col gap-4 p-5" data-testid={testId}>
       <CardHeader title={title} sub={`Forms from your library, filled from this ${S.what}: sent to sign online, or printed to sign on paper. Each signer checks their email with a code; the signed copies carry a certificate and a fingerprint anyone can check.${use === 'commercial' ? ' A commercial property: the commercial forms are offered.' : ''}`} />
-      {unchosen && <Notice kind="warning">Choose whether this property is residential or commercial under Contact and property first: it decides which forms the owner signs. Nothing can be sent until then.</Notice>}
+      {unchosen && (
+        <Notice kind="warning">
+          <span className="block font-semibold">Is this property residential or commercial?</span>
+          It decides which forms the owner signs. Nothing can be sent until you choose.
+          {ctx && (
+            <span className="mt-2 flex flex-wrap gap-2" data-testid="choose-use">
+              {(['residential', 'commercial'] as const).map((u) => (
+                <ActionForm key={u} action={leadUseAction.bind(null, slug)} hidden={{ id: subject.id, use: u }} submit={u === 'residential' ? 'Residential (a home)' : 'Commercial (office, retail, warehouse)'} variant="secondary" size="md" />
+              ))}
+            </span>
+          )}
+        </Notice>
+      )}
+      {disclosuresPending > 0 && (
+        <div data-testid="disclosures-pending"><Notice kind="warning">
+          <span className="block font-semibold">Before you send lease papers: approve your lease disclosures</span>
+          The tenant ticks each lease disclosure when they sign, and {disclosuresPending === 1 ? 'one still has' : `${disclosuresPending} still have`} the starting wording. Have your lawyer approve the wording, then put it in. Printing to sign on paper works now.
+          <Link href={`/${slug}/leasing#disclosures`} className="mt-2 inline-flex min-h-11 items-center rounded-md bg-accent px-3 font-semibold text-white">Open the disclosures</Link>
+        </Notice></div>
+      )}
 
       {required.length > 0 && (
         <div data-testid="required-forms">
@@ -125,7 +150,7 @@ export async function FormsSection({ slug, tenantId, subject, manage, title, tes
 
       {ctx && (forms.length > 0 || pdfs.length > 0) && (
         <div className="flex flex-wrap gap-2">
-          <Panel label="Send forms to sign" title="Send forms to sign" sub={`Each form is filled from this ${S.what} now and frozen. ${S.first}, then you.`}
+          {!blocked && <Panel label="Send forms to sign" title="Send forms to sign" sub={`Each form is filled from this ${S.what} now and frozen. ${S.first}, then you.`}
             action={sendPacketAction.bind(null, slug)} submit="Send" hidden={{ subjectType: subject.type, subjectId: subject.id }} testId="send-packet">
             {forms.length > 0 && (
               <fieldset className="flex flex-col gap-1 text-sm">
@@ -147,7 +172,7 @@ export async function FormsSection({ slug, tenantId, subject, manage, title, tes
             {hidden > 0 && <p className="text-xs text-fg-3">{hidden} form{hidden === 1 ? '' : 's'} for {use === 'commercial' ? 'residential' : 'commercial'} homes not shown. A home is marked residential or commercial {subject.type === 'owner_lead' ? 'under Contact and property' : 'under Properties'}.</p>}
             <Text label="Title" name="title" required={false} placeholder={S.title} />
             <label className="flex items-center gap-2 text-sm"><input type="checkbox" name="agentSigns" defaultChecked /> I sign for the brokerage after them</label>
-          </Panel>
+          </Panel>}
           {forms.length > 0 && (
             <details className="group open:basis-full" data-testid="print-forms">
               <summary className="inline-flex cursor-pointer items-center rounded-md border border-subtle px-3 py-1.5 text-sm font-semibold hover:bg-surface-2">Print to sign on paper</summary>

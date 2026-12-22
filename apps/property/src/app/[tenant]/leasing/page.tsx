@@ -153,7 +153,7 @@ export default async function LeasingPage({ params }: { params: Promise<{ tenant
         )}
       </Card>
 
-      <Card className="p-5" data-testid="disclosures">
+      <Card className="scroll-mt-20 p-5" data-testid="disclosures" id="disclosures">
         <CardHeader title="Disclosures" sub="Applicants tick each application disclosure; tenants tick each lease disclosure when they sign. Changing the wording makes a new version; what each person ticked is kept." />
         <div className="mt-3 flex flex-col gap-2">
           {disclosures.map((d) => (

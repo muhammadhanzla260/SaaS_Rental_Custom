@@ -6,7 +6,7 @@ import { afterAll, describe, expect, it } from 'vitest';
 import { customerSchema } from '@rental/kernel';
 import { createCustomer, getFile, readFileBytes } from '@rental/platform';
 import { withTenant } from '@rental/platform-db';
-import { initialsOf, UPLOAD_PART_BYTES } from '../domain/forms';
+import { formFitsSubject, initialsOf, UPLOAD_PART_BYTES } from '../domain/forms';
 import { P } from '../domain/settings';
 import { schema, setupWorkspace, testDb } from '../testing';
 import { listDisclosures, moveInChecklist, publicListing, publicListings, saveDisclosure, saveListing, setListingStatus, submitApplication } from './applications';
@@ -18,7 +18,7 @@ import {
 import { leadFile, saveLeadContact } from './onboarding';
 import { joinUploadParts, purgeUploadParts, storeUploadPart } from './upload-parts';
 import { markOwnerLeadSigned, ownerAgreementView, sendOwnerAgreement, signOwnerAgreement } from './owner-agreements';
-import { createOwnerLead } from './owner-leads';
+import { createOwnerLead, setLeadUse } from './owner-leads';
 import { createLease, createProperty, savePropertyFormDetails, setupTrustAccounting } from './setup';
 import {
   createPacket, declinePacket, ESIGN_CONSENT, packetDocumentFile, packetsFor, regulatorFormStatus, remindSigners, sendSigningCode, signerLink, signerView, signPacket, verifySignedCopy, verifySigningCode, voidPacket,
@@ -99,9 +99,11 @@ async function signAs(w: Awaited<ReturnType<typeof workspace>>, link: string, na
   const token = tokenOf(link);
   await sendSigningCode(db, token, ip, agent);
   const code = (await w.messages('prop_sign_code')).at(-1)!.fields['sign.code']!;
-  await verifySigningCode(db, token, code, ip, agent);
-  return signPacket(db, token, { name, consent: true, agree: true, ip, agent });
+  browser = (await verifySigningCode(db, token, code, ip, agent)).browser;
+  return signPacket(db, token, { name, consent: true, agree: true, ip, agent, browser });
 }
+/** The secret this test's browser got when it last confirmed a code. */
+let browser: string | undefined;
 const acksOf = async (token: string) => (await signerView(db, token))!.disclosures.map((d) => `${d.id}:${d.version}`);
 
 describe('the form library', () => {
@@ -169,18 +171,24 @@ describe('signing a lease packet', () => {
     expect((await packetDocumentFile(db, token, view.documents[0]!.id))!.bytes.subarray(0, 5).toString()).toBe('%PDF-');
 
     // No code, no signature; a wrong code is counted; a second code within a minute is refused.
-    await expect(signPacket(db, token, { name: 'Terry Tenant', consent: true, agree: true, ip, agent })).rejects.toThrow(/code from your email/);
+    await expect(signPacket(db, token, { name: 'Terry Tenant', consent: true, agree: true, ip, agent, browser })).rejects.toThrow(/code from your email/);
     await sendSigningCode(db, token, ip, agent);
     await expect(sendSigningCode(db, token, ip, agent)).rejects.toThrow(/just sent/);
     const code = (await w.messages('prop_sign_code')).at(-1)!.fields['sign.code']!;
     await expect(verifySigningCode(db, token, code === '000000' ? '111111' : '000000', ip, agent)).rejects.toThrow(/not right/);
-    await verifySigningCode(db, token, code, ip, agent);
-    await expect(signPacket(db, token, { name: 'Somebody Else', consent: true, agree: true, ip, agent })).rejects.toThrow(/full name/);
-    await expect(signPacket(db, token, { name: 'Terry Tenant', consent: false as unknown as true, agree: true, ip, agent })).rejects.toThrow(/electronically/);
+    browser = (await verifySigningCode(db, token, code, ip, agent)).browser;
+    // The confirmation holds in this browser only (QA DR-10): the same link in another browser asks for a code again.
+    expect((await signerView(db, token, browser))!.verified).toBe(true);
+    expect((await signerView(db, token, 'another-browser'))!.verified).toBe(false);
+    expect((await signerView(db, token))!.verified).toBe(false);
+    await expect(signPacket(db, token, { name: 'Terry Tenant', consent: true, agree: true, ip, agent, browser: 'another-browser', acknowledged: await acksOf(token) })).rejects.toThrow(/in this browser/);
+    expect(JSON.stringify(await signerView(db, token, browser))).not.toContain('verified_browser');
+    await expect(signPacket(db, token, { name: 'Somebody Else', consent: true, agree: true, ip, agent, browser })).rejects.toThrow(/full name/);
+    await expect(signPacket(db, token, { name: 'Terry Tenant', consent: false as unknown as true, agree: true, ip, agent, browser })).rejects.toThrow(/electronically/);
     expect(view.disclosures.length).toBeGreaterThan(0); // the lease disclosures are ticked when signing
-    await expect(signPacket(db, token, { name: 'Terry Tenant', consent: true, agree: true, ip, agent })).rejects.toThrow(/read and tick/);
-    expect(await signPacket(db, token, { name: 'terry tenant', consent: true, agree: true, ip, agent, acknowledged: await acksOf(token) })).toEqual({ completed: false });
-    await expect(signPacket(db, token, { name: 'Terry Tenant', consent: true, agree: true, ip, agent })).rejects.toThrow(/already signed/);
+    await expect(signPacket(db, token, { name: 'Terry Tenant', consent: true, agree: true, ip, agent, browser })).rejects.toThrow(/read and tick/);
+    expect(await signPacket(db, token, { name: 'terry tenant', consent: true, agree: true, ip, agent, browser, acknowledged: await acksOf(token) })).toEqual({ completed: false });
+    await expect(signPacket(db, token, { name: 'Terry Tenant', consent: true, agree: true, ip, agent, browser })).rejects.toThrow(/already signed/);
 
     const agentMail = (await w.messages('prop_sign_packet')).find((m) => m.to_address === `${staff.userId}@example.test`)!;
     expect(await signAs(w, agentMail.fields.sign_link!, 'Jordan Agent')).toEqual({ completed: true });
@@ -220,7 +228,7 @@ describe('signing a lease packet', () => {
     const token = tokenOf((await w.messages('prop_sign_packet'))[0]!.fields.sign_link!);
     await declinePacket(db, token, 'No pets after all', ip, agent);
     expect((await packetsFor(db, w.tenantId, { type: 'lease', id: w.leaseId }))[0]).toMatchObject({ status: 'declined', signers: [{ status: 'declined', declineReason: 'No pets after all' }] });
-    await expect(signPacket(db, token, { name: 'Terry Tenant', consent: true, agree: true, ip, agent })).rejects.toThrow();
+    await expect(signPacket(db, token, { name: 'Terry Tenant', consent: true, agree: true, ip, agent, browser })).rejects.toThrow();
 
     const second = await createPacket(db, w.tenantId, staff, { subjectType: 'lease', subjectId: w.leaseId, templateIds: [form], agentSigns: false });
     // A double click (or a second send) while it is out is refused, not a second copy to sign (QA QM-F-13).
@@ -319,9 +327,9 @@ describe('what the QA review found (PR forms)', () => {
     const link = (await w.messages('prop_sign_packet'))[0]!.fields.sign_link!;
     const token = tokenOf(link);
     await sendSigningCode(db, token, ip, agent);
-    await verifySigningCode(db, token, (await w.messages('prop_sign_code')).at(-1)!.fields['sign.code']!, ip, agent);
-    await expect(signPacket(db, token, { name: 'Łukasz Tenant', consent: true, agree: true, ip, agent, acknowledged: await acksOf(token) })).rejects.toThrow(/cannot be printed/);
-    expect(await signPacket(db, token, { name: 'Lukasz Tenant', consent: true, agree: true, ip, agent, acknowledged: await acksOf(token) })).toEqual({ completed: true });
+    browser = (await verifySigningCode(db, token, (await w.messages('prop_sign_code')).at(-1)!.fields['sign.code']!, ip, agent)).browser;
+    await expect(signPacket(db, token, { name: 'Łukasz Tenant', consent: true, agree: true, ip, agent, browser, acknowledged: await acksOf(token) })).rejects.toThrow(/cannot be printed/);
+    expect(await signPacket(db, token, { name: 'Lukasz Tenant', consent: true, agree: true, ip, agent, browser, acknowledged: await acksOf(token) })).toEqual({ completed: true });
   });
 
   it('makes the signed copy from the matching sent, and keeps signatures and signed copies as they were made (QM-F-05, 10)', async () => {
@@ -334,8 +342,8 @@ describe('what the QA review found (PR forms)', () => {
     expect(doc!.mapping).toEqual({ 'Tenant Name': 'tenant.name' });
     const token = tokenOf((await w.messages('prop_sign_packet'))[0]!.fields.sign_link!);
     await sendSigningCode(db, token, ip, agent);
-    await verifySigningCode(db, token, (await w.messages('prop_sign_code')).at(-1)!.fields['sign.code']!, ip, agent);
-    expect(await signPacket(db, token, { name: 'Terry Tenant', consent: true, agree: true, ip, agent, acknowledged: await acksOf(token) })).toEqual({ completed: true });
+    browser = (await verifySigningCode(db, token, (await w.messages('prop_sign_code')).at(-1)!.fields['sign.code']!, ip, agent)).browser;
+    expect(await signPacket(db, token, { name: 'Terry Tenant', consent: true, agree: true, ip, agent, browser, acknowledged: await acksOf(token) })).toEqual({ completed: true });
 
     const why = (p: Promise<unknown>) => p.then(() => 'changed', (e: Error & { cause?: Error }) => `${e.message} ${e.cause?.message ?? ''}`);
     expect(await why(w.q(sql`update property.packet_signers set signature_text = 'Someone Else' where packet_id = ${packetId}`))).toMatch(/SIGNATURE_FIXED/);
@@ -372,8 +380,8 @@ describe('what the QA review found (PR forms)', () => {
     await lease(w, [flood]);
     const token = tokenOf((await w.messages('prop_sign_packet'))[0]!.fields.sign_link!);
     await sendSigningCode(db, token, ip, agent);
-    await verifySigningCode(db, token, (await w.messages('prop_sign_code')).at(-1)!.fields['sign.code']!, ip, agent);
-    expect(await signPacket(db, token, { name: 'Terry Tenant', consent: true, agree: true, ip, agent, acknowledged: await acksOf(token) })).toEqual({ completed: true });
+    browser = (await verifySigningCode(db, token, (await w.messages('prop_sign_code')).at(-1)!.fields['sign.code']!, ip, agent)).browser;
+    expect(await signPacket(db, token, { name: 'Terry Tenant', consent: true, agree: true, ip, agent, browser, acknowledged: await acksOf(token) })).toEqual({ completed: true });
     const signedOf = async () => (await moveInChecklist(db, w.tenantId, w.leaseId)).auto.find((i) => i.key === 'lease_signed')!.done;
     expect(await signedOf()).toBe(false);
     const leaseForm = await checked(w, await uploadFormTemplate(db, w.tenantId, staff, { name: 'Residential Lease', kind: 'lease', source: 'association', signerRoles: ['tenant'] }, pdf(await makeForm({ text: ['Tenant Name'], checks: [] }))));
@@ -520,7 +528,7 @@ describe('Texas REALTORS forms and boxes on flat PDFs', () => {
     expect(await associationAccess(db, w.tenantId)).toMatchObject({ memberId: 'NRDS-TEST', board: 'SABOR' });
     const id = await uploadFormTemplate(db, w.tenantId, staff, { kind: 'other', source: 'broker', catalogKey: 'txr_2001', effectiveOn: '2026-01-01' }, pdf(await flatForm()));
     // It takes its name, kind, number, step and signers from the list; a flat PDF waits for its boxes.
-    expect(await formTemplate(db, w.tenantId, id)).toMatchObject({ name: 'Residential Lease', kind: 'lease', source: 'association', formCode: 'TXR-2001', requiredFor: 'lease', signerRoles: ['tenant', 'agent'], fields: [], reviewed: false });
+    expect(await formTemplate(db, w.tenantId, id)).toMatchObject({ name: 'Residential Lease', kind: 'lease', source: 'association', formCode: 'TXR-2001', requiredFor: 'lease', signerRoles: ['tenant', 'agent'], fields: [], reviewed: true }); // a flat PDF can be sent as it is (QA DR-03)
     await expect(uploadFormTemplate(db, w.tenantId, staff, { kind: 'lease', source: 'association', catalogKey: 'txr_2001' }, pdf(await flatForm()))).rejects.toThrow(/already have/);
     const status = await associationFormStatus(db, w.tenantId);
     expect(status).toHaveLength(8);
@@ -572,8 +580,8 @@ describe('Texas REALTORS forms and boxes on flat PDFs', () => {
     const link = (await w.messages('prop_sign_packet')).at(-1)!.fields.sign_link!;
     const token = tokenOf(link);
     await sendSigningCode(db, token, ip, agent);
-    await verifySigningCode(db, token, (await w.messages('prop_sign_code')).at(-1)!.fields['sign.code']!, ip, agent);
-    expect(await signPacket(db, token, { name: 'Terry Tenant', consent: true, agree: true, ip, agent, acknowledged: await acksOf(token) })).toEqual({ completed: true });
+    browser = (await verifySigningCode(db, token, (await w.messages('prop_sign_code')).at(-1)!.fields['sign.code']!, ip, agent)).browser;
+    expect(await signPacket(db, token, { name: 'Terry Tenant', consent: true, agree: true, ip, agent, browser, acknowledged: await acksOf(token) })).toEqual({ completed: true });
     const signedDoc = (await listDocuments(db, w.tenantId, { subjectType: 'lease', subjectId: w.leaseId })).find((d) => d.title === 'Residential Lease (signed)')!;
     const bytes = (await readFileBytes((await getFile(db, w.tenantId, signedDoc.fileId))!))!;
     expect(await pageText(bytes, 0)).toContain('TT');
@@ -647,8 +655,8 @@ describe('forms at every step with owners and tenants', () => {
     const link = (await w.messages('prop_sign_packet')).filter((m) => m.to_address.toLowerCase() === tenantEmail.toLowerCase()).at(-1)!.fields.sign_link!;
     const token = tokenOf(link);
     await sendSigningCode(db, token, ip, agent);
-    await verifySigningCode(db, token, (await w.messages('prop_sign_code')).at(-1)!.fields['sign.code']!, ip, agent);
-    await signPacket(db, token, { name: 'Terry Tenant', consent: true, agree: true, ip, agent, acknowledged: await acksOf(token) });
+    browser = (await verifySigningCode(db, token, (await w.messages('prop_sign_code')).at(-1)!.fields['sign.code']!, ip, agent)).browser;
+    await signPacket(db, token, { name: 'Terry Tenant', consent: true, agree: true, ip, agent, browser, acknowledged: await acksOf(token) });
     expect(await item()).toMatchObject({ done: true });
   });
 
@@ -774,8 +782,8 @@ describe('what the QA review found (Texas REALTORS forms)', () => {
     await createPacket(db, w.tenantId, staff, { subjectType: 'lease', subjectId: w.leaseId, templateIds: [id], agentSigns: false });
     const token = tokenOf((await w.messages('prop_sign_packet')).at(-1)!.fields.sign_link!);
     await sendSigningCode(db, token, ip, agent);
-    await verifySigningCode(db, token, (await w.messages('prop_sign_code')).at(-1)!.fields['sign.code']!, ip, agent);
-    const sign = async (name: string) => signPacket(db, token, { name, consent: true, agree: true, ip, agent, acknowledged: await acksOf(token) });
+    browser = (await verifySigningCode(db, token, (await w.messages('prop_sign_code')).at(-1)!.fields['sign.code']!, ip, agent)).browser;
+    const sign = async (name: string) => signPacket(db, token, { name, consent: true, agree: true, ip, agent, browser, acknowledged: await acksOf(token) });
     await expect(sign('Terry Alexander Montgomery-Wellington Tenant the Third')).rejects.toThrow(/too long for the signature line/);
     expect(await sign('Terry Tenant')).toEqual({ completed: true });
   });
@@ -814,8 +822,8 @@ describe('what the testers found (Texas REALTORS forms)', () => {
     await createPacket(db, w.tenantId, staff, { subjectType: 'lease', subjectId: w.leaseId, templateIds: [id], agentSigns: false });
     const token = tokenOf((await w.messages('prop_sign_packet')).at(-1)!.fields.sign_link!);
     await sendSigningCode(db, token, ip, agent);
-    await verifySigningCode(db, token, (await w.messages('prop_sign_code')).at(-1)!.fields['sign.code']!, ip, agent);
-    await expect(signPacket(db, token, { name: 'Terry Alexander Montgomery Tenant', consent: true, agree: true, ip, agent, acknowledged: await acksOf(token) })).rejects.toThrow(/office has been told/);
+    browser = (await verifySigningCode(db, token, (await w.messages('prop_sign_code')).at(-1)!.fields['sign.code']!, ip, agent)).browser;
+    await expect(signPacket(db, token, { name: 'Terry Alexander Montgomery Tenant', consent: true, agree: true, ip, agent, browser, acknowledged: await acksOf(token) })).rejects.toThrow(/office has been told/);
     expect(JSON.stringify(await w.messages('prop_deadline'))).toContain('too long for the signature box');
   });
 
@@ -837,6 +845,19 @@ describe('what the testers found (Texas REALTORS forms)', () => {
     const lead = await createOwnerLead(db, w.tenantId, staff, { name: 'Wes Website', email: `wes-${randomUUID().slice(0, 6)}@example.test`, propertyAddress: '4 Cedar Rd' });
     expect(await subjectUse(db, w.tenantId, { type: 'owner_lead', id: lead })).toBeNull();
     expect(await subjectUse(db, w.tenantId, { type: 'lease', id: w.leaseId })).toBe('residential');
+    // Chosen right from the notice on the lead's forms (QA DR-07).
+    await setLeadUse(db, w.tenantId, staff, lead, 'commercial');
+    expect(await subjectUse(db, w.tenantId, { type: 'owner_lead', id: lead })).toBe('commercial');
+    await expect(setLeadUse(db, w.tenantId, staff, lead, 'garden' as 'commercial')).rejects.toThrow();
+  });
+
+  it('offers each place only the forms that belong there (QA DR-11)', () => {
+    expect(formFitsSubject({ kind: 'lease', requiredFor: 'lease' }, 'owner_lead')).toBe(false);
+    expect(formFitsSubject({ kind: 'owner_agreement', requiredFor: 'owner' }, 'lease')).toBe(false);
+    expect(formFitsSubject({ kind: 'other', requiredFor: 'move_in' }, 'owner_lead')).toBe(false);
+    expect(formFitsSubject({ kind: 'other', requiredFor: 'move_in' }, 'lease')).toBe(true);
+    expect(formFitsSubject({ kind: 'application', requiredFor: null }, 'application')).toBe(true);
+    expect(formFitsSubject({ kind: 'notice', requiredFor: null }, 'property')).toBe(true);
   });
 });
 

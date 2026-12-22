@@ -59,7 +59,7 @@ export default async function FormPage({ params }: { params: Promise<{ tenant: s
       {reg && <Notice kind="info">{reg.use}</Notice>}
       {assoc && <Notice kind="info">{assoc.code}: {assoc.use} Your own copy from zipForm, for your brokerage only (Texas REALTORS members).</Notice>}
 
-      <ActionForm action={saveFormAction.bind(null, slug)} submit={t.reviewed ? 'Save' : 'Save: the matches are right'} hidden={{ id: t.id }} testId="form-settings" className="flex flex-col gap-4 [&>button]:self-start">
+      <ActionForm action={saveFormAction.bind(null, slug)} submit={t.reviewed ? 'Save' : 'Looks right, save'} hidden={{ id: t.id }} testId="form-settings" className="flex flex-col gap-4 [&>button]:self-start">
         <Card className="flex flex-col gap-4 p-5">
           <CardHeader title="How it is used" />
           <div className="flex flex-wrap gap-4">
@@ -76,14 +76,12 @@ export default async function FormPage({ params }: { params: Promise<{ tenant: s
           </fieldset>
         </Card>
 
-        <Card className="p-0" data-testid="form-fields">
+        {fields.length > 0 && <Card className="p-0" data-testid="form-fields">
           <div className="p-5 pb-0">
             <CardHeader title={`What each field fills with (${fieldMatches} of ${fields.length} matched)`}
               sub="We matched by the field names; check each one. A field left on “Leave blank” is filled by hand on the PDF or left empty. Open a sample copy to see it filled." />
           </div>
-          {fields.length === 0 ? (
-            <div className="p-5"><Notice kind="info">This PDF has no fill-in fields of its own. Use the boxes below to say where each detail goes; without boxes it is sent as it is, with the signatures on the certificate page added at the end.</Notice></div>
-          ) : (
+
             <Table head={['Field on the PDF', 'Fills with']}>
               {fields.map((f) => (
                 <tr key={f.name} data-testid="form-field">
@@ -100,15 +98,14 @@ export default async function FormPage({ params }: { params: Promise<{ tenant: s
                 </tr>
               ))}
             </Table>
-          )}
           {signatureFields.length > 0 && <p className="p-5 pt-3 text-xs text-fg-3">{signatureFields.length} signature field{signatureFields.length === 1 ? '' : 's'} on the PDF: they show the signer&rsquo;s typed name once signed.</p>}
-        </Card>
+        </Card>}
       </ActionForm>
 
-      <Card className="flex flex-col gap-3 p-5" data-testid="form-boxes">
-        <CardHeader title={`Boxes on the pages (${boxes.length})`}
+      <Card id="boxes" className="flex scroll-mt-20 flex-col gap-3 p-4 sm:p-5" data-testid="form-boxes">
+        <CardHeader title="Boxes on the pages"
           sub="For a PDF without fill-in fields, or a detail its fields miss: draw a box where Rent Hatch writes a value, a signature, a date or initials. Copy the initials box to every page. Then open a sample copy to check." />
-        {admin ? <BoxEditor slug={slug} formId={t.id} initial={boxes} canEdit version={boxesVersion(t.fields, t.mapping)} /> : <p className="text-sm text-fg-3">{boxes.length ? `${boxes.length} boxes placed. Open a sample copy to see them.` : 'No boxes.'} An admin places them.</p>}
+        {admin ? <BoxEditor slug={slug} formId={t.id} kind={t.kind} initial={boxes} canEdit version={boxesVersion(t.fields, t.mapping)} /> : <p className="text-sm text-fg-3">{boxes.length ? `${boxes.length} boxes placed. Open a sample copy to see them.` : 'No boxes.'} An admin places them.</p>}
       </Card>
 
       <Card className="p-0">

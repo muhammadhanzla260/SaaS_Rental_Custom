@@ -337,6 +337,13 @@
       "when": 1798048345813,
       "tag": "0047_association_forms_key",
       "breakpoints": true
+    },
+    {
+      "idx": 48,
+      "version": "7",
+      "when": 1798134745813,
+      "tag": "0048_signing_code_browser",
+      "breakpoints": true
     }
   ]
 }

@@ -132,13 +132,13 @@ try {
   check(await staff.has('We guessed what each field fills with'), 'the form page asks for the matches to be checked');
   const sample = await staff.page.evaluate(async (u) => { const r = await fetch(u); return [r.status, r.headers.get('content-type')]; }, `/${SLUG}/forms/${leaseForm.id}/preview`);
   check(sample[0] === 200 && sample[1] === 'application/pdf', 'the sample copy opens as a PDF');
-  await staff.press('Save: the matches are right');
+  await staff.press('Looks right, save');
   check(await staff.has('Saved.'), 'the lease form matches are saved');
 
   await staff.go(`/${SLUG}/forms/${floodForm.id}`);
   const box = async (name, key) => staff.fill(`[data-testid=form-settings] [name="map:${name}"]`, key);
   await box('100yr Yes', 'flood.in100yr:yes'); await box('100yr No', 'flood.in100yr:no');
-  await staff.press('Save: the matches are right');
+  await staff.press('Looks right, save');
   check(await staff.has('Saved.'), 'the flood notice is saved with only its first question matched');
   await staff.shot('form');
 
@@ -209,10 +209,19 @@ try {
   await tenant.fill('[data-testid=verify-code] [name=code]', code);
   await tenant.press('Confirm');
   await tenant.page.waitForSelector('[data-testid=sign-packet] [name=name]', { timeout: 20000 });
+  // The confirmed code holds in this browser only (QA DR-10): the same link elsewhere asks for a code again.
+  const other = await person({ phone: true });
+  await other.page.goto(BASE + new URL(tmsg.sign_link).pathname, { waitUntil: 'networkidle2' });
+  check(!!(await other.page.$('[data-testid=verify-code]')) && !(await other.page.$('[data-testid=sign-packet]')), 'another browser with the same link must confirm a code too');
+  await other.page.browserContext().close();
+  check(await tenant.page.$$eval('[data-testid=sign-packet] button[type=submit], [data-testid=sign-packet] input[type=checkbox]', (els) => els.every((e) => e.type === 'checkbox' ? e.getBoundingClientRect().width >= 20 : e.getBoundingClientRect().height >= 44 && e.getBoundingClientRect().width >= 300)),
+    'on a phone the Sign button is full width and 44 px tall, the ticks 20 px');
+  await tenant.press('Sign');
+  check(await tenant.has('Type your full name to sign'), 'an empty name gets our own message, not the browser\'s');
   await tenant.page.$$eval('[data-testid=sign-packet] input[type=checkbox]', (els) => els.forEach((e) => { if (!e.checked) e.click(); }));
   await tenant.fill('[data-testid=sign-packet] [name=name]', 'Someone Else');
   await tenant.press('Sign');
-  check(await tenant.has('Type your full name'), 'a name that is not the tenant\'s is refused');
+  check(await tenant.has('Type your full name as it is on the documents'), 'a name that is not the tenant\'s is refused');
   await tenant.fill('[data-testid=sign-packet] [name=name]', l.tenant);
   await tenant.press('Sign');
   check(await tenant.has('You signed'), 'the tenant signs on the phone');

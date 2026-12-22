@@ -12,15 +12,20 @@ type PartAction = (prev: unknown, form: FormData) => Promise<ActionResult>;
 const hex = (b: ArrayBuffer) => [...new Uint8Array(b)].map((x) => x.toString(16).padStart(2, '0')).join('');
 
 /** Send a big PDF in parts, each under the host's limit; returns what the action needs to join them. */
-async function sendInParts(file: File, upload: PartAction): Promise<string | { error: string }> {
+async function sendInParts(file: File, upload: PartAction, progress: (text: string) => void): Promise<string | { error: string }> {
   const ids: string[] = [];
+  const count = Math.ceil(file.size / UPLOAD_PART_BYTES);
+  // A state change before the first await belongs to the transition and would show only at its end: wait a tick first.
+  await Promise.resolve();
   for (let at = 0; at < file.size; at += UPLOAD_PART_BYTES) {
+    progress(`Sending part ${ids.length + 1} of ${count}. Keep this page open.`);
     const part = new FormData();
     part.append('part', file.slice(at, at + UPLOAD_PART_BYTES));
     const r = await upload(null, part);
     if (!r.ok) return { error: r.error };
     ids.push(r.message!);
   }
+  progress('Checking the file…');
   const sha256 = hex(await crypto.subtle.digest('SHA-256', await file.arrayBuffer()));
   return JSON.stringify({ ids, name: file.name, mime: file.type || 'application/pdf', size: file.size, sha256 });
 }
@@ -40,6 +45,7 @@ export function ActionForm({ action, submit, variant = 'primary', size = 'sm', h
   const toast = useToast();
   const ref = useRef<HTMLFormElement>(null);
   const [error, setError] = useState<string | null>(null);
+  const [progress, setProgress] = useState<string | null>(null);
   const [pending, startTransition] = useTransition();
   return (
     // A plain onSubmit keeps what was typed when the action refuses it.
@@ -59,7 +65,7 @@ export function ActionForm({ action, submit, variant = 'primary', size = 'sm', h
             if (parts && v.size > UPLOAD_MAX_BYTES && v.type === 'application/pdf') {
               const tooBig = `That PDF is larger than ${UPLOAD_PARTS_MAX_BYTES / 1024 / 1024} MB.`;
               if (v.size > UPLOAD_PARTS_MAX_BYTES) { setError(tooBig); toast(tooBig, 'error'); return; }
-              const sent = await sendInParts(v, parts);
+              const sent = await sendInParts(v, parts, setProgress).finally(() => setProgress(null));
               if (typeof sent !== 'string') { setError(sent.error); toast(sent.error, 'error'); return; }
               data.append(`${k}__parts`, sent);
               continue;
@@ -94,6 +100,7 @@ export function ActionForm({ action, submit, variant = 'primary', size = 'sm', h
       {Object.entries(hidden ?? {}).map(([k, v]) => <input key={k} type="hidden" name={k} value={v} />)}
       {children}
       <Button type="submit" size={size} variant={variant} pending={pending}>{submit}</Button>
+      {progress && <p role="status" className="basis-full text-xs text-fg-2" data-testid="upload-progress">{progress}</p>}
       {error && <p role="alert" className="basis-full text-xs font-medium text-danger">{error}</p>}
     </form>
   );

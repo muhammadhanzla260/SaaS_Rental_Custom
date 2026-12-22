@@ -162,6 +162,52 @@ try {
   check((await touchAction()) === 'none', 'with "Finger draws" on, the page takes the finger');
   await tap(300, 420);
   check(await page.$$eval('[data-testid=placed-box]', (b) => b.length) === count + 1, 'a finger draws a box with "Finger draws" on');
+  await page.click('[data-testid=tool-finger]');
+
+  // Big enough to tap, zoom, and the keyboard (QA DR-01, Dr Robert's keyboard finding).
+  check(await page.$$eval('[data-testid=box-bar] button', (b) => b.every((x) => x.getBoundingClientRect().height >= 44)), 'every button in the box bar is at least 44 px tall');
+  const pageWidth = () => page.$eval('[data-page="0"]', (el) => el.getBoundingClientRect().width);
+  const w0 = await pageWidth();
+  await page.click('[data-testid=zoom-in]');
+  await page.waitForFunction((w) => document.querySelector('[data-page="0"]').getBoundingClientRect().width > w * 1.2, { timeout: 15000 }, w0).catch(() => {});
+  check((await pageWidth()) > w0 * 1.2, `zoom in makes the page bigger (${Math.round(w0)} → ${Math.round(await pageWidth())} px)`);
+  await page.click('[data-testid=zoom-out]');
+  await page.waitForFunction((w) => Math.abs(document.querySelector('[data-page="0"]').getBoundingClientRect().width - w) < 2, { timeout: 15000 }, w0).catch(() => {});
+  const before = await page.$$eval('[data-testid=placed-box]', (b) => b.length);
+  await page.click('[data-testid=tool-text]');
+  await page.click('[data-testid=box-add]');
+  await page.waitForFunction((n) => document.querySelectorAll('[data-testid=placed-box]').length === n + 1, { timeout: 5000 }, before).catch(() => {});
+  await new Promise((r) => setTimeout(r, 100));
+  const focused = () => page.evaluate(() => { const el = document.activeElement; if (el?.dataset.testid !== 'placed-box') return null; const r = el.getBoundingClientRect(); return { l: r.left, w: r.width, label: el.getAttribute('aria-label') }; });
+  const f0 = await focused();
+  check(!!f0 && /Text box on page 1: no content yet/.test(f0.label), `"Add a box" adds a box and puts the keyboard on it (${f0?.label})`);
+  check(await page.$eval('[data-testid=box-count]', (el, n) => el.innerText.startsWith(`${n + 1} boxes`), before), 'the box count changes as boxes are added');
+  await page.keyboard.down('Shift'); await page.keyboard.press('ArrowRight'); await page.keyboard.up('Shift');
+  const f1 = await focused();
+  check(!!f1 && f1.l > f0.l + 5, 'Shift+arrow moves the box');
+  await page.keyboard.down('Alt'); await page.keyboard.press('ArrowRight'); await page.keyboard.press('ArrowRight'); await page.keyboard.up('Alt');
+  const f2 = await focused();
+  check(!!f2 && f2.w > f1.w + 1, 'Alt+arrow makes the box wider');
+  await page.keyboard.press('Delete');
+  check(await page.$$eval('[data-testid=placed-box]', (b) => b.length) === before, 'Delete removes the box');
+  check(await page.$$eval('[data-testid=placed-box]', (b) => b.every((x) => x.tabIndex === 0 && x.getAttribute('role') === 'button')), 'every box can be reached with Tab');
+
+  // On a phone: the page at full width, the advice to use a computer, and the chosen box in a sheet at the bottom.
+  await page.setViewport({ width: 390, height: 844, isMobile: true, hasTouch: true, deviceScaleFactor: 2 });
+  await go(`/${SLUG}/forms/${formId}`);
+  await page.waitForSelector('[data-page="0"]', { timeout: 30000 });
+  check(await page.$eval('[data-testid=box-phone-note]', (el) => el.offsetParent !== null), 'a phone is told boxes are easiest to place on a computer');
+  const phone = await page.$eval('[data-page="0"]', (el) => el.getBoundingClientRect().width);
+  check(phone >= 330 && phone <= 390, `the page fills the phone's width (${Math.round(phone)} of 390 px)`);
+  const barH = await page.$eval('[data-testid=box-bar]', (el) => el.getBoundingClientRect().height);
+  await page.$eval('[data-testid=placed-box]', (el) => { el.focus(); el.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true })); });
+  await page.waitForSelector('[data-testid=box-panel]');
+  const sheet = await page.$eval('[data-testid=box-panel]', (el) => ({ pos: getComputedStyle(el).position, bottom: Math.round(el.getBoundingClientRect().bottom) }));
+  const barH2 = await page.$eval('[data-testid=box-bar]', (el) => el.getBoundingClientRect().height);
+  check(sheet.pos === 'fixed' && sheet.bottom === 844, `the chosen box opens in a sheet at the bottom (${sheet.pos}, bottom ${sheet.bottom})`);
+  check(barH2 <= barH + 1, `choosing a box does not grow the bar at the top (${Math.round(barH)} → ${Math.round(barH2)} px)`);
+  await page.screenshot({ path: `${OUT}/2b-phone-editor.png` });
+  await page.setViewport({ width: 1440, height: 1000 });
 
   // ---------------------------------------------------------------- print, from a lease and an owner
   const [lease] = await sql`select l.id, c.display_name as tenant from property.leases l join tenants w on w.id = l.tenant_id join customers c on c.id = l.tenant_party_id where w.slug = ${SLUG} and l.status = 'active' order by l.number limit 1`;
@@ -222,11 +268,16 @@ try {
       await go(`/${SLUG}/forms`);
       await press('Upload it', '[data-testid=txr-txr_1102]');
       await (await page.waitForSelector('[data-testid=upload-txr_1102] input[type=file]')).uploadFile(bigPdf);
+      await page.evaluate(() => { window.__progress = []; new MutationObserver(() => { const t = document.querySelector('[data-testid=upload-progress]')?.textContent; if (t && !window.__progress.includes(t)) window.__progress.push(t); }).observe(document.body, { subtree: true, childList: true, characterData: true }); });
       await press('Add', '[data-testid=upload-txr_1102]');
       for (let i = 0; i < 100 && !bigId; i++) {
         await new Promise((r) => setTimeout(r, 300));
         bigId = await sql`select t.id from property.form_templates t join tenants w on w.id = t.tenant_id where w.slug = ${SLUG} and t.catalog_key = 'txr_1102' and t.active`.then((r) => r[0]?.id);
       }
+      const progress = await page.evaluate(() => window.__progress ?? []).catch(() => []);
+      check(progress.some((t) => /^Sending part 1 of \d+\. Keep this page open\.$/.test(t)), `the upload says how far it is (${progress[0] ?? 'nothing shown'})`);
+      await page.waitForFunction((id) => location.pathname.endsWith(`/forms/${id}`), { timeout: 15000 }, bigId).catch(() => {});
+      check(page.url().includes(`/forms/${bigId}#boxes`), 'once added, the form opens on its boxes: the next step');
     }
     const [stored] = bigId ? await sql`select f.size_bytes from property.form_templates t join files f on f.id = t.file_id and f.tenant_id = t.tenant_id where t.id = ${bigId}` : [];
     check(!!bigId && stored?.size_bytes === size, `a ${(size / 1048576).toFixed(1)} MB form is added whole (sent in parts)`);
@@ -254,7 +305,8 @@ try {
   if (application) {
     await go(`/${SLUG}/leasing/applications/${application.id}`);
     check(await page.$('[data-testid=application-forms]') !== null, 'the application page has its forms');
-    check(await page.$('[data-testid=application-forms] [data-testid=print-forms]') !== null, 'an application form can be printed from it');
+    // Only forms that belong to an application are offered there (QA DR-11): not the lease, not the move-in condition form.
+    check(await page.$$eval('[data-testid=application-forms] a[data-testid=print-form]', (as, ids) => as.every((a) => !ids.some((id) => a.getAttribute('href').includes(`/forms/${id}/`))), [formId, tarId]), 'the application page does not offer the lease or the condition form');
   } else console.log('SKIP  no open application in this database');
 
   // An owner already on the books: forms for each of their homes.
