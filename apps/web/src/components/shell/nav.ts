@@ -42,6 +42,7 @@ export const ORG_NAV: NavGroup[] = [
       { id: 'invoices', label: 'Invoices & payments', icon: 'invoices', href: '/invoices', permission: 'orders.view', vertical: 'events' },
       { id: 'gift-cards', label: 'Gift cards', icon: 'gift', href: '/gift-cards', permission: 'orders.view', vertical: 'events' },
       { id: 'reports', label: 'Reports', icon: 'reports', href: '/reports', permission: 'reports.view', vertical: 'events' },
+      { id: 'payroll', label: 'Payroll', icon: 'crew', href: '/payroll', permission: 'payroll.manage', vertical: 'events' },
     ],
   },
   {

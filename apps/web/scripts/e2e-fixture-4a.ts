@@ -4,6 +4,7 @@
  *   setup            → prints JSON: workspace, a coach login, a booked order for today (coach + crew on it) and a quote
  *   messages <id>    → prints JSON: the texts and alerts queued for an order
  *   teardown <id>    → deletes the workspace and its people
+ *   support <tenantId> <adminUserId> <sessionToken> <view|fix> → opens a support session for that login (payroll QA)
  *   pnpm --filter @rental/web exec tsx scripts/e2e-fixture-4a.ts setup
  */
 import { config } from 'dotenv';
@@ -12,7 +13,7 @@ import { resolve } from 'node:path';
 import { hashPassword } from 'better-auth/crypto';
 import { addDays, orderSchema, parsePreferences, productSchema, utcToWallTime, wallTimeToUtc } from '@rental/core';
 import { customerSchema } from '@rental/kernel';
-import { createDb, createOrder, createProduct, listLocations, setOrderStaff, setupOrganization, transitionOrder } from '@rental/db';
+import { createDb, createOrder, createProduct, listLocations, setOrderStaff, setupOrganization, startImpersonation, transitionOrder } from '@rental/db';
 import { createCustomer } from '@rental/platform';
 
 config({ path: resolve(import.meta.dirname, '../../../.env'), quiet: true });
@@ -25,9 +26,16 @@ try {
   if (cmd === 'messages') {
     const rows = await owner`select type, status, last_error, meta from messages where order_id = ${process.argv[3]!}::uuid order by created_at`;
     console.log(JSON.stringify(rows));
+  } else if (cmd === 'support') {
+    const [, , , tenantId, adminId, token, mode] = process.argv;
+    const id = await startImpersonation(db, adminId!, tenantId!, token!, 'Payroll QA: support session check', mode === 'fix' ? 'fix' : 'view');
+    console.log(JSON.stringify({ ok: true, id }));
   } else if (cmd === 'teardown') {
     const id = process.argv[3]!;
     const people = await owner<{ user_id: string }[]>`select user_id from memberships where tenant_id = ${id}::uuid`;
+    const support = await owner<{ admin_user_id: string }[]>`select distinct admin_user_id from platform_impersonations where tenant_id = ${id}::uuid`;
+    await owner`delete from platform_impersonations where tenant_id = ${id}::uuid`;
+    for (const a of support) await owner`delete from users where id = ${a.admin_user_id} and email like 'support-%@coach-qa.test'`;
     await owner`delete from audit_log where tenant_id = ${id}::uuid`;
     await owner`delete from tenants where id = ${id}::uuid`;
     for (const p of people) await owner`delete from users where id = ${p.user_id} and email like '%@coach-qa.test'`;
@@ -43,6 +51,9 @@ try {
     const ownerId = await mk('QA Owner', 'owner');
     const coachId = await mk('Alex Rivera', 'coach');
     const crewId = await mk('Sam Crew', 'crew');
+    // A platform admin (Rent Hatch support) with no membership: opens support sessions in the payroll QA.
+    const supportId = await mk('QA Support', 'support');
+    await owner`update users set is_platform_admin = true where id = ${supportId}`;
     const actor = { type: 'user' as const, userId: ownerId };
     const t = await setupOrganization(db, { userId: ownerId }, {
       slug: `coach-qa-${run}`, name: 'Coach QA Rentals',
@@ -72,7 +83,7 @@ try {
     await transitionOrder(db, t.id, actor, quote.id, 'send_quote', prefs);
     await setOrderStaff(db, t.id, actor, quote.id, [{ userId: coachId, role: 'coach' }]);
     console.log(JSON.stringify({
-      tenantId: t.id, slug: t.slug, password: PASSWORD, coachEmail: `coach-${run}@coach-qa.test`, crewEmail: `crew-${run}@coach-qa.test`, ownerEmail: `owner-${run}@coach-qa.test`,
+      tenantId: t.id, slug: t.slug, password: PASSWORD, coachEmail: `coach-${run}@coach-qa.test`, crewEmail: `crew-${run}@coach-qa.test`, ownerEmail: `owner-${run}@coach-qa.test`, supportEmail: `support-${run}@coach-qa.test`, supportId,
       booked: { id: booked.id, number: booked.number }, quote: { id: quote.id, number: quote.number }, venue: { lat: 30.2747, lng: -97.7404 },
     }));
   }

@@ -20,3 +20,4 @@ export * from './coach';
 export * from './i18n';
 export * from './payment-options';
 export * from './leads';
+export * from './payroll';
