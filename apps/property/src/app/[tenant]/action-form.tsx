@@ -1,20 +1,42 @@
 'use client';
 
+import { useRouter } from 'next/navigation';
 import { useRef, useState, useTransition, type ReactNode } from 'react';
 import type { ActionResult } from '@rental/kernel';
+import { UPLOAD_PART_BYTES, UPLOAD_PARTS_MAX_BYTES } from '@rental/property';
 import { Button, shrinkImage, UPLOAD_MAX_BYTES, UPLOAD_TOO_BIG, UPLOAD_TOTAL_TOO_BIG, useToast } from '@rental/ui';
 
-type Action = (prev: unknown, form: FormData) => Promise<ActionResult>;
+type Action = (prev: unknown, form: FormData) => Promise<ActionResult<{ href?: string } | undefined>>;
+type PartAction = (prev: unknown, form: FormData) => Promise<ActionResult>;
+
+const hex = (b: ArrayBuffer) => [...new Uint8Array(b)].map((x) => x.toString(16).padStart(2, '0')).join('');
+
+/** Send a big PDF in parts, each under the host's limit; returns what the action needs to join them. */
+async function sendInParts(file: File, upload: PartAction): Promise<string | { error: string }> {
+  const ids: string[] = [];
+  for (let at = 0; at < file.size; at += UPLOAD_PART_BYTES) {
+    const part = new FormData();
+    part.append('part', file.slice(at, at + UPLOAD_PART_BYTES));
+    const r = await upload(null, part);
+    if (!r.ok) return { error: r.error };
+    ids.push(r.message!);
+  }
+  const sha256 = hex(await crypto.subtle.digest('SHA-256', await file.arrayBuffer()));
+  return JSON.stringify({ ids, name: file.name, mime: file.type || 'application/pdf', size: file.size, sha256 });
+}
 
 /** A form that runs a server action, shows what happened, and blocks double presses. */
-export function ActionForm({ action, submit, variant = 'primary', size = 'sm', hidden, children, className, reset, testId, confirm, onDone }: {
+export function ActionForm({ action, submit, variant = 'primary', size = 'sm', hidden, children, className, reset, testId, confirm, onDone, parts }: {
   action: Action; submit: string; variant?: 'primary' | 'secondary' | 'danger' | 'ghost'; size?: 'sm' | 'md' | 'lg'; hidden?: Record<string, string>;
   children?: ReactNode; className?: string; reset?: boolean; testId?: string;
   /** Asked before something that cannot be undone. */
   confirm?: string;
   /** Called after a successful action, e.g. to close a side panel. */
   onDone?: () => void;
+  /** Lets a PDF bigger than one request go up in parts (forms from zipForm are often 5 MB or more). */
+  parts?: PartAction;
 }) {
+  const router = useRouter();
   const toast = useToast();
   const ref = useRef<HTMLFormElement>(null);
   const [error, setError] = useState<string | null>(null);
@@ -34,6 +56,14 @@ export function ActionForm({ action, submit, variant = 'primary', size = 'sm', h
           data.delete(k);
           for (const v of all) {
             if (!(v instanceof File) || v.size === 0) { data.append(k, v); continue; }
+            if (parts && v.size > UPLOAD_MAX_BYTES && v.type === 'application/pdf') {
+              const tooBig = `That PDF is larger than ${UPLOAD_PARTS_MAX_BYTES / 1024 / 1024} MB.`;
+              if (v.size > UPLOAD_PARTS_MAX_BYTES) { setError(tooBig); toast(tooBig, 'error'); return; }
+              const sent = await sendInParts(v, parts);
+              if (typeof sent !== 'string') { setError(sent.error); toast(sent.error, 'error'); return; }
+              data.append(`${k}__parts`, sent);
+              continue;
+            }
             const small = await shrinkImage(v);
             if (small.size > UPLOAD_MAX_BYTES) { setError(UPLOAD_TOO_BIG); toast(UPLOAD_TOO_BIG, 'error'); return; }
             data.append(k, small);
@@ -58,6 +88,7 @@ export function ActionForm({ action, submit, variant = 'primary', size = 'sm', h
         toast(result.ok ? (result.message ?? 'Saved') : result.error, result.ok ? 'ok' : 'error');
         if (result.ok && reset) ref.current?.reset();
         if (result.ok) onDone?.();
+        if (result.ok && result.data?.href) router.push(result.data.href);
       });
     }}>
       {Object.entries(hidden ?? {}).map(([k, v]) => <input key={k} type="hidden" name={k} value={v} />)}

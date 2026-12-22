@@ -194,6 +194,13 @@ export function createPacket(db: Db, tenantId: string, actor: Actor, input: z.in
       if (!bytes || sha(bytes) !== t.file_sha256) throw new OrgError(`The file of ${t.name} is missing or changed. Upload the form again.`, 'invalid');
       const filled = Object.fromEntries(Object.values(t.mapping).filter((k) => !k.startsWith('sign.')).map((k) => [k, values[k] ?? '']));
       const out = await fillPdf(bytes, t.mapping, filled, { flatten: true, title: t.name });
+      // The signers' names must fit the signature boxes drawn on the form: caught now, by the office, and not by a
+      // signer who cannot fix it (QA AM-01). fillPdf says which box and to make it wider.
+      const signBoxes = Object.fromEntries(Object.entries(t.mapping).filter(([fld, k]) => parseBox(fld) && k.startsWith('sign.')));
+      if (Object.keys(signBoxes).length) {
+        const day = new Date().toISOString().slice(0, 10);
+        await fillPdf(bytes, signBoxes, signatureValues(people.map((x) => ({ role: x.role, typed: x.name, day }))), { flatten: false, title: t.name });
+      }
       const fileId = await storeFile(tx, tenantId, by, { filename: `${t.name}.pdf`, mime: 'application/pdf', bytes: out }, 'property_document', false);
       // The matching is frozen with the copy: the signed copy is made the same way, whatever changes on the form later (QA QM-F-05).
       docs.push({ title: t.name, template_id: t.id, family_id: t.family_id, source_document_id: null, file_id: fileId, sha: sha(out), filled, mapping: t.mapping });
@@ -392,7 +399,7 @@ export async function signPacket(db: Db, token: string, input: z.input<typeof si
   if (!ref) throw new OrgError('This signing link is not valid any more. Ask for a new one.', 'not_found');
   const d = signSchema.parse(input);
   const tenantId = ref.tenant_id;
-  return run(db, tenantId, async (tx) => {
+  const result = await run(db, tenantId, async (tx): Promise<{ completed: boolean } | { tooLong: string; name: string; path: string; key: string }> => {
     const s = await signerTx(tx, ref.signer_id, true);
     if (!s) throw new OrgError('Not found.', 'not_found');
     if (s.status === 'signed') throw new OrgError('You already signed.', 'conflict');
@@ -411,7 +418,8 @@ export async function signPacket(db: Db, token: string, input: z.input<typeof si
       const bytes = f ? await readFileBytes(f) : null;
       if (!bytes || sha(bytes) !== doc.sha256) throw new OrgError(`${doc.title} changed after it was sent. Ask for a new link.`, 'conflict');
     }
-    await signaturesFitTx(db, tx, tenantId, s.packet_id, s.id, d.name);
+    const tooLong = await signaturesFitTx(db, tx, tenantId, s.packet_id, s.id, d.name);
+    if (tooLong) return { tooLong, name: s.name, path: subjectPath(s.subject_type, s.subject_id), key: `packet-too-long:${s.packet_id}:${s.id}` };
     const disclosures = s.subject_type === 'lease' && s.role === 'tenant' ? acknowledge(await leaseDisclosuresTx(tx, tenantId), d.acknowledged) : [];
     await event(tx, tenantId, s.packet_id, s.id, 'consented', { ip: input.ip, agent: input.agent, detail: { sha256: sha(ESIGN_CONSENT) } });
     await tx.execute(sql`update property.packet_signers set status = 'signed', consent_text = ${ESIGN_CONSENT}, consent_at = now(), signature_text = ${d.name}, signer_title = ${title},
@@ -425,6 +433,13 @@ export async function signPacket(db: Db, token: string, input: z.input<typeof si
     await openNextTx(tx, tenantId, s.packet_id);
     return { completed: false };
   });
+  if ('tooLong' in result) {
+    // The signer cannot fix this (their name must be in full): the office is told, apart from the refused signature.
+    await run(db, tenantId, (tx) => notifyApproversTx(tx, tenantId, { type: 'prop_deadline', key: result.key, path: result.path,
+      what: `${result.name} could not sign: their name is too long for the signature box on ${result.tooLong}. Make the box wider under Forms, cancel the packet and send it again.` }));
+    throw new OrgError(`Your name is too long for the signature line on ${result.tooLong}. The office has been told: they will make the line wider and send you a new link. Nothing was signed.`, 'invalid');
+  }
+  return result;
 }
 
 /** The signer says no. The packet stops and the team is told. */
@@ -505,12 +520,12 @@ function signatureValues(signers: { role: SignerRole; typed: string; day: string
  * Before a signature is taken (QA QM-TXR-09): the names typed so far fit the signature boxes drawn on the forms, so
  * a long name is caught while that signer is here, not when the last one signs.
  */
-async function signaturesFitTx(db: Db, tx: Tx, tenantId: string, packetId: string, signerId: string, typed: string) {
+async function signaturesFitTx(db: Db, tx: Tx, tenantId: string, packetId: string, signerId: string, typed: string): Promise<string | null> {
   const docs = await rows<{ title: string; mapping: FormMapping; filled: Record<string, string>; t_file: string | null }>(tx, sql`
     select d.title, d.mapping, d.filled, t.file_id as t_file from property.packet_documents d join property.form_templates t on t.id = d.template_id and t.tenant_id = d.tenant_id
     where d.packet_id = ${packetId}`);
   const boxed = docs.filter((d) => Object.entries(d.mapping).some(([f, k]) => parseBox(f) && k.startsWith('sign.')));
-  if (!boxed.length) return;
+  if (!boxed.length) return null;
   const signed = await rows<{ role: SignerRole; typed: string; day: string }>(tx, sql`
     select role, case when id = ${signerId} then ${typed} else signature_text end as typed, coalesce(signed_at, now())::date::text as day
     from property.packet_signers where packet_id = ${packetId} and (status = 'signed' or id = ${signerId}) order by sort`);
@@ -523,12 +538,11 @@ async function signaturesFitTx(db: Db, tx: Tx, tenantId: string, packetId: strin
     try {
       await fillPdf(bytes, only, { ...d.filled, ...signatures }, { flatten: false, title: d.title });
     } catch (e) {
-      if (e instanceof OrgError && /does not fit/.test(e.message)) {
-        throw new OrgError(`Your name is too long for the signature line on ${d.title}. Type it shorter (for example your first initial and last name), or ask the office to make the line wider and send it again.`, 'invalid');
-      }
+      if (e instanceof OrgError && /does not fit/.test(e.message)) return d.title;
       throw e;
     }
   }
+  return null;
 }
 
 /** Everyone signed: make each signed copy, file it with the lease or owner, email the copies, and do what signing sets off. */

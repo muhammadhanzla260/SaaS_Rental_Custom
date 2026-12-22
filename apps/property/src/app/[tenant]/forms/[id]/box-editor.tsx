@@ -16,8 +16,9 @@ const label = (fills: string) => (fixedText(fills) !== null ? `“${fixedText(fi
  * Draw boxes on a flat PDF (zipForm exports have no fill-in fields): drag on a page to draw one, then choose what
  * it fills with. Saved boxes fill every copy, and the signatures, dates and initials when people sign.
  */
-export function BoxEditor({ slug, formId, initial, canEdit }: { slug: string; formId: string; initial: Box[]; canEdit: boolean }) {
+export function BoxEditor({ slug, formId, initial, canEdit, version: startVersion }: { slug: string; formId: string; initial: Box[]; canEdit: boolean; version: string }) {
   const [boxes, setBoxes] = useState<Box[]>(initial);
+  const version = useRef(startVersion);
   const [selected, setSelected] = useState<string | null>(null);
   const [finger, setFinger] = useState(false);
   const [tool, setTool] = useState<'text' | 'check'>('text');
@@ -75,8 +76,19 @@ export function BoxEditor({ slug, formId, initial, canEdit }: { slug: string; fo
     const [x2, y2] = vp.convertToViewportPoint(b.x + b.w, b.y + b.h) as [number, number];
     return { l: Math.min(x1, x2), t: Math.min(y1, y2), w: Math.abs(x2 - x1), h: Math.abs(y2 - y1) };
   };
-  const toPdf = (page: number, l: number, t: number, w: number, h: number) => {
+  /** Boxes stay on the page (QA AM-06): a moved box is pushed back inside, a drawn or sized one is cut at the edge. */
+  const toPdf = (page: number, l0: number, t0: number, w0: number, h0: number, move = false) => {
     const vp = pages[page]!;
+    let l = l0, t = t0, w = w0, h = h0;
+    if (move) {
+      w = Math.min(w, vp.width); h = Math.min(h, vp.height);
+      l = Math.min(Math.max(l, 0), vp.width - w); t = Math.min(Math.max(t, 0), vp.height - h);
+    } else {
+      const r = Math.min(l + w, vp.width), b = Math.min(t + h, vp.height);
+      l = Math.max(l, 0); t = Math.max(t, 0);
+      w = Math.max(r - l, 6); h = Math.max(b - t, 6);
+      l = Math.min(l, vp.width - w); t = Math.min(t, vp.height - h);
+    }
     const [ax, ay] = vp.convertToPdfPoint(l, t) as [number, number];
     const [bx, by] = vp.convertToPdfPoint(l + w, t + h) as [number, number];
     return { x: Math.min(ax, bx), y: Math.min(ay, by), w: Math.abs(bx - ax), h: Math.abs(by - ay) };
@@ -108,7 +120,7 @@ export function BoxEditor({ slug, formId, initial, canEdit }: { slug: string; fo
       const s = screen(d.box)!;
       const dx = p.x - d.sx;
       const dy = p.y - d.sy;
-      const r = d.kind === 'move' ? toPdf(page, s.l + dx, s.t + dy, s.w, s.h) : toPdf(page, s.l, s.t, Math.max(6, s.w + dx), Math.max(6, s.h + dy));
+      const r = d.kind === 'move' ? toPdf(page, s.l + dx, s.t + dy, s.w, s.h, true) : toPdf(page, s.l, s.t, Math.max(6, s.w + dx), Math.max(6, s.h + dy));
       setBoxes((all) => all.map((b) => (b.id === d.box!.id ? { ...b, ...r } : b)));
       setDirty(true);
     }
@@ -137,9 +149,9 @@ export function BoxEditor({ slug, formId, initial, canEdit }: { slug: string; fo
   const counts = useMemo(() => pages.map((_, i) => boxes.filter((b) => b.page === i).length), [pages, boxes]);
 
   const save = () => startSaving(async () => {
-    const r = await saveFormBoxesAction(slug, formId, boxes);
+    const r = await saveFormBoxesAction(slug, formId, boxes, version.current);
     setMessage(r.ok ? { ok: true, text: r.message ?? 'Saved.' } : { ok: false, text: r.error });
-    if (r.ok) setDirty(false);
+    if (r.ok) { setDirty(false); if (r.data) version.current = r.data.version; }
   });
 
   return (

@@ -138,7 +138,7 @@ for (const [first, last, tag, trade, ins] of [
 // ---------------------------------------------------------------- owner leads and onboarding
 type Home = { lead: string; ownerParty: string; propertyId: string; unitId: string };
 async function signedHome(o: { name: string; first: string; last: string; tag: string; code: string; home: string; line1: string; sqft: number; comps: [string, number, number][] }): Promise<Home> {
-  const lead = await S.createOwnerLead(db, T, jordan, { name: o.name, email: at(o.tag), phone: '210-555-0111', propertyAddress: `${o.line1}, San Antonio TX`, source: 'existing', referredBy: 'Past client' });
+  const lead = await S.createOwnerLead(db, T, jordan, { name: o.name, email: at(o.tag), phone: '210-555-0111', propertyAddress: `${o.line1}, San Antonio TX`, source: 'existing', referredBy: 'Past client', setup: { use: 'residential' } });
   await S.moveOwnerLead(db, T, jordan, lead, { stage: 'consultation' });
   await S.saveLeadDetails(db, T, jordan, lead, { beds: 3, baths: 2, sqft: o.sqft, makeReadyMinor: 85_000, makeReadyDays: 10, makeReadyNote: 'Paint touch-up, replace two blinds, deep clean' });
   for (const [address, sqft, rent] of o.comps) await S.addRentComp(db, T, jordan, lead, { address, sqft, rentMinor: rent, beds: 3, baths: 2, source: 'MLS', seenOn: day(-20) });
@@ -181,17 +181,17 @@ if (pecan) await step('Pecan Place: onboarding in progress (not listable)', asyn
 });
 
 await step('owner leads in the other stages', async () => {
-  await S.createOwnerLead(db, T, jordan, { name: 'Ivan Inquiry', email: at('lead-ivan'), phone: '210-555-0120', propertyAddress: '12 Mesquite Dr, San Antonio TX', source: 'website' });
-  const c = await S.createOwnerLead(db, T, jordan, { name: 'Cora Consult', email: at('lead-cora'), propertyAddress: '45 Live Oak St, San Antonio TX', source: 'agent', referredBy: 'Ben Carter' });
+  await S.createOwnerLead(db, T, jordan, { name: 'Ivan Inquiry', email: at('lead-ivan'), phone: '210-555-0120', propertyAddress: '12 Mesquite Dr, San Antonio TX', source: 'website', setup: { use: 'residential' } });
+  const c = await S.createOwnerLead(db, T, jordan, { name: 'Cora Consult', email: at('lead-cora'), propertyAddress: '45 Live Oak St, San Antonio TX', source: 'agent', referredBy: 'Ben Carter', setup: { use: 'residential' } });
   await S.moveOwnerLead(db, T, jordan, c, { stage: 'consultation' });
   await S.saveLeadDetails(db, T, jordan, c, { beds: 4, baths: 2.5, sqft: 2100 });
   for (const [a, s, r] of [['50 Live Oak St', 2000, 230_000], ['61 Live Oak St', 2200, 245_000], ['8 Juniper Pl', 2050, 225_000]] as const) await S.addRentComp(db, T, jordan, c, { address: a, sqft: s, rentMinor: r, status: 'leased' });
   await S.addRentComp(db, T, jordan, c, { address: '70 Live Oak St', sqft: 2100, rentMinor: 260_000, status: 'listed' });
-  const p = await S.createOwnerLead(db, T, jordan, { name: 'Paul Proposal', email: at('lead-paul'), propertyAddress: '9 Agave Ct, San Antonio TX', source: 'website' });
+  const p = await S.createOwnerLead(db, T, jordan, { name: 'Paul Proposal', email: at('lead-paul'), propertyAddress: '9 Agave Ct, San Antonio TX', source: 'website', setup: { use: 'residential' } });
   await S.saveLeadDetails(db, T, jordan, p, { beds: 2, baths: 1, sqft: 900, makeReadyMinor: 40_000, makeReadyDays: 5 });
   await S.addRentComp(db, T, jordan, p, { address: '11 Agave Ct', sqft: 950, rentMinor: 120_000 });
   await S.issueProposal(db, T, jordan, p, { sentVia: 'in_person' });
-  const l = await S.createOwnerLead(db, T, jordan, { name: 'Lara Lost', email: at('lead-lara'), propertyAddress: '2 Yucca Ln, San Antonio TX', source: 'other' });
+  const l = await S.createOwnerLead(db, T, jordan, { name: 'Lara Lost', email: at('lead-lara'), propertyAddress: '2 Yucca Ln, San Antonio TX', source: 'other', setup: { use: 'residential' } });
   await S.moveOwnerLead(db, T, jordan, l, { stage: 'lost', lostReason: 'Decided to sell instead' });
 });
 

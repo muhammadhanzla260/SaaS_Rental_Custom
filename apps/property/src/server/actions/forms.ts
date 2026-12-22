@@ -6,7 +6,7 @@ import type { ActionResult } from '@rental/kernel';
 import { ASSOCIATION_FORMS, FORM_KINDS, FORM_SOURCES, FORM_STAGES, P, REGULATOR_FORMS, SIGNER_ROLES, type PropertyPermission as Permission } from '@rental/property';
 import { readUpload } from '@rental/platform';
 import {
-  createPacket, FORM_SUBJECTS, markDocumentAsForm, savePropertyFormDetails, retireFormTemplate, saveFloodAnswers, saveFormBoxes, saveFormTemplate, setPropertySetting, uploadDocument, uploadFormTemplate, voidPacket,
+  createPacket, FORM_SUBJECTS, joinUploadParts, storeUploadPart, markDocumentAsForm, savePropertyFormDetails, retireFormTemplate, saveFloodAnswers, saveFormBoxes, saveFormTemplate, setPropertySetting, uploadDocument, uploadFormTemplate, voidPacket,
 } from '@rental/property/server';
 import { ActionError, chosenUse, requirePermission } from '../context';
 import { db } from '../db';
@@ -17,14 +17,16 @@ const text = (f: FormData, k: string) => String(f.get(k) ?? '').trim();
 const uuid = (f: FormData, k: string) => z.uuid().parse(text(f, k));
 const checked = (f: FormData, k: string) => f.get(k) === 'on';
 
-async function act(slug: string, permission: Permission, fn: (ctx: Ctx) => Promise<string>): Promise<ActionResult> {
+/** What an action says, and optionally the page to open next. */
+type Done = string | { message: string; href: string };
+async function act(slug: string, permission: Permission, fn: (ctx: Ctx) => Promise<Done>): Promise<ActionResult<{ href?: string }>> {
   return run(async () => {
     const ctx = await requirePermission(slug, permission);
     if (!ctx.tenant.verticals.includes('property')) throw new ActionError('This workspace does not manage property.');
     try {
-      const message = await fn(ctx);
+      const done = await fn(ctx);
       revalidatePath(`/${slug}`, 'layout');
-      return { ok: true, message };
+      return typeof done === 'string' ? { ok: true, message: done } : { ok: true, message: done.message, data: { href: done.href } };
     } catch (e) {
       if (e instanceof z.ZodError) return { ok: false, error: e.issues[0]?.message ?? 'Check the values and try again.' };
       throw e;
@@ -38,17 +40,31 @@ const stage = (f: FormData) => (text(f, 'requiredFor') ? z.enum(FORM_STAGES).par
 /** Add a form to the library, or a new version of one. */
 export async function uploadFormAction(slug: string, _: unknown, f: FormData) {
   return act(slug, 'settings.manage', async (ctx) => {
-    const file = await readUpload(f.get('file'));
+    // A big PDF came in parts (uploadPartAction); otherwise it is in this request.
+    const parts = text(f, 'file__parts');
+    const file = parts ? await joinUploadParts(db, ctx.tenant.id, ctx.actor, (() => { try { return JSON.parse(parts); } catch { throw new ActionError('Choose the file again.'); } })()) : await readUpload(f.get('file'));
     if (!file) throw new ActionError('Choose the PDF of the form.');
     // Our own form (not from a catalog card): the brokerage says it may use it, and that is recorded.
     if (!text(f, 'catalogKey') && !text(f, 'replaces') && !checked(f, 'rightsConfirmed')) throw new ActionError('Tick the box to say you may use this form.');
     const catalogKey = text(f, 'catalogKey') ? z.enum([...REGULATOR_FORMS, ...ASSOCIATION_FORMS].map((x) => x.key) as [string, ...string[]]).parse(text(f, 'catalogKey')) : null;
-    await uploadFormTemplate(db, ctx.tenant.id, ctx.actor, {
+    const id = await uploadFormTemplate(db, ctx.tenant.id, ctx.actor, {
       replaces: text(f, 'replaces') || null, name: text(f, 'name'), catalogKey,
       kind: z.enum(FORM_KINDS).parse(text(f, 'kind') || 'other'), source: z.enum(FORM_SOURCES).parse(text(f, 'source') || (catalogKey ? 'trec' : 'broker')),
       formCode: text(f, 'formCode') || null, effectiveOn: text(f, 'effectiveOn') || null, requiredFor: f.has('requiredFor') ? stage(f) : undefined, signerRoles: roles(f), rightsConfirmed: checked(f, 'rightsConfirmed'),
     }, file);
-    return text(f, 'replaces') ? 'New version added. Check the fields below.' : 'Form added. Check what each field fills with.';
+    // A new version opens itself, so the page shows it and not the old one (QA AM-09).
+    if (text(f, 'replaces')) return { message: 'New version added. Check the fields and boxes below.', href: `/${slug}/forms/${id}` };
+    return 'Form added. Check what each field fills with.';
+  });
+}
+
+/** One part of a big PDF (the host takes 4.5 MB a request). Returns the part's id as the message. */
+export async function uploadPartAction(slug: string, _: unknown, f: FormData): Promise<ActionResult> {
+  return run(async () => {
+    const ctx = await requirePermission(slug, 'settings.manage');
+    const part = f.get('part');
+    if (!(part instanceof Blob)) throw new ActionError('Choose the file again.');
+    return { ok: true, message: await storeUploadPart(db, ctx.tenant.id, ctx.actor, Buffer.from(await part.arrayBuffer())) };
   });
 }
 
@@ -63,10 +79,12 @@ export async function saveFormAction(slug: string, _: unknown, f: FormData) {
 }
 
 /** The boxes drawn on a form, from the form's page (sent as data, not a form post). */
-export async function saveFormBoxesAction(slug: string, id: string, boxes: { id: string; page: number; x: number; y: number; w: number; h: number; type: 'text' | 'check'; fills: string }[]) {
-  return act(slug, 'settings.manage', async (ctx) => {
-    await saveFormBoxes(db, ctx.tenant.id, ctx.actor, z.uuid().parse(id), boxes);
-    return `Saved ${boxes.length} box${boxes.length === 1 ? '' : 'es'}. Open a sample copy to see them filled.`;
+export async function saveFormBoxesAction(slug: string, id: string, boxes: { id: string; page: number; x: number; y: number; w: number; h: number; type: 'text' | 'check'; fills: string }[], version: string): Promise<ActionResult<{ version: string }>> {
+  return run(async () => {
+    const ctx = await requirePermission(slug, 'settings.manage');
+    const next = await saveFormBoxes(db, ctx.tenant.id, ctx.actor, z.uuid().parse(id), boxes, z.string().max(64).parse(version));
+    revalidatePath(`/${slug}/forms/${id}`);
+    return { ok: true, message: `Saved ${boxes.length} box${boxes.length === 1 ? '' : 'es'}. Open a sample copy to see them filled.`, data: { version: next } };
   });
 }
 
@@ -113,7 +131,7 @@ export async function sendPacketAction(slug: string, _: unknown, f: FormData) {
     const documentIds = f.getAll('document').map(String).filter(Boolean);
     await createPacket(db, ctx.tenant.id, ctx.actor, { subjectType, subjectId: uuid(f, 'subjectId'), templateIds, documentIds, agentSigns: checked(f, 'agentSigns'), title: text(f, 'title') || null });
     const who = subjectType === 'lease' ? 'The tenant has' : subjectType === 'application' ? 'The applicant has' : 'The owner has';
-    return `Sent. ${who} an email with their signing link; you sign after them.`;
+    return `Sent. ${who} an email with their signing link${checked(f, 'agentSigns') ? '; you sign after them' : ''}.`;
   });
 }
 

@@ -16,7 +16,7 @@ import { type Actor, audit, getFile, OrgError, readFileBytes, storeFile, type Up
 import type { Db, Tx } from '../db';
 import {
   ASSOCIATION_FORMS, type Association, associationForm, boxName, FORM_DATA_KEYS, FORM_KINDS, FORM_SOURCES, FORM_STAGES, type FloodAnswers, type FormKind, type FormStage, fixedText, formDataKey, formFits, guessMapping,
-  parseBox, type PropertyUse, REGULATOR_FORMS, regulatorForm, SIGNER_ROLES, type SignerRole,
+  parseBox, type PropertyUse, REGULATOR_FORMS, UPLOAD_PARTS_MAX_BYTES, regulatorForm, SIGNER_ROLES, type SignerRole,
 } from '../domain/forms';
 import { P } from '../domain/settings';
 import { settingTx } from './config';
@@ -331,13 +331,15 @@ export async function formValuesTx(tx: Tx, tenantId: string, actor: Actor, subje
 }
 
 /** Whether the subject is a residential or a commercial home (an owner lead says so in its setup). */
-export async function subjectUseTx(tx: Tx, subject: FormSubject): Promise<PropertyUse> {
+/** Residential or commercial; null for an owner lead the team has not chosen it for yet (never assumed). */
+export async function subjectUseTx(tx: Tx, subject: FormSubject): Promise<PropertyUse | null> {
   const q = subject.type === 'lease' ? sql`select p.use from property.leases l join property.properties p on p.id = l.property_id and p.tenant_id = l.tenant_id where l.id = ${subject.id}`
     : subject.type === 'application' ? sql`select p.use from property.applications a join property.properties p on p.id = a.property_id and p.tenant_id = a.tenant_id where a.id = ${subject.id}`
     : subject.type === 'property' ? sql`select use from property.properties where id = ${subject.id}`
-    : sql`select coalesce(p.use, o.property_setup->>'use', 'residential') as use from property.owner_leads o
+    : sql`select coalesce(p.use, o.property_setup->>'use') as use from property.owner_leads o
         left join property.properties p on p.id = (o.property_setup->>'propertyId')::uuid and p.tenant_id = o.tenant_id where o.id = ${subject.id}`;
-  return ((await rows<{ use: PropertyUse }>(tx, q))[0]?.use ?? 'residential');
+  const [r] = await rows<{ use: PropertyUse | null }>(tx, q);
+  return subject.type === 'owner_lead' ? (r?.use ?? null) : (r?.use ?? 'residential');
 }
 export function subjectUse(db: Db, tenantId: string, subject: FormSubject) {
   return run(db, tenantId, (tx) => subjectUseTx(tx, subject));
@@ -401,8 +403,8 @@ export function uploadFormTemplate(db: Db, tenantId: string, actor: Actor, input
     const by = member(actor);
     const d = uploadSchema.parse(input);
     if (file.mime !== 'application/pdf' || file.bytes.subarray(0, 5).toString('latin1') !== '%PDF-') throw new OrgError('Upload the form as a PDF.', 'invalid');
-    const maxMb = await settingTx(tx, P.documentMaxMb);
-    if (file.bytes.length > maxMb * 1024 * 1024) throw new OrgError(`The file is larger than ${maxMb} MB.`, 'invalid');
+    // Forms from zipForm are often bigger than other documents (QA AM-02): a big one is sent in parts.
+    if (file.bytes.length > UPLOAD_PARTS_MAX_BYTES) throw new OrgError(`The form is larger than ${UPLOAD_PARTS_MAX_BYTES / 1024 / 1024} MB.`, 'invalid');
     if (d.replaces) {
       // A new version is the same form (QA QM-TXR-01): where it came from, which catalog form it is, and the step
       // it is required at come from the old version, never from the request.
@@ -532,16 +534,27 @@ const boxSchema = z.object({
   type: z.enum(['text', 'check']), fills: z.string().max(220).default(''),
 });
 
+/** A fingerprint of a form's drawn boxes and what they fill with: two people saving boxes do not overwrite each other. */
+export function boxesVersion(fields: PdfField[], mapping: FormMapping) {
+  const boxes = fields.filter((f) => parseBox(f.name)).map((f) => `${f.name}=${mapping[f.name] ?? ''}`).sort();
+  return createHash('sha256').update(boxes.join('\n')).digest('hex').slice(0, 16);
+}
+
 /**
  * Save the boxes drawn on a form and what each fills with. They replace the drawn boxes before them; the PDF's
  * own fields are kept. Saving them is the person checking the form, so it can be sent once saved.
  */
-export function saveFormBoxes(db: Db, tenantId: string, actor: Actor, id: string, input: z.input<typeof boxSchema>[]) {
+export function saveFormBoxes(db: Db, tenantId: string, actor: Actor, id: string, input: z.input<typeof boxSchema>[], expectedVersion?: string) {
   return run(db, tenantId, async (tx) => {
     member(actor);
     const boxes = z.array(boxSchema).max(600).parse(input);
-    const [t] = await rows<{ fields: PdfField[]; mapping: FormMapping; file_id: string; name: string; reviewed: boolean }>(tx, sql`select fields, mapping, file_id, name, reviewed_at is not null as reviewed from property.form_templates where id = ${z.uuid().parse(id)} and active for update`);
+    const [t] = await rows<{ fields: PdfField[]; mapping: FormMapping; file_id: string; name: string; reviewed: boolean; source: string }>(tx, sql`select fields, mapping, file_id, name, reviewed_at is not null as reviewed, source from property.form_templates where id = ${z.uuid().parse(id)} and active for update`);
     if (!t) throw new OrgError('Only the newest version of a form can be changed.', 'invalid');
+    if (t.source === 'association' && !(await associationAccessTx(tx))) throw new OrgError(`${t.name} is a Texas REALTORS form, for members only, and they are switched off for your brokerage. Ask Rent Hatch support.`, 'forbidden');
+    // Saved by someone else since this page was opened (QA AM-03): never drop their boxes quietly.
+    if (expectedVersion && expectedVersion !== boxesVersion(t.fields, t.mapping)) {
+      throw new OrgError('Someone else saved the boxes of this form after you opened it. Reload the page to see their boxes, then add yours again.', 'conflict');
+    }
     const pages = (await PDFDocument.load(await templateBytes(db, tenantId, t.file_id), { updateMetadata: false, ignoreEncryption: true })).getPages();
     const seen = new Set<string>();
     const placed: PdfField[] = [];
@@ -551,6 +564,11 @@ export function saveFormBoxes(db: Db, tenantId: string, actor: Actor, id: string
       seen.add(b.id);
       const page = pages[b.page];
       if (!page) throw new OrgError(`A box is on page ${b.page + 1}, but ${t.name} has ${pages.length} pages.`, 'invalid');
+      // On the page as it is shown (its crop box), give or take a point (QA AM-06).
+      const cb = page.getCropBox();
+      if (b.x < cb.x - 1 || b.y < cb.y - 1 || b.x + b.w > cb.x + cb.width + 1 || b.y + b.h > cb.y + cb.height + 1) {
+        throw new OrgError(`A box on page ${b.page + 1} runs off the page. Move it inside the page and save again.`, 'invalid');
+      }
       const name = boxName(b);
       const k = b.fills ? formDataKey(b.fills) : null;
       if (b.fills && !k) throw new OrgError(`A box on page ${b.page + 1} fills with something Rent Hatch does not know. Choose again.`, 'invalid');
@@ -564,12 +582,14 @@ export function saveFormBoxes(db: Db, tenantId: string, actor: Actor, id: string
     const reviewed = t.reviewed || !own.some((f) => f.type !== 'signature');
     await tx.execute(sql`update property.form_templates set fields = ${JSON.stringify(fields)}::jsonb, mapping = ${JSON.stringify(mapping)}::jsonb, reviewed_at = ${reviewed ? sql`coalesce(reviewed_at, now())` : sql`null`}, updated_at = now() where id = ${id}`);
     await audit(tx, tenantId, actor, { type: 'form_template', id }, 'form.boxes_saved', { boxes: placed.length, filled: Object.keys(mapping).filter((f) => parseBox(f)).length });
+    return boxesVersion(fields, mapping);
   });
 }
 
 /** The blank form, for drawing boxes on it. */
 export async function formBlank(db: Db, tenantId: string, id: string) {
   const t = await formTemplate(db, tenantId, id);
+  if (t.source === 'association' && !(await associationAccess(db, tenantId))) throw new OrgError(`${t.name} is a Texas REALTORS form, for members only, and they are switched off for your brokerage. Ask Rent Hatch support.`, 'forbidden');
   return { filename: `${t.name}.pdf`, mime: 'application/pdf', bytes: await templateBytes(db, tenantId, t.fileId) };
 }
 
@@ -627,7 +647,10 @@ export async function previewForm(db: Db, tenantId: string, actor: Actor, id: st
   const values = await run(db, tenantId, async (tx) => {
     // A sample is still the form (QA QM-TXR-06): association forms stay members-only here too.
     if (t.source === 'association' && !(await associationAccessTx(tx))) throw new OrgError(`${t.name} is a Texas REALTORS form, for members only, and they are switched off for your brokerage. Ask Rent Hatch support.`, 'forbidden');
-    return subject ? (await formValuesTx(tx, tenantId, actor, subject)).values : sampleValues();
+    // From real data the signing boxes are still empty: stand-ins show where they land (QA AM-15).
+    if (!subject) return sampleValues();
+    const stand = Object.fromEntries(Object.entries(sampleValues()).filter(([k]) => k.startsWith('sign.')));
+    return { ...stand, ...(await formValuesTx(tx, tenantId, actor, subject)).values };
   });
   // A sample shortens what does not fit instead of refusing (QA QM-TXR-02): it is for checking where things land.
   return { filename: `${t.name} (sample).pdf`, mime: 'application/pdf', bytes: await fillPdf(bytes, t.mapping, values, { flatten: false, title: t.name, lenient: true }) };
@@ -667,7 +690,7 @@ export async function requiredFormsTx(tx: Tx, subject: FormSubject, opts: { stag
   if (!stage) return [];
   const use = await subjectUseTx(tx, subject);
   const list = (await rows<{ family_id: string; id: string; name: string; kind: FormKind; catalog_key: string | null; signer_roles: SignerRole[] }>(tx, sql`
-    select family_id, id, name, kind, catalog_key, signer_roles from property.form_templates where active and required_for = ${stage} order by kind, name`)).filter((t) => formFits(t.catalog_key, use));
+    select family_id, id, name, kind, catalog_key, signer_roles from property.form_templates where active and required_for = ${stage} order by kind, name`)).filter((t) => !use || formFits(t.catalog_key, use));
   if (!list.length) return [];
   const signed = await rows<{ family_id: string; at: string; document_id: string | null; status: string }>(tx, sql`
     select d.family_id, to_char(coalesce(p.completed_at, p.created_at), 'YYYY-MM-DD') as at, d.signed_document_id as document_id, p.status

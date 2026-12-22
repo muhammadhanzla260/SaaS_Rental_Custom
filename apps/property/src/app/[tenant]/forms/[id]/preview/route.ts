@@ -19,7 +19,7 @@ export async function GET(req: Request, { params }: { params: Promise<{ tenant: 
     return privateFileResponse(await previewForm(db, ctx.tenant.id, ctx.actor, id, subject), false);
   } catch (e) {
     // A form that cannot be filled says why, so it can be fixed before it is sent.
-    if (e instanceof OrgError && e.code === 'invalid') return new Response(e.message, { status: 422, headers: { 'Content-Type': 'text/plain; charset=utf-8' } });
+    if (e instanceof OrgError && (e.code === 'invalid' || e.code === 'forbidden')) return new Response(e.message, { status: e.code === 'invalid' ? 422 : 403, headers: { 'Content-Type': 'text/plain; charset=utf-8' } });
     return new Response('Not found', { status: 404 });
   }
 }

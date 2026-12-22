@@ -20,7 +20,7 @@ const EVENT: Record<string, string> = {
 
 /** What each kind of page is called, who signs first, and the print link's query. */
 const SUBJECT: Record<FormSubject['type'], { what: string; first: string; query: string; title: string }> = {
-  lease: { what: 'lease', first: 'The tenants sign first', query: 'lease', title: 'Lease papers' },
+  lease: { what: 'lease', first: 'The tenant signs first', query: 'lease', title: 'Lease papers' },
   owner_lead: { what: 'owner', first: 'The owner signs first', query: 'owner', title: 'Management agreement' },
   application: { what: 'application', first: 'The applicant signs first', query: 'application', title: 'Application papers' },
   property: { what: 'home and its owner', first: 'The owner signs first', query: 'property', title: 'Owner papers' },
@@ -39,9 +39,11 @@ export async function FormsSection({ slug, tenantId, subject, manage, title, tes
   ]);
   const required = [...leaseRequired.map((r) => ({ ...r, step: stage })), ...moveIn.map((r) => ({ ...r, step: 'move_in' as const }))];
   // Only the forms for this kind of home: a house is not offered the commercial lease.
-  const forms = library.filter((f) => (f.kind !== 'notice' || f.catalogKey !== 'trec_cn') && formFits(f.catalogKey, use));
+  // An owner lead not yet marked residential or commercial: nothing is ticked for them until the team chooses (QA AM-07).
+  const unchosen = use === null;
+  const forms = library.filter((f) => (f.kind !== 'notice' || f.catalogKey !== 'trec_cn') && (!use || formFits(f.catalogKey, use)));
   const hidden = library.length - forms.length - library.filter((f) => f.catalogKey === 'trec_cn').length;
-  const suggested = (f: (typeof forms)[number]) => subject.type === 'application' ? f.kind === 'application' : subject.type === 'property' ? f.kind === 'owner_agreement'
+  const suggested = (f: (typeof forms)[number]) => unchosen ? false : subject.type === 'application' ? f.kind === 'application' : subject.type === 'property' ? f.kind === 'owner_agreement'
     : f.requiredFor === stage && open.some((r) => r.templateId === f.id);
   const pdfs = docs.filter((d) => d.mime === 'application/pdf' && !d.title.startsWith('Signature certificate') && !d.title.endsWith('(signed)'));
   const open = required.filter((r) => r.status === 'missing');
@@ -61,6 +63,7 @@ export async function FormsSection({ slug, tenantId, subject, manage, title, tes
   return (
     <Card className="flex flex-col gap-4 p-5" data-testid={testId}>
       <CardHeader title={title} sub={`Forms from your library, filled from this ${S.what}: sent to sign online, or printed to sign on paper. Each signer checks their email with a code; the signed copies carry a certificate and a fingerprint anyone can check.${use === 'commercial' ? ' A commercial property: the commercial forms are offered.' : ''}`} />
+      {unchosen && <Notice kind="warning">Choose whether this property is residential or commercial under Contact and property first: it decides which forms the owner signs. Nothing can be sent until then.</Notice>}
 
       {required.length > 0 && (
         <div data-testid="required-forms">
@@ -141,7 +144,7 @@ export async function FormsSection({ slug, tenantId, subject, manage, title, tes
                 {pdfs.map((d) => <label key={d.id} className="flex items-center gap-2"><input type="checkbox" name="document" value={d.id} /> {d.title}</label>)}
               </fieldset>
             )}
-            {hidden > 0 && <p className="text-xs text-fg-3">{hidden} form{hidden === 1 ? '' : 's'} for {use === 'commercial' ? 'residential' : 'commercial'} homes not shown. A home is marked residential or commercial under Properties.</p>}
+            {hidden > 0 && <p className="text-xs text-fg-3">{hidden} form{hidden === 1 ? '' : 's'} for {use === 'commercial' ? 'residential' : 'commercial'} homes not shown. A home is marked residential or commercial {subject.type === 'owner_lead' ? 'under Contact and property' : 'under Properties'}.</p>}
             <Text label="Title" name="title" required={false} placeholder={S.title} />
             <label className="flex items-center gap-2 text-sm"><input type="checkbox" name="agentSigns" defaultChecked /> I sign for the brokerage after them</label>
           </Panel>

@@ -1,9 +1,9 @@
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import { associationForm, FORM_DATA_KEYS, FORM_KIND_LABELS, FORM_SOURCE_LABELS, FORM_STAGE_LABELS, FORM_STAGES, parseBox, regulatorForm, SIGNER_ROLE_LABELS, SIGNER_ROLES } from '@rental/property';
-import { formTemplate } from '@rental/property/server';
+import { boxesVersion, formTemplate } from '@rental/property/server';
 import { Card, CardHeader, Notice, PageTitle, Pill } from '@rental/ui';
-import { retireFormAction, saveFormAction, uploadFormAction } from '@/server/actions/forms';
+import { retireFormAction, saveFormAction, uploadFormAction, uploadPartAction } from '@/server/actions/forms';
 import { db } from '@/server/db';
 import { pageContext } from '@/server/guards';
 import { ActionForm } from '../../action-form';
@@ -41,7 +41,7 @@ export default async function FormPage({ params }: { params: Promise<{ tenant: s
         actions={<div className="flex flex-wrap gap-2">
           <a href={`/${slug}/forms/${t.id}/preview`} target="_blank" rel="noopener" className="inline-flex items-center rounded-md border border-subtle px-3 py-1.5 text-sm font-semibold hover:bg-surface-2" data-testid="form-preview">Sample copy</a>
           {admin && (
-            <Panel label="New version" title={`New version of ${t.name}`} sub="Upload the new PDF. Fields with the same name keep their matches; packets already sent keep the old version." action={uploadFormAction.bind(null, slug)} submit="Add the version"
+            <Panel label="New version" title={`New version of ${t.name}`} sub="Upload the new PDF. Fields with the same name keep their matches; packets already sent keep the old version." action={uploadFormAction.bind(null, slug)} parts={uploadPartAction.bind(null, slug)} submit="Add the version"
               hidden={{ replaces: t.id, ...(t.catalogKey ? { catalogKey: t.catalogKey } : { name: t.name, kind: t.kind, source: t.source }) }} variant="secondary" plus={false} testId="form-new-version">
               <FormUploadFields catalog trecCode={reg?.code} />
               {!t.catalogKey && <><Text label="Form number" name="formCode" required={false} defaultValue={t.formCode ?? ''} /><Text label="Version date" name="effectiveOn" type="date" required={false} /></>}
@@ -108,7 +108,7 @@ export default async function FormPage({ params }: { params: Promise<{ tenant: s
       <Card className="flex flex-col gap-3 p-5" data-testid="form-boxes">
         <CardHeader title={`Boxes on the pages (${boxes.length})`}
           sub="For a PDF without fill-in fields, or a detail its fields miss: draw a box where Rent Hatch writes a value, a signature, a date or initials. Copy the initials box to every page. Then open a sample copy to check." />
-        {admin ? <BoxEditor slug={slug} formId={t.id} initial={boxes} canEdit /> : <p className="text-sm text-fg-3">{boxes.length ? `${boxes.length} boxes placed. Open a sample copy to see them.` : 'No boxes.'} An admin places them.</p>}
+        {admin ? <BoxEditor slug={slug} formId={t.id} initial={boxes} canEdit version={boxesVersion(t.fields, t.mapping)} /> : <p className="text-sm text-fg-3">{boxes.length ? `${boxes.length} boxes placed. Open a sample copy to see them.` : 'No boxes.'} An admin places them.</p>}
       </Card>
 
       <Card className="p-0">

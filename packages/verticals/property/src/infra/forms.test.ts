@@ -1,20 +1,22 @@
 /** The form library and Rent Hatch's own e-signature: fill, send, confirm by email code, sign in order, signed copies, checks. */
-import { randomUUID } from 'node:crypto';
+import { createHash, randomBytes, randomUUID } from 'node:crypto';
 import { sql } from 'drizzle-orm';
 import { decodePDFRawStream, degrees, PDFArray, PDFDocument, PDFRawStream, PDFTextField } from 'pdf-lib';
 import { afterAll, describe, expect, it } from 'vitest';
 import { customerSchema } from '@rental/kernel';
 import { createCustomer, getFile, readFileBytes } from '@rental/platform';
 import { withTenant } from '@rental/platform-db';
+import { initialsOf, UPLOAD_PART_BYTES } from '../domain/forms';
 import { P } from '../domain/settings';
 import { schema, setupWorkspace, testDb } from '../testing';
 import { listDisclosures, moveInChecklist, publicListing, publicListings, saveDisclosure, saveListing, setListingStatus, submitApplication } from './applications';
 import { setPropertySetting } from './config';
 import { listDocuments, uploadDocument } from './documents';
 import {
-  associationAccess, associationFormStatus, fillPdf, formTemplate, formValuesTx, markDocumentAsForm, previewForm, printForm, readPdfFields, requiredForms, saveFloodAnswers, saveFormBoxes, saveFormTemplate, uploadFormTemplate,
+  associationAccess, associationFormStatus, fillPdf, formTemplate, boxesVersion, formValuesTx, markDocumentAsForm, previewForm, printForm, subjectUse, readPdfFields, requiredForms, saveFloodAnswers, saveFormBoxes, saveFormTemplate, uploadFormTemplate,
 } from './forms';
 import { leadFile, saveLeadContact } from './onboarding';
+import { joinUploadParts, storeUploadPart } from './upload-parts';
 import { markOwnerLeadSigned, ownerAgreementView, sendOwnerAgreement, signOwnerAgreement } from './owner-agreements';
 import { createOwnerLead } from './owner-leads';
 import { createLease, createProperty, savePropertyFormDetails, setupTrustAccounting } from './setup';
@@ -534,7 +536,7 @@ describe('Texas REALTORS forms and boxes on flat PDFs', () => {
     await expect(saveFormBoxes(db, w.tenantId, staff, id, [box('a1', 0, 10, 10, 'made.up')])).rejects.toThrow(/does not know/);
     await saveFormBoxes(db, w.tenantId, staff, id, [
       box('t1', 0, 100, 600, 'tenant.name'), box('r1', 0, 100, 580, 'lease.rent'), box('f1', 0, 100, 560, 'fixed:Pets: none allowed'),
-      box('c1', 0, 100, 540, 'fixed.check', 'check'), box('i1', 0, 500, 40, 'sign.tenant.initials'), box('i2', 1, 500, 40, 'sign.tenant.initials'), box('b1', 1, 100, 500, ''),
+      box('c1', 0, 100, 540, 'fixed.check', 'check'), box('i1', 0, 380, 40, 'sign.tenant.initials'), box('i2', 1, 380, 40, 'sign.tenant.initials'), box('b1', 1, 100, 500, ''),
     ]);
     const t = await formTemplate(db, w.tenantId, id);
     expect(t.reviewed).toBe(true);
@@ -557,7 +559,7 @@ describe('Texas REALTORS forms and boxes on flat PDFs', () => {
     // A value too wide for its box is refused, never cut.
     await saveFormBoxes(db, w.tenantId, staff, id, [{ ...box('t1', 0, 100, 600, 'property.full_address'), w: 20 }]);
     await expect(printForm(db, w.tenantId, staff, id, { type: 'lease', id: w.leaseId })).rejects.toThrow(/does not fit/);
-    await saveFormBoxes(db, w.tenantId, staff, id, [box('t1', 0, 100, 600, 'tenant.name'), box('i1', 0, 500, 40, 'sign.tenant.initials'), box('i2', 1, 500, 40, 'sign.tenant.initials')]);
+    await saveFormBoxes(db, w.tenantId, staff, id, [box('t1', 0, 100, 600, 'tenant.name'), box('i1', 0, 380, 40, 'sign.tenant.initials'), box('i2', 1, 380, 40, 'sign.tenant.initials')]);
 
     // Signed online: the tenant's initials go on every page of the signed copy.
     await createPacket(db, w.tenantId, staff, { subjectType: 'lease', subjectId: w.leaseId, templateIds: [id], agentSigns: false });
@@ -736,7 +738,7 @@ describe('what the QA review found (Texas REALTORS forms)', () => {
   it('makes a sample copy with small initials boxes, and keeps it members-only (QM-TXR-02, 06)', async () => {
     const w = await workspace();
     const id = await uploadFormTemplate(db, w.tenantId, staff, { kind: 'lease', source: 'association', catalogKey: 'txr_2001' }, pdf(await flatForm()));
-    await saveFormBoxes(db, w.tenantId, staff, id, [{ ...box('i1', 0, 500, 40, 'sign.tenant.initials'), w: 18 }, { ...box('a1', 0, 100, 600, 'property.full_address'), w: 30 }]);
+    await saveFormBoxes(db, w.tenantId, staff, id, [{ ...box('i1', 0, 380, 40, 'sign.tenant.initials'), w: 18 }, { ...box('a1', 0, 100, 600, 'property.full_address'), w: 30 }]);
     const sample = await previewForm(db, w.tenantId, staff, id, null);
     const text = await pageText(sample.bytes);
     expect(text).toContain('AS');
@@ -770,5 +772,64 @@ describe('what the QA review found (Texas REALTORS forms)', () => {
     const sign = async (name: string) => signPacket(db, token, { name, consent: true, agree: true, ip, agent, acknowledged: await acksOf(token) });
     await expect(sign('Terry Alexander Montgomery-Wellington Tenant the Third')).rejects.toThrow(/too long for the signature line/);
     expect(await sign('Terry Tenant')).toEqual({ completed: true });
+  });
+});
+
+describe('what the testers found (Texas REALTORS forms)', () => {
+  it('takes a form bigger than one request in parts, joins them, checks them and removes them (AM-02)', async () => {
+    const w = await workspace();
+    const doc = await PDFDocument.load(await flatForm(2));
+    await doc.attach(randomBytes(5 * 1024 * 1024), 'padding.bin', { mimeType: 'application/octet-stream' });
+    const big = Buffer.from(await doc.save({ useObjectStreams: false }));
+    expect(big.length).toBeGreaterThan(5 * 1024 * 1024);
+    const ids: string[] = [];
+    for (let at = 0; at < big.length; at += UPLOAD_PART_BYTES) ids.push(await storeUploadPart(db, w.tenantId, staff, big.subarray(at, at + UPLOAD_PART_BYTES)));
+    const sha256 = createHash('sha256').update(big).digest('hex');
+    // Someone else cannot use these parts, and a wrong fingerprint is refused.
+    const other = { type: 'user' as const, userId: `fs-other-${randomUUID().slice(0, 6)}`, role: 'owner' };
+    await expect(joinUploadParts(db, w.tenantId, other, { ids, name: 'Listing.pdf', mime: 'application/pdf', size: big.length, sha256 })).rejects.toThrow(/missing/);
+    await expect(joinUploadParts(db, w.tenantId, staff, { ids, name: 'Listing.pdf', mime: 'application/pdf', size: big.length, sha256: '0'.repeat(64) })).rejects.toThrow(/whole/);
+    const file = await joinUploadParts(db, w.tenantId, staff, { ids, name: 'Listing.pdf', mime: 'application/pdf', size: big.length, sha256 });
+    expect(file.bytes.equals(big)).toBe(true);
+    expect((await w.q<{ n: number }>(sql`select count(*)::int as n from public.files where purpose = 'upload_part'`))[0]!.n).toBe(0);
+    const id = await uploadFormTemplate(db, w.tenantId, staff, { kind: 'owner_agreement', source: 'association', catalogKey: 'txr_1102' }, file);
+    expect((await formTemplate(db, w.tenantId, id)).name).toBe('Residential Listing Agreement, Exclusive Right to Lease');
+  });
+
+  it('refuses to send when a signer\'s name does not fit the signature box, and tells the office when a signer cannot sign (AM-01)', async () => {
+    const w = await workspace();
+    const id = await uploadFormTemplate(db, w.tenantId, staff, { kind: 'lease', source: 'association', catalogKey: 'txr_2001' }, pdf(await flatForm()));
+    await saveFormBoxes(db, w.tenantId, staff, id, [{ ...box('s1', 0, 100, 80, 'sign.tenant.name'), w: 20 }]);
+    await saveFormTemplate(db, w.tenantId, staff, id, { name: 'Residential Lease', requiredFor: 'lease', signerRoles: ['tenant'], mapping: {} });
+    await expect(createPacket(db, w.tenantId, staff, { subjectType: 'lease', subjectId: w.leaseId, templateIds: [id], agentSigns: false })).rejects.toThrow(/Terry Tenant.*does not fit.*wider/);
+    // Wide enough for the name on file; a longer name typed at signing is refused and the office is told.
+    const t = await formTemplate(db, w.tenantId, id);
+    await saveFormBoxes(db, w.tenantId, staff, id, [{ ...box('s1', 0, 100, 80, 'sign.tenant.name'), w: 60 }], boxesVersion(t.fields, t.mapping));
+    await createPacket(db, w.tenantId, staff, { subjectType: 'lease', subjectId: w.leaseId, templateIds: [id], agentSigns: false });
+    const token = tokenOf((await w.messages('prop_sign_packet')).at(-1)!.fields.sign_link!);
+    await sendSigningCode(db, token, ip, agent);
+    await verifySigningCode(db, token, (await w.messages('prop_sign_code')).at(-1)!.fields['sign.code']!, ip, agent);
+    await expect(signPacket(db, token, { name: 'Terry Alexander Montgomery Tenant', consent: true, agree: true, ip, agent, acknowledged: await acksOf(token) })).rejects.toThrow(/office has been told/);
+    expect(JSON.stringify(await w.messages('prop_deadline'))).toContain('too long for the signature box');
+  });
+
+  it('never drops boxes someone else saved, keeps boxes on the page, and counts only letters as initials (AM-03, 05, 06)', async () => {
+    const w = await workspace();
+    const id = await uploadFormTemplate(db, w.tenantId, staff, { kind: 'lease', source: 'association', catalogKey: 'txr_2001' }, pdf(await flatForm(1)));
+    const t0 = await formTemplate(db, w.tenantId, id);
+    const opened = boxesVersion(t0.fields, t0.mapping);
+    await saveFormBoxes(db, w.tenantId, staff, id, [box('a1', 0, 100, 600, 'tenant.name')], opened);
+    await expect(saveFormBoxes(db, w.tenantId, staff, id, [box('b1', 0, 100, 500, 'lease.rent')], opened)).rejects.toThrow(/Someone else saved/);
+    const t1 = await formTemplate(db, w.tenantId, id);
+    await expect(saveFormBoxes(db, w.tenantId, staff, id, [box('c1', 0, 500, 600, 'tenant.name')], boxesVersion(t1.fields, t1.mapping))).rejects.toThrow(/runs off the page/);
+    expect(initialsOf('Ann Bell & Carl Dee')).toBe('ABCD');
+    expect(initialsOf('Zoë  Ötztal-Vance')).toBe('ZÖ');
+  });
+
+  it('leaves an owner lead without a residential or commercial choice unchosen (AM-07)', async () => {
+    const w = await workspace();
+    const lead = await createOwnerLead(db, w.tenantId, staff, { name: 'Wes Website', email: `wes-${randomUUID().slice(0, 6)}@example.test`, propertyAddress: '4 Cedar Rd' });
+    expect(await subjectUse(db, w.tenantId, { type: 'owner_lead', id: lead })).toBeNull();
+    expect(await subjectUse(db, w.tenantId, { type: 'lease', id: w.leaseId })).toBe('residential');
   });
 });

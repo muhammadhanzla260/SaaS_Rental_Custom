@@ -2,7 +2,7 @@ import Link from 'next/link';
 import { FORM_KIND_LABELS, FORM_SOURCE_LABELS, FORM_STAGE_LABELS, P, SIGNER_ROLE_LABELS, TREC_LINK_LABELS } from '@rental/property';
 import { associationAccess, associationFormStatus, listFormTemplates, regulatorFormStatus, workspaceSettings } from '@rental/property/server';
 import { Card, CardHeader, EmptyState, Notice, PageTitle, Pill } from '@rental/ui';
-import { brokerNoticesAction, uploadFormAction } from '@/server/actions/forms';
+import { brokerNoticesAction, uploadFormAction, uploadPartAction } from '@/server/actions/forms';
 import { db } from '@/server/db';
 import { pageContext } from '@/server/guards';
 import { ActionForm } from '../action-form';
@@ -27,7 +27,7 @@ export default async function FormsPage({ params }: { params: Promise<{ tenant: 
       <div className="flex flex-wrap items-start justify-between gap-3">
         <PageTitle title="Forms" sub="Your forms, uploaded once: TREC notices, your Texas REALTORS forms from zipForm, your attorney's forms. Each copy fills itself from the lease or the owner and is signed online." />
         {admin && (
-          <Panel label="Add a form" title="Add a form" sub="Upload the blank PDF. We read its fill-in fields and match each one to your data; you check the matches next." action={uploadFormAction.bind(null, slug)} submit="Add the form" testId="add-form">
+          <Panel label="Add a form" title="Add a form" sub="Upload the blank PDF. We read its fill-in fields and match each one to your data; you check the matches next." action={uploadFormAction.bind(null, slug)} parts={uploadPartAction.bind(null, slug)} submit="Add the form" testId="add-form">
             <FormUploadFields association={!!access} />
           </Panel>
         )}
@@ -51,7 +51,7 @@ export default async function FormsPage({ params }: { params: Promise<{ tenant: 
                     {f.templateId && <Link href={`/${slug}/forms/${f.templateId}`} className="font-semibold text-accent-text hover:underline">Open</Link>}
                     {admin && !f.templateId && (
                       <Panel label="Upload it" title={`Add the ${f.name}`} sub={`In zipForm, open a blank ${f.code} and save it as a PDF, then upload it here. You draw where each detail goes next.`}
-                        action={uploadFormAction.bind(null, slug)} submit="Add" hidden={{ catalogKey: f.key }} variant="secondary" plus={false} testId={`upload-${f.key}`}>
+                        action={uploadFormAction.bind(null, slug)} parts={uploadPartAction.bind(null, slug)} submit="Add" hidden={{ catalogKey: f.key }} variant="secondary" plus={false} testId={`upload-${f.key}`}>
                         <FormUploadFields catalog versionDate />
                       </Panel>
                     )}
@@ -79,12 +79,12 @@ export default async function FormsPage({ params }: { params: Promise<{ tenant: 
               <a href={f.url} target="_blank" rel="noopener" className="font-semibold text-accent-text hover:underline">Get it from TREC ↗</a>
               {f.templateId && <Link href={`/${slug}/forms/${f.templateId}`} className="font-semibold text-accent-text hover:underline">Open</Link>}
               {admin && f.key !== 'trec_cn' && !f.templateId && (
-                <Panel label="Upload it" title={`Add the ${f.name}`} sub={`Download ${f.code} from TREC (the link above), then upload it here.`} action={uploadFormAction.bind(null, slug)} submit="Add" hidden={{ catalogKey: f.key }} variant="secondary" plus={false} testId={`upload-${f.key}`}>
+                <Panel label="Upload it" title={`Add the ${f.name}`} sub={`Download ${f.code} from TREC (the link above), then upload it here.`} action={uploadFormAction.bind(null, slug)} parts={uploadPartAction.bind(null, slug)} submit="Add" hidden={{ catalogKey: f.key }} variant="secondary" plus={false} testId={`upload-${f.key}`}>
                   <FormUploadFields catalog trecCode={f.code} />
                 </Panel>
               )}
               {admin && f.templateId && f.status === 'outdated' && (
-                <Panel label="Upload the new version" title={`New version of the ${f.name}`} sub={`TREC's current version is ${f.code}, effective ${f.effectiveOn}.`} action={uploadFormAction.bind(null, slug)} submit="Add" hidden={{ catalogKey: f.key, replaces: f.templateId }} plus={false}>
+                <Panel label="Upload the new version" title={`New version of the ${f.name}`} sub={`TREC's current version is ${f.code}, effective ${f.effectiveOn}.`} action={uploadFormAction.bind(null, slug)} parts={uploadPartAction.bind(null, slug)} submit="Add" hidden={{ catalogKey: f.key, replaces: f.templateId }} plus={false}>
                   <FormUploadFields catalog trecCode={f.code} />
                 </Panel>
               )}

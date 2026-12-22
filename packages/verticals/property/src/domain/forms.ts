@@ -29,6 +29,11 @@ export type FormStage = (typeof FORM_STAGES)[number];
 export const FORM_STAGE_LABELS: Record<FormStage, string> = { owner: 'Signing up an owner', lease: 'A new lease', move_in: 'Move-in' };
 
 /** What a home is, so the forms for it are offered: residential or commercial. */
+/** A file bigger than one request may carry is sent in parts of this size (the host stops at 4.5 MB a request). */
+export const UPLOAD_PART_BYTES = 3 * 1024 * 1024;
+/** The largest form PDF sent in parts. */
+export const UPLOAD_PARTS_MAX_BYTES = 25 * 1024 * 1024;
+
 export const PROPERTY_USES = ['residential', 'commercial'] as const;
 export type PropertyUse = (typeof PROPERTY_USES)[number];
 /** Residential or commercial is always chosen, never assumed: it decides which forms are asked for. */
@@ -210,7 +215,8 @@ export const formDataKey = (key: string): FormDataKey | null => {
 };
 
 /** Initials of a typed signature: "Ana María Ruiz" is "AMR". Several signers in one role are joined. */
-export const initialsOf = (typed: string) => typed.split(/\s+/).filter(Boolean).map((w) => w[0]!.toUpperCase()).join('');
+/** "Ann Bell & Carl Dee" is ABCD: only words that start with a letter count (QA AM-05). */
+export const initialsOf = (typed: string) => typed.split(/\s+/).filter((w) => /^\p{L}/u.test(w)).map((w) => w[0]!.toUpperCase()).join('');
 
 /**
  * A good first guess for each PDF field, from its name ("Tenant Name", "Landlord", "Address of Property"...).

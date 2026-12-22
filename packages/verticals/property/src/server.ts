@@ -46,4 +46,5 @@ export * from './infra/repair-ops';
 export * from './infra/records';
 export { setVerifiedPhone } from './books/party-roles';
 export * from './infra/forms';
+export * from './infra/upload-parts';
 export * from './infra/signing';

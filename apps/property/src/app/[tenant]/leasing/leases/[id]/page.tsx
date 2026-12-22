@@ -80,7 +80,7 @@ export default async function LeasingLeasePage({ params }: { params: Promise<{ t
       <FormsSection slug={slug} tenantId={ctx.tenant.id} subject={{ type: 'lease', id }} manage={manage} title="Lease forms" />
 
       <Card className="p-5" data-testid="move-in">
-        <CardHeader title="2. Move-in checklist" sub={done ? `Completed ${checklist.completedAt!.slice(0, 10)}.` : 'The first four are checked from the records. Tick the rest as you go. You can change the list in Settings.'} />
+        <CardHeader title="2. Move-in checklist" sub={done ? `Completed ${checklist.completedAt!.slice(0, 10)}.` : 'Lines marked automatic are checked from the records. Tick the rest as you go. You can change the list in Settings.'} />
         <ul className="mt-3 flex flex-col gap-2 text-sm">
           {checklist.auto.map((i) => (
             <li key={i.key} className="flex items-center gap-2" data-testid="movein-auto">

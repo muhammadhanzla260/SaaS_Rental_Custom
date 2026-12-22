@@ -76,7 +76,11 @@ async function person(email) {
     }, value);
   };
   const press = async (label) => {
-    await page.waitForFunction((l) => [...document.querySelectorAll('main button')].some((b) => b.textContent.trim() === l && !b.disabled), { timeout: 20000 }, label);
+    await page.waitForFunction((l) => [...document.querySelectorAll('main button')].some((b) => b.textContent.trim() === l && !b.disabled), { timeout: 20000 }, label).catch(async (e) => {
+      // What the page showed instead, so a stop says why.
+      console.log(`NO BUTTON "${label}" on ${page.url()}:`, (await page.evaluate(() => document.body.innerText).catch(() => '')).slice(0, 700));
+      throw e;
+    });
     await page.evaluate((l) => [...document.querySelectorAll('main button')].find((b) => b.textContent.trim() === l && !b.disabled).click(), label);
   };
   const shot = (name) => (SHOTS ? page.screenshot({ path: `${SHOTS}/${name}.png`, fullPage: true }) : null);

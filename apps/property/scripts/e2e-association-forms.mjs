@@ -212,6 +212,31 @@ try {
     }
   }
   check(!!tarId, 'the condition form is added from its card');
+
+  // A form bigger than one request (Mark's listing agreement is 5 MB) goes up in parts (QA AM-02).
+  const bigPdf = process.env.E2E_BIG_PDF;
+  if (bigPdf) {
+    const size = readFileSync(bigPdf).length;
+    let bigId = await sql`select t.id from property.form_templates t join tenants w on w.id = t.tenant_id where w.slug = ${SLUG} and t.catalog_key = 'txr_1102' and t.active`.then((r) => r[0]?.id);
+    if (!bigId) {
+      await go(`/${SLUG}/forms`);
+      await press('Upload it', '[data-testid=txr-txr_1102]');
+      await (await page.waitForSelector('[data-testid=upload-txr_1102] input[type=file]')).uploadFile(bigPdf);
+      await press('Add', '[data-testid=upload-txr_1102]');
+      for (let i = 0; i < 100 && !bigId; i++) {
+        await new Promise((r) => setTimeout(r, 300));
+        bigId = await sql`select t.id from property.form_templates t join tenants w on w.id = t.tenant_id where w.slug = ${SLUG} and t.catalog_key = 'txr_1102' and t.active`.then((r) => r[0]?.id);
+      }
+    }
+    const [stored] = bigId ? await sql`select f.size_bytes from property.form_templates t join files f on f.id = t.file_id and f.tenant_id = t.tenant_id where t.id = ${bigId}` : [];
+    check(!!bigId && stored?.size_bytes === size, `a ${(size / 1048576).toFixed(1)} MB form is added whole (sent in parts)`);
+    const parts = await sql`select count(*)::int as n from files where purpose = 'upload_part'`;
+    check(parts[0].n === 0, 'the parts are removed once joined');
+    if (bigId) {
+      await go(`/${SLUG}/forms/${bigId}`);
+      check(await page.waitForSelector('[data-page="0"] canvas', { timeout: 30000 }).then(() => true, () => false), 'the big form opens in the box editor (a streamed download)');
+    }
+  }
   await go(`/${SLUG}/forms/${tarId}`);
   await page.waitForSelector('[data-page="0"]', { timeout: 30000 });
   if (!(await page.$('[data-testid=placed-box]'))) {
