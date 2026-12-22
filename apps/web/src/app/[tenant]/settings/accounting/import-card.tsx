@@ -42,7 +42,7 @@ export function QuickbooksImportCard({ slug }: { slug: string }) {
   const doImport = () => start(async () => {
     const r = await importFromQuickbooksAction(slug, { from, mapping });
     if (!r.ok) return void toast(r.error ?? 'The import did not finish.', 'error');
-    setResult(r.message ?? null);
+    setResult([r.message, ...(r.data?.failed ?? []).map((f) => `${f.number}: ${f.message}`)].filter(Boolean).join(' '));
     toast(r.message ?? 'Imported.');
     router.refresh();
     const again = await previewQuickbooksImportAction(slug, { from, mapping });
@@ -56,7 +56,7 @@ export function QuickbooksImportCard({ slug }: { slug: string }) {
   return (
     <Card className="flex flex-col gap-4 p-5 sm:p-6">
       <CardHeader title="Bring orders in from QuickBooks"
-        sub="Copies invoices, sales receipts and open estimates into Rent Hatch as orders, with their customers and payments. Customers are not emailed and nothing changes in QuickBooks. Later changes you make in Rent Hatch update the same QuickBooks invoice." />
+        sub="Copies invoices, sales receipts and open estimates into Rent Hatch as orders, with their customers and payments. Importing emails no one and changes nothing in QuickBooks. After that they are normal orders: an upcoming booking gets your usual reminders, and changes you make update the same QuickBooks invoice." />
       <div className="flex flex-wrap items-end gap-3">
         <Field label="From" htmlFor="qb-import-from">
           <Input id="qb-import-from" type="date" value={from} max={new Date().toISOString().slice(0, 10)} onChange={(e) => { setFrom(e.target.value); setPreview(null); setResult(null); }} />

@@ -281,13 +281,14 @@ function plan(l: Loaded, kind: ImportedOrderSpec['kind'], d: R, mapping: ImportM
     if (cents(d.Deposit) > 0) payments.push({ remoteId: `dep:${d.Id}`, amountCents: cents(d.Deposit), receivedAt: noon(documentDate), note: 'Deposit recorded on the QuickBooks invoice' });
     const paidInQbo = total - cents(d.Balance);
     const found = payments.reduce((s, p) => s + p.amountCents, 0);
-    if (found !== paidInQbo) notes.push(`QuickBooks shows $${(paidInQbo / 100).toFixed(2)} paid, but payments for $${(found / 100).toFixed(2)} were found (the rest may be a credit or a payment dated before ${documentDate}).`);
+    if (found !== paidInQbo) problems.push(`QuickBooks shows $${(paidInQbo / 100).toFixed(2)} paid, but payments for $${(found / 100).toFixed(2)} were found (the rest may be a credit or a payment dated before ${documentDate}). Record it in QuickBooks as a payment on this invoice, or choose an earlier From date.`);
   } else if (kind === 'sales_receipt' && total > 0) {
     payments.push({ remoteId: `sr:${d.Id}`, amountCents: total, receivedAt: noon(documentDate), reference: d.PaymentRefNum || null, note: 'Paid on the QuickBooks sales receipt' });
   }
 
   const allZero = lines.every((x) => cents(x.Amount) === 0);
-  const status: ImportedOrderSpec['status'] = kind === 'estimate' ? 'quote_sent' : total === 0 && allZero ? 'cancelled' : eventDate < l.today ? 'completed' : 'booked';
+  const today = new Intl.DateTimeFormat('en-CA', { timeZone: tz, year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date());
+  const status: ImportedOrderSpec['status'] = kind === 'estimate' ? 'quote_sent' : total === 0 && allZero ? 'cancelled' : eventDate < today ? 'completed' : 'booked';
   if (status === 'cancelled') notes.push('A $0 invoice: imported as cancelled.');
 
   const remoteCustomer = String(d.CustomerRef?.value ?? '');
@@ -333,6 +334,14 @@ async function build(db: Db, tenantId: string, l: Loaded, mapping: ImportMapping
     ...openEstimates.map((d) => plan(l, 'estimate', d, mapping, items)),
   ].sort((a, b) => a.doc.eventDate.localeCompare(b.doc.eventDate) || a.doc.number.localeCompare(b.doc.number));
 
+  // QuickBooks numbers invoices, receipts and estimates separately: two with the same number cannot both be an order.
+  const seen = new Set<string>();
+  for (const p of plans) {
+    if (p.doc.already) continue;
+    if (seen.has(p.doc.number)) p.doc.problems.push(`Another QuickBooks document in this import is also numbered ${p.doc.number}. Renumber one in QuickBooks.`);
+    seen.add(p.doc.number);
+  }
+
   // Price each one the Rent Hatch way: it must come to exactly the QuickBooks total.
   const prefs = await getAccountingPrefs(db, tenantId);
   for (const p of plans) {
@@ -361,7 +370,8 @@ export async function previewQuickbooksImport(db: Db, tenantId: string, from: st
   return { ...preview, from };
 }
 
-export type ImportResult = { imported: number; already: number; failed: { number: string; message: string }[]; customersCreated: number; message: string };
+/** baselineProblems: imported fine, but QuickBooks' version could not be recorded (e.g. a product never synced); the next sync of those orders sends Rent Hatch's version. */
+export type ImportResult = { imported: number; already: number; failed: { number: string; message: string }[]; customersCreated: number; message: string; baselineProblems?: string[] };
 
 /** Import what the preview showed as ready (same date and mapping). Safe to run again. */
 export async function runQuickbooksImport(db: Db, tenantId: string, p: { from: string; mapping?: ImportMapping; userId: string; fetch?: Fetch; budgetMs?: number }): Promise<ImportResult> {
@@ -398,12 +408,14 @@ export async function runQuickbooksImport(db: Db, tenantId: string, p: { from: s
     if (done.length) {
       const problems = await baselineImported(db, tenantId, { qbo: l.qbo, settings: (await accountingTokens(db, tenantId))!.settings, orderIds: done, userId: p.userId });
       for (const m of problems) await logSync(db, tenantId, { entity: 'invoice', action: 'import', ok: false, message: `After import: ${m}`, userId: p.userId });
+      out.baselineProblems = problems;
     }
     out.message = [
       out.imported ? `${out.imported} order${out.imported === 1 ? '' : 's'} imported from QuickBooks.` : 'Nothing new to import.',
       out.already ? `${out.already} already in Rent Hatch.` : '',
       out.failed.length ? `${out.failed.length} not imported (see the list).` : '',
       left ? `${left} more waiting: press Import again.` : '',
+      out.baselineProblems?.length ? `${out.baselineProblems.length} could not be matched to QuickBooks' version (see the sync log): if that order is changed and synced, Rent Hatch's version replaces it in QuickBooks.` : '',
     ].filter(Boolean).join(' ');
     return out;
   } finally {
