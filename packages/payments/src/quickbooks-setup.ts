@@ -48,7 +48,7 @@ export type SetupRefs = { accounts: Record<Exclude<AccountKey, 'refundAccountId'
 
 const same = (a: string, b: string) => a.trim().toLowerCase() === b.trim().toLowerCase();
 
-function fromSettings(s: AccountingSettings): SetupRefs | null {
+export function fromSettings(s: AccountingSettings): SetupRefs | null {
   if (s.setup?.version !== SETUP_VERSION) return null;
   const accounts = {} as Record<AccountKey, string | undefined>;
   for (const d of SETUP_ACCOUNTS) { if (!s[d.key]) return null; accounts[d.key] = s[d.key]; }

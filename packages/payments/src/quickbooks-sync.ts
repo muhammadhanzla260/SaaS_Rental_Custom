@@ -19,7 +19,7 @@ import {
   applyCreditBody, cancelledOpenCents, creditMemoBody, customerBody, disambiguatedName, dollars, fingerprint, giftCardSaleBody, invoiceBody, METHOD_NAMES,
   paymentBody, paymentTotalCents, productItemBody, productItemName, refundReceiptBody, requestId, type Ref,
 } from './quickbooks-map';
-import { ensureSetup, type SetupRefs } from './quickbooks-setup';
+import { ensureSetup, fromSettings, type SetupRefs } from './quickbooks-setup';
 
 type Fetch = typeof fetch;
 export type SyncResult = { sent: number; skipped: number; failed: number; waiting: number; message: string; busy?: boolean };
@@ -27,6 +27,11 @@ export type SyncResult = { sent: number; skipped: number; failed: number; waitin
 type Ctx = {
   db: Db; tenantId: string; qbo: QboClient; refs: SetupRefs; profile: AccountingProfile; s: AccountingSettings; appUrl: string; userId: string | null;
   out: SyncResult; done: Map<string, unknown>;
+  /**
+   * Baseline (after an import from QuickBooks): nothing is written to QuickBooks. A record linked as "imported" gets
+   * the fingerprint of what Rent Hatch would send, so only a later change in Rent Hatch updates it there.
+   */
+  baseline?: boolean;
 };
 
 const money = (cents: number) => `$${dollars(cents).toFixed(2)}`;
@@ -43,6 +48,11 @@ async function put(ctx: Ctx, p: {
   const fp = fingerprint(p.body);
   let link: AccountingLink | null = await getLink(db, tenantId, p.link, p.localId);
   if (link && link.fingerprint === fp) return { id: link.remoteId, sent: false };
+  if (ctx.baseline) {
+    if (!link) throw new Error(`${p.label} is not linked to QuickBooks yet, so it was left for the next sync.`);
+    if (link.fingerprint === 'imported') await saveLink(db, tenantId, { entity: p.link, localId: p.localId, remoteId: link.remoteId, syncToken: link.syncToken, fingerprint: fp });
+    return { id: link.remoteId, sent: false };
+  }
   let note = '';
   const send = async (body: Record<string, unknown>) => {
     if (link) {
@@ -120,6 +130,7 @@ async function ensureCategory(ctx: Ctx, name: string): Promise<Ref | null> {
   try {
     const link = await getLink(ctx.db, ctx.tenantId, 'category', name.toLowerCase());
     if (link) ref = { value: link.remoteId };
+    else if (ctx.baseline) ref = null; // baseline creates nothing in QuickBooks
     else {
       const clean = name.replace(/:/g, '-').trim().slice(0, 100);
       const [found] = await ctx.qbo.query<{ Id: string }>('Item', `Type = 'Category' and Name = '${ctx.qbo.esc(clean)}'`);
@@ -160,6 +171,14 @@ async function ensureMethod(ctx: Ctx, method: string): Promise<Ref> {
   if (ctx.done.has(key)) return ctx.done.get(key) as Ref;
   const link = await getLink(ctx.db, ctx.tenantId, 'item', key);
   let id = link?.remoteId;
+  if (!id && ctx.baseline) {
+    // Baseline writes nothing to QuickBooks: an existing method is used, a missing one is made at the next real send.
+    const [found] = await ctx.qbo.query<{ Id: string }>('PaymentMethod', `Name = '${ctx.qbo.esc(name)}'`);
+    if (found) await saveLink(ctx.db, ctx.tenantId, { entity: 'item', localId: key, remoteId: found.Id });
+    const ref = { value: found?.Id ?? '', name };
+    ctx.done.set(key, ref);
+    return ref;
+  }
   if (!id) {
     const [found] = await ctx.qbo.query<{ Id: string }>('PaymentMethod', `Name = '${ctx.qbo.esc(name)}'`);
     id = found?.Id ?? (await ctx.qbo.create<{ Id: string }>('PaymentMethod', { Name: name, Type: method === 'card' ? 'CREDIT_CARD' : 'NON_CREDIT_CARD' }, requestId(ctx.tenantId, 'method', method))).Id;
@@ -245,6 +264,8 @@ async function sendOrder(ctx: Ctx, orderId: string): Promise<SentOrder | null> {
   if (!o || o.order.vertical !== 'events' || !['booked', 'completed', 'cancelled'].includes(o.order.status)) return null;
   const ord = o.order;
   const link = await getLink(ctx.db, ctx.tenantId, 'invoice', ord.id);
+  // Imported from a QuickBooks sales receipt: that stays the record in QuickBooks (it is not an invoice).
+  if (link?.remoteId.startsWith('sr:')) return null;
   if (!link && beforeStart(ctx, o.dates.booked)) return null;
   const live = o.payments.filter((p) => p.status !== 'void' && paymentTotalCents(p) > 0);
   if (ord.status === 'cancelled' && !link && !live.length) return null; // never sent, nothing paid: nothing for the books
@@ -252,6 +273,11 @@ async function sendOrder(ctx: Ctx, orderId: string): Promise<SentOrder | null> {
   const customer = await ensureCustomer(ctx, ord.billToCustomerId ?? ord.customerId);
   // Cancelled with nothing paid: void the invoice (once).
   if (ord.status === 'cancelled' && !live.length) {
+    if (ctx.baseline) {
+      // Imported as cancelled ($0 in QuickBooks): nothing to void there.
+      if (link!.fingerprint === 'imported') await saveLink(ctx.db, ctx.tenantId, { entity: 'invoice', localId: ord.id, remoteId: link!.remoteId, syncToken: link!.syncToken, fingerprint: 'void' });
+      return { invoiceId: link!.remoteId, customer };
+    }
     if (link!.fingerprint !== 'void') {
       try {
         const cur = await ctx.qbo.get('Invoice', link!.remoteId);
@@ -283,7 +309,7 @@ async function sendOrder(ctx: Ctx, orderId: string): Promise<SentOrder | null> {
 
   // Cancelled after money was paid: a credit memo clears what was never paid, so income is exactly what was kept
   // (refunds then come off as refund receipts).
-  if (ord.status === 'cancelled') {
+  if (ord.status === 'cancelled' && !ctx.baseline) {
     await appliedCredit(ctx, {
       orderId: ord.id, key: `cancel:${ord.id}`, customer, invoiceId: inv.id, day: o.dates.booked, docNumber: `${ord.number}-C`.slice(0, 21), item: ctx.refs.items.cancellation,
       cents: cancelledOpenCents(o, totalCents), description: `Order ${ord.number} cancelled: the unpaid balance is cleared`, note: `Rent Hatch order ${ord.number} cancelled`, label: ord.number,
@@ -300,6 +326,9 @@ async function sendPayment(ctx: Ctx, paymentId: string) {
   const p = r.payment;
   const label = `${p.number} · ${METHOD_NAMES[p.method] ?? p.method}`;
   const link = await getLink(ctx.db, ctx.tenantId, 'payment', p.id);
+  // Imported and kept as it is in QuickBooks: part of a sales receipt (sr:), of a payment for several invoices (multi:)
+  // or a deposit on the invoice itself (dep:). Rent Hatch cannot send these back as one payment of its own.
+  if (link && /^(sr|multi|dep):/.test(link.remoteId)) return;
 
   if (p.status === 'void') {
     if (!link || link.fingerprint === 'void') return;
@@ -476,4 +505,31 @@ export async function syncQuickBooks(db: Db, tenantId: string, opts: {
   } finally {
     await releaseSyncLease(db, tenantId);
   }
+}
+
+/**
+ * Baseline pass after an import: each imported order, its customer and payments get the fingerprint of what Rent Hatch
+ * would send, without writing anything to QuickBooks (it only reads payment methods). Needs the setup done (it never
+ * runs setup) and the sync lease held by the caller.
+ */
+export async function baselineImported(db: Db, tenantId: string, p: { qbo: QboClient; settings: AccountingSettings; orderIds: string[]; userId: string | null }) {
+  const refs = fromSettings(p.settings);
+  if (!refs) throw new Error('QuickBooks setup has not finished. Press Sync now once, then import.');
+  const out: SyncResult = { sent: 0, skipped: 0, failed: 0, waiting: 0, message: '' };
+  const ctx: Ctx = {
+    db, tenantId, qbo: p.qbo, refs, profile: await accountingProfile(db, tenantId), s: p.settings, out, done: new Map(), baseline: true,
+    appUrl: process.env.APP_URL || process.env.BETTER_AUTH_URL || 'https://app.renthatch.org', userId: p.userId,
+  };
+  const problems: string[] = [];
+  for (const id of p.orderIds) {
+    try {
+      await ensureOrder(ctx, id);
+      const o = await loadAccountingOrder(db, tenantId, id);
+      for (const pay of o?.payments ?? []) await sendPayment(ctx, pay.id);
+    } catch (e) {
+      problems.push((e as Error).message);
+    }
+  }
+  if (out.sent) throw new Error('Baseline sent to QuickBooks; this must never happen.');
+  return problems;
 }
