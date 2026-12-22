@@ -108,6 +108,7 @@ try {
   await (await staff.page.waitForSelector('[data-testid=add-form] input[type=file]')).uploadFile(leasePdf);
   await staff.fill('[data-testid=add-form] [name=name]', 'E2E Residential Lease');
   await staff.fill('[data-testid=add-form] [name=kind]', 'lease');
+  await staff.page.click('[data-testid=add-form] [name=rightsConfirmed]');
   await staff.press('Add the form', '[data-testid=add-form]');
   check(await staff.has('Form added'), 'a lease form is added to the library');
   await staff.go(`/${SLUG}/forms`);

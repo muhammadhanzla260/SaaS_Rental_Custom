@@ -17,10 +17,10 @@ export function Text({ label, name, hint, ...rest }: { label: string; name: stri
   );
 }
 
-export function Choose({ label, name, id, defaultValue, children }: { label: string; name: string; id?: string; defaultValue?: string; children: ReactNode }) {
+export function Choose({ label, name, id, defaultValue, required, children }: { label: string; name: string; id?: string; defaultValue?: string; required?: boolean; children: ReactNode }) {
   return (
     <Field label={label} htmlFor={id ?? name} className="w-44 [.stack_&]:w-full">
-      <Select id={id ?? name} name={name} defaultValue={defaultValue}>{children}</Select>
+      <Select id={id ?? name} name={name} defaultValue={defaultValue} required={required}>{children}</Select>
     </Field>
   );
 }

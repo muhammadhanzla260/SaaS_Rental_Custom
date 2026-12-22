@@ -12,7 +12,7 @@ import {
   respondComplaint, saveInspection, saveLeadContact, saveLeadDetails, saveLicense, saveMoveInDetails, sendOwnerAgreement, setBackupVendor, startInspection, startOwnerOnboarding, tickChecklistItem, uploadDocument,
   getChecklist, repairOps, CONDITIONS, DEDUCTION_CATEGORIES, INSPECTION_KINDS, LICENSE_KINDS, SUPERVISION_ROLES, COMPLAINT_SOURCES, NOTICES, DISPUTE_SUBJECTS,
 } from '@rental/property/server';
-import { ActionError, requirePermission } from '../context';
+import { ActionError, chosenUse, requirePermission } from '../context';
 import { db } from '../db';
 import { run } from './run';
 import { readUpload } from '@rental/platform';
@@ -66,7 +66,7 @@ export async function saveLeadContactAction(slug: string, _: unknown, f: FormDat
   return act(slug, 'property.manage', async (ctx) => {
     await saveLeadContact(db, ctx.tenant.id, ctx.actor, uuid(f, 'id'), {
       name: text(f, 'name') ?? '', email: text(f, 'email') ?? '', phone: text(f, 'phone') ?? '', propertyAddress: text(f, 'propertyAddress') ?? '',
-      setup: { name: text(f, 'propertyName') ?? '', code: text(f, 'code') ?? '', city: text(f, 'city') ?? '', region: text(f, 'region') ?? '', use: text(f, 'use') === 'commercial' ? 'commercial' : 'residential',
+      setup: { name: text(f, 'propertyName') ?? '', code: text(f, 'code') ?? '', city: text(f, 'city') ?? '', region: text(f, 'region') ?? '', use: chosenUse(f),
         feeBp: f.get('fee') ? Math.round(Number(f.get('fee')) * 100) : null, minimumMinor: cents(f, 'minimum', false), reserveMinor: cents(f, 'reserve', false) },
     });
     return 'Contact details saved';

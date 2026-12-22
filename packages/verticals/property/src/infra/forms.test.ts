@@ -14,7 +14,7 @@ import { listDocuments, uploadDocument } from './documents';
 import {
   associationAccess, associationFormStatus, fillPdf, formTemplate, formValuesTx, markDocumentAsForm, previewForm, printForm, readPdfFields, requiredForms, saveFloodAnswers, saveFormBoxes, saveFormTemplate, uploadFormTemplate,
 } from './forms';
-import { leadFile } from './onboarding';
+import { leadFile, saveLeadContact } from './onboarding';
 import { markOwnerLeadSigned, ownerAgreementView, sendOwnerAgreement, signOwnerAgreement } from './owner-agreements';
 import { createOwnerLead } from './owner-leads';
 import { createLease, createProperty, savePropertyFormDetails, setupTrustAccounting } from './setup';
@@ -251,7 +251,7 @@ describe('signing up an owner with their management agreement', () => {
     const agreement = await checked(w, await uploadFormTemplate(db, w.tenantId, staff, { name: 'Residential Property Management Agreement', kind: 'owner_agreement', source: 'association', requiredFor: 'owner', signerRoles: ['owner', 'agent'] },
       pdf(await makeForm({ text: ['Owner Name', 'Address of Property', 'Owner Signature'] }))));
     await setPropertySetting(db, w.tenantId, staff, P.brokerLicense.key, '9001234');
-    const leadId = await createOwnerLead(db, w.tenantId, staff, { name: 'Paula Pérez', email: `paula-${randomUUID().slice(0, 6)}@example.test`, phone: '210-555-0150', propertyAddress: '9 Agave Ct', setup: { name: 'Agave House', feeBp: 700, minimumMinor: 10_000, reserveMinor: 40_000 } });
+    const leadId = await createOwnerLead(db, w.tenantId, staff, { name: 'Paula Pérez', email: `paula-${randomUUID().slice(0, 6)}@example.test`, phone: '210-555-0150', propertyAddress: '9 Agave Ct', setup: { name: 'Agave House', use: 'residential', feeBp: 700, minimumMinor: 10_000, reserveMinor: 40_000 } });
     expect((await requiredForms(db, w.tenantId, { type: 'owner_lead', id: leadId })).map((f) => [f.name, f.status])).toEqual([['Information About Brokerage Services', 'missing'], ['Residential Property Management Agreement', 'missing']]);
 
     await createPacket(db, w.tenantId, staff, { subjectType: 'owner_lead', subjectId: leadId, templateIds: [iabs, agreement] });
@@ -385,7 +385,7 @@ describe('what the QA review found (PR forms)', () => {
     const iabs = await checked(w, await uploadFormTemplate(db, w.tenantId, staff, { name: 'x', kind: 'notice', source: 'trec', catalogKey: 'trec_iabs', formCode: 'IABS 1-2', signerRoles: ['owner'] }, pdf(await makeForm({ text: ['Broker Name'], checks: [] }))));
     const agreement = await checked(w, await uploadFormTemplate(db, w.tenantId, staff, { name: 'Management Agreement', kind: 'owner_agreement', source: 'association', requiredFor: 'owner', signerRoles: ['owner'] },
       pdf(await makeForm({ text: ['Owner Name'], checks: [] }))));
-    const leadId = await createOwnerLead(db, w.tenantId, staff, { name: 'Omar Owens', email: `omar-${randomUUID().slice(0, 6)}@example.test`, phone: '210-555-0151', propertyAddress: '3 Oak Ln', setup: { name: 'Oak House' } });
+    const leadId = await createOwnerLead(db, w.tenantId, staff, { name: 'Omar Owens', email: `omar-${randomUUID().slice(0, 6)}@example.test`, phone: '210-555-0151', propertyAddress: '3 Oak Ln', setup: { name: 'Oak House', use: 'residential' } });
     await expect(markOwnerLeadSigned(db, w.tenantId, staff, leadId)).rejects.toThrow(/Still to sign: Information About Brokerage Services, Management Agreement/);
 
     // The agreement alone: signed, but the IABS is still required, so the owner waits and the team is told.
@@ -423,7 +423,7 @@ describe('what the QA testers found (PR forms, second round)', () => {
     expect(packet!.signers.map((s) => [s.role, s.name])).toEqual([['tenant', 'Terry Tenant'], ['owner', 'Olga Owner']]);
     await voidPacket(db, w.tenantId, staff, packetId, 'Test done');
     const ownerOnly = await checked(w, await uploadFormTemplate(db, w.tenantId, staff, { name: 'Owner Notice', kind: 'notice', source: 'broker', signerRoles: ['tenant'] }, pdf(await makeForm({ text: ['Owner Name'], checks: [] }))));
-    const leadId = await createOwnerLead(db, w.tenantId, staff, { name: 'Ned Owner', email: `ned-${randomUUID().slice(0, 6)}@example.test`, phone: '210-555-0152', propertyAddress: '5 Elm Ct' });
+    const leadId = await createOwnerLead(db, w.tenantId, staff, { name: 'Ned Owner', email: `ned-${randomUUID().slice(0, 6)}@example.test`, phone: '210-555-0152', propertyAddress: '5 Elm Ct', setup: { use: 'residential' } });
     await expect(createPacket(db, w.tenantId, staff, { subjectType: 'owner_lead', subjectId: leadId, templateIds: [ownerOnly], agentSigns: false })).rejects.toThrow(/does not sign an owner's papers/);
   });
 
@@ -451,7 +451,7 @@ describe('what the QA testers found (PR forms, second round)', () => {
     const w = await workspace();
     await setPropertySetting(db, w.tenantId, staff, P.ownerAgreementText.key, 'The final management agreement wording, approved by counsel for this test.');
     await setPropertySetting(db, w.tenantId, staff, P.payInstructions.key, 'Mail a check to 1 Main St.');
-    const leadId = await createOwnerLead(db, w.tenantId, staff, { name: 'Pia Owner', email: `pia-${randomUUID().slice(0, 6)}@example.test`, phone: '210-555-0153', propertyAddress: '7 Pecan Way', setup: { name: 'Pecan House' } });
+    const leadId = await createOwnerLead(db, w.tenantId, staff, { name: 'Pia Owner', email: `pia-${randomUUID().slice(0, 6)}@example.test`, phone: '210-555-0153', propertyAddress: '7 Pecan Way', setup: { name: 'Pecan House', use: 'residential' } });
     const { link } = await sendOwnerAgreement(db, w.tenantId, staff, leadId, { rentMinor: 180_000 });
     // A form made required after the proposal went out.
     await checked(w, await uploadFormTemplate(db, w.tenantId, staff, { name: 'x', kind: 'notice', source: 'trec', catalogKey: 'trec_iabs', formCode: 'IABS 1-2', signerRoles: ['owner'] }, pdf(await makeForm({ text: ['Broker Name'], checks: [] }))));
@@ -681,6 +681,27 @@ describe('forms at every step with owners and tenants', () => {
     const lead = await createOwnerLead(db, w.tenantId, staff, { name: 'Cora Commercial', email: `cora-${randomUUID().slice(0, 6)}@example.test`, phone: '210-555-0152', propertyAddress: '1 Market St', setup: { name: 'Market', use: 'commercial' } });
     expect((await requiredForms(db, w.tenantId, { type: 'owner_lead', id: lead })).map((f) => f.name)).toContain('Commercial Listing Agreement, Exclusive Right to Lease');
     expect((await requiredForms(db, w.tenantId, { type: 'owner_lead', id: lead })).map((f) => f.name)).not.toContain('Residential Listing Agreement, Exclusive Right to Lease');
+  });
+
+  it('asks for the TREC flood notice on residential leases only', async () => {
+    const w = await workspace();
+    await floodNotice(w);
+    const lease = { type: 'lease' as const, id: w.leaseId };
+    expect((await requiredForms(db, w.tenantId, lease)).map((f) => f.name)).toContain("Landlord's Floodplain and Flood Notice");
+    await savePropertyFormDetails(db, w.tenantId, staff, w.home.propertyId, { use: 'commercial' });
+    expect((await requiredForms(db, w.tenantId, lease)).map((f) => f.name)).not.toContain("Landlord's Floodplain and Flood Notice");
+  });
+
+  it('sends an owner nothing until the team chose residential or commercial', async () => {
+    const w = await workspace();
+    const lead = await createOwnerLead(db, w.tenantId, staff, { name: 'Wes Website', email: `wes-${randomUUID().slice(0, 6)}@example.test`, phone: '210-555-0154', propertyAddress: '4 Cedar Rd' });
+    const agreement = await checked(w, await uploadFormTemplate(db, w.tenantId, staff, { name: 'Management Agreement', kind: 'owner_agreement', source: 'broker', signerRoles: ['owner'] }, pdf(await makeForm())));
+    const why = /4 Cedar Rd is residential or commercial/;
+    await expect(createPacket(db, w.tenantId, staff, { subjectType: 'owner_lead', subjectId: lead, templateIds: [agreement], agentSigns: false })).rejects.toThrow(why);
+    await expect(sendOwnerAgreement(db, w.tenantId, staff, lead)).rejects.toThrow(why);
+    await expect(markOwnerLeadSigned(db, w.tenantId, staff, lead)).rejects.toThrow(why);
+    await saveLeadContact(db, w.tenantId, staff, lead, { name: 'Wes Website', email: `wes@example.test`, phone: '210-555-0154', propertyAddress: '4 Cedar Rd', setup: { use: 'commercial' } });
+    expect(await createPacket(db, w.tenantId, staff, { subjectType: 'owner_lead', subjectId: lead, templateIds: [agreement], agentSigns: false })).toBeTruthy();
   });
 });
 

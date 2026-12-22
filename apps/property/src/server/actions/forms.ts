@@ -8,7 +8,7 @@ import { readUpload } from '@rental/platform';
 import {
   createPacket, FORM_SUBJECTS, markDocumentAsForm, savePropertyFormDetails, retireFormTemplate, saveFloodAnswers, saveFormBoxes, saveFormTemplate, setPropertySetting, uploadDocument, uploadFormTemplate, voidPacket,
 } from '@rental/property/server';
-import { ActionError, requirePermission } from '../context';
+import { ActionError, chosenUse, requirePermission } from '../context';
 import { db } from '../db';
 import { run } from './run';
 
@@ -40,11 +40,13 @@ export async function uploadFormAction(slug: string, _: unknown, f: FormData) {
   return act(slug, 'settings.manage', async (ctx) => {
     const file = await readUpload(f.get('file'));
     if (!file) throw new ActionError('Choose the PDF of the form.');
+    // Our own form (not from a catalog card): the brokerage says it may use it, and that is recorded.
+    if (!text(f, 'catalogKey') && !text(f, 'replaces') && !checked(f, 'rightsConfirmed')) throw new ActionError('Tick the box to say you may use this form.');
     const catalogKey = text(f, 'catalogKey') ? z.enum([...REGULATOR_FORMS, ...ASSOCIATION_FORMS].map((x) => x.key) as [string, ...string[]]).parse(text(f, 'catalogKey')) : null;
     await uploadFormTemplate(db, ctx.tenant.id, ctx.actor, {
       replaces: text(f, 'replaces') || null, name: text(f, 'name'), catalogKey,
       kind: z.enum(FORM_KINDS).parse(text(f, 'kind') || 'other'), source: z.enum(FORM_SOURCES).parse(text(f, 'source') || (catalogKey ? 'trec' : 'broker')),
-      formCode: text(f, 'formCode') || null, effectiveOn: text(f, 'effectiveOn') || null, requiredFor: f.has('requiredFor') ? stage(f) : undefined, signerRoles: roles(f),
+      formCode: text(f, 'formCode') || null, effectiveOn: text(f, 'effectiveOn') || null, requiredFor: f.has('requiredFor') ? stage(f) : undefined, signerRoles: roles(f), rightsConfirmed: checked(f, 'rightsConfirmed'),
     }, file);
     return text(f, 'replaces') ? 'New version added. Check the fields below.' : 'Form added. Check what each field fills with.';
   });
@@ -89,7 +91,7 @@ export async function brokerNoticesAction(slug: string, _: unknown, f: FormData)
 export async function propertyFormDetailsAction(slug: string, _: unknown, f: FormData) {
   return act(slug, 'property.manage', async (ctx) => {
     await savePropertyFormDetails(db, ctx.tenant.id, ctx.actor, uuid(f, 'propertyId'), {
-      use: z.enum(['residential', 'commercial']).parse(text(f, 'use') || 'residential'), county: text(f, 'county') || null, postalCode: text(f, 'postalCode') || null,
+      use: chosenUse(f), county: text(f, 'county') || null, postalCode: text(f, 'postalCode') || null,
     });
     return 'Saved. The forms offered for this home follow.';
   });

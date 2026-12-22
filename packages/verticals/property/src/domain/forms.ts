@@ -31,6 +31,9 @@ export const FORM_STAGE_LABELS: Record<FormStage, string> = { owner: 'Signing up
 /** What a home is, so the forms for it are offered: residential or commercial. */
 export const PROPERTY_USES = ['residential', 'commercial'] as const;
 export type PropertyUse = (typeof PROPERTY_USES)[number];
+/** Residential or commercial is always chosen, never assumed: it decides which forms are asked for. */
+export const USE_REQUIRED = 'Choose whether the home is residential or commercial: it decides which forms are asked for.';
+export const parseUse = (v: unknown): PropertyUse | null => (PROPERTY_USES as readonly unknown[]).includes(v) ? (v as PropertyUse) : null;
 
 /**
  * TREC forms that apply to property management, as TREC lists them (trec.texas.gov, checked 20 Dec 2026).
@@ -57,6 +60,8 @@ export const REGULATOR_FORMS = [
     url: 'https://www.trec.texas.gov/forms/landlords-floodplain-and-flood-notice-0',
     use: 'Signed by the tenant with every lease (Texas Property Code 92.0135). It fills itself from the flood answers on each home.',
     signers: ['tenant'] as SignerRole[], website: false,
+    /** Texas Property Code 92.0135 covers residential leases: not asked for on a commercial lease (counsel to confirm). */
+    homeUse: 'residential',
   },
 ] as const;
 export type RegulatorFormKey = (typeof REGULATOR_FORMS)[number]['key'];
@@ -91,6 +96,8 @@ export const ASSOCIATION_FORMS = [
 export const associationForm = (key: string | null | undefined) => ASSOCIATION_FORMS.find((f) => f.key === key) ?? null;
 /** The kind of home an association form is for, or null for any form that is not one (it fits every home). */
 export const formUse = (catalogKey: string | null | undefined): PropertyUse | null => {
+  const r = regulatorForm(catalogKey);
+  if (r && 'homeUse' in r) return r.homeUse;
   const f = associationForm(catalogKey);
   return f ? (f.group === 'Commercial' ? 'commercial' : 'residential') : null;
 };

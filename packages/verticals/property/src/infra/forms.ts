@@ -391,6 +391,8 @@ const uploadSchema = z.object({
   effectiveOn: z.iso.date().nullish(),
   requiredFor: z.enum(FORM_STAGES).nullish(),
   signerRoles: z.array(z.enum(SIGNER_ROLES)).max(3).default([]),
+  /** The brokerage said it may use its own form (recorded with the upload). */
+  rightsConfirmed: z.boolean().default(false),
 });
 
 /** Add a form (or a new version of one). Returns its id. The fields are read and matched to data by name. */
@@ -478,7 +480,7 @@ export function uploadFormTemplate(db: Db, tenantId: string, actor: Actor, input
         ${fileId}, ${sha(file.bytes)}, ${JSON.stringify(fields)}::jsonb, ${JSON.stringify(mapping)}::jsonb, ${reviewed ? sql`now()` : sql`null`}, ${by})
       returning id`);
     if (oldId) await tx.execute(sql`update property.form_templates set replaced_by = ${row!.id} where id = ${oldId}`);
-    await audit(tx, tenantId, actor, { type: 'form_template', id: row!.id }, oldId ? 'form.new_version' : 'form.added', { name: reg?.name ?? assoc?.name ?? d.name, fields: fields.length });
+    await audit(tx, tenantId, actor, { type: 'form_template', id: row!.id }, oldId ? 'form.new_version' : 'form.added', { name: reg?.name ?? assoc?.name ?? d.name, fields: fields.length, ...(d.rightsConfirmed ? { rightsConfirmed: true } : {}) });
     return row!.id;
   });
 }

@@ -83,7 +83,7 @@ describe('owner onboarding', () => {
   });
 
   it('takes a lead through comps, proposal and IABS, then a second person approves the property for marketing', async () => {
-    const lead = await createOwnerLead(db, tenantId, actor, { name: 'Olive Owner', email: `olive-${run}@example.test`, propertyAddress: '1 Elm' });
+    const lead = await createOwnerLead(db, tenantId, actor, { name: 'Olive Owner', email: `olive-${run}@example.test`, propertyAddress: '1 Elm', setup: { use: 'residential' } });
     await saveLeadDetails(db, tenantId, actor, lead, { beds: 3, baths: 2, sqft: 1500, makeReadyMinor: 85_000, makeReadyDays: 10 });
     await addRentComp(db, tenantId, actor, lead, { address: '3 Elm', sqft: 1500, rentMinor: 180_000 });
     await addRentComp(db, tenantId, actor, lead, { address: '5 Elm', sqft: 1600, rentMinor: 200_000 });

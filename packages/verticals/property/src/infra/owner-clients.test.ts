@@ -21,7 +21,7 @@ it('moves an owner from leads to clients on signing, one entry per person, and k
   const workspace = async () => (await setupWorkspace(db, { userId: me.userId }, { slug: `oc-${randomUUID().slice(0, 8)}`, name: 'Clients' })).id;
   const T = await workspace();
   const person = async (n: string) => (await createCustomer(db, T, me, customerSchema.parse({ firstName: n, lastName: 'T', email: `${n}-${randomUUID().slice(0, 6)}@example.test`, address: { country: 'US' } }))).id;
-  const lead = (street: string) => createOwnerLead(db, T, me, { name: 'Pia Owner', email: 'pia@example.test', phone: '+12105550150', propertyAddress: street });
+  const lead = (street: string) => createOwnerLead(db, T, me, { name: 'Pia Owner', email: 'pia@example.test', phone: '+12105550150', propertyAddress: street, setup: { use: 'residential' } });
   const one = await lead('1 First St');
   const two = await lead('2 Second St');
   const three = await lead('3 Third St');

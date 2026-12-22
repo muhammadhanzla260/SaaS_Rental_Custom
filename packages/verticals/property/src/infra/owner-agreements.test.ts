@@ -39,7 +39,7 @@ async function workspace(ready = true) {
     await setPropertySetting(db, tenantId, jordan, P.payInstructions.key, 'Make checks out to Agreements Trust. Mail to 1 Main St, San Antonio, TX 78205.');
   }
   const lead = (over: Partial<Parameters<typeof createOwnerLead>[3]> = {}) => createOwnerLead(db, tenantId, jordan, {
-    name: 'Paula Pérez', email: `paula-${randomUUID().slice(0, 6)}@example.test`, phone: '210-555-0150', propertyAddress: '9 Agave Ct', setup: { name: 'Agave House', feeBp: 700, minimumMinor: 10_000, reserveMinor: 40_000 }, ...over,
+    name: 'Paula Pérez', email: `paula-${randomUUID().slice(0, 6)}@example.test`, phone: '210-555-0150', propertyAddress: '9 Agave Ct', setup: { name: 'Agave House', use: 'residential', feeBp: 700, minimumMinor: 10_000, reserveMinor: 40_000 }, ...over,
   });
   const messages = (type?: string) => owner.client<{ type: string; status: string; to_address: string; fields: Record<string, string> }[]>`
     select type, status, to_address, meta->'fields' as fields from messages where tenant_id = ${tenantId} and (${type ?? null}::text is null or type = ${type ?? null}) order by created_at`;

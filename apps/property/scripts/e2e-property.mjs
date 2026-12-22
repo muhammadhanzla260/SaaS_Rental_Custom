@@ -131,7 +131,7 @@ check(await waitText('Cash in the trust bank'), 'bank accounts set up');
 await go(`/${SLUG}/properties`);
 await press('Add property');
 const p = '[data-testid=property-form]';
-for (const [k, v] of Object.entries({ code: 'ELM', name: 'Elm House', line1: '1 Elm St', ownerName: 'Olive Owner', ownerEmail: 'olive@example.test' })) await fill(p, k, v);
+for (const [k, v] of Object.entries({ use: 'residential', code: 'ELM', name: 'Elm House', line1: '1 Elm St', ownerName: 'Olive Owner', ownerEmail: 'olive@example.test' })) await fill(p, k, v);
 await fill(p, 'startsOn', '2026-01-01');
 await press('Save property');
 check(await waitText('Elm House'), 'property added with its owner');
@@ -377,6 +377,11 @@ check(await waitText('Pat Investor') && await waitText('Website form'), 'website
 await go(await jordan.page.evaluate(() => new URL([...document.querySelectorAll('[data-testid=lead] a')].find((a) => a.textContent.includes('Pat Investor')).href).pathname));
 await press('I met or called them');
 check(await waitText('Lead moved on'), 'lead moved to met');
+// A website inquiry does not say residential or commercial: nothing is picked, and the team chooses it first.
+check(await jordan.page.$eval('[data-testid=lead-contact] [name=use]', (e) => e.value) === '', 'a website lead has residential or commercial left to choose');
+await fill('[data-testid=lead-contact]', 'use', 'residential');
+await jordan.page.$eval('[data-testid=save-lead-contact] button[type=submit]', (b) => b.click());
+check(await waitText('Contact details saved'), 'residential chosen for the lead');
 await jordan.page.evaluate(() => { document.querySelector('[data-testid=by-hand]').open = true; });
 await press('Agreement signed');
 check(await waitText('This owner signed and is now a client'), 'signed lead becomes a client');
@@ -611,7 +616,7 @@ await jordan.shot('8-move-out');
 // makes the lease and sends it to sign; the tenant signs from the email link; move-in waits for the money.
 await go(`/${SLUG}/properties`);
 await press('Add property');
-for (const [k, v] of Object.entries({ code: 'OAK', name: 'Oak Cottage', line1: '7 Oak Ln', ownerName: 'Olive Owner', ownerEmail: 'olive@example.test' })) await fill(p, k, v);
+for (const [k, v] of Object.entries({ use: 'residential', code: 'OAK', name: 'Oak Cottage', line1: '7 Oak Ln', ownerName: 'Olive Owner', ownerEmail: 'olive@example.test' })) await fill(p, k, v);
 await fill(p, 'startsOn', '2026-01-01');
 await press('Save property');
 check(await waitText('Oak Cottage'), 'second property added');

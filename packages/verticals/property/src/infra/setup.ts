@@ -53,7 +53,7 @@ const propertySchema = z.object({
   line1: z.string().min(1),
   city: z.string().min(1),
   region: z.string().length(2),
-  /** Residential or commercial: the forms offered for it follow. */
+  /** Residential or commercial: the forms offered for it follow. The team always chooses it (server/context chosenUse); the default is for imports and tests. */
   use: z.enum(['residential', 'commercial']).default('residential'),
   county: z.string().trim().max(80).nullish().transform((v) => v || null),
   postalCode: z.string().trim().regex(/^[0-9]{5}(-[0-9]{4})?$/, 'Enter a 5-digit ZIP code.').nullish().or(z.literal('')).transform((v) => v || null),

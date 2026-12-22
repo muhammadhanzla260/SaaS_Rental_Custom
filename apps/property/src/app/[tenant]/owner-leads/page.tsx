@@ -51,7 +51,7 @@ export default async function OwnerLeadsPage({ params, searchParams }: { params:
           <Text label="Property street" name="propertyAddress" required={false} />
           <Text label="City" name="city" required={false} defaultValue="San Antonio" />
           <Text label="State" name="region" maxLength={2} required={false} defaultValue="TX" />
-          <Choose label="What it is" name="use" defaultValue="residential"><option value="residential">Residential (a home)</option><option value="commercial">Commercial</option></Choose>
+          <Choose label="What it is" name="use" defaultValue="" required><option value="" disabled>Choose…</option><option value="residential">Residential (a home)</option><option value="commercial">Commercial</option></Choose>
           <Text label="Bedrooms" name="beds" inputMode="decimal" required={false} />
           <Text label="Bathrooms" name="baths" inputMode="decimal" required={false} />
           <Text label="Square feet" name="sqft" inputMode="numeric" required={false} />

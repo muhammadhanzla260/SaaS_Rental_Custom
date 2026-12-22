@@ -29,7 +29,7 @@ const q = <R extends Record<string, unknown>>(query: ReturnType<typeof sql>) => 
 const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==', 'base64');
 
 async function home(over: Partial<Parameters<typeof createOwnerLead>[3]> = {}) {
-  const lead = await createOwnerLead(db, T, me, { name: 'Pia Owner', email: `pia-${++n}-${run}@example.test`, phone: '+12105550150', propertyAddress: `${n} First St`, beds: 3, baths: 2, sqft: 1500, rentEstimateMinor: 180_000, ...over });
+  const lead = await createOwnerLead(db, T, me, { name: 'Pia Owner', email: `pia-${++n}-${run}@example.test`, phone: '+12105550150', propertyAddress: `${n} First St`, beds: 3, baths: 2, sqft: 1500, rentEstimateMinor: 180_000, setup: { use: 'residential' }, ...over });
   const photo = await uploadDocument(db, T, me, { subjectType: 'owner_lead', subjectId: lead, kind: 'photo' }, { filename: 'front.png', mime: 'image/png', bytes: png });
   const { propertyId } = await markOwnerLeadSigned(db, T, me, lead);
   const [u] = await q<{ id: string }>(sql`select id from property.units where property_id = ${propertyId}`);

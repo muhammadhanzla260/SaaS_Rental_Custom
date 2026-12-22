@@ -19,7 +19,7 @@ import { appUrl, notifyApproversTx } from './notices';
 import { onlineBlockTx } from './online';
 import { formsBlockTx } from './forms';
 import { createChecklistTx, issueProposalTx, recordLeadIabsTx, type Proposal } from './onboarding';
-import { type LeadSetup, moveOwnerLeadTx, SETUP_DEFAULTS } from './owner-leads';
+import { type LeadSetup, leadUseMissingTx, moveOwnerLeadTx, SETUP_DEFAULTS } from './owner-leads';
 import { renderPdf } from './pdf';
 import { invitePortalTx } from './portal';
 import { run } from './run';
@@ -58,6 +58,8 @@ export function sendOwnerAgreement(db: Db, tenantId: string, actor: Actor, leadI
     if (l.stage === 'lost') throw new OrgError('Reopen the lead first.', 'invalid');
     if (!l.email) throw new OrgError('Add the owner\'s email first (Contact and property).', 'invalid');
     if (!l.address) throw new OrgError('Add the street of the home first (Contact and property).', 'invalid');
+    const missingUse = await leadUseMissingTx(tx, leadId);
+    if (missingUse) throw new OrgError(missingUse, 'invalid');
     // Checked now, so a bad phone number never stops the owner at the moment they sign.
     const [first, ...rest] = l.name.split(/\s+/);
     const person = customerSchema.safeParse({ firstName: first, lastName: rest.join(' ') || first, email: l.email, phone: l.phone ?? undefined, address: { country: 'US' } });
@@ -299,6 +301,8 @@ export async function nextStepsTx(tx: Tx, tenantId: string, actor: Actor, leadId
 export function markOwnerLeadSigned(db: Db, tenantId: string, actor: Actor, leadId: string) {
   return run(db, tenantId, async (tx) => {
     if (actor.type !== 'user' || !actor.userId) throw new OrgError('A team member must do this.', 'forbidden');
+    const missingUse = await leadUseMissingTx(tx, z.uuid().parse(leadId));
+    if (missingUse) throw new OrgError(missingUse, 'invalid');
     await moveOwnerLeadTx(tx, tenantId, actor, leadId, { stage: 'signed' });
     return { propertyId: await nextStepsTx(tx, tenantId, actor, leadId) };
   });

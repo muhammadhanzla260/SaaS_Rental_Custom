@@ -10,6 +10,7 @@ import { customerSchema } from '@rental/kernel';
 import { addPartyRoleTx } from '../books/party-roles';
 import type { Db, Tx } from '../db';
 import { type Actor, audit, createCustomerTx, OrgError } from '@rental/platform';
+import { USE_REQUIRED } from '../domain/forms';
 import { P } from '../domain/settings';
 import { settingTx } from './config';
 import { formsBlockTx } from './forms';
@@ -149,12 +150,24 @@ async function createLeadPropertyTx(tx: Tx, tenantId: string, actor: Actor, lead
   while (taken.has(code)) code = `${base.slice(0, 17)}${n++}`;
   const { propertyId } = await createPropertyTx(tx, tenantId, actor, {
     code, name: s.name || l.address.slice(0, 120), line1: l.address, city: s.city || SETUP_DEFAULTS.city, region: s.region?.length === 2 ? s.region : SETUP_DEFAULTS.region,
+    // Chosen before the papers go out (leadUseMissingTx); only a lead sent before that rule has none.
     owners: [{ partyId: ownerPartyId, shareBp: 10_000 }], use: s.use ?? 'residential',
     managementBp: s.feeBp ?? (await settingTx(tx, P.managementBp)), minimumMinor: s.minimumMinor ?? (await settingTx(tx, P.minimumFeeMinor)),
     reserveTargetMinor: s.reserveMinor ?? (await settingTx(tx, P.reserveMinor)), startsOn: await today(tx),
   });
   await tx.execute(sql`update property.owner_leads set property_setup = coalesce(property_setup, '{}'::jsonb) || ${JSON.stringify({ propertyId })}::jsonb where id = ${leadId}`);
   return propertyId;
+}
+
+/**
+ * Residential or commercial is chosen before the owner's home is put on the books (never assumed): checked when
+ * their papers are sent and when they are marked signed by hand. Null when it is chosen or no home will be made.
+ */
+export async function leadUseMissingTx(tx: Tx, leadId: string): Promise<string | null> {
+  const [l] = await rows<{ address: string | null; use: string | null; pid: string | null }>(tx, sql`
+    select property_address as address, property_setup->>'use' as use, property_setup->>'propertyId' as pid from property.owner_leads where id = ${leadId}`);
+  if (!l?.address || l.use || l.pid) return null;
+  return `${USE_REQUIRED.replace('the home', `${l.address}`)} Set it under Contact and property.`;
 }
 
 const ORDER: Record<LeadStage, number> = { inquiry: 0, consultation: 1, proposal: 2, signed: 3, lost: -1 };
@@ -166,8 +179,12 @@ const moveSchema = z.object({ stage: z.enum(LEAD_STAGES), lostReason: z.string()
  * a lost lead can be reopened as a new inquiry. Signing creates the owner record.
  */
 export function moveOwnerLead(db: Db, tenantId: string, actor: Actor, id: string, input: z.input<typeof moveSchema>) {
-  return run(db, tenantId, (tx) => {
+  return run(db, tenantId, async (tx) => {
     member(actor);
+    if (input.stage === 'signed') {
+      const missing = await leadUseMissingTx(tx, z.uuid().parse(id));
+      if (missing) throw new OrgError(missing, 'invalid');
+    }
     return moveOwnerLeadTx(tx, tenantId, actor, id, input);
   });
 }

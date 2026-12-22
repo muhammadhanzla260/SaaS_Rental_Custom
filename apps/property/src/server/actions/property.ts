@@ -24,7 +24,7 @@ import {
   saveConnection, removeConnection, recordScreeningResult, recordDeposit, setDepositException, createOwnerLead, moveOwnerLead, markOwnerLeadSigned, updateOwnerLeadNotes, markReferralAsked, LEAD_STAGES, LEAD_SOURCES, addComplianceReview, prepareComplianceReview, approveComplianceReview, markCorrected, setFeeTerms, saveCustomField, saveCustomValues, setBookLock, setRenewalAssignee, checkImport, runImport, CUSTOM_ENTITIES, CUSTOM_KINDS,
 } from '@rental/property/server';
 import { CONNECTION_KINDS, FEE_MODES, providerById } from '@rental/property';
-import { ActionError, requirePermission } from '../context';
+import { ActionError, chosenUse, requirePermission } from '../context';
 import { db } from '../db';
 import { run } from './run';
 
@@ -81,7 +81,7 @@ export async function addPropertyAction(slug: string, _: unknown, f: FormData) {
     const code = text(f, 'code').toUpperCase();
     const input = {
       code, name: text(f, 'name'), line1: text(f, 'line1'), city: text(f, 'city'), region: text(f, 'region') || 'TX',
-      use: text(f, 'use') === 'commercial' ? ('commercial' as const) : ('residential' as const), county: text(f, 'county') || null, postalCode: text(f, 'postalCode') || null,
+      use: chosenUse(f), county: text(f, 'county') || null, postalCode: text(f, 'postalCode') || null,
       managementBp: basisPoints(f, 'fee'), reserveTargetMinor: cents(f, 'reserve'), minimumMinor: cents(f, 'minimum'), startsOn: text(f, 'startsOn'),
     };
     const pickedOwner = text(f, 'ownerPartyId');
@@ -1029,7 +1029,7 @@ export async function createOwnerLeadAction(slug: string, _: unknown, f: FormDat
     await createOwnerLead(db, ctx.tenant.id, ctx.actor, {
       name: text(f, 'name'), email: text(f, 'email'), phone: text(f, 'phone') || undefined, propertyAddress: text(f, 'propertyAddress') || undefined, homes: Number(homes),
       source: z.enum(LEAD_SOURCES).parse(text(f, 'source') || 'other'), referredBy: text(f, 'referredBy') || undefined, rentEstimateMinor: optionalCents(f, 'rentEstimate'), notes: text(f, 'notes') || undefined,
-      setup: { city: text(f, 'city'), region: text(f, 'region'), use: text(f, 'use') === 'commercial' ? 'commercial' : 'residential' },
+      setup: { city: text(f, 'city'), region: text(f, 'region'), use: chosenUse(f) },
       beds: text(f, 'beds') ? Number(text(f, 'beds')) : null, baths: text(f, 'baths') ? Number(text(f, 'baths')) : null, sqft: text(f, 'sqft') ? Number(text(f, 'sqft').replaceAll(',', '')) : null,
     });
     return 'Lead added.';

@@ -41,7 +41,8 @@ export default async function PropertiesPage({ params, searchParams }: { params:
         <Text label="County" name="county" required={false} placeholder="Bexar" />
         <Text label="ZIP code" name="postalCode" required={false} inputMode="numeric" maxLength={10} />
       </div>
-      <Choose label="What it is" name="use" defaultValue="residential">
+      <Choose label="What it is" name="use" defaultValue="" required>
+        <option value="" disabled>Choose…</option>
         <option value="residential">Residential (a home)</option>
         <option value="commercial">Commercial (office, retail, warehouse)</option>
       </Choose>

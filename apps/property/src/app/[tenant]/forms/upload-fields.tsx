@@ -27,6 +27,10 @@ export function FormUploadFields({ catalog, trecCode, association = false, versi
             <legend className="mb-1 font-semibold">Who signs it</legend>
             {SIGNER_ROLES.map((r) => <label key={r} className="flex items-center gap-2"><input type="checkbox" name={`signer_${r}`} defaultChecked={r !== 'owner'} /> {SIGNER_ROLE_LABELS[r]}</label>)}
           </fieldset>
+          <label className="flex items-start gap-2 text-sm" data-testid="form-rights">
+            <input type="checkbox" name="rightsConfirmed" required className="mt-1" />
+            <span>We may use this form: we wrote it, our attorney did, or it is licensed to us. Members-only forms (such as Texas REALTORS forms) go under their own card, and only for member brokerages.</span>
+          </label>
         </>
       )}
     </>

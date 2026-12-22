@@ -12,6 +12,7 @@ import { setPropertySetting } from './config';
 import { postCharge, recordManualReceipt } from './rent';
 import { depositCheck, depositState, recordDeposit, setDepositException } from './deposits';
 import { listOwnerLeads, markReferralAsked, moveOwnerLead, createOwnerLead, submitOwnerInquiry } from './owner-leads';
+import { saveLeadContact } from './onboarding';
 import { addComplianceReview, approveComplianceReview, isoWeek, listComplianceReviews, markCorrected, prepareComplianceReview } from './compliance';
 import { operatingDashboard } from './dashboard';
 import { saveListing, setListingStatus } from './applications';
@@ -64,6 +65,9 @@ describe('owner leads', () => {
     await expect(moveOwnerLead(db, tenantId, actor, id, { stage: 'inquiry' })).rejects.toThrow(/forward only/);
     await expect(moveOwnerLead(db, tenantId, actor, lost, { stage: 'lost' })).rejects.toThrow(/why/);
     await moveOwnerLead(db, tenantId, actor, lost, { stage: 'lost', lostReason: 'Fee too high' });
+    // A website inquiry does not say residential or commercial: the team chooses before the home is put on the books.
+    await expect(moveOwnerLead(db, tenantId, actor, id, { stage: 'signed' })).rejects.toThrow(/9 Oak St is residential or commercial/);
+    await saveLeadContact(db, tenantId, actor, id, { name: 'Pat Investor', email: `pat-${run}@example.test`, propertyAddress: '9 Oak St', setup: { use: 'residential' } });
     await moveOwnerLead(db, tenantId, actor, id, { stage: 'signed' });
     await expect(moveOwnerLead(db, tenantId, actor, id, { stage: 'lost', lostReason: 'x x x' })).rejects.toThrow(/already signed/);
     const list = await listOwnerLeads(db, tenantId);

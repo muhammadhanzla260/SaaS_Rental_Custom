@@ -25,7 +25,7 @@ import { acknowledge, leaseDisclosuresTx } from './applications';
 import { PLACEHOLDER_MARK } from './owner-agreements';
 import { appUrl, notifyApproversTx, slugOf } from './notices';
 import { nextStepsTx } from './owner-agreements';
-import { moveOwnerLeadTx } from './owner-leads';
+import { leadUseMissingTx, moveOwnerLeadTx } from './owner-leads';
 import { recordLeadIabsTx } from './onboarding';
 import { renderPdf } from './pdf';
 import { run } from './run';
@@ -148,6 +148,8 @@ export function createPacket(db: Db, tenantId: string, actor: Actor, input: z.in
       const [o] = await rows<{ party: string | null; name: string; email: string | null; address: string | null; stage: string }>(tx, sql`select owner_party_id as party, name, email, property_address as address, stage from property.owner_leads where id = ${subject.id}`);
       if (!o) throw new OrgError('Owner not found.', 'not_found');
       if (o.stage === 'lost') throw new OrgError('Reopen the lead first.', 'invalid');
+      const missingUse = o.stage === 'signed' ? null : await leadUseMissingTx(tx, subject.id);
+      if (missingUse) throw new OrgError(missingUse, 'invalid');
       people.push({ role: 'owner', party_id: o.party, user_id: null, name: o.name, email: o.email, sort: 0 });
       label = `Management forms for ${o.address ?? o.name}`;
     }
