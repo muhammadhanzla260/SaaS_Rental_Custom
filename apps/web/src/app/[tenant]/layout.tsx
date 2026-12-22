@@ -82,7 +82,7 @@ export default async function TenantLayout({ children, params }: { children: Rea
         <LiveRefresh slug={slug} />
         <ActivityMount slug={slug} />
         {ctx.impersonation && (
-          <div role="status" className="sticky top-0 z-40 flex flex-wrap items-center justify-center gap-x-3 gap-y-1 bg-danger px-4 py-2 text-center text-[13px] font-semibold text-white">
+          <div role="status" className="sticky top-0 z-40 flex flex-wrap items-center justify-center gap-x-3 gap-y-1 bg-danger px-4 py-2 text-center text-[13px] font-semibold text-white dark:text-night">
             <span>{ctx.impersonation.mode === 'fix' ? 'Support session · fix mode: you work as an Admin and changes are real' : 'Support session · read-only'} · every action is audited. Reason: {ctx.impersonation.reason}</span>
             <EndSupportButton />
           </div>

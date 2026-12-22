@@ -116,7 +116,7 @@ export function ChecklistDrawer({ slug, tz, tenantId, orderId, initialPhase, can
                   <ul className="flex flex-col gap-1.5">
                     {g.items.map((it) => (
                       <li key={it.key} className={cx('flex items-start gap-2.5 rounded-[var(--radius-control)] px-3 py-2 text-[13px]', it.tickedAt ? 'bg-success-bg/50' : p.savedAt ? 'bg-warning-bg/60' : 'bg-sunken/60')}>
-                        <span className={cx('mt-0.5 grid size-5 shrink-0 place-items-center rounded-full', it.tickedAt ? 'bg-success text-white' : 'border-2 border-strong/30')}>{it.tickedAt && <Check className="size-3" strokeWidth={3} />}</span>
+                        <span className={cx('mt-0.5 grid size-5 shrink-0 place-items-center rounded-full', it.tickedAt ? 'bg-success text-white dark:text-night' : 'border-2 border-strong/30')}>{it.tickedAt && <Check className="size-3" strokeWidth={3} />}</span>
                         <span className="flex-1 text-fg">{it.label}</span>
                         <span className="mono shrink-0 text-[11px] text-fg-3">{it.tickedAt ? time(it.tickedAt) : p.savedAt ? 'not ticked' : ''}</span>
                       </li>

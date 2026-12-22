@@ -78,7 +78,7 @@ export function MessagingSettings({
         <ol className={cx('mb-6 grid grid-cols-1 gap-3 sm:grid-cols-2', cars ? 'xl:grid-cols-3' : 'xl:grid-cols-4')}>
           {steps.map((s, i) => (
             <li key={s.title} className={cx('anim-rise flex items-center gap-3 rounded-[var(--radius-card)] border p-4', s.done ? 'border-success/30 bg-success-bg/60' : 'border-subtle bg-surface')} style={{ ['--d' as string]: `${i * 60}ms` }}>
-              <span className={cx('grid size-8 shrink-0 place-items-center rounded-full', s.done ? 'bg-success text-white' : 'border-2 border-dashed border-control text-fg-3')}>
+              <span className={cx('grid size-8 shrink-0 place-items-center rounded-full', s.done ? 'bg-success text-white dark:text-night' : 'border-2 border-dashed border-control text-fg-3')}>
                 {s.done ? <Check className="size-4" strokeWidth={3} /> : <span className="mono text-xs">{i + 1}</span>}
               </span>
               <span className="min-w-0">
@@ -96,7 +96,7 @@ export function MessagingSettings({
             { value: 'server', label: 'Mail server & SMS', href: `/${slug}/settings/messaging` },
             ...(both || !cars ? [{ value: 'auto', label: both ? 'Event automations' : 'Automations & schedules', href: `/${slug}/settings/messaging?tab=auto` }] : []),
             ...(both || cars ? [{ value: 'cars', label: 'Car emails', href: `/${slug}/settings/messaging?tab=cars` }] : []),
-            { value: 'log', label: 'Message log', href: `/${slug}/settings/messaging?tab=log`, badge: log.counts.failed ? <span className="rounded-full bg-danger px-1.5 text-[11px] font-bold text-white">{log.counts.failed}</span> : undefined },
+            { value: 'log', label: 'Message log', href: `/${slug}/settings/messaging?tab=log`, badge: log.counts.failed ? <span className="rounded-full bg-danger px-1.5 text-[11px] font-bold text-white dark:text-night">{log.counts.failed}</span> : undefined },
           ]}
         />
         {tab === 'server' && <ServerTab slug={slug} orgName={orgName} initial={server} locations={locations} readOnly={readOnly} ccTypes={ccTypesFor(cars, both)} />}
@@ -186,7 +186,7 @@ function ServerTab({ slug, orgName, initial, locations, readOnly, ccTypes }: { s
                 <ol className="mt-2 flex flex-wrap gap-x-4 gap-y-1">
                   {(test?.steps ?? [{ key: 'connect', label: 'Connect', ok: null }, { key: 'auth', label: 'Sign in', ok: null }, { key: 'send', label: 'Send', ok: null }, { key: 'delivered', label: 'Delivered', ok: null }]).map((s) => (
                     <li key={s.key} className="flex items-center gap-1.5 text-[13px] font-medium text-fg">
-                      <span className={cx('grid size-4 place-items-center rounded-full', s.ok === true ? 'bg-success text-white' : s.ok === false ? 'bg-danger text-white' : 'bg-control/60')}>
+                      <span className={cx('grid size-4 place-items-center rounded-full', s.ok === true ? 'bg-success text-white dark:text-night' : s.ok === false ? 'bg-danger text-white dark:text-night' : 'bg-control/60')}>
                         {s.ok === true ? <Check className="size-2.5" strokeWidth={4} /> : s.ok === false ? <X className="size-2.5" strokeWidth={4} /> : testing ? <Spinner className="size-2.5" /> : null}
                       </span>
                       {s.label}

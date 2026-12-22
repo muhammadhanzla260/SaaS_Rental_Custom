@@ -70,7 +70,7 @@ export default async function TenantLayout({ children, params }: { children: Rea
         jumps={orgs.filter((o) => o.slug !== slug).map((o) => ({ label: `Switch to ${o.name}`, href: `/${o.slug}`, hint: 'Organization' }))}
       >
         {ctx.impersonation && (
-          <div role="status" className="sticky top-0 z-40 bg-danger px-4 py-2 text-center text-[13px] font-semibold text-white">
+          <div role="status" className="sticky top-0 z-40 bg-danger px-4 py-2 text-center text-[13px] font-semibold text-white dark:text-night">
             {ctx.impersonation.mode === 'fix' ? 'Support session · fix mode: you work as an Admin and changes are real' : 'Support session · read-only'} · every action is audited. Reason: {ctx.impersonation.reason}
           </div>
         )}

@@ -346,7 +346,7 @@ function PhaseSheet({ phase, slug, orderId, tz, detail, editable, dueCents, mone
                     onClick={() => setTicked((s) => { const n = new Set(s); if (n.has(it.key)) n.delete(it.key); else n.add(it.key); return n; })}
                     className={cx('press flex w-full items-start gap-3 rounded-[var(--radius-control)] border px-3 py-3 text-start text-sm disabled:cursor-default', on ? 'border-success/50 bg-success-bg/60' : 'border-subtle bg-surface', !on && view.status && (view.status as PhaseStatus).kind === 'saved' && 'border-warning/50')}
                   >
-                    <span className={cx('mt-0.5 grid size-6 shrink-0 place-items-center rounded-full border-2', on ? 'anim-pop border-success bg-success text-white' : 'border-strong/40')}>{on && <Check className="size-3.5" strokeWidth={3} />}</span>
+                    <span className={cx('mt-0.5 grid size-6 shrink-0 place-items-center rounded-full border-2', on ? 'anim-pop border-success bg-success text-white dark:text-night' : 'border-strong/40')}>{on && <Check className="size-3.5" strokeWidth={3} />}</span>
                     <span className="flex-1 text-fg">{it.label}</span>
                     {final && <Lock className="mt-1 size-3.5 shrink-0 text-fg-3" aria-label="Saved" />}
                   </button>

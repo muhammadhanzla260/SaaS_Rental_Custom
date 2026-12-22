@@ -93,7 +93,7 @@ export function ClockCard({ slug, tz, state, readOnly, compact }: { slug: string
   return (
     <Card className={cx('overflow-hidden', compact && 'anim-rise')}>
       <div className={cx('flex items-center gap-4 p-4', open ? 'bg-success-bg' : 'bg-surface')}>
-        <span className={cx('relative grid size-14 shrink-0 place-items-center rounded-full', open ? 'bg-success text-white' : 'bg-sunken text-fg-3')} aria-hidden="true">
+        <span className={cx('relative grid size-14 shrink-0 place-items-center rounded-full', open ? 'bg-success text-white dark:text-night' : 'bg-sunken text-fg-3')} aria-hidden="true">
           {open && <span className="anim-halo absolute inset-0 rounded-full bg-success/40" />}
           <span className="relative flex flex-col items-center font-display text-[14px] font-bold leading-[1.1]">{open ? formatMinutes(mins).split(' ').map((part) => <span key={part}>{part}</span>) : 'Off'}</span>
         </span>
