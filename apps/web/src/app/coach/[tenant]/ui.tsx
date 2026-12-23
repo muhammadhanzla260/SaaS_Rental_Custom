@@ -1,5 +1,6 @@
 import { COACH_PHASES } from '@rental/core';
 import { cx, Pill } from '@rental/ui';
+import { arrivedText } from '@/lib/venue';
 
 export const STATUS_TONE: Record<string, 'info' | 'success' | 'violet' | 'neutral' | 'danger'> = {
   Booked: 'info', Completed: 'success', Done: 'success', Quote: 'violet', Draft: 'neutral', Cancelled: 'danger',
@@ -37,7 +38,7 @@ export function activityText(action: string, changes: unknown): string {
     case 'coach.arriving': return `Text 2 sent · about ${c.etaMinutes ?? 5} min away`;
     case 'coach.tracking_on': return 'Live tracking on';
     case 'coach.tracking_off': return 'Live tracking off';
-    case 'coach.arrived': return c.distanceM != null ? `Arrived · ${c.distanceM} m from the venue` : 'Arrived';
+    case 'coach.arrived': return arrivedText(typeof c.distanceM === 'number' ? c.distanceM : null);
     case 'coach.event_start': return `EVENT START · ${c.label ?? ''}`;
     case 'coach.damage': return 'Reported damage · maintenance flag on';
     default: return action.replace('coach.', '').replace(/_/g, ' ');

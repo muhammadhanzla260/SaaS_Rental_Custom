@@ -13,6 +13,7 @@ import {
 } from '@/server/actions/coach';
 import { getFix } from '../../gps';
 import { useTracking } from '../../portal-chrome';
+import { arrivedText, distanceText, FAR_FROM_VENUE_M } from '@/lib/venue';
 import { fmtTime, fmtWindow, StatusPill } from '../../ui';
 
 type Jsonify<T> = T extends Date ? string : T extends (infer U)[] ? Jsonify<U>[] : T extends object ? { [K in keyof T]: Jsonify<T[K]> } : T;
@@ -69,7 +70,7 @@ export function OrderView({ slug, tz, currency, readOnly, setupMapUrl, detail, p
   });
   const arrived = () => act('arrived', async () => arrivedAction(slug, id, await getFix()), (d) => {
     tracking.stop();
-    return d?.distanceM != null ? `Arrived · ${d.distanceM} m from the venue` : 'Arrived';
+    return arrivedText(d?.distanceM);
   });
 
   const overall = Math.round(c.rating);
@@ -160,9 +161,17 @@ export function OrderView({ slug, tz, currency, readOnly, setupMapUrl, detail, p
         )}
         <div className="mt-3 border-t border-subtle pt-3">
           {c.arrivedAt ? (
-            <p className="flex items-center gap-2 text-[13px] font-semibold text-success"><Check className="size-4" /> Arrived {fmtTime(c.arrivedAt, tz)}{c.arrivedDistanceM != null ? ` · ${c.arrivedDistanceM} m` : ''}</p>
+            <>
+              <p className="flex items-center gap-2 text-[13px] font-semibold text-success"><Check className="size-4 shrink-0" /> Arrived at the venue {fmtTime(c.arrivedAt, tz)}{c.arrivedDistanceM != null ? ` · ${distanceText(c.arrivedDistanceM)} from the event address` : ''}</p>
+              {c.arrivedDistanceM != null && c.arrivedDistanceM > FAR_FROM_VENUE_M && (
+                <p className="mt-1 flex items-start gap-2 text-[12px] text-warning-fg"><TriangleAlert className="mt-0.5 size-3.5 shrink-0" /> That is far from the event address. Your manager sees this distance.</p>
+              )}
+            </>
           ) : (
-            <Button variant="volt" size="lg" className="w-full" icon={<MapPin className="size-4" />} disabled={!coach} pending={busy === 'arrived'} onClick={arrived}>I have arrived</Button>
+            <>
+              <Button variant="volt" size="lg" className="w-full" icon={<MapPin className="size-4" />} disabled={!coach} pending={busy === 'arrived'} onClick={arrived}>I have arrived at the venue</Button>
+              <p className="mt-2 text-[12px] text-fg-2">Press this when you reach the event address{order.address ? ` (${order.address})` : ''}, not the warehouse. Your phone’s location is saved with it.</p>
+            </>
           )}
           {c.eventStartedAt && (
             <p className="mt-2 flex items-center gap-2 text-[13px] font-semibold text-fg"><Play className="size-4" /> EVENT START {fmtTime(c.eventStartedAt, tz)}{c.eventStartVarianceMin != null ? ` · ${c.eventStartVarianceMin === 0 ? 'on time' : c.eventStartVarianceMin > 0 ? `${c.eventStartVarianceMin} min late` : `${-c.eventStartVarianceMin} min early`}` : ''}</p>
@@ -326,7 +335,7 @@ function PhaseSheet({ phase, slug, orderId, tz, detail, editable, dueCents, mone
 
       {phase === 'setup' && c.arrivedAt && (
         <div className="mb-3 rounded-[var(--radius-control)] bg-success-bg px-3 py-2 text-[13px] text-success-fg">
-          Reached destination {fmtTime(c.arrivedAt, tz)}{c.arrivedDistanceM != null ? ` · ${c.arrivedDistanceM} m from the venue` : ''}
+          Reached the venue {fmtTime(c.arrivedAt, tz)}{c.arrivedDistanceM != null ? ` · ${distanceText(c.arrivedDistanceM)} from the event address` : ''}
         </div>
       )}
 

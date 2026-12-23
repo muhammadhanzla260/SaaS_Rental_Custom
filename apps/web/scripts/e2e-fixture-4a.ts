@@ -30,6 +30,12 @@ try {
     const [, , , tenantId, adminId, token, mode] = process.argv;
     const id = await startImpersonation(db, adminId!, tenantId!, token!, 'Payroll QA: support session check', mode === 'fix' ? 'fix' : 'view');
     console.log(JSON.stringify({ ok: true, id }));
+  } else if (cmd === 'file') {
+    // A private workspace file (like a coach checklist photo), stored in the database.
+    const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=', 'base64');
+    const [f] = await owner<{ id: string }[]>`insert into files (tenant_id, storage, content, filename, mime, size_bytes, sha256, purpose, is_public)
+      values (${process.argv[3]!}::uuid, 'db', ${png}, 'load.png', 'image/png', ${png.length}, 'e2e', 'coach_photo', false) returning id`;
+    console.log(JSON.stringify({ id: f!.id }));
   } else if (cmd === 'teardown') {
     const id = process.argv[3]!;
     const people = await owner<{ user_id: string }[]>`select user_id from memberships where tenant_id = ${id}::uuid`;

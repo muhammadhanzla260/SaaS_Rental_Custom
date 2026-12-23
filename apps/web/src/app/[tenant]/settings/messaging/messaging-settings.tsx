@@ -342,6 +342,16 @@ function CarEmailsTab({ slug, initial, customTemplates, readOnly }: { slug: stri
   );
 }
 
+/** Shown over each list while the main switch is off, so a list of green switches can't read as "sending". */
+function Paused({ onTurnOn }: { onTurnOn: () => void }) {
+  return (
+    <div role="status" className="mb-4 flex flex-wrap items-center gap-x-3 gap-y-2 rounded-[var(--radius-control)] border border-warning/40 bg-warning-bg px-3.5 py-2.5 text-[13px] text-warning-fg">
+      <span className="min-w-0 flex-1"><b>Paused.</b> The main switch at the top is off, so none of these go out, even the ones switched on here.</span>
+      <button type="button" onClick={onTurnOn} className="min-h-11 rounded-[var(--radius-control)] px-2 font-semibold underline underline-offset-2">Switch sending on</button>
+    </div>
+  );
+}
+
 function AutomationsTab({ slug, initial, customTemplates, readOnly, timezone }: { slug: string; initial: ResolvedMessaging; customTemplates: string[]; readOnly: boolean; timezone: string }) {
   const toast = useToast();
   const router = useRouter();
@@ -375,6 +385,7 @@ function AutomationsTab({ slug, initial, customTemplates, readOnly, timezone }: 
       <Card className="p-5 sm:p-6">
         <h2 className="text-lg font-semibold text-fg">Sent right away</h2>
         <p className="mb-4 text-[13px] text-fg-2">Triggered by something happening on an order.</p>
+        {!v.live && <Paused onTurnOn={() => form.set('live', true)} />}
         <ul className="divide-y divide-subtle">
           {INSTANT_TYPES.map((t) => (
             <li key={t} className="flex flex-wrap items-center gap-3 py-3">
@@ -393,6 +404,7 @@ function AutomationsTab({ slug, initial, customTemplates, readOnly, timezone }: 
       <Card className="p-5 sm:p-6">
         <h2 className="text-lg font-semibold text-fg">Scheduled</h2>
         <p className="mb-4 text-[13px] text-fg-2">Times use each location’s clock ({timezone} for the workspace). Each message is sent once per order, even if a job re-runs.</p>
+        {!v.live && <Paused onTurnOn={() => form.set('live', true)} />}
         <ul className="flex flex-col gap-3">
           {rules.map(([t, r]) => (
             <li key={t} className={cx('rounded-[var(--radius-card)] border p-3.5 transition-colors', r.enabled ? 'border-subtle' : 'border-dashed border-subtle bg-sunken/40')}>
