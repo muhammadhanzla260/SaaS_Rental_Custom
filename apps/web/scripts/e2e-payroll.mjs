@@ -318,6 +318,13 @@ try {
   const cookie = (await sup.page.cookies()).find((c) => /session_token$/.test(c.name));
   const token = decodeURIComponent(cookie?.value ?? '').split('.')[0];
   execSync(`pnpm --filter @rental/db exec tsx ../../apps/web/scripts/e2e-fixture-4a.ts support ${fx.tenantId} ${fx.supportId} ${token} view`, { cwd: ROOT, encoding: 'utf8' });
+  // Checklist photos are private workspace files: a support session must see them (they showed as broken images on live).
+  const photo = JSON.parse(execSync(`pnpm --filter @rental/db exec tsx ../../apps/web/scripts/e2e-fixture-4a.ts file ${fx.tenantId}`, { cwd: ROOT, encoding: 'utf8' }).trim().split('\n').pop());
+  const photoUrl = `/api/files/${fx.tenantId}/${photo.id}`;
+  const supPhoto = await sup.page.evaluate(async (u) => { const r = await fetch(u); return `${r.status} ${r.headers.get('content-type')}`; }, photoUrl);
+  check(supPhoto === '200 image/png', `support (view): a private checklist photo opens (${supPhoto})`);
+  const anonPhoto = (await fetch(BASE + photoUrl)).status;
+  check(anonPhoto === 404, `signed out: the same photo is refused (${anonPhoto})`);
   await sup.go(`/${fx.slug}/payroll?p=-1`);
   check((await sup.text()).includes('Sam Crew') && (await sup.text()).includes('Approved'), 'support (view): the Payroll page opens read-only');
   check((await sup.disabled('Reopen')) === true, 'support (view): Reopen is disabled');

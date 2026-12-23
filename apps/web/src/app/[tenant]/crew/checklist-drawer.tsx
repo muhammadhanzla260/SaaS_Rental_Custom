@@ -2,6 +2,7 @@
 
 import { Check, Wrench } from 'lucide-react';
 import { useCallback, useEffect, useState } from 'react';
+import { distanceText } from '@/lib/venue';
 import { COACH_PHASES, type CoachPhaseKey } from '@rental/core';
 import { Button, cx, Drawer, LinkButton, Notice, Select, Spinner, Textarea, useToast } from '@rental/ui';
 import { adminChecklistAction, closeTicketAction, createTicketAction, reopenPhaseAction, type AdminChecklist } from '@/server/actions/coach';
@@ -86,7 +87,7 @@ export function ChecklistDrawer({ slug, tz, tenantId, orderId, initialPhase, can
             {[
               ['Rating', `${Math.round(data.rating)}% · ★ ${(data.rating / 20).toFixed(1)}`],
               ['En route', data.enRouteAt ? `Text 1 ${time(data.text1At)}${data.text2At ? ` · Text 2 ${time(data.text2At)}` : ''}` : '—'],
-              ['Arrived', data.arrivedAt ? `${time(data.arrivedAt)}${data.arrivedDistanceM != null ? ` · ${data.arrivedDistanceM} m` : ''}` : '—'],
+              ['Arrived at venue', data.arrivedAt ? `${time(data.arrivedAt)}${data.arrivedDistanceM != null ? ` · ${distanceText(data.arrivedDistanceM)} from the venue` : ''}` : '—'],
               ['Event start', data.eventStartedAt ? `${time(data.eventStartedAt)} · ${data.varianceMin === 0 ? 'on time' : data.varianceMin! > 0 ? `${data.varianceMin} min late` : `${-data.varianceMin!} min early`}` : '—'],
             ].map(([k, v]) => (
               <div key={k} className="rounded-[var(--radius-control)] bg-sunken px-3 py-2">
@@ -139,7 +140,7 @@ export function ChecklistDrawer({ slug, tz, tenantId, orderId, initialPhase, can
               )}
               {phase === 'setup' && (
                 <dl className="mt-3 grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 text-[13px]">
-                  <dt className="text-fg-3">Reached destination</dt><dd className="text-fg">{data.arrivedAt ? `${time(data.arrivedAt)}${data.arrivedDistanceM != null ? ` · ${data.arrivedDistanceM} m` : ''}` : '—'}</dd>
+                  <dt className="text-fg-3">Reached destination</dt><dd className="text-fg">{data.arrivedAt ? `${time(data.arrivedAt)}${data.arrivedDistanceM != null ? ` · ${distanceText(data.arrivedDistanceM)} from the venue` : ''}` : '—'}</dd>
                   <dt className="text-fg-3">SOP notes</dt><dd className="whitespace-pre-wrap text-fg">{data.sopNotes || '—'}</dd>
                   <dt className="text-fg-3">EVENT START</dt><dd className="text-fg">{data.eventStartedAt ? time(data.eventStartedAt) : '—'}</dd>
                 </dl>
