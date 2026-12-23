@@ -168,10 +168,7 @@ export function OrderView({ slug, tz, currency, readOnly, setupMapUrl, detail, p
               )}
             </>
           ) : (
-            <>
-              <Button variant="volt" size="lg" className="w-full" icon={<MapPin className="size-4" />} disabled={!coach} pending={busy === 'arrived'} onClick={arrived}>I have arrived at the venue</Button>
-              <p className="mt-2 text-[12px] text-fg-2">Press this when you reach the event address{order.address ? ` (${order.address})` : ''}, not the warehouse. Your phone’s location is saved with it.</p>
-            </>
+            <Button variant="volt" size="lg" className="w-full" icon={<MapPin className="size-4" />} disabled={!coach} pending={busy === 'arrived'} onClick={arrived}>I have arrived at the venue</Button>
           )}
           {c.eventStartedAt && (
             <p className="mt-2 flex items-center gap-2 text-[13px] font-semibold text-fg"><Play className="size-4" /> EVENT START {fmtTime(c.eventStartedAt, tz)}{c.eventStartVarianceMin != null ? ` · ${c.eventStartVarianceMin === 0 ? 'on time' : c.eventStartVarianceMin > 0 ? `${c.eventStartVarianceMin} min late` : `${-c.eventStartVarianceMin} min early`}` : ''}</p>
