@@ -50,7 +50,7 @@ function PhaseCells({ o, compact }: { o: Order; compact?: boolean }) {
     <div className={cx('flex', compact ? 'gap-0.5' : 'gap-1')}>
       {o.phases.map((p, i) => {
         const gap = o.closed && p.percent < 100;
-        const cls = p.percent >= 100 ? 'bg-success text-white' : gap ? 'bg-warning text-white' : p.percent > 0 ? 'bg-info-bg text-info-fg' : 'bg-sunken text-fg-3';
+        const cls = p.percent >= 100 ? 'bg-success text-white dark:text-night' : gap ? 'bg-warning text-white dark:text-night' : p.percent > 0 ? 'bg-info-bg text-info-fg' : 'bg-sunken text-fg-3';
         return compact ? (
           <span key={p.key} title={`P${i + 1} ${Math.round(p.percent)}%`} className={cx('h-1.5 flex-1 rounded-full', p.percent >= 100 ? 'bg-success' : gap ? 'bg-warning' : p.percent > 0 ? 'bg-accent' : 'bg-sunken')} />
         ) : (

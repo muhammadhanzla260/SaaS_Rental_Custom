@@ -49,7 +49,7 @@ export function SetupItem({
         title={auto ? 'Done automatically from your settings' : undefined}
         className={cx(
           'press grid size-7 shrink-0 place-items-center rounded-full border-2 transition-[background-color,border-color] duration-250',
-          optimistic ? 'border-success bg-success text-white' : 'border-control bg-surface hover:border-accent',
+          optimistic ? 'border-success bg-success text-white dark:text-night' : 'border-control bg-surface hover:border-accent',
           !editable && 'cursor-default',
         )}
       >

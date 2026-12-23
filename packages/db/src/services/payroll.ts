@@ -641,9 +641,16 @@ export function reviewShortDay(db: Db, tenantId: string, actor: Actor, userId: s
     const why = reasonOf(note);
     if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) throw new OrgError('Unknown day.', 'invalid');
     await payrollLock(tx, tenantId, 'shared');
-    const [m] = await tx.select({ id: memberships.id }).from(memberships).where(and(eq(memberships.tenantId, tenantId), eq(memberships.userId, userId))).limit(1);
+    const [m] = await tx.select({ id: memberships.id, role: memberships.role }).from(memberships).where(and(eq(memberships.tenantId, tenantId), eq(memberships.userId, userId))).limit(1);
     if (!m) throw new OrgError('That person is not in this workspace.', 'not_found');
+    if (!FIELD.includes(m.role)) throw new OrgError('Short days are for coaches and crew.', 'invalid');
     await assertNotLocked(tx, tenantId, date);
+    // Only a real short day-rate day can be decided: same rule the pay calculation uses.
+    const { payroll: settings } = await prefsTx(tx, tenantId);
+    const { pay } = await periodPay(tx, tenantId, settings, { start: date, end: date }, [userId], now);
+    if (!pay.some((x) => x.userId === userId && x.shortDays.some((d) => d.date === date))) {
+      throw new OrgError('That day is not a short day-rate day. Reload the page.', 'invalid');
+    }
     const [old] = await tx.update(payrollDayReviews).set({ supersededAt: now })
       .where(and(eq(payrollDayReviews.tenantId, tenantId), eq(payrollDayReviews.userId, userId), eq(payrollDayReviews.workDate, date), isNull(payrollDayReviews.supersededAt)))
       .returning();

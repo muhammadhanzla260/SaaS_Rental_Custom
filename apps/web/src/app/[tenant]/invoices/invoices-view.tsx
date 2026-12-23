@@ -320,7 +320,7 @@ function RecordPaymentModal({ slug, doc, currency, open, onClose }: { slug: stri
     >
       {state === 'done' ? (
         <div className="flex flex-col items-center gap-3 py-4 text-center">
-          <span className="anim-pop grid size-14 place-items-center rounded-full bg-success text-white"><Check className="size-7" strokeWidth={3} /></span>
+          <span className="anim-pop grid size-14 place-items-center rounded-full bg-success text-white dark:text-night"><Check className="size-7" strokeWidth={3} /></span>
           <p className="text-fg">{done}</p>
           {!link && f.receipt && <p className="text-[13px] text-fg-2">The receipt is on its way to the customer.</p>}
         </div>

@@ -358,6 +358,8 @@ describe('short days on the day rate', () => {
     await addShift(db, tenantId, boss, dee.userId!, { startedAt: wallTimeToUtc(p3.start, '10:00', TZ), endedAt: wallTimeToUtc(p3.start, '10:01', TZ), locationId }, 'Came in, sent home');
     await expect(approvePeriod(db, tenantId, boss, p3)).rejects.toThrow('short day-rate day');
     await expect(reviewShortDay(db, tenantId, boss, dee.userId!, p3.start, 'pay', 'x')).rejects.toThrow('Say why');
+    await expect(reviewShortDay(db, tenantId, boss, dee.userId!, addDays(p3.start, 1), 'pay', 'No shift that day')).rejects.toThrow('not a short day');
+    await expect(reviewShortDay(db, tenantId, boss, boss.userId!, p3.start, 'pay', 'Owner is not crew')).rejects.toThrow('coaches and crew');
     await reviewShortDay(db, tenantId, boss, dee.userId!, p3.start, 'no_pay', 'Sent home, not paid');
     await reviewShortDay(db, tenantId, boss, dee.userId!, p3.start, 'pay', 'Agreed to pay: we cancelled late');
     const h = await shortDayHistory(db, tenantId, dee.userId!, p3.start);

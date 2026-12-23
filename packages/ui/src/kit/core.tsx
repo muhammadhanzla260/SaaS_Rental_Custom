@@ -15,7 +15,7 @@ const VARIANT: Record<Variant, string> = {
   secondary: 'border border-control bg-surface text-fg hover:bg-hover hover:border-fg-3',
   ghost: 'bg-transparent text-fg-2 hover:bg-sunken hover:text-fg',
   dark: 'bg-night text-volt hover:bg-night-2',
-  danger: 'bg-danger text-white hover:brightness-95',
+  danger: 'bg-danger text-white dark:text-night hover:brightness-95',
   'danger-ghost': 'border border-control bg-surface text-danger hover:bg-danger-bg hover:border-danger/40',
   volt: 'bg-volt text-night hover:brightness-95',
 };

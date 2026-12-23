@@ -106,7 +106,7 @@ function SetupCard({ slug, data, go }: { slug: string; data: Data; go: (t: Tab) 
       <ol className="mt-4 flex flex-col gap-4">
         {steps.map((st, i) => (
           <li key={st.title} className="flex flex-wrap items-start gap-3">
-            <span className={cx('grid size-8 shrink-0 place-items-center rounded-full text-[14px] font-bold', st.done ? 'bg-success text-white' : 'bg-sunken text-fg')} aria-hidden="true">{st.done ? '✓' : i + 1}</span>
+            <span className={cx('grid size-8 shrink-0 place-items-center rounded-full text-[14px] font-bold', st.done ? 'bg-success text-white dark:text-night' : 'bg-sunken text-fg')} aria-hidden="true">{st.done ? '✓' : i + 1}</span>
             <div className="min-w-0 flex-1 basis-56">
               <p className="font-semibold text-fg">{st.title}{st.done && <span className="sr-only"> (done)</span>}</p>
               <p className="text-[14px] text-fg-2">{st.body}</p>
