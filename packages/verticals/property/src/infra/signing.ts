@@ -17,7 +17,7 @@ import { z } from 'zod';
 import { type Actor, audit, enqueueMessage, getFile, OrgError, readFileBytes, storeFile } from '@rental/platform';
 import { decryptSecret, encryptSecret } from '@rental/platform-db';
 import type { Db, Tx } from '../db';
-import { type FormKind, initialsOf, parseBox, REGULATOR_FORMS, SIGNER_ROLE_LABELS, type SignerRole, TREC_LINK_LABELS } from '../domain/forms';
+import { cleanFormEdits, type FormKind, initialsOf, parseBox, REGULATOR_FORMS, SEND_CHANNELS, type SendChannel, SIGNER_ROLE_LABELS, type SignerRole, TREC_LINK_LABELS } from '../domain/forms';
 import { P } from '../domain/settings';
 import { settingTx } from './config';
 import { associationAccessTx, fillPdf, type FormMapping, type FormSubject, formsBlockTx, formValuesTx, unprintable } from './forms';
@@ -85,6 +85,10 @@ const createSchema = z.object({
   /** The agent signs too, for the brokerage, after the others. */
   agentSigns: z.boolean().default(true),
   title: z.string().trim().max(200).nullish(),
+  /** Details the team checked and changed before sending (the rent, a date, a name): used in place of what was on file. */
+  values: z.record(z.string(), z.string()).default({}),
+  /** How the first signers get their link: emailed by Rent Hatch, or shared by the team on WhatsApp. */
+  channel: z.enum(SEND_CHANNELS).default('email'),
 });
 
 const isStartingWording = (x: { body: string }) => /\[\s*placeholder\s+wording/i.test(x.body) || x.body.includes(PLACEHOLDER_MARK);
@@ -101,7 +105,12 @@ export function createPacket(db: Db, tenantId: string, actor: Actor, input: z.in
   return run(db, tenantId, async (tx) => {
     const by = member(actor);
     const subject: FormSubject = { type: d.subjectType, id: d.subjectId };
-    const { values, propertyId } = await formValuesTx(tx, tenantId, actor, subject);
+    const onFile = await formValuesTx(tx, tenantId, actor, subject);
+    const { propertyId } = onFile;
+    // What the team typed over wins; what they left as it was stays as on file.
+    const edits = cleanFormEdits(d.values);
+    const changed = Object.keys(edits).filter((k) => edits[k] !== (onFile.values[k] ?? ''));
+    const values: Record<string, string> = { ...onFile.values, ...edits };
     const [home] = propertyId ? await rows<{ flood: unknown }>(tx, sql`select flood from property.properties where id = ${propertyId}`) : [];
     const flood = !!home?.flood;
 
@@ -165,7 +174,9 @@ export function createPacket(db: Db, tenantId: string, actor: Actor, input: z.in
       people.push({ role: 'agent', party_id: null, user_id: by, name: u?.name || 'Agent', email: u?.email ?? null, sort: 2 });
     }
     const missing = people.find((p) => !p.email);
-    if (missing) throw new OrgError(`${missing.name} has no email address. Add one first: the signing link goes by email.`, 'invalid');
+    if (missing) throw new OrgError(d.channel === 'whatsapp'
+      ? `${missing.name} has no email address. Add one first: the signing code and the signed copies go by email.`
+      : `${missing.name} has no email address. Add one first: the signing link goes by email.`, 'invalid');
 
     // Already out for signing: sending it again would mean two copies to sign (QA QM-F-13).
     const busy = await rows<{ number: string; title: string }>(tx, sql`select k.number, d.title from property.signing_packets k
@@ -245,14 +256,18 @@ export function createPacket(db: Db, tenantId: string, actor: Actor, input: z.in
         values (${tenantId}, ${packetId}, ${p.sort}, ${p.role}, ${p.party_id}, ${p.user_id}, ${p.name}, ${p.email})`);
     }
     await event(tx, tenantId, packetId, null, 'created', { detail: { by, documents: docs.map((x) => ({ title: x.title, sha256: x.sha })) } });
-    await openNextTx(tx, tenantId, packetId);
-    await audit(tx, tenantId, actor, { type: subject.type, id: subject.id }, 'signing.sent', { packet: num!.n, documents: docs.length });
+    await openNextTx(tx, tenantId, packetId, d.channel);
+    await audit(tx, tenantId, actor, { type: subject.type, id: subject.id }, 'signing.sent', { packet: num!.n, documents: docs.length, channel: d.channel, ...(changed.length ? { changed } : {}) });
     return packetId;
   });
 }
 
-/** Give a link to everyone whose turn it is (the lowest order not signed yet). Returns how many were sent. */
-async function openNextTx(tx: Tx, tenantId: string, packetId: string) {
+/**
+ * Give a link to everyone whose turn it is (the lowest order not signed yet). Returns how many were sent.
+ * On WhatsApp the link is not emailed: the team shares it from their own phone (the packet shows the button). The
+ * agent, and everyone whose turn comes later, still gets it by email.
+ */
+async function openNextTx(tx: Tx, tenantId: string, packetId: string, channel: SendChannel = 'email') {
   const all = await rows<Signer & { title: string; docs: string; days: number }>(tx, sql`select s.id, s.sort, s.role, s.party_id, s.user_id, s.name, s.email, s.status, s.token_sealed as sealed, s.signed_at::text,
       p.title, (select string_agg(d.title, '; ' order by d.sort) from property.packet_documents d where d.packet_id = p.id and d.tenant_id = p.tenant_id) as docs,
       greatest(1, ceil(extract(epoch from p.expires_at - now()) / 86400))::int as days
@@ -265,6 +280,11 @@ async function openNextTx(tx: Tx, tenantId: string, packetId: string) {
   for (const s of open.filter((x) => x.sort === turn && x.status === 'waiting')) {
     const token = randomBytes(24).toString('base64url');
     await tx.execute(sql`update property.packet_signers set status = 'sent', token_hash = ${sha(token)}, token_sealed = ${encryptSecret(token, undefined, seal(tenantId, s.id))} where id = ${s.id}`);
+    if (channel === 'whatsapp' && s.role !== 'agent') {
+      await event(tx, tenantId, packetId, s.id, 'sent', { detail: { via: 'whatsapp' } });
+      n++;
+      continue;
+    }
     await enqueueMessage(tx, tenantId, {
       key: `prop:sign-packet:${s.id}`, type: 'prop_sign_packet', channel: 'email', toAddress: s.email, toName: s.name,
       meta: { ...(s.party_id ? { partyId: s.party_id } : {}), fields: { 'customer.name': s.name, 'customer.first_name': firstName(s.name), 'packet.title': s.title, 'packet.documents': s.docs, sign_link: linkOf(token), 'sign.days': String(s.days), 'notices.text': notices } },
@@ -651,7 +671,7 @@ async function completeTx(db: Db, tx: Tx, tenantId: string, packetId: string) {
 export type PacketRow = {
   id: string; number: string; title: string; status: string; sentAt: string; completedAt: string | null; expiresOn: string; expired: boolean;
   documents: { id: string; title: string; signedDocumentId: string | null }[];
-  signers: { id: string; name: string; role: SignerRole; email: string; status: string; signedAt: string | null; viewedAt: string | null; verified: boolean; declineReason: string | null }[];
+  signers: { id: string; name: string; role: SignerRole; email: string; status: string; signedAt: string | null; viewedAt: string | null; verified: boolean; declineReason: string | null; phone: string | null; viaWhatsapp: boolean }[];
 };
 
 /** The packets of a lease or owner, newest first. */
@@ -664,9 +684,14 @@ export function packetsFor(db: Db, tenantId: string, subject: FormSubject) {
     const ids = list.map((p) => p.id).join(',');
     const docs = await rows<{ packet_id: string; id: string; title: string; signedDocumentId: string | null }>(tx, sql`select packet_id, id, title, signed_document_id as "signedDocumentId"
       from property.packet_documents where packet_id = any(string_to_array(${ids}, ',')::uuid[]) order by sort`);
-    const signers = await rows<PacketRow['signers'][number] & { packet_id: string }>(tx, sql`select packet_id, id, name, role, email, status, to_char(signed_at, 'YYYY-MM-DD HH24:MI') as "signedAt",
-      to_char(first_viewed_at, 'YYYY-MM-DD HH24:MI') as "viewedAt", verified_at is not null as verified, decline_reason as "declineReason"
-      from property.packet_signers where packet_id = any(string_to_array(${ids}, ',')::uuid[]) order by sort, name`);
+    // The phone is the person's on file (an owner lead's before they are a client), for sharing the link on WhatsApp.
+    const signers = await rows<PacketRow['signers'][number] & { packet_id: string }>(tx, sql`select s.packet_id, s.id, s.name, s.role, s.email, s.status, to_char(s.signed_at, 'YYYY-MM-DD HH24:MI') as "signedAt",
+      to_char(s.first_viewed_at, 'YYYY-MM-DD HH24:MI') as "viewedAt", s.verified_at is not null as verified, s.decline_reason as "declineReason",
+      coalesce(c.phone, l.phone) as phone, (select (e.detail->>'via') = 'whatsapp' from property.packet_events e where e.signer_id = s.id and e.event = 'sent' order by e.at desc limit 1) is true as "viaWhatsapp"
+      from property.packet_signers s join property.signing_packets p on p.id = s.packet_id and p.tenant_id = s.tenant_id
+      left join public.customers c on c.id = s.party_id and c.tenant_id = s.tenant_id
+      left join property.owner_leads l on p.subject_type = 'owner_lead' and l.id = p.subject_id and l.tenant_id = p.tenant_id and s.role = 'owner'
+      where s.packet_id = any(string_to_array(${ids}, ',')::uuid[]) order by s.sort, s.name`);
     return list.map((p) => ({ ...p, documents: docs.filter((x) => x.packet_id === p.id), signers: signers.filter((x) => x.packet_id === p.id) }));
   });
 }
@@ -742,4 +767,9 @@ export function regulatorFormStatus(db: Db, tenantId: string) {
       return { ...f, templateId: t?.id ?? null, status: !t ? 'missing' as const : !t.effective_on || t.effective_on < f.effectiveOn ? 'outdated' as const : 'current' as const };
     });
   });
+}
+
+/** Whether signers confirm their email with a code (Property settings): said in the WhatsApp message. */
+export function signCodeRequired(db: Db, tenantId: string) {
+  return run(db, tenantId, (tx) => settingTx(tx, P.signCodeRequired));
 }

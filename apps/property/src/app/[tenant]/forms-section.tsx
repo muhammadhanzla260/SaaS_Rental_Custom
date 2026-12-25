@@ -1,6 +1,6 @@
 import Link from 'next/link';
-import { FORM_STAGE_LABELS, formFits, formFitsSubject, SIGNER_ROLE_LABELS } from '@rental/property';
-import { leaseDisclosuresPending, listDocuments, listFormTemplates, packetHistory, packetsFor, requiredForms, signerLink, subjectUse, type FormSubject } from '@rental/property/server';
+import { editableFormKey, FORM_STAGE_LABELS, formFits, formFitsSubject, SIGNER_ROLE_LABELS, signingWhatsappText, whatsappLink } from '@rental/property';
+import { formDetails, leaseDisclosuresPending, listDocuments, signCodeRequired, listFormTemplates, packetHistory, packetsFor, requiredForms, signerLink, subjectUse, type FormSubject } from '@rental/property/server';
 import { Card, CardHeader, Notice, Pill } from '@rental/ui';
 import { leadUseAction, sendPacketAction, signedElsewhereAction, voidPacketAction } from '@/server/actions/forms';
 import { requirePermission } from '@/server/context';
@@ -8,7 +8,15 @@ import { db } from '@/server/db';
 import { ActionForm } from './action-form';
 import { FilePick } from './file-pick';
 import { Panel } from './panel';
+import { SendFormsFields } from './send-forms-fields';
 import { Choose, Table, Text } from './ui';
+
+/** Who signs first from each place, and the details that hold their name and phone. */
+const FIRST: Record<FormSubject['type'], { name: string; phone: string; who: string }> = {
+  lease: { name: 'tenant.name', phone: 'tenant.phone', who: 'the tenant' }, application: { name: 'applicant.name', phone: 'applicant.phone', who: 'the applicant' },
+  owner_lead: { name: 'owner.name', phone: 'owner.phone', who: 'the owner' }, property: { name: 'owner.name', phone: 'owner.phone', who: 'the owner' },
+};
+const firstName = (n: string) => n.trim().split(/\s+/)[0] ?? n;
 
 type Tone = 'success' | 'warning' | 'neutral' | 'danger' | 'info';
 const REQ: Record<string, [Tone, string]> = { signed: ['success', 'Signed'], uploaded: ['success', 'Signed elsewhere'], given: ['success', 'Given'], sent: ['warning', 'Waiting'], missing: ['danger', 'Not signed'] };
@@ -53,6 +61,8 @@ export async function FormsSection({ slug, tenantId, subject, manage, title, tes
     : f.requiredFor === stage && open.some((r) => r.templateId === f.id);
   const pdfs = docs.filter((d) => d.mime === 'application/pdf' && !d.title.startsWith('Signature certificate') && !d.title.endsWith('(signed)'));
   const open = required.filter((r) => r.status === 'missing');
+  const [details, codeByEmail] = ctx ? await Promise.all([formDetails(db, tenantId, ctx.actor, subject).catch(() => ({} as Record<string, string>)), signCodeRequired(db, tenantId)]) : [{} as Record<string, string>, true];
+  const first = FIRST[subject.type];
   const links = new Map<string, string>();
   const histories = new Map<string, Awaited<ReturnType<typeof packetHistory>>>();
   if (ctx) {
@@ -108,7 +118,7 @@ export async function FormsSection({ slug, tenantId, subject, manage, title, tes
       )}
 
       {packets.map((p) => (
-        <div key={p.id} className="flex flex-col gap-2 rounded-lg border border-subtle p-4" data-testid="packet">
+        <div key={p.id} id={`packet-${p.id}`} className="flex scroll-mt-20 flex-col gap-2 rounded-lg border border-subtle p-4" data-testid="packet">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <span className="font-semibold">{p.title} <span className="font-normal text-fg-3">· {p.number} · sent {p.sentAt}</span></span>
             <Pill tone={p.expired ? 'danger' : PACKET[p.status]![0]}>{p.expired ? 'Link expired' : PACKET[p.status]![1]}</Pill>
@@ -118,21 +128,31 @@ export async function FormsSection({ slug, tenantId, subject, manage, title, tes
               <li key={d.id}>{d.title}{d.signedDocumentId && <> · <a href={`/${slug}/documents/${d.signedDocumentId}`} target="_blank" rel="noopener" className="text-accent-text hover:underline">signed copy</a></>}</li>
             ))}
           </ul>
-          <Table head={['Signer', 'Status', '']} fit>
+          {/* A list, not a table: on a phone each signer is one block, with their buttons under them. */}
+          <ul className="flex flex-col divide-y divide-subtle rounded-lg border border-subtle">
             {p.signers.map((s) => (
-              <tr key={s.id} data-testid="packet-signer">
-                <td>{s.name}<span className="block text-xs text-fg-3">{SIGNER_ROLE_LABELS[s.role]} · {s.email}</span></td>
-                <td><Pill tone={SIGNER[s.status]![0]}>{SIGNER[s.status]![1]}</Pill>
-                  <span className="block text-xs text-fg-3">{s.signedAt ? `Signed ${s.signedAt}${s.verified ? ', email checked' : ''}` : s.viewedAt ? `Opened ${s.viewedAt}` : ''}{s.declineReason ? `: ${s.declineReason}` : ''}</span></td>
-                <td>{links.get(s.id) && (
-                  <details><summary className="cursor-pointer text-sm text-accent-text">Link</summary>
-                    <input readOnly value={links.get(s.id)} aria-label={`${s.name}'s signing link`} className="mono mt-1 h-9 w-72 rounded-md border border-control bg-surface-2 px-2 text-xs" />
-                    <span className="block text-xs text-fg-3">Their own private link: send it only to them.</span>
-                  </details>
-                )}</td>
-              </tr>
+              <li key={s.id} data-testid="packet-signer" className="flex flex-col gap-2 p-3 text-sm sm:flex-row sm:flex-wrap sm:items-start sm:justify-between">
+                <div className="min-w-0 sm:basis-56">{s.name}<span className="block text-xs text-fg-3">{SIGNER_ROLE_LABELS[s.role]} · {s.email}{s.viaWhatsapp ? ' · link shared on WhatsApp' : ''}</span></div>
+                <div><Pill tone={SIGNER[s.status]![0]}>{SIGNER[s.status]![1]}</Pill>
+                  <span className="block text-xs text-fg-3">{s.signedAt ? `Signed ${s.signedAt}${s.verified ? ', email checked' : ''}` : s.viewedAt ? `Opened ${s.viewedAt}` : ''}{s.declineReason ? `: ${s.declineReason}` : ''}</span></div>
+                <div>{links.get(s.id) && (
+                  <div className="flex flex-col items-start gap-1">
+                    {s.role !== 'agent' && (
+                      <a href={whatsappLink(s.phone, signingWhatsappText({ firstName: firstName(s.name), business: ctx!.tenant.name, title: p.title, link: links.get(s.id)!, codeByEmail }))}
+                        target="_blank" rel="noopener" className={`inline-flex min-h-11 items-center rounded-md px-3 text-sm font-semibold ${s.viaWhatsapp ? 'bg-accent text-white' : 'border border-subtle hover:bg-surface-2'}`} data-testid="send-whatsapp">
+                        {s.viaWhatsapp ? 'Send on WhatsApp' : 'Also send on WhatsApp'}
+                      </a>
+                    )}
+                    {s.role !== 'agent' && !s.phone && <span className="text-xs text-fg-3">No phone on file: choose them in WhatsApp.</span>}
+                    <details><summary className="flex min-h-11 cursor-pointer items-center text-sm text-accent-text">Copy the link</summary>
+                      <input readOnly value={links.get(s.id)} aria-label={`${s.name}'s signing link`} className="mono mt-1 h-11 w-full max-w-72 rounded-md border border-control bg-surface-2 px-2 text-xs" />
+                      <span className="block text-xs text-fg-3">Their own private link: send it only to them.</span>
+                    </details>
+                  </div>
+                )}</div>
+              </li>
             ))}
-          </Table>
+          </ul>
           {histories.get(p.id) && (
             <details className="text-sm"><summary className="cursor-pointer text-fg-2">History</summary>
               <ul className="mt-2 flex flex-col gap-0.5 text-xs text-fg-3">
@@ -150,28 +170,15 @@ export async function FormsSection({ slug, tenantId, subject, manage, title, tes
 
       {ctx && (forms.length > 0 || pdfs.length > 0) && (
         <div className="flex flex-wrap gap-2">
-          {!blocked && <Panel label="Send forms to sign" title="Send forms to sign" sub={`Each form is filled from this ${S.what} now and frozen. ${S.first}, then you.`}
+          {!blocked && <Panel label="Send or print forms" title="Send or print forms" sub={`Each form is filled from this ${S.what}: check the details, see the filled copy, then send it by email or on WhatsApp, or print it. ${S.first}, then you.`}
             action={sendPacketAction.bind(null, slug)} submit="Send" hidden={{ subjectType: subject.type, subjectId: subject.id }} testId="send-packet">
-            {forms.length > 0 && (
-              <fieldset className="flex flex-col gap-1 text-sm">
-                <legend className="mb-1 font-semibold">Forms</legend>
-                {forms.map((f) => (
-                  <label key={f.id} className="flex items-start gap-2">
-                    <input type="checkbox" name="template" value={f.id} defaultChecked={suggested(f)} className="mt-1" />
-                    <span>{f.name}{f.requiredFor && f.requiredFor === stage && <span className="ml-1 text-xs text-fg-3">(required)</span>}{f.requiredFor === 'move_in' && subject.type === 'lease' && <span className="ml-1 text-xs text-fg-3">(at move-in)</span>}{!f.reviewed && <span className="ml-1 text-xs text-warning">(check its matches under Forms first)</span>}</span>
-                  </label>
-                ))}
-              </fieldset>
-            )}
-            {pdfs.length > 0 && (
-              <fieldset className="flex flex-col gap-1 text-sm">
-                <legend className="mb-1 font-semibold">Documents uploaded here (sent as they are)</legend>
-                {pdfs.map((d) => <label key={d.id} className="flex items-center gap-2"><input type="checkbox" name="document" value={d.id} /> {d.title}</label>)}
-              </fieldset>
-            )}
-            {hidden > 0 && <p className="text-xs text-fg-3">{hidden} form{hidden === 1 ? '' : 's'} for {use === 'commercial' ? 'residential' : 'commercial'} homes not shown. A home is marked residential or commercial {subject.type === 'owner_lead' ? 'under Contact and property' : 'under Properties'}.</p>}
-            <Text label="Title" name="title" required={false} placeholder={S.title} />
-            <label className="flex items-center gap-2 text-sm"><input type="checkbox" name="agentSigns" defaultChecked /> I sign for the brokerage after them</label>
+            <SendFormsFields slug={slug} subjectType={subject.type} subjectId={subject.id} pdfs={pdfs.map((d) => ({ id: d.id, title: d.title }))}
+              forms={forms.map((f) => ({ id: f.id, name: f.name, suggested: suggested(f), reviewed: f.reviewed,
+                note: f.requiredFor && f.requiredFor === stage ? 'required' : f.requiredFor === 'move_in' && subject.type === 'lease' ? 'at move-in' : null,
+                keys: [...new Set(Object.values(f.mapping))].filter(editableFormKey) }))}
+              details={Object.fromEntries(Object.entries(details).filter(([k]) => editableFormKey(k)))}
+              whatsappTo={{ name: details[first.name] || first.who, phone: !!details[first.phone] }} defaultTitle={S.title}
+              hiddenNote={hidden > 0 ? `${hidden} form${hidden === 1 ? '' : 's'} for ${use === 'commercial' ? 'residential' : 'commercial'} homes not shown. A home is marked residential or commercial ${subject.type === 'owner_lead' ? 'under Contact and property' : 'under Properties'}.` : null} />
           </Panel>}
           {forms.length > 0 && (
             <details className="group open:basis-full" data-testid="print-forms">

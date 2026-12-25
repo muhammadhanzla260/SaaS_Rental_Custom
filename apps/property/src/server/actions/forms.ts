@@ -3,7 +3,7 @@
 import { revalidatePath } from 'next/cache';
 import { z } from 'zod';
 import type { ActionResult } from '@rental/kernel';
-import { ASSOCIATION_FORMS, FORM_KINDS, FORM_SOURCES, FORM_STAGES, P, parseBox, REGULATOR_FORMS, SIGNER_ROLES, type PropertyPermission as Permission } from '@rental/property';
+import { ASSOCIATION_FORMS, FORM_KINDS, formEditsFrom, SEND_CHANNELS, FORM_SOURCES, FORM_STAGES, P, parseBox, REGULATOR_FORMS, SIGNER_ROLES, type PropertyPermission as Permission } from '@rental/property';
 import { readUpload } from '@rental/platform';
 import {
   createPacket, FORM_SUBJECTS, formTemplate, setLeadUse, joinUploadParts, storeUploadPart, markDocumentAsForm, savePropertyFormDetails, retireFormTemplate, saveFloodAnswers, saveFormBoxes, saveFormTemplate, setPropertySetting, uploadDocument, uploadFormTemplate, voidPacket,
@@ -53,13 +53,13 @@ export async function uploadFormAction(slug: string, _: unknown, f: FormData) {
       formCode: text(f, 'formCode') || null, effectiveOn: text(f, 'effectiveOn') || null, requiredFor: f.has('requiredFor') ? stage(f) : undefined, signerRoles: roles(f), rightsConfirmed: checked(f, 'rightsConfirmed'),
     }, file);
     // A new version opens itself, so the page shows it and not the old one (QA AM-09).
-    if (text(f, 'replaces')) return { message: 'New version added. Check the fields and boxes below.', href: `/${slug}/forms/${id}` };
+    if (text(f, 'replaces')) return { message: 'New version added. Check the fields and boxes below.', href: `/${slug}/forms/${id}?edit=1` };
     // A new form opens too, on the next step (QA DR-08): its fields to check, or the boxes to draw on a flat PDF.
     const added = await formTemplate(db, ctx.tenant.id, id);
     const ownFields = added.fields.some((x) => x.type !== 'signature' && !parseBox(x.name));
     return ownFields
-      ? { message: 'Form added. Next: check what each field fills with, then open a sample copy.', href: `/${slug}/forms/${id}` }
-      : { message: 'Form added. Next: draw the boxes where Rent Hatch writes.', href: `/${slug}/forms/${id}#boxes` };
+      ? { message: 'Form added. Next: check what each field fills with, then open a sample copy.', href: `/${slug}/forms/${id}?edit=1` }
+      : { message: 'Form added. Next: draw the boxes where Rent Hatch writes.', href: `/${slug}/forms/${id}?edit=1#boxes` };
   });
 }
 
@@ -142,9 +142,12 @@ export async function sendPacketAction(slug: string, _: unknown, f: FormData) {
     const subjectType = z.enum(FORM_SUBJECTS).parse(text(f, 'subjectType'));
     const templateIds = f.getAll('template').map(String).filter(Boolean);
     const documentIds = f.getAll('document').map(String).filter(Boolean);
-    await createPacket(db, ctx.tenant.id, ctx.actor, { subjectType, subjectId: uuid(f, 'subjectId'), templateIds, documentIds, agentSigns: checked(f, 'agentSigns'), title: text(f, 'title') || null });
-    const who = subjectType === 'lease' ? 'The tenant has' : subjectType === 'application' ? 'The applicant has' : 'The owner has';
-    return `Sent. ${who} an email with their signing link${checked(f, 'agentSigns') ? '; you sign after them' : ''}.`;
+    // Email or WhatsApp is chosen each time, never assumed.
+    const channel = z.enum(SEND_CHANNELS, { error: 'Choose how to send it: by email or on WhatsApp.' }).parse(text(f, 'channel') || undefined);
+    await createPacket(db, ctx.tenant.id, ctx.actor, { subjectType, subjectId: uuid(f, 'subjectId'), templateIds, documentIds, agentSigns: checked(f, 'agentSigns'), title: text(f, 'title') || null, values: formEditsFrom(f), channel });
+    const who = subjectType === 'lease' ? 'the tenant' : subjectType === 'application' ? 'the applicant' : 'the owner';
+    if (channel === 'whatsapp') return `Ready. Press “Send on WhatsApp” next to ${who} to send their link from your phone${checked(f, 'agentSigns') ? '; you sign after them' : ''}.`;
+    return `Sent. ${who[0]!.toUpperCase()}${who.slice(1)} has an email with their signing link${checked(f, 'agentSigns') ? '; you sign after them' : ''}.`;
   });
 }
 

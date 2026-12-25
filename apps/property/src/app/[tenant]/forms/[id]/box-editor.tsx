@@ -284,6 +284,13 @@ export function BoxEditor({ slug, formId, kind, initial, canEdit, version: start
         </div>
       )}
 
+      {!canEdit && (
+        <div className="flex items-center gap-1 self-end" role="group" aria-label="Zoom">
+          <button type="button" className={`${btn} w-11 border-subtle px-0`} aria-label="Zoom out" disabled={zoom <= ZOOMS[0]!} onClick={() => setZoom((z) => ZOOMS[Math.max(0, ZOOMS.indexOf(z) - 1)]!)}>−</button>
+          <span className="w-12 text-center text-sm tabular-nums" aria-live="polite">{Math.round(zoom * 100)}%</span>
+          <button type="button" className={`${btn} w-11 border-subtle px-0`} aria-label="Zoom in" disabled={zoom >= ZOOMS[ZOOMS.length - 1]!} onClick={() => setZoom((z) => ZOOMS[Math.min(ZOOMS.length - 1, ZOOMS.indexOf(z) + 1)]!)}>+</button>
+        </div>
+      )}
       {error && <p role="alert" className="text-danger">{error}</p>}
       <div ref={wrap} className={`-mx-4 flex flex-col gap-4 overflow-x-auto bg-surface-2 p-1 sm:mx-0 sm:rounded-lg sm:p-3 ${zoom > 1 ? 'items-start' : 'items-center'} ${sel ? 'pb-64 sm:pb-3' : ''}`}>
         {!pages.length && !error && <p className="p-8 text-fg-3">Loading the form…</p>}

@@ -53,7 +53,7 @@ export default async function FormsPage({ params }: { params: Promise<{ tenant: 
                     <span className="text-xs text-fg-3">{f.code}</span>
                     <span className="text-fg-2">{f.use}</span>
                     {f.templateId && (f.ready ? <Link href={`/${slug}/forms/${f.templateId}`} className="font-semibold text-accent-text hover:underline">Open</Link>
-                      : <Link href={`/${slug}/forms/${f.templateId}#boxes`} className="inline-flex min-h-11 items-center self-start rounded-md bg-accent px-3 font-semibold text-white" data-testid="draw-boxes">Draw the boxes</Link>)}
+                      : <Link href={`/${slug}/forms/${f.templateId}?edit=1#boxes`} className="inline-flex min-h-11 items-center self-start rounded-md bg-accent px-3 font-semibold text-white" data-testid="draw-boxes">Draw the boxes</Link>)}
                     {admin && !f.templateId && (
                       <Panel label="Upload it" title={`Add the ${f.name}`} sub={`In zipForm, open a blank ${f.code} and save it as a PDF, then upload it here. You draw where each detail goes next.`}
                         action={uploadFormAction.bind(null, slug)} parts={uploadPartAction.bind(null, slug)} submit="Add" hidden={{ catalogKey: f.key }} variant="secondary" plus={false} testId={`upload-${f.key}`}>

@@ -15,7 +15,7 @@ import { z } from 'zod';
 import { type Actor, audit, getFile, OrgError, readFileBytes, storeFile, type UploadedFile } from '@rental/platform';
 import type { Db, Tx } from '../db';
 import {
-  ASSOCIATION_FORMS, type Association, associationForm, boxName, FORM_DATA_KEYS, FORM_KINDS, FORM_SOURCES, FORM_STAGES, type FloodAnswers, type FormKind, type FormStage, fixedText, formDataKey, formFits, guessMapping,
+  cleanFormEdits, ASSOCIATION_FORMS, type Association, associationForm, boxName, FORM_DATA_KEYS, FORM_KINDS, FORM_SOURCES, FORM_STAGES, type FloodAnswers, type FormKind, type FormStage, fixedText, formDataKey, formFits, guessMapping,
   parseBox, type PropertyUse, REGULATOR_FORMS, UPLOAD_PARTS_MAX_BYTES, regulatorForm, SIGNER_ROLES, type SignerRole,
 } from '../domain/forms';
 import { P } from '../domain/settings';
@@ -619,21 +619,58 @@ export function associationFormStatus(db: Db, tenantId: string) {
 
 /**
  * A copy to print and sign on paper, filled from a lease or an owner and locked. It is recorded, not kept: the
- * signed paper is uploaded afterwards ("Signed elsewhere") and counts for the form.
+ * signed paper is uploaded afterwards ("Signed elsewhere") and counts for the form. `edits` are details the team
+ * checked and changed first; they are used in place of what is on file, and which ones changed is recorded.
  */
-export async function printForm(db: Db, tenantId: string, actor: Actor, id: string, subject: FormSubject) {
+export async function printForm(db: Db, tenantId: string, actor: Actor, id: string, subject: FormSubject, edits: Record<string, string> = {}) {
+  return (await printForms(db, tenantId, actor, [id], subject, edits));
+}
+
+/** Several forms filled from one lease, owner, application or home, as one PDF to print (or to look at before sending). */
+export async function printForms(db: Db, tenantId: string, actor: Actor, ids: string[], subject: FormSubject, edits: Record<string, string> = {}, opts: { preview?: boolean } = {}) {
   member(actor);
-  const t = await formTemplate(db, tenantId, id);
-  if (!t.active) throw new OrgError('This is an old version of the form. Use the newest one.', 'invalid');
-  if (!t.reviewed) throw new OrgError(`Check what each field of ${t.name} fills with first (under Forms), then print it.`, 'invalid');
-  const bytes = await templateBytes(db, tenantId, t.fileId);
+  const list = [...new Set(ids)];
+  if (!list.length) throw new OrgError('Choose at least one form.', 'invalid');
+  if (list.length > 20) throw new OrgError('Choose at most 20 forms at a time.', 'invalid');
+  const templates = await Promise.all(list.map((id) => formTemplate(db, tenantId, id)));
+  for (const t of templates) {
+    if (!t.active) throw new OrgError(`${t.name} is an old version. Use the newest one.`, 'invalid');
+    if (!t.reviewed) throw new OrgError(`Check what each field of ${t.name} fills with first (under Forms), then print it.`, 'invalid');
+  }
+  const clean = cleanFormEdits(edits);
   const { values, who } = await run(db, tenantId, async (tx) => {
-    if (t.source === 'association' && !(await associationAccessTx(tx))) throw new OrgError(`${t.name} is a Texas REALTORS form, for members only, and they are switched off for your brokerage. Ask Rent Hatch support.`, 'forbidden');
-    const { values } = await formValuesTx(tx, tenantId, actor, subject);
-    await audit(tx, tenantId, actor, { type: 'form_template', id }, 'form.printed', { subjectType: subject.type, subjectId: subject.id });
+    for (const t of templates) {
+      if (t.source === 'association' && !(await associationAccessTx(tx))) throw new OrgError(`${t.name} is a Texas REALTORS form, for members only, and they are switched off for your brokerage. Ask Rent Hatch support.`, 'forbidden');
+    }
+    const { values: onFile } = await formValuesTx(tx, tenantId, actor, subject);
+    const changed = Object.keys(clean).filter((k) => clean[k] !== (onFile[k] ?? ''));
+    const values = { ...onFile, ...clean };
+    if (!opts.preview) {
+      for (const t of templates) await audit(tx, tenantId, actor, { type: 'form_template', id: t.id }, 'form.printed', { subjectType: subject.type, subjectId: subject.id, ...(changed.length ? { changed } : {}) });
+    }
     return { values, who: subject.type === 'lease' ? values['lease.number'] : subject.type === 'application' ? values['applicant.name'] : subject.type === 'property' ? values['property.address'] : values['owner.name'] };
   });
-  return { filename: `${t.name}${who ? ` - ${who}` : ''}.pdf`, mime: 'application/pdf', bytes: await fillPdf(bytes, t.mapping, values, { flatten: true, title: t.name }) };
+  const filled: Buffer[] = [];
+  for (const t of templates) filled.push(await fillPdf(await templateBytes(db, tenantId, t.fileId), t.mapping, values, { flatten: true, title: t.name }));
+  const name = templates.length === 1 ? templates[0]!.name : `${templates.length} forms`;
+  const filename = `${name}${who ? ` - ${who}` : ''}${opts.preview ? ' (preview)' : ''}.pdf`;
+  if (filled.length === 1) return { filename, mime: 'application/pdf', bytes: filled[0]! };
+  const out = await PDFDocument.create();
+  out.setTitle(name);
+  for (const b of filled) {
+    const src = await PDFDocument.load(b);
+    for (const page of await out.copyPages(src, src.getPageIndices())) out.addPage(page);
+  }
+  return { filename, mime: 'application/pdf', bytes: Buffer.from(await out.save()) };
+}
+
+/**
+ * The details a set of forms fills in, as on file for this lease, owner, application or home: what the team checks
+ * (and may change) before sending or printing. Only plain text details; signatures and ticks are not typed in.
+ */
+export function formDetails(db: Db, tenantId: string, actor: Actor, subject: FormSubject) {
+  member(actor);
+  return run(db, tenantId, async (tx) => (await formValuesTx(tx, tenantId, actor, subject)).values);
 }
 
 export async function templateBytes(db: Db, tenantId: string, fileId: string) {

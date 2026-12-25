@@ -69,6 +69,9 @@ try {
       await new Promise((r) => setTimeout(r, 300));
       formId = await sql`select t.id from property.form_templates t join tenants w on w.id = t.tenant_id where w.slug = ${SLUG} and t.catalog_key = 'txr_2001' and t.active`.then((r) => r[0]?.id);
     }
+    // The app opens the new form by itself: let it land before going anywhere else.
+    if (formId) await page.waitForFunction((id) => location.pathname.endsWith(`/forms/${id}`), { timeout: 15000 }, formId).catch(() => {});
+    await page.waitForNetworkIdle({ idleTime: 400, timeout: 8000 }).catch(() => {});
   }
   check(!!formId, 'the Residential Lease PDF is added from its card');
   await go(`/${SLUG}/forms`);
@@ -76,7 +79,7 @@ try {
   await page.screenshot({ path: `${OUT}/1-forms-page.png`, fullPage: true });
 
   // ---------------------------------------------------------------- drawing boxes
-  await go(`/${SLUG}/forms/${formId}`);
+  await go(`/${SLUG}/forms/${formId}?edit=1`);
   check(await has('This PDF has no fill-in fields') || await has('Boxes on the pages'), 'the form page explains the boxes');
   await page.waitForSelector('[data-page="0"]', { timeout: 30000 });
   const drawn = await page.waitForFunction(() => {
@@ -141,7 +144,7 @@ try {
   await page.click('[data-testid=save-boxes]');
   check(await has('Saved'), 'the boxes are saved');
 
-  await go(`/${SLUG}/forms/${formId}`);
+  await go(`/${SLUG}/forms/${formId}?edit=1`);
   await page.waitForSelector('[data-testid=placed-box]', { timeout: 30000 });
   check(await page.$$eval('[data-testid=placed-box]', (b) => b.length) === count, 'the boxes are there after a reload');
   const row = await sql`select reviewed_at is not null as reviewed, jsonb_array_length(fields) as n from property.form_templates where id = ${formId}`;
@@ -194,7 +197,7 @@ try {
 
   // On a phone: the page at full width, the advice to use a computer, and the chosen box in a sheet at the bottom.
   await page.setViewport({ width: 390, height: 844, isMobile: true, hasTouch: true, deviceScaleFactor: 2 });
-  await go(`/${SLUG}/forms/${formId}`);
+  await go(`/${SLUG}/forms/${formId}?edit=1`);
   await page.waitForSelector('[data-page="0"]', { timeout: 30000 });
   check(await page.$eval('[data-testid=box-phone-note]', (el) => el.offsetParent !== null), 'a phone is told boxes are easiest to place on a computer');
   const phone = await page.$eval('[data-page="0"]', (el) => el.getBoundingClientRect().width);
@@ -228,7 +231,7 @@ try {
   const [lead] = await sql`select o.id from property.owner_leads o join tenants w on w.id = o.tenant_id where w.slug = ${SLUG} limit 1`;
   if (lead) {
     await go(`/${SLUG}/owner-leads/${lead.id}`);
-    check(await has('Send forms to sign'), 'the owner page sends forms to sign');
+    check(await has('Send or print forms'), 'the owner page sends or prints forms');
     check(await page.$('[data-testid=print-forms]') !== null, 'the owner page offers "Print to sign on paper"');
     await page.screenshot({ path: `${OUT}/3-owner.png`, fullPage: true });
   }
@@ -255,7 +258,8 @@ try {
     for (let i = 0; i < 40 && !tarId; i++) {
       await new Promise((r) => setTimeout(r, 300));
       tarId = await sql`select t.id from property.form_templates t join tenants w on w.id = t.tenant_id where w.slug = ${SLUG} and t.catalog_key = 'tar_2006' and t.active`.then((r) => r[0]?.id);
-    }
+    }    if (tarId) await page.waitForFunction((id) => location.pathname.endsWith(`/forms/${id}`), { timeout: 15000 }, tarId).catch(() => {});
+    await page.waitForNetworkIdle({ idleTime: 400, timeout: 8000 }).catch(() => {});
   }
   check(!!tarId, 'the condition form is added from its card');
 
@@ -277,7 +281,7 @@ try {
       const progress = await page.evaluate(() => window.__progress ?? []).catch(() => []);
       check(progress.some((t) => /^Sending part 1 of \d+\. Keep this page open\.$/.test(t)), `the upload says how far it is (${progress[0] ?? 'nothing shown'})`);
       await page.waitForFunction((id) => location.pathname.endsWith(`/forms/${id}`), { timeout: 15000 }, bigId).catch(() => {});
-      check(page.url().includes(`/forms/${bigId}#boxes`), 'once added, the form opens on its boxes: the next step');
+      check(page.url().includes(`/forms/${bigId}?edit=1#boxes`), 'once added, the form opens on its boxes, ready to edit: the next step');
     }
     const [stored] = bigId ? await sql`select f.size_bytes from property.form_templates t join files f on f.id = t.file_id and f.tenant_id = t.tenant_id where t.id = ${bigId}` : [];
     check(!!bigId && stored?.size_bytes === size, `a ${(size / 1048576).toFixed(1)} MB form is added whole (sent in parts)`);
@@ -288,7 +292,7 @@ try {
       check(await page.waitForSelector('[data-page="0"] canvas', { timeout: 30000 }).then(() => true, () => false), 'the big form opens in the box editor (a streamed download)');
     }
   }
-  await go(`/${SLUG}/forms/${tarId}`);
+  await go(`/${SLUG}/forms/${tarId}?edit=1`);
   await page.waitForSelector('[data-page="0"]', { timeout: 30000 });
   if (!(await page.$('[data-testid=placed-box]'))) {
     p = await at(0, 150, 200);

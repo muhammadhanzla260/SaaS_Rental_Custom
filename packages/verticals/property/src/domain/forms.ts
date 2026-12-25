@@ -263,3 +263,61 @@ export function guessMapping(field: string): string | null {
   if (f === 'date' || f === 'today' || has('date', 'prepared')) return 'today';
   return null;
 }
+
+/** How the first signers get their link: Rent Hatch emails it, or the team shares it from their own WhatsApp. */
+export const SEND_CHANNELS = ['email', 'whatsapp'] as const;
+export type SendChannel = (typeof SEND_CHANNELS)[number];
+export const SEND_CHANNEL_LABELS: Record<SendChannel, string> = { email: 'Email', whatsapp: 'WhatsApp' };
+
+/** The longest value the team may type over a filled-in detail before sending or printing. */
+export const FORM_VALUE_MAX = 500;
+const EDITABLE = new Set(FORM_DATA_KEYS.filter((k) => k.type === 'text' && !k.key.startsWith('sign.')).map((k) => k.key));
+/** Whether the team may change this detail before sending: plain text details, never a signature, a date of signing or a tick. */
+export const editableFormKey = (key: string) => EDITABLE.has(key);
+
+/**
+ * The details the team changed before sending or printing, cleaned: only plain text details, one line each, at most
+ * FORM_VALUE_MAX characters. Anything else is dropped, so a signature or a tick can never be typed in.
+ */
+export function cleanFormEdits(input: Record<string, unknown> | null | undefined): Record<string, string> {
+  const out: Record<string, string> = {};
+  for (const [k, v] of Object.entries(input ?? {})) {
+    if (!editableFormKey(k) || typeof v !== 'string') continue;
+    out[k] = v.replace(/[\r\n\t]+/g, ' ').trim().slice(0, FORM_VALUE_MAX);
+  }
+  return out;
+}
+
+/**
+ * A WhatsApp number from a phone as typed: digits only, with the country code. A 10-digit number is taken as US or
+ * Canada (+1), the way Texas offices write them; a number written with + keeps its own code. Null when it is not a
+ * phone number, and then WhatsApp asks who to send to.
+ */
+export function whatsappNumber(phone: string | null | undefined): string | null {
+  if (!phone) return null;
+  const digits = phone.replace(/\D/g, '');
+  if (phone.trim().startsWith('+')) return digits.length >= 8 && digits.length <= 15 ? digits : null;
+  if (digits.length === 10) return `1${digits}`;
+  if (digits.length === 11 && digits.startsWith('1')) return digits;
+  return digits.length >= 11 && digits.length <= 15 ? digits : null;
+}
+
+/** A link that opens WhatsApp (the app on a phone, WhatsApp Web on a computer) with the message ready to send. */
+export function whatsappLink(phone: string | null | undefined, text: string): string {
+  const n = whatsappNumber(phone);
+  return `https://wa.me/${n ?? ''}?text=${encodeURIComponent(text)}`;
+}
+
+/** The message that goes with a signing link sent on WhatsApp. */
+export function signingWhatsappText(p: { firstName: string; business: string; title: string; link: string; codeByEmail: boolean }) {
+  return `Hi ${p.firstName}, ${p.business} sent you ${p.title} to sign. Your private link: ${p.link}`
+    + (p.codeByEmail ? ' When you open it, we email you a code to confirm it is you.' : '')
+    + ' Please do not share this link.';
+}
+
+/** The details typed in a send or print panel: its "value:<key>" fields, cleaned. */
+export function formEditsFrom(form: { forEach(cb: (value: unknown, key: string) => void): void }): Record<string, string> {
+  const raw: Record<string, unknown> = {};
+  form.forEach((v, k) => { if (k.startsWith('value:') && typeof v === 'string') raw[k.slice(6)] = v; });
+  return cleanFormEdits(raw);
+}

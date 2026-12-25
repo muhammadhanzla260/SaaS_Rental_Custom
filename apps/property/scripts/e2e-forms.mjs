@@ -128,14 +128,20 @@ try {
   const floodForm = forms.find((f) => f.name !== 'E2E Residential Lease');
   check(!!leaseForm && !!floodForm, 'both forms are in the library');
 
+  // A form opens to look at; Edit opens its settings.
   await staff.go(`/${SLUG}/forms/${leaseForm.id}`);
+  check(!!(await staff.page.$('[data-testid=form-view]')) && !(await staff.page.$('[data-testid=form-settings]')) && !!(await staff.page.$('[data-testid=form-edit]')), 'a form opens to look at, with an Edit button');
+  check(await staff.page.waitForSelector('[data-testid=form-boxes] [data-page="0"]', { timeout: 30000 }).then(() => true, () => false), 'the form itself is shown on its page');
+  await staff.page.click('[data-testid=form-edit]');
+  await staff.page.waitForSelector('[data-testid=form-settings]', { timeout: 20000 });
+  check(staff.page.url().includes('edit=1'), 'Edit opens the settings, matches and boxes');
   check(await staff.has('We guessed what each field fills with'), 'the form page asks for the matches to be checked');
   const sample = await staff.page.evaluate(async (u) => { const r = await fetch(u); return [r.status, r.headers.get('content-type')]; }, `/${SLUG}/forms/${leaseForm.id}/preview`);
   check(sample[0] === 200 && sample[1] === 'application/pdf', 'the sample copy opens as a PDF');
   await staff.press('Looks right, save');
   check(await staff.has('Saved.'), 'the lease form matches are saved');
 
-  await staff.go(`/${SLUG}/forms/${floodForm.id}`);
+  await staff.go(`/${SLUG}/forms/${floodForm.id}?edit=1`);
   const box = async (name, key) => staff.fill(`[data-testid=form-settings] [name="map:${name}"]`, key);
   await box('100yr Yes', 'flood.in100yr:yes'); await box('100yr No', 'flood.in100yr:no');
   await staff.press('Looks right, save');
@@ -149,11 +155,12 @@ try {
     where t.slug = ${SLUG} and l.status in ('active', 'draft') and c.email is not null order by l.created_at limit 1`;
   check(!!l, 'a lease with a tenant email is there (from e2e-property)');
   await sql`update property.properties set flood = null where id = ${l.property_id}`; // a home not answered yet
-  const send = async () => {
+  const send = async (ids = [leaseForm.id, floodForm.id], channel = 'email') => {
     await staff.go(`/${SLUG}/leasing/leases/${l.id}`);
-    await staff.press('Send forms to sign');
+    await staff.press('Send or print forms');
     await staff.page.waitForSelector('[data-testid=send-packet] input[name=template]');
-    await staff.page.$$eval('[data-testid=send-packet] input[name=template]', (els, ids) => els.forEach((e) => { if (ids.includes(e.value) !== e.checked) e.click(); }), [leaseForm.id, floodForm.id]);
+    await staff.page.$$eval('[data-testid=send-packet] input[name=template]', (els, ids) => els.forEach((e) => { if (ids.includes(e.value) !== e.checked) e.click(); }), ids);
+    await staff.page.click(`[data-testid=send-packet] input[name=channel][value=${channel}]`);
     await staff.press('Send', '[data-testid=send-packet]');
     await new Promise((r) => setTimeout(r, 1500));
     // What the page said, so a failed check below shows why.
@@ -167,11 +174,30 @@ try {
   check(finalWording.length > 0, 'the lease disclosures get their final wording');
   await send();
   check(await staff.has('tick boxes'), 'a flood notice with only one question matched is not sent (it would go out half ticked)');
-  await staff.go(`/${SLUG}/forms/${floodForm.id}`);
+  await staff.go(`/${SLUG}/forms/${floodForm.id}?edit=1`);
   await box('500yr Yes', 'flood.in500yr:yes'); await box('500yr No', 'flood.in500yr:no');
   await box('Flooded Yes', 'flood.flooded5yrs:yes'); await box('Flooded No', 'flood.flooded5yrs:no');
   await staff.press('Save', '[data-testid=form-settings]');
   check(await staff.has('Saved.'), 'all six flood tick boxes are matched to the flood answers');
+
+  // Before sending: the details the forms fill in, as on file, changeable; the filled copy to look at; no send without a channel.
+  await staff.go(`/${SLUG}/leasing/leases/${l.id}`);
+  await staff.press('Send or print forms');
+  await staff.page.waitForSelector('[data-testid=send-packet] [data-testid=form-detail]');
+  const details = await staff.page.$$eval('[data-testid=send-packet] [data-testid=form-detail]', (els) => els.map((e) => [e.dataset.key, e.value]));
+  check(details.some(([k, v]) => k === 'tenant.name' && v === l.tenant), `the details are shown as on file (${details.length}, tenant ${details.find(([k]) => k === 'tenant.name')?.[1]})`);
+  check(await staff.page.$$eval('[data-testid=send-packet] [data-testid=form-detail], [data-testid=send-packet] input[name=channel]', (els) => els.every((e) => e.closest('label').getBoundingClientRect().height >= 44)), 'the details and choices are big enough to tap on a phone');
+  const preview = await staff.page.evaluate(async (slug, lease, ids) => {
+    const f = new FormData();
+    f.append('mode', 'preview'); f.append('subjectType', 'lease'); f.append('subjectId', lease);
+    for (const id of ids) f.append('template', id);
+    f.append('value:tenant.name', 'Preview Person');
+    const r = await fetch(`/${slug}/forms/filled`, { method: 'POST', body: f });
+    return [r.status, r.headers.get('content-type'), new TextDecoder().decode((await r.arrayBuffer()).slice(0, 5))];
+  }, SLUG, l.id, [leaseForm.id, floodForm.id]);
+  check(preview[0] === 200 && preview[1] === 'application/pdf' && preview[2] === '%PDF-', `the filled copy opens before sending (${preview[0]})`);
+  await staff.press('Send', '[data-testid=send-packet]');
+  check(await staff.has('Choose how to send it'), 'nothing is sent until email or WhatsApp is chosen');
   await send();
   check(await staff.has("needs the landlord's flood answers"), 'the flood notice is not sent before the home has its flood answers');
 
@@ -266,6 +292,24 @@ try {
   check(await visitor.has('Not one byte has changed since'), '/sign/verify confirms the signed copy');
   await verify(`${dir}/changed.pdf`);
   check(await visitor.has('no signed copy that matches'), '/sign/verify does not confirm a changed copy');
+
+  // ---------------------------------------------------------------- on WhatsApp, from the office's own phone
+  const emailsBefore = await sql`select count(*)::int as n from messages m join tenants t on t.id = m.tenant_id where t.slug = ${SLUG} and m.type = 'prop_sign_packet' and lower(m.to_address) = lower(${l.email})`;
+  await send([floodForm.id], 'whatsapp');
+  check(await staff.has('Send on WhatsApp'), 'sending on WhatsApp says to press "Send on WhatsApp"');
+  await staff.go(`/${SLUG}/leasing/leases/${l.id}`);
+  const wa = await staff.page.$eval('[data-testid=send-whatsapp]', (a) => ({ href: a.href, h: a.getBoundingClientRect().height, text: a.textContent.trim() })).catch(() => null);
+  const waText = wa ? decodeURIComponent(new URL(wa.href).searchParams.get('text') ?? '') : '';
+  check(!!wa && wa.href.startsWith('https://wa.me/') && /\/sign\/p\/[A-Za-z0-9_-]{20,}/.test(waText) && wa.h >= 44 && wa.text === 'Send on WhatsApp', `the packet has a "Send on WhatsApp" button with the link written (${wa?.href.slice(0, 40)}…)`);
+  const emailsAfter = await sql`select count(*)::int as n from messages m join tenants t on t.id = m.tenant_id where t.slug = ${SLUG} and m.type = 'prop_sign_packet' and lower(m.to_address) = lower(${l.email})`;
+  check(emailsAfter[0].n === emailsBefore[0].n, 'on WhatsApp the tenant is not emailed the link too');
+  const waLink = waText.match(/https?:\/\/\S+\/sign\/p\/[A-Za-z0-9_-]+/)?.[0];
+  if (waLink) {
+    const waTenant = await person({ phone: true });
+    await waTenant.page.goto(BASE + new URL(waLink).pathname, { waitUntil: 'networkidle2' });
+    check(await waTenant.has('Documents to sign'), 'the link shared on WhatsApp opens the signing page on a phone');
+    await waTenant.page.browserContext().close();
+  }
 } catch (e) {
   console.log('FAIL  stopped:', e.message);
   failures++;

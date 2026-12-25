@@ -6,14 +6,14 @@ import { afterAll, describe, expect, it } from 'vitest';
 import { customerSchema } from '@rental/kernel';
 import { createCustomer, getFile, readFileBytes } from '@rental/platform';
 import { withTenant } from '@rental/platform-db';
-import { formFitsSubject, initialsOf, UPLOAD_PART_BYTES } from '../domain/forms';
+import { cleanFormEdits, formEditsFrom, formFitsSubject, initialsOf, signingWhatsappText, UPLOAD_PART_BYTES, whatsappLink, whatsappNumber } from '../domain/forms';
 import { P } from '../domain/settings';
 import { schema, setupWorkspace, testDb } from '../testing';
 import { listDisclosures, moveInChecklist, publicListing, publicListings, saveDisclosure, saveListing, setListingStatus, submitApplication } from './applications';
 import { setPropertySetting } from './config';
 import { listDocuments, uploadDocument } from './documents';
 import {
-  associationAccess, associationFormStatus, fillPdf, formTemplate, boxesVersion, formValuesTx, markDocumentAsForm, previewForm, printForm, subjectUse, readPdfFields, requiredForms, saveFloodAnswers, saveFormBoxes, saveFormTemplate, uploadFormTemplate,
+  associationAccess, associationFormStatus, fillPdf, formTemplate, boxesVersion, formValuesTx, markDocumentAsForm, previewForm, printForm, printForms, subjectUse, readPdfFields, requiredForms, saveFloodAnswers, saveFormBoxes, saveFormTemplate, uploadFormTemplate,
 } from './forms';
 import { leadFile, saveLeadContact } from './onboarding';
 import { joinUploadParts, purgeUploadParts, storeUploadPart } from './upload-parts';
@@ -888,4 +888,73 @@ describe('what the code review found (Texas REALTORS forms)', () => {
       values (${w.tenantId}, gen_random_uuid(), 'Sneaky', 'lease', 'broker', 'txr_2001', gen_random_uuid(), 'x', 'me')`)).rejects.toThrow();
   });
 
+});
+
+describe('sending by email or WhatsApp, with the details checked first', () => {
+  it('reads a phone for WhatsApp the way Texas offices write it', () => {
+    expect(whatsappNumber('210-555-0150')).toBe('12105550150');
+    expect(whatsappNumber('(210) 555 0150')).toBe('12105550150');
+    expect(whatsappNumber('1 210 555 0150')).toBe('12105550150');
+    expect(whatsappNumber('+44 20 7946 0958')).toBe('442079460958');
+    expect(whatsappNumber('555-0150')).toBeNull();
+    expect(whatsappNumber(null)).toBeNull();
+    const text = signingWhatsappText({ firstName: 'Terry', business: 'Forms Realty', title: 'Lease forms', link: 'https://x.test/sign/p/abc', codeByEmail: true });
+    expect(whatsappLink('210-555-0150', text)).toBe(`https://wa.me/12105550150?text=${encodeURIComponent(text)}`);
+    expect(whatsappLink(null, 'hi')).toBe('https://wa.me/?text=hi');
+    expect(text).toContain('https://x.test/sign/p/abc');
+  });
+
+  it('lets only plain details be typed over: never a signature, a date of signing or a tick', () => {
+    expect(cleanFormEdits({ 'lease.rent': ' $1,900.00 ', 'sign.tenant.name': 'Forged', 'flood.in100yr:yes': 'true', 'made.up': 'x', 'tenant.name': 'A\nB' })).toEqual({ 'lease.rent': '$1,900.00', 'tenant.name': 'A B' });
+    expect(cleanFormEdits({ 'lease.rent': 'x'.repeat(900) })['lease.rent']).toHaveLength(500);
+    const f = new FormData();
+    f.append('value:lease.rent', '$2,000.00'); f.append('value:sign.agent.name', 'Nope'); f.append('template', 'x');
+    expect(formEditsFrom(f)).toEqual({ 'lease.rent': '$2,000.00' });
+  });
+
+  it('sends on WhatsApp: no link email to the tenant, the packet shows the share, and the changed rent is what gets signed', async () => {
+    const w = await workspace();
+    const leaseForm = await checked(w, await uploadFormTemplate(db, w.tenantId, staff, { name: 'Residential Lease', kind: 'lease', source: 'broker', requiredFor: 'lease', signerRoles: ['tenant', 'agent'] }, pdf(await makeForm({ text: ['Tenant Name', 'Monthly Rent'] }))));
+    const before = (await w.messages('prop_sign_packet')).length;
+    const id = await createPacket(db, w.tenantId, staff, { subjectType: 'lease', subjectId: w.leaseId, templateIds: [leaseForm], agentSigns: true, channel: 'whatsapp', values: { 'lease.rent': '$1,950.00', 'sign.tenant.name': 'Forged' } });
+    expect((await w.messages('prop_sign_packet')).length).toBe(before);
+    const [p] = await packetsFor(db, w.tenantId, { type: 'lease', id: w.leaseId });
+    expect(p!.id).toBe(id);
+    expect(p!.signers.find((s) => s.role === 'tenant')).toMatchObject({ status: 'sent', viaWhatsapp: true });
+    expect(p!.signers.find((s) => s.role === 'agent')).toMatchObject({ status: 'waiting', viaWhatsapp: false });
+    const [doc] = await w.q<{ filled: Record<string, string> }>(sql`select filled from property.packet_documents where packet_id = ${id}`);
+    expect(doc!.filled['lease.rent']).toBe('$1,950.00');
+    expect(doc!.filled['tenant.name']).toBe('Terry Tenant');
+    expect(Object.keys(doc!.filled).some((k) => k.startsWith('sign.'))).toBe(false);
+    const [a] = await w.q<{ detail: { channel: string; changed: string[] } }>(sql`select changes as detail from public.audit_log where action = 'signing.sent' and entity_id = ${w.leaseId} order by at desc limit 1`);
+    expect(a!.detail).toMatchObject({ channel: 'whatsapp', changed: ['lease.rent'] });
+    // The tenant signs from the shared link; the agent is then emailed as usual.
+    const link = await signerLink(db, w.tenantId, staff, p!.signers.find((s) => s.role === 'tenant')!.id);
+    const token = tokenOf(link);
+    await sendSigningCode(db, token, ip, agent);
+    browser = (await verifySigningCode(db, token, (await w.messages('prop_sign_code')).at(-1)!.fields['sign.code']!, ip, agent)).browser;
+    await signPacket(db, token, { name: 'Terry Tenant', consent: true, agree: true, ip, agent, browser, acknowledged: await acksOf(token) });
+    expect((await w.messages('prop_sign_packet')).length).toBe(before + 1);
+  });
+
+  it('prints several forms as one PDF, with the details as changed, and records it', async () => {
+    const w = await workspace();
+    // Flat forms with a box each, so the filled-in name is on the page itself.
+    const a = await uploadFormTemplate(db, w.tenantId, staff, { name: 'Lease A', kind: 'lease', source: 'broker', signerRoles: ['tenant'] }, pdf(await flatForm(1)));
+    await saveBoxesNow(w, a, [box('t1', 0, 100, 600, 'tenant.name')]);
+    const b = await uploadFormTemplate(db, w.tenantId, staff, { name: 'Addendum B', kind: 'addendum', source: 'broker', signerRoles: ['tenant'] }, pdf(await flatForm(1)));
+    await saveBoxesNow(w, b, [box('t1', 0, 100, 600, 'tenant.name')]);
+    const out = await printForms(db, w.tenantId, staff, [a, b], { type: 'lease', id: w.leaseId }, { 'tenant.name': 'Terry Q. Tenant' });
+    const doc = await PDFDocument.load(out.bytes);
+    expect(doc.getPageCount()).toBe(2);
+    expect(await pageText(out.bytes, 0)).toContain('Terry Q. Tenant');
+    expect(await pageText(out.bytes, 1)).toContain('Terry Q. Tenant');
+    expect(out.filename).toMatch(/^2 forms/);
+    const printed = await w.q<{ detail: { changed?: string[] } }>(sql`select changes as detail from public.audit_log where action = 'form.printed' and entity_id in (${a}, ${b})`);
+    expect(printed).toHaveLength(2);
+    expect(printed[0]!.detail.changed).toEqual(['tenant.name']);
+    // A preview is not a print: nothing recorded.
+    await printForms(db, w.tenantId, staff, [a], { type: 'lease', id: w.leaseId }, {}, { preview: true });
+    expect(await w.q(sql`select 1 from public.audit_log where action = 'form.printed' and entity_id = ${a}`)).toHaveLength(1);
+  });
 });
