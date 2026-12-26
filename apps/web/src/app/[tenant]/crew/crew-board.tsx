@@ -3,6 +3,7 @@
 import { ClipboardCheck, FileWarning, MapPin, Navigation, PackageX, Play, Star, UserPlus, Wallet, Wrench } from 'lucide-react';
 import { useRouter } from 'next/navigation';
 import { useEffect, useMemo, useState } from 'react';
+import { distanceText } from '@/lib/venue';
 import { COACH_PHASES, formatMoney, type CoachPhaseKey } from '@rental/core';
 import type { coachBoard } from '@rental/db';
 import { Avatar, Button, Card, cx, EmptyState, FilterChips, Kpi, LinkButton, Pill, Tabs } from '@rental/ui';
@@ -50,7 +51,7 @@ function PhaseCells({ o, compact }: { o: Order; compact?: boolean }) {
     <div className={cx('flex', compact ? 'gap-0.5' : 'gap-1')}>
       {o.phases.map((p, i) => {
         const gap = o.closed && p.percent < 100;
-        const cls = p.percent >= 100 ? 'bg-success text-white' : gap ? 'bg-warning text-white' : p.percent > 0 ? 'bg-info-bg text-info-fg' : 'bg-sunken text-fg-3';
+        const cls = p.percent >= 100 ? 'bg-success text-white dark:text-night' : gap ? 'bg-warning text-white dark:text-night' : p.percent > 0 ? 'bg-info-bg text-info-fg' : 'bg-sunken text-fg-3';
         return compact ? (
           <span key={p.key} title={`P${i + 1} ${Math.round(p.percent)}%`} className={cx('h-1.5 flex-1 rounded-full', p.percent >= 100 ? 'bg-success' : gap ? 'bg-warning' : p.percent > 0 ? 'bg-accent' : 'bg-sunken')} />
         ) : (
@@ -225,7 +226,7 @@ export function CrewBoard({ slug, tz, currency, tenantId, canAct, initialTab, bo
                         <dt className="text-fg-3">ETA</dt><dd className="text-end text-fg">{selOrder.etaMinutes != null && !selOrder.arrivedAt ? `~${selOrder.etaMinutes} min` : '—'}</dd>
                         <dt className="text-fg-3">Text 2</dt><dd className="text-end text-fg">{selOrder.text2At ? `sent ${time(selOrder.text2At, tz)}` : selOrder.enRouteAt ? 'waiting' : '—'}</dd>
                         <dt className="text-fg-3">Live tracking</dt><dd className="text-end text-fg">{selOrder.tracking ? 'on' : 'off'}</dd>
-                        <dt className="text-fg-3">I have arrived</dt><dd className="text-end text-fg">{selOrder.arrivedAt ? `${time(selOrder.arrivedAt, tz)}${selOrder.arrivedDistanceM != null ? ` · ${selOrder.arrivedDistanceM} m` : ''}` : '—'}</dd>
+                        <dt className="text-fg-3">Arrived at venue</dt><dd className="text-end text-fg">{selOrder.arrivedAt ? `${time(selOrder.arrivedAt, tz)}${selOrder.arrivedDistanceM != null ? ` · ${distanceText(selOrder.arrivedDistanceM)} from the venue` : ''}` : '—'}</dd>
                         <dt className="text-fg-3">EVENT START</dt><dd className="text-end text-fg">{selOrder.eventStartedAt ? `${time(selOrder.eventStartedAt, tz)} · ${variance(selOrder.varianceMin)}` : '—'}</dd>
                         <dt className="text-fg-3">Contract</dt><dd className="text-end text-fg">{selOrder.flags.unsigned ? 'not signed' : 'signed'}</dd>
                         <dt className="text-fg-3">Balance</dt><dd className="text-end text-fg">{selOrder.flags.dueCents > 0 ? `${formatMoney(selOrder.flags.dueCents, currency)} to collect` : 'paid'}</dd>

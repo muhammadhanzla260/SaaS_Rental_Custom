@@ -226,7 +226,7 @@ export function TemplateEditor({
                   <ul className="flex flex-col gap-1.5 rounded-[var(--radius-card)] bg-sunken/60 p-3">
                     {checks.map((c) => (
                       <li key={c.key} className="flex items-start gap-2 text-[13px]">
-                        <span className={cx('mt-0.5 grid size-4 shrink-0 place-items-center rounded-full', c.level === 'pass' ? 'bg-success text-white' : c.level === 'warn' ? 'bg-warning text-white' : 'bg-danger text-white')}>
+                        <span className={cx('mt-0.5 grid size-4 shrink-0 place-items-center rounded-full', c.level === 'pass' ? 'bg-success text-white dark:text-night' : c.level === 'warn' ? 'bg-warning text-white dark:text-night' : 'bg-danger text-white dark:text-night')}>
                           {c.level === 'pass' ? <Check className="size-2.5" strokeWidth={4} /> : c.level === 'warn' ? <AlertTriangle className="size-2.5" /> : <X className="size-2.5" strokeWidth={4} />}
                         </span>
                         <span className="text-fg">{c.text}</span>

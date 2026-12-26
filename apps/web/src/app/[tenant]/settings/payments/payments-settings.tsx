@@ -63,7 +63,7 @@ export function PaymentsSettings({ slug, rows, cardState, checks, extras, connec
                 >
                   <span className="flex w-full items-center justify-between gap-2">
                     <span className="text-sm font-semibold text-fg">{p.title}</span>
-                    {covered ? <Pill tone="success">In use</Pill> : <span className="text-[13px] font-semibold text-accent">Use this →</span>}
+                    {covered ? <Pill tone="success">In use</Pill> : <span className="text-[13px] font-semibold text-accent-text">Use this →</span>}
                   </span>
                   <span className="text-[13px] text-fg-2">{p.text}</span>
                 </button>
@@ -77,7 +77,7 @@ export function PaymentsSettings({ slug, rows, cardState, checks, extras, connec
 
           <Card className="flex flex-wrap items-center justify-between gap-3 p-4">
             <div className="flex items-center gap-3">
-              <span className="grid size-9 place-items-center rounded-[var(--radius-control)] bg-accent-soft text-accent"><CreditCard className="size-5" /></span>
+              <span className="grid size-9 place-items-center rounded-[var(--radius-control)] bg-accent-soft text-accent-text"><CreditCard className="size-5" /></span>
               <div>
                 <div className="text-sm font-semibold text-fg">Credit and debit card</div>
                 <div className="text-[13px] text-fg-2">Pay on the quote page, save the card, charge the balance on event day.</div>
@@ -132,7 +132,7 @@ export function PaymentsSettings({ slug, rows, cardState, checks, extras, connec
               <div key={i} className="flex items-start gap-3 p-4">
                 {c.tone === 'ok' ? <Check className="mt-0.5 size-4 shrink-0 text-success-fg" /> : c.tone === 'warning' ? <AlertTriangle className="mt-0.5 size-4 shrink-0 text-warning-fg" /> : <Info className="mt-0.5 size-4 shrink-0 text-fg-3" />}
                 <p className="flex-1 text-sm text-fg-2">{c.text}</p>
-                {c.fix && <Link href={c.fix.href} className="text-sm font-semibold text-accent hover:underline">{c.fix.label}</Link>}
+                {c.fix && <Link href={c.fix.href} className="text-sm font-semibold text-accent-text hover:underline">{c.fix.label}</Link>}
               </div>
             ))}
           </Card>
@@ -212,7 +212,7 @@ function OptionCard({ slug, row, readOnly, first, last, onMove, onDone }: {
           <Textarea id={`${id}-text`} rows={3} value={v.instructions} invalid={!!errs.instructions} maxLength={600} onChange={(e) => set('instructions', e.target.value)} />
         </Field>
         {v.instructions !== info.suggested && (
-          <button type="button" className="justify-self-start text-[13px] font-semibold text-accent hover:underline" onClick={() => set('instructions', info.suggested)}>Use the suggested wording</button>
+          <button type="button" className="justify-self-start text-[13px] font-semibold text-accent-text hover:underline" onClick={() => set('instructions', info.suggested)}>Use the suggested wording</button>
         )}
 
         <button type="button" aria-expanded={more} onClick={() => setMore((m) => !m)} className="justify-self-start text-[13px] font-semibold text-fg-2 hover:text-fg">{more ? 'Hide extra options' : 'Extra options: when to offer it'}</button>

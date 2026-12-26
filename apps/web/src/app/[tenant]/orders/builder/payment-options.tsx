@@ -538,7 +538,7 @@ function Body(props: Props & { setLocked: (x: boolean) => void }) {
                   const failed = phase.kind === 'error' && i === 0;
                   return (
                     <li key={label} className="flex items-center gap-3">
-                      <span className={cx('grid size-7 shrink-0 place-items-center rounded-full transition-colors', done ? 'bg-success text-white' : failed ? 'bg-danger text-white' : doing ? 'bg-accent-soft text-accent-text' : 'bg-sunken text-fg-3')}>
+                      <span className={cx('grid size-7 shrink-0 place-items-center rounded-full transition-colors', done ? 'bg-success text-white dark:text-night' : failed ? 'bg-danger text-white dark:text-night' : doing ? 'bg-accent-soft text-accent-text' : 'bg-sunken text-fg-3')}>
                         {done ? <Check className="size-4 anim-pop" strokeWidth={3} /> : failed ? <X className="size-4" /> : doing ? <Spinner className="size-3.5" /> : <span className="size-1.5 rounded-full bg-current" />}
                       </span>
                       <span className={cx('text-sm', done || doing ? 'text-fg' : 'text-fg-3')}>{label}</span>
@@ -558,7 +558,7 @@ function Body(props: Props & { setLocked: (x: boolean) => void }) {
             )}
             {phase.kind === 'done' && (
               <div className="flex flex-col items-center gap-4 py-6 text-center">
-                <span className="anim-pop grid size-16 place-items-center rounded-full bg-success text-white"><Check className="size-8" strokeWidth={3} /></span>
+                <span className="anim-pop grid size-16 place-items-center rounded-full bg-success text-white dark:text-night"><Check className="size-8" strokeWidth={3} /></span>
                 <p className="font-display text-xl font-bold text-fg">{phase.title}</p>
                 <p className="max-w-md text-[15px] text-fg">{phase.text}</p>
                 <div className="flex flex-wrap justify-center gap-2">

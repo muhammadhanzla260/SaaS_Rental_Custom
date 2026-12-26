@@ -78,7 +78,7 @@ export function MessagingSettings({
         <ol className={cx('mb-6 grid grid-cols-1 gap-3 sm:grid-cols-2', cars ? 'xl:grid-cols-3' : 'xl:grid-cols-4')}>
           {steps.map((s, i) => (
             <li key={s.title} className={cx('anim-rise flex items-center gap-3 rounded-[var(--radius-card)] border p-4', s.done ? 'border-success/30 bg-success-bg/60' : 'border-subtle bg-surface')} style={{ ['--d' as string]: `${i * 60}ms` }}>
-              <span className={cx('grid size-8 shrink-0 place-items-center rounded-full', s.done ? 'bg-success text-white' : 'border-2 border-dashed border-control text-fg-3')}>
+              <span className={cx('grid size-8 shrink-0 place-items-center rounded-full', s.done ? 'bg-success text-white dark:text-night' : 'border-2 border-dashed border-control text-fg-3')}>
                 {s.done ? <Check className="size-4" strokeWidth={3} /> : <span className="mono text-xs">{i + 1}</span>}
               </span>
               <span className="min-w-0">
@@ -96,10 +96,10 @@ export function MessagingSettings({
             { value: 'server', label: 'Mail server & SMS', href: `/${slug}/settings/messaging` },
             ...(both || !cars ? [{ value: 'auto', label: both ? 'Event automations' : 'Automations & schedules', href: `/${slug}/settings/messaging?tab=auto` }] : []),
             ...(both || cars ? [{ value: 'cars', label: 'Car emails', href: `/${slug}/settings/messaging?tab=cars` }] : []),
-            { value: 'log', label: 'Message log', href: `/${slug}/settings/messaging?tab=log`, badge: log.counts.failed ? <span className="rounded-full bg-danger px-1.5 text-[11px] font-bold text-white">{log.counts.failed}</span> : undefined },
+            { value: 'log', label: 'Message log', href: `/${slug}/settings/messaging?tab=log`, badge: log.counts.failed ? <span className="rounded-full bg-danger px-1.5 text-[11px] font-bold text-white dark:text-night">{log.counts.failed}</span> : undefined },
           ]}
         />
-        {tab === 'server' && <ServerTab slug={slug} orgName={orgName} initial={server} locations={locations} readOnly={readOnly} />}
+        {tab === 'server' && <ServerTab slug={slug} orgName={orgName} initial={server} locations={locations} readOnly={readOnly} ccTypes={ccTypesFor(cars, both)} />}
         {tab === 'cars' && <CarEmailsTab slug={slug} initial={settings} customTemplates={customTemplates} readOnly={readOnly} />}
         {tab === 'auto' && <AutomationsTab slug={slug} initial={settings} customTemplates={customTemplates} readOnly={readOnly} timezone={timezone} />}
         {tab === 'log' && <LogTab slug={slug} log={log} readOnly={readOnly} timezone={timezone} />}
@@ -112,7 +112,11 @@ export function MessagingSettings({
 
 type LocationMailRow = { id: string; name: string; code: string; own: { fromEmail: string | null; verified: boolean } | null; mail: LocationMailAccount | null };
 
-function ServerTab({ slug, orgName, initial, locations, readOnly }: { slug: string; orgName: string; initial: ServerDraft; locations: LocationMailRow[]; readOnly: boolean }) {
+/** The emails the CC can be copied on: only this workspace's kind of rental (events, cars, or both). */
+const CAR_SET = new Set<string>(CAR_MESSAGE_TYPES);
+const ccTypesFor = (cars: boolean, both: boolean) => (both ? CC_TYPES : CC_TYPES.filter((t) => CAR_SET.has(t) === cars));
+
+function ServerTab({ slug, orgName, initial, locations, readOnly, ccTypes }: { slug: string; orgName: string; initial: ServerDraft; locations: LocationMailRow[]; readOnly: boolean; ccTypes: readonly MessageType[] }) {
   const toast = useToast();
   const router = useRouter();
   const [editing, setEditing] = useState<LocationMailRow | null>(null);
@@ -161,7 +165,7 @@ function ServerTab({ slug, orgName, initial, locations, readOnly }: { slug: stri
             <div className="flex flex-col gap-2">
               <p className="text-[13px] font-semibold text-fg">Copy the CC addresses on</p>
               <div className="grid grid-cols-1 gap-x-6 gap-y-2 sm:grid-cols-2">
-                {CC_TYPES.map((t) => (
+                {ccTypes.map((t) => (
                   <Toggle key={t} checked={!!v.ccOn[t]} onChange={(on) => form.set('ccOn', { ...v.ccOn, [t]: on })} label={MESSAGE_TYPES[t].label} />
                 ))}
               </div>
@@ -182,7 +186,7 @@ function ServerTab({ slug, orgName, initial, locations, readOnly }: { slug: stri
                 <ol className="mt-2 flex flex-wrap gap-x-4 gap-y-1">
                   {(test?.steps ?? [{ key: 'connect', label: 'Connect', ok: null }, { key: 'auth', label: 'Sign in', ok: null }, { key: 'send', label: 'Send', ok: null }, { key: 'delivered', label: 'Delivered', ok: null }]).map((s) => (
                     <li key={s.key} className="flex items-center gap-1.5 text-[13px] font-medium text-fg">
-                      <span className={cx('grid size-4 place-items-center rounded-full', s.ok === true ? 'bg-success text-white' : s.ok === false ? 'bg-danger text-white' : 'bg-control/60')}>
+                      <span className={cx('grid size-4 place-items-center rounded-full', s.ok === true ? 'bg-success text-white dark:text-night' : s.ok === false ? 'bg-danger text-white dark:text-night' : 'bg-control/60')}>
                         {s.ok === true ? <Check className="size-2.5" strokeWidth={4} /> : s.ok === false ? <X className="size-2.5" strokeWidth={4} /> : testing ? <Spinner className="size-2.5" /> : null}
                       </span>
                       {s.label}
@@ -338,6 +342,16 @@ function CarEmailsTab({ slug, initial, customTemplates, readOnly }: { slug: stri
   );
 }
 
+/** Shown over each list while the main switch is off, so a list of green switches can't read as "sending". */
+function Paused({ onTurnOn }: { onTurnOn: () => void }) {
+  return (
+    <div role="status" className="mb-4 flex flex-wrap items-center gap-x-3 gap-y-2 rounded-[var(--radius-control)] border border-warning/40 bg-warning-bg px-3.5 py-2.5 text-[13px] text-warning-fg">
+      <span className="min-w-0 flex-1"><b>Paused.</b> The main switch at the top is off, so none of these go out, even the ones switched on here.</span>
+      <button type="button" onClick={onTurnOn} className="min-h-11 rounded-[var(--radius-control)] px-2 font-semibold underline underline-offset-2">Switch sending on</button>
+    </div>
+  );
+}
+
 function AutomationsTab({ slug, initial, customTemplates, readOnly, timezone }: { slug: string; initial: ResolvedMessaging; customTemplates: string[]; readOnly: boolean; timezone: string }) {
   const toast = useToast();
   const router = useRouter();
@@ -371,6 +385,7 @@ function AutomationsTab({ slug, initial, customTemplates, readOnly, timezone }: 
       <Card className="p-5 sm:p-6">
         <h2 className="text-lg font-semibold text-fg">Sent right away</h2>
         <p className="mb-4 text-[13px] text-fg-2">Triggered by something happening on an order.</p>
+        {!v.live && <Paused onTurnOn={() => form.set('live', true)} />}
         <ul className="divide-y divide-subtle">
           {INSTANT_TYPES.map((t) => (
             <li key={t} className="flex flex-wrap items-center gap-3 py-3">
@@ -389,6 +404,7 @@ function AutomationsTab({ slug, initial, customTemplates, readOnly, timezone }: 
       <Card className="p-5 sm:p-6">
         <h2 className="text-lg font-semibold text-fg">Scheduled</h2>
         <p className="mb-4 text-[13px] text-fg-2">Times use each location’s clock ({timezone} for the workspace). Each message is sent once per order, even if a job re-runs.</p>
+        {!v.live && <Paused onTurnOn={() => form.set('live', true)} />}
         <ul className="flex flex-col gap-3">
           {rules.map(([t, r]) => (
             <li key={t} className={cx('rounded-[var(--radius-card)] border p-3.5 transition-colors', r.enabled ? 'border-subtle' : 'border-dashed border-subtle bg-sunken/40')}>

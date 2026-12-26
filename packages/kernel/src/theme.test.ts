@@ -9,6 +9,17 @@ describe('tenant theme', () => {
     expect(contrastRatio(t.dark.text, SURFACES.dark)).toBeGreaterThanOrEqual(4.5);
   });
 
+  it.each(['#C2410C', '#2C4FE0', '#0B7A55', '#6D3FD6', '#E11D48', '#0EA5E9', '#D4FF3A', '#777777'])('accent text %s reads on cards, the page and its own soft chip, light and dark', (hex) => {
+    const t = accentTokens(hex);
+    const mix = (fg: string, a: number, bg: string) => {
+      const f = [1, 3, 5].map((i) => parseInt(fg.slice(i, i + 2), 16));
+      const b = [1, 3, 5].map((i) => parseInt(bg.slice(i, i + 2), 16));
+      return '#' + f.map((v, i) => Math.round(v * a + b[i]! * (1 - a)).toString(16).padStart(2, '0')).join('');
+    };
+    for (const bg of [SURFACES.light, '#F3F4F6', '#ECEEF2', mix(hex.toUpperCase(), 0.14, SURFACES.light), mix(hex.toUpperCase(), 0.14, '#F3F4F6')]) expect(contrastRatio(t.light.text, bg)).toBeGreaterThanOrEqual(4.5);
+    for (const bg of [SURFACES.dark, '#0B0D12', '#090B0F', mix(t.dark.accent, 0.2, SURFACES.dark), mix(t.dark.accent, 0.2, '#0B0D12')]) expect(contrastRatio(t.dark.text, bg)).toBeGreaterThanOrEqual(4.5);
+  });
+
   it('picks white or ink text, whichever contrasts more, and reports the ratio', () => {
     expect(checkAccent('#2C4FE0')).toMatchObject({ onAccent: '#FFFFFF', level: 'all' });
     expect(checkAccent('#2C4FE0').message).toMatch(/^Button text contrast \d+\.\d:1 · passes for all text sizes$/);

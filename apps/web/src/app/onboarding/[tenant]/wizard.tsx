@@ -231,7 +231,7 @@ export function OnboardingWizard({ slug, initial, startStep, logoUrl, ownerEmail
                     <span
                       className={cx(
                         'grid size-8 shrink-0 place-items-center rounded-full border text-[13px] font-bold transition-colors',
-                        isDone ? 'border-success bg-success text-white' : on ? 'border-accent bg-accent text-on-accent' : 'border-control bg-surface text-fg-2',
+                        isDone ? 'border-success bg-success text-white dark:text-night' : on ? 'border-accent bg-accent text-on-accent' : 'border-control bg-surface text-fg-2',
                       )}
                     >
                       {isDone ? <Check className="anim-pop size-4" strokeWidth={3} /> : i + 1}
@@ -703,7 +703,7 @@ function DoneScreen({ name, slug, logoSrc, brand, accent }: { name: string; slug
               className="anim-rise flex items-center gap-3 rounded-[14px] border px-4 py-3"
               style={{ ['--d' as string]: `${200 + i * 90}ms`, background: r.on === 'next' ? 'rgb(212 255 58 / 0.08)' : 'rgb(255 255 255 / 0.03)', borderColor: r.on === 'next' ? 'rgb(212 255 58 / 0.4)' : '#232835' }}
             >
-              <span className={cx('mono rounded-md px-2 py-1 text-xs font-bold', r.on === 'done' ? 'bg-success text-white' : r.on === 'next' ? 'bg-volt text-night' : 'bg-[#232835] text-[#A3ABB9]')}>{r.tag}</span>
+              <span className={cx('mono rounded-md px-2 py-1 text-xs font-bold', r.on === 'done' ? 'bg-success text-white dark:text-night' : r.on === 'next' ? 'bg-volt text-night' : 'bg-[#232835] text-[#A3ABB9]')}>{r.tag}</span>
               <span className="min-w-0 flex-1">
                 <span className="block font-semibold">{r.name}</span>
                 <span className="block text-[13px] text-[#A3ABB9]">{r.sub}</span>

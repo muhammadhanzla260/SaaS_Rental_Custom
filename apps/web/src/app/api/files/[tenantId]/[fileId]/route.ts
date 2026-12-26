@@ -1,4 +1,4 @@
-import { getFile, listUserTenants, readFileBytes } from '@rental/platform';
+import { activeImpersonation, getFile, listUserTenants, readFileBytes } from '@rental/platform';
 import { auth } from '@/server/auth';
 import { db } from '@/server/db';
 
@@ -15,7 +15,9 @@ export async function GET(req: Request, { params }: { params: Promise<{ tenantId
   if (!file.isPublic) {
     const session = await auth.api.getSession({ headers: req.headers });
     const member = session && (await listUserTenants(db, session.user.id)).some((t) => t.tenant_id === tenantId);
-    if (!member) return new Response('Not found', { status: 404 });
+    // A platform admin in an open support session (view or fix) sees the workspace's files too.
+    const support = !member && session && (await activeImpersonation(db, session.user.id, session.session.token, tenantId));
+    if (!member && !support) return new Response('Not found', { status: 404 });
   }
 
   // In the database (local development) or the bucket (R2), wherever the file was saved.

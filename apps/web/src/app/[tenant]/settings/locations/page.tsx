@@ -41,7 +41,7 @@ export default async function LocationsPage({ params, searchParams }: { params: 
       tab={(TABS as readonly string[]).includes(sp.tab ?? '') ? (sp.tab as (typeof TABS)[number]) : 'general'}
       numbering={prefs.numbering}
       nextNumbers={next ? { quote: next.quote.next, invoice: next.invoice.next, receipt: next.receipt.next } : null}
-      orgDefaults={{ freeMiles: prefs.booking.freeTravelDistance, rateStaffed: prefs.booking.travelRateStaffed, rateDropoff: prefs.booking.travelRateDropoff }}
+      orgDefaults={{ freeMiles: prefs.booking.freeTravelDistance, rateStaffed: prefs.booking.travelRateStaffed, rateDropoff: prefs.booking.travelRateDropoff, geofenceM: prefs.payroll.radiusMeters }}
       orgName={tenant.name}
       currency={tenant.currency}
       orgTimezone={tenant.timezone}

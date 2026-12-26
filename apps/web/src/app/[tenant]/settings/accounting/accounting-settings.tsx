@@ -8,6 +8,7 @@ import { Button, Card, CardHeader, Field, Input, Kpi, Notice, PageTitle, Pill, P
 import { SupportContact } from '@rental/ui/legal';
 import { PageBody, Topbar } from '@rental/ui/shell';
 import { useConnectTab } from '@/components/use-connect-tab';
+import { QuickbooksImportCard } from './import-card';
 import {
   backfillQuickbooksAction, disconnectQuickbooksAction, quickbooksAccountsAction, recheckQuickbooksSetupAction, retryQuickbooksAction, saveAccountingSettingsAction,
   startQuickbooksAction, syncQuickbooksNowAction,
@@ -199,6 +200,8 @@ export function AccountingSettingsView({ slug, configured, readOnly, result, con
                 )}
               </Card>
             )}
+
+            {!readOnly && connection.setupAt && connection.status === 'active' && <QuickbooksImportCard slug={slug} />}
 
             <Card className="flex flex-col gap-3 p-5 sm:p-6">
               <CardHeader title={<span className="inline-flex items-center gap-2"><Sparkles className="size-4 text-accent-text" />Rent Hatch set up QuickBooks for you</span>}

@@ -5,7 +5,10 @@ import {
   accountingHealth, accountingSettingsInputSchema, accountingTokens, disconnectAccounting, queueAccountingBackfill, refreshAccountingTokens, retryAccountingNow,
   saveAccountingSettings,
 } from '@rental/db';
-import { qboAuthorizeUrl, qboClient, quickbooksConfigured, refreshQboTokens, revokeQbo, signQboState, syncQuickBooks } from '@rental/payments';
+import {
+  previewQuickbooksImport, qboAuthorizeUrl, qboClient, quickbooksConfigured, refreshQboTokens, revokeQbo, runQuickbooksImport, signQboState, syncQuickBooks,
+  type ImportPreview, type ImportResult,
+} from '@rental/payments';
 import { z } from 'zod';
 import { invalid, type ActionResult } from '@rental/kernel';
 import { requireSettingsAccess } from '../context';
@@ -95,5 +98,39 @@ export async function disconnectQuickbooksAction(slug: string): Promise<ActionRe
     await disconnectAccounting(db, ctx.tenant.id, ctx.actor);
     refresh(slug);
     return { ok: true, message: 'QuickBooks is disconnected. Nothing more is sent; what was sent stays in QuickBooks.' };
+  });
+}
+
+// ---- bring orders in from QuickBooks --------------------------------------------------------------------------------
+
+const importInput = z.object({
+  from: z.iso.date(),
+  mapping: z.record(z.string().max(64), z.union([
+    z.object({ kind: z.literal('product'), productId: z.string().uuid() }),
+    z.object({ kind: z.enum(['travel', 'waiver', 'discount', 'misc', 'custom']) }),
+  ])).default({}),
+});
+
+/** Read QuickBooks from a date and show what would come in. Nothing is saved. */
+export async function previewQuickbooksImportAction(slug: string, input: unknown): Promise<ActionResult<ImportPreview>> {
+  return run<ImportPreview>(async () => {
+    const ctx = await requireSettingsAccess(slug);
+    const p = importInput.safeParse(input);
+    if (!p.success) return { ok: false, error: 'Choose a date.' };
+    if (!(await accountingTokens(db, ctx.tenant.id))) return { ok: false, error: 'Connect QuickBooks first.' };
+    return { ok: true, data: await previewQuickbooksImport(db, ctx.tenant.id, p.data.from, p.data.mapping) };
+  });
+}
+
+/** Import what the preview showed (same date and item choices). Safe to press twice. */
+export async function importFromQuickbooksAction(slug: string, input: unknown): Promise<ActionResult<ImportResult>> {
+  return run<ImportResult>(async () => {
+    const ctx = await requireSettingsAccess(slug);
+    const p = importInput.safeParse(input);
+    if (!p.success) return { ok: false, error: 'Choose a date.' };
+    const r = await runQuickbooksImport(db, ctx.tenant.id, { from: p.data.from, mapping: p.data.mapping, userId: ctx.user.id });
+    refresh(slug);
+    revalidatePath(`/${slug}/orders`);
+    return { ok: true, data: r, message: r.message };
   });
 }

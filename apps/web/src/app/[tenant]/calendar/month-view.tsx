@@ -15,7 +15,7 @@ export const COUNT_STYLE: Record<DayCountKey, { label: string; badge: string; te
   delivery: { label: 'Delivery', badge: 'bg-[#1e7b34] text-white', text: 'text-[#1e7b34] dark:text-[#5fd17c]', legend: 'booked rentals starting this day.' },
   service: { label: 'Service / Time-in', badge: 'bg-[#1d5fc4] text-white', text: 'text-[#1d5fc4] dark:text-[#7aa7ff]', legend: 'multi-day rentals in progress this day.' },
   pickup: { label: 'Pickup', badge: 'bg-[#c62828] text-white', text: 'text-[#c62828] dark:text-[#ff8a8a]', legend: 'booked rentals ending this day that started on an earlier day.' },
-  quote: { label: 'Quote', badge: 'border-2 border-[#d4b100] bg-[#fffbe6] text-[#5c4a00]', text: 'text-[#a08400] dark:text-[#f0d24a]', legend: 'open quotes starting this day.' },
+  quote: { label: 'Quote', badge: 'border-2 border-[#d4b100] bg-[#fffbe6] text-[#5c4a00]', text: 'text-[#7a6500] dark:text-[#f0d24a]', legend: 'open quotes starting this day.' },
   draft: { label: 'Draft', badge: 'border-2 border-[#90a4ae] bg-surface text-fg', text: 'text-[#546e7a] dark:text-[#b0bec5]', legend: 'unfinished drafts starting this day.' },
   cancel: { label: 'Cancelled', badge: 'bg-[#8a9099] text-white', text: 'text-fg-2', legend: 'cancelled events starting this day.' },
 };
@@ -86,7 +86,7 @@ export function MonthView({
                           {i === 0 ? <span className="mono text-[10px] text-fg-3 max-sm:hidden" title="Week">{wk.number}</span> : <span />}
                           <Link href={`/${slug}/calendar?${new URLSearchParams({ view: 'day', date: d.date, ...(locationId !== 'all' ? { loc: locationId } : {}) })}`}
                             aria-label={`Open ${dayLabel(d.date)}`}
-                            className={cx('grid size-7 place-items-center rounded-full text-[13px] font-semibold hover:bg-hover', isToday ? 'bg-danger text-white hover:bg-danger' : d.inMonth ? 'text-fg' : 'text-fg-3')}>
+                            className={cx('grid size-7 place-items-center rounded-full text-[13px] font-semibold hover:bg-hover', isToday ? 'bg-danger text-white hover:bg-danger dark:text-night' : d.inMonth ? 'text-fg' : 'text-fg-3')}>
                             {Number(d.date.slice(8))}
                           </Link>
                         </div>

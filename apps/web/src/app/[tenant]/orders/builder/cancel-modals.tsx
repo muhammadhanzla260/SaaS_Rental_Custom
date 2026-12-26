@@ -23,7 +23,7 @@ function Steps({ steps, phase }: { steps: string[]; phase: Phase }) {
         const failed = phase.kind === 'error' && i === 0;
         return (
           <li key={label} className="flex items-center gap-3">
-            <span className={cx('grid size-7 shrink-0 place-items-center rounded-full transition-colors', done ? 'bg-success text-white' : failed ? 'bg-danger text-white' : doing ? 'bg-accent-soft text-accent-text' : 'bg-sunken text-fg-3')}>
+            <span className={cx('grid size-7 shrink-0 place-items-center rounded-full transition-colors', done ? 'bg-success text-white dark:text-night' : failed ? 'bg-danger text-white dark:text-night' : doing ? 'bg-accent-soft text-accent-text' : 'bg-sunken text-fg-3')}>
               {done ? <Check className="anim-pop size-4" strokeWidth={3} /> : failed ? <X className="size-4" /> : doing ? <Spinner className="size-3.5" /> : <span className="size-1.5 rounded-full bg-current" />}
             </span>
             <span className={cx('text-sm', done || doing ? 'text-fg' : 'text-fg-3')}>{label}</span>
@@ -58,12 +58,14 @@ const OUTCOMES: { id: Outcome; label: string; sub: string; icon: typeof Wallet }
  * Always releases the items, stops reminders and the balance charge, and emails the cancellation.
  */
 export function CancelOrderModal({
-  open, onClose, onDone, slug, orderId, number, firstName, paidCents, cardPaidCents, giftCardPaidCents = 0, cardFeeCents = 0, refundCardFeeDefault = false, money, canSettle, rainCheckMonths, walletCents,
+  open, onClose, onDone, slug, orderId, number, firstName, paidCents, cardPaidCents, giftCardPaidCents = 0, cardFeeCents = 0, refundCardFeeDefault = false, money, canSettle, rainCheckMonths, walletCents, initialOutcome = 'wallet',
 }: {
   open: boolean; onClose: () => void; onDone: () => void; slug: string; orderId: string; number: string; firstName: string; paidCents: number; cardPaidCents: number; giftCardPaidCents?: number;
   /** Card fees the customer paid on this order's card payments, and whether a refund gives them back by default. */
   cardFeeCents?: number; refundCardFeeDefault?: boolean;
   money: (c: number) => string; canSettle: boolean; rainCheckMonths: number; walletCents: number;
+  /** Outcome picked when the window opens (the leads board opens it as refund or rain check). */
+  initialOutcome?: Outcome;
 }) {
   const today = new Date().toISOString().slice(0, 10);
   const [reason, setReason] = useState('');
@@ -80,7 +82,7 @@ export function CancelOrderModal({
   const { phase, setPhase, go } = useRun(steps);
   useEffect(() => {
     if (!open) return;
-    setPhase({ kind: 'form' }); setReason(''); setNote(''); setOutcome('wallet'); setAmount(dollars(paidCents)); setGoodwill(''); setErr(null); setRefundFee(refundCardFeeDefault);
+    setPhase({ kind: 'form' }); setReason(''); setNote(''); setOutcome(initialOutcome); setAmount(dollars(paidCents)); setGoodwill(''); setErr(null); setRefundFee(refundCardFeeDefault);
     setValidUntil(addDays(today, rainCheckMonths * 30));
   }, [open]); // eslint-disable-line react-hooks/exhaustive-deps
   const amt = cents(amount);
@@ -183,7 +185,7 @@ export function CancelOrderModal({
       )}
       {phase.kind === 'done' && (
         <div className="flex flex-col items-center gap-3 py-4 text-center">
-          <span className="anim-pop grid size-16 place-items-center rounded-full bg-success text-white"><Check className="size-8" strokeWidth={3} /></span>
+          <span className="anim-pop grid size-16 place-items-center rounded-full bg-success text-white dark:text-night"><Check className="size-8" strokeWidth={3} /></span>
           <p className="max-w-sm text-[15px] text-fg">{phase.text}</p>
           <p className="text-[13px] text-fg-2">{notify ? 'The items are free again and the customer was emailed.' : 'The items are free again. The customer was not emailed.'}</p>
         </div>
@@ -331,7 +333,7 @@ export function RainCheckModal({
       )}
       {phase.kind === 'done' && (
         <div className="flex flex-col items-center gap-3 py-4 text-center">
-          <span className="anim-pop grid size-16 place-items-center rounded-full bg-success text-white"><Check className="size-8" strokeWidth={3} /></span>
+          <span className="anim-pop grid size-16 place-items-center rounded-full bg-success text-white dark:text-night"><Check className="size-8" strokeWidth={3} /></span>
           <p className="max-w-sm text-[15px] text-fg">{phase.text}</p>
         </div>
       )}

@@ -341,7 +341,7 @@ export function queueAccountingBackfill(db: Db, tenantId: string, from: string) 
 // ---- links and log -----------------------------------------------------------------------------------------------
 
 export type AccountingEntity =
-  | 'customer' | 'item' | 'invoice' | 'payment' | 'refund' | 'account' | 'product' | 'category' | 'credit_memo' | 'sales_receipt' | 'apply_payment' | 'setup';
+  | 'customer' | 'item' | 'invoice' | 'payment' | 'refund' | 'account' | 'product' | 'category' | 'credit_memo' | 'sales_receipt' | 'apply_payment' | 'setup' | 'estimate';
 export type AccountingLink = typeof accountingLinks.$inferSelect;
 
 export function getLinks(db: Db, tenantId: string, entity: AccountingEntity, localIds: string[]) {
@@ -566,3 +566,39 @@ export function loadAccountingGiftCard(db: Db, tenantId: string, id: string) {
   });
 }
 export type AccountingGiftCard = NonNullable<Awaited<ReturnType<typeof loadAccountingGiftCard>>>;
+
+// ---- import from QuickBooks ----------------------------------------------------------------------------------------
+
+/** What an import from QuickBooks matches against: locations, products, customers and what is already linked. */
+export function accountingImportContext(db: Db, tenantId: string) {
+  return withTenant(db, tenantId, async (tx) => {
+    const locs = await tx.select({ id: locations.id, name: locations.name, code: locations.code, timezone: locations.timezone, isPrimary: locations.isPrimary, isActive: locations.isActive })
+      .from(locations).where(eq(locations.tenantId, tenantId)).orderBy(desc(locations.isPrimary), asc(locations.createdAt));
+    const prods = await tx.select({ id: products.id, name: products.name, status: products.status }).from(products)
+      .where(and(eq(products.tenantId, tenantId), eq(products.kind, 'rental'))).orderBy(asc(products.name));
+    const links = await tx.select({ entity: accountingLinks.entity, localId: accountingLinks.localId, remoteId: accountingLinks.remoteId }).from(accountingLinks)
+      .where(and(eq(accountingLinks.tenantId, tenantId), eq(accountingLinks.provider, 'quickbooks'), inArray(accountingLinks.entity, ['product', 'customer', 'invoice', 'estimate', 'sales_receipt', 'refund', 'credit_memo'])));
+    const custs = await tx.select({ id: customers.id, email: customers.email }).from(customers).where(and(eq(customers.tenantId, tenantId), sql`${customers.email} is not null`));
+    const numbers = await tx.select({ number: orders.number }).from(orders).where(eq(orders.tenantId, tenantId));
+    return {
+      locations: locs.filter((l) => l.isActive),
+      products: prods.filter((p) => p.status !== 'archived'),
+      productByRemote: new Map(links.filter((l) => l.entity === 'product').map((l) => [l.remoteId, l.localId])),
+      customerByRemote: new Map(links.filter((l) => l.entity === 'customer').map((l) => [l.remoteId, l.localId])),
+      importedRemote: new Set(links.filter((l) => l.entity === 'invoice' || l.entity === 'estimate').map((l) => `${l.entity}:${l.remoteId}`)),
+      /** Records Rent Hatch itself made in QuickBooks (gift card sales, refund receipts, credit memos): never imported. */
+      madeHere: new Set(links.filter((l) => ['sales_receipt', 'refund', 'credit_memo'].includes(l.entity)).map((l) => `${l.entity}:${l.remoteId}`)),
+      customerByEmail: new Map(custs.map((c) => [c.email!.toLowerCase(), c.id])),
+      orderNumbers: new Set(numbers.map((n) => n.number)),
+    };
+  });
+}
+export type AccountingImportContext = Awaited<ReturnType<typeof accountingImportContext>>;
+
+/** The workspace's preferences (pricing, numbering), for work done outside a request (the QuickBooks import). */
+export function getAccountingPrefs(db: Db, tenantId: string) {
+  return withTenant(db, tenantId, async (tx) => {
+    const [t] = await tx.select({ settings: tenants.settings }).from(tenants).where(eq(tenants.id, tenantId)).limit(1);
+    return parsePreferences(t?.settings ?? {});
+  });
+}

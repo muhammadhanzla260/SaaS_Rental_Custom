@@ -63,7 +63,7 @@ export default async function FleetCalendarPage({ params, searchParams }: { para
                   {dayLabels.map((d, i) => {
                     const held = row?.held[i] ?? 0;
                     const ratio = cap ? held / cap : held ? 1 : 0;
-                    const tone = held > cap ? 'bg-danger text-white' : ratio >= 1 ? 'bg-danger-bg text-danger-fg' : ratio >= 0.75 ? 'bg-warning-bg text-warning-fg' : held ? 'bg-info-bg text-info-fg' : 'text-fg-3';
+                    const tone = held > cap ? 'bg-danger text-white dark:text-night' : ratio >= 1 ? 'bg-danger-bg text-danger-fg' : ratio >= 0.75 ? 'bg-warning-bg text-warning-fg' : held ? 'bg-info-bg text-info-fg' : 'text-fg-3';
                     return (
                       <td key={d.key} className="px-1 py-1.5 text-center">
                         <span className={`mono inline-block min-w-[3.2rem] rounded-md px-1.5 py-1 text-[12px] ${tone}`} title={`${held} of ${cap} held on ${d.day}`}>

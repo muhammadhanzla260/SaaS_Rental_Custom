@@ -1,15 +1,16 @@
 import { and, asc, desc, eq, gte, ilike, inArray, isNotNull, lt, ne, or, sql, type SQL } from 'drizzle-orm';
 import {
-  addDays, basePackageCents, cancelSchema, extraRateOf, legacyPricingRules, lockedLine, lockedPricing, lockedTaxPercent, lockedTravel, travelRulesFor,
+  addDays, basePackageCents, wallTimeToUtc, cancelSchema, extraRateOf, legacyPricingRules, lockedLine, lockedPricing, lockedTaxPercent, lockedTravel, travelRulesFor,
   type LinePricingSnapshot, type OrderPricingRules, type PricingLocks, parseLocationSettings, quoteOrder, eventPrefixTemplate, renderPrefix, rescheduleSchema, sequenceScope, toCents, travelFee, MANUAL_METHODS,
   type BookingInput, type CancelInput, type CancelOutcome, type DocumentKind, type RescheduleInput, type OrderInput, type OrderStatus, type ServiceMode, type TenantPreferences,
 } from '@rental/core';
 import { withTenant, type Db, type Tx } from '../client';
 import {
-  coupons, creditApplications, credits, customers, invoices, locations, memberships, orderLines, orderVersions, orders, payments, productLocationPrices,
+  accountingLinks, accountingOutbox, coupons, creditApplications, credits, customers, invoices, locations, memberships, orderLines, orderVersions, orders, payments, productLocationPrices,
   products, refunds, reservations, taxRates, users,
 } from '../schema';
-import { type Actor, audit, OrgError } from '@rental/platform';
+import { type Actor, audit, createCustomerTx, OrgError } from '@rental/platform';
+import type { CustomerInput } from '@rental/kernel';
 import { pricingOf, type LocationPrice } from './catalog';
 import { usableCreditsTx } from './customers';
 import { localToday } from './clock';
@@ -66,7 +67,7 @@ export function travelRules(prefs: TenantPreferences, settings: unknown) {
  * prices (with branch overrides), tax, surface fees, travel from the miles,
  * coupon and credits are all worked out here, whatever the browser showed.
  */
-async function priceOrder(tx: Tx, tenantId: string, input: OrderInput, prefs: TenantPreferences, orderId?: string | null, locks: PricingLocks | null = null) {
+async function priceOrder(tx: Tx, tenantId: string, input: OrderInput, prefs: TenantPreferences, orderId?: string | null, locks: PricingLocks | null = null, knownCustomer?: { taxExempt: boolean }) {
   // A new order takes today's rules from Settings; a saved one keeps its own (see price-lock.ts).
   const rules: OrderPricingRules = locks?.rules ?? { formula: prefs.booking.pricingFormula, depositPercent: prefs.booking.depositPercent, travel: null };
   const ids = [...new Set(input.lines.map((l) => l.productId).filter((id): id is string => !!id))];
@@ -84,7 +85,8 @@ async function priceOrder(tx: Tx, tenantId: string, input: OrderInput, prefs: Te
 
   const [loc] = await tx.select().from(locations).where(and(eq(locations.tenantId, tenantId), eq(locations.id, input.locationId))).limit(1);
   if (!loc) throw new OrgError('Choose a location.', 'invalid');
-  const [customer] = await tx.select().from(customers).where(and(eq(customers.tenantId, tenantId), eq(customers.id, input.customerId))).limit(1);
+  // knownCustomer: the import preview prices for a customer that is not made yet (only tax-exempt matters).
+  const [customer] = knownCustomer ? [knownCustomer] : await tx.select().from(customers).where(and(eq(customers.tenantId, tenantId), eq(customers.id, input.customerId))).limit(1);
   if (!customer) throw new OrgError('Choose a customer.', 'invalid');
 
   // Tax: the order's own % when overridden, 0 for tax-exempt customers, else the location's default rate.
@@ -1265,5 +1267,126 @@ export function orderStats(db: Db, tenantId: string, timezone: string) {
       bookedThisMonthCents: Number(row?.booked_month_cents ?? 0),
       nextEvent: row?.next_event ? new Date(row.next_event) : null,
     };
+  });
+}
+
+// --- import from an accounting system (QuickBooks) -------------------------------------------------
+
+/**
+ * One order brought in from QuickBooks (an invoice, a sales receipt or an estimate), already in its final state.
+ * Nothing is sent: no quote, booking or payment email, no reminders, no office alerts. The record is linked to the
+ * QuickBooks one it came from (fingerprint "imported"), and the outbox entries the triggers made are removed, so the
+ * sync never sends it back as a new invoice; the baseline pass then records what it would send, so only a later
+ * change in Rent Hatch updates QuickBooks.
+ */
+export type ImportedOrderSpec = {
+  /** invoice / sales_receipt / estimate, and its QuickBooks id. */
+  kind: 'invoice' | 'sales_receipt' | 'estimate';
+  remoteId: string;
+  syncToken?: string | null;
+  number: string;
+  /** An existing customer, a QuickBooks customer already linked, or a new one (linked to remoteId). */
+  customer: { id: string; remoteId?: string } | { remoteId: string; input: CustomerInput };
+  status: 'quote_sent' | 'booked' | 'completed' | 'cancelled';
+  /** The QuickBooks document date (YYYY-MM-DD, noon at the location): booked / quote-sent day. */
+  documentDate: string;
+  quoteExpiresOn?: string | null;
+  input: Omit<OrderInput, 'customerId'>;
+  /** The QuickBooks total: the order must price to exactly this, or nothing is saved. */
+  expectedTotalCents: number;
+  /** remoteId: the QuickBooks payment (or sr:/multi:/dep: for money QuickBooks keeps in another shape). */
+  payments: { remoteId: string; syncToken?: string | null; amountCents: number; receivedAt: Date; reference?: string | null; note?: string | null }[];
+};
+export type ImportedOrderResult = { orderId: string; number: string; customerId: string; created: boolean; customerCreated: boolean };
+
+const linkEntityOf = (k: ImportedOrderSpec['kind']) => (k === 'estimate' ? 'estimate' : 'invoice');
+const remoteKeyOf = (k: ImportedOrderSpec['kind'], id: string) => (k === 'sales_receipt' ? `sr:${id}` : id);
+
+/** Already brought in: the Rent Hatch order linked to this QuickBooks record, if any. */
+export async function importedOrderId(tx: Tx, tenantId: string, kind: ImportedOrderSpec['kind'], remoteId: string) {
+  const [l] = await tx.select({ localId: accountingLinks.localId }).from(accountingLinks).where(and(
+    eq(accountingLinks.tenantId, tenantId), eq(accountingLinks.provider, 'quickbooks'), eq(accountingLinks.entity, linkEntityOf(kind)), eq(accountingLinks.remoteId, remoteKeyOf(kind, remoteId)),
+  )).limit(1);
+  return l?.localId ?? null;
+}
+
+/** What an imported order would total in Rent Hatch (the preview checks it against QuickBooks). Reads only. */
+export function priceImportedOrder(db: Db, tenantId: string, input: Omit<OrderInput, 'customerId'>, customerId: string | null, prefs: TenantPreferences) {
+  return withTenant(db, tenantId, async (tx) => {
+    const placeholder = '00000000-0000-0000-0000-000000000000';
+    const priced = await priceOrder(tx, tenantId, { ...input, customerId: customerId ?? placeholder } as OrderInput, prefs, null, null, customerId ? undefined : { taxExempt: false });
+    return priced.quote.summary.totalCents;
+  });
+}
+
+export function importAccountingOrder(db: Db, tenantId: string, actor: Actor, spec: ImportedOrderSpec, prefs: TenantPreferences): Promise<ImportedOrderResult> {
+  return withTenant(db, tenantId, async (tx) => {
+    const remoteKey = remoteKeyOf(spec.kind, spec.remoteId);
+    const existing = await importedOrderId(tx, tenantId, spec.kind, spec.remoteId);
+    if (existing) {
+      const [o] = await tx.select({ id: orders.id, number: orders.number, customerId: orders.customerId }).from(orders).where(and(eq(orders.tenantId, tenantId), eq(orders.id, existing))).limit(1);
+      if (o) return { orderId: o.id, number: o.number, customerId: o.customerId, created: false, customerCreated: false };
+    }
+    const link = (entity: string, localId: string, remoteId: string, syncToken?: string | null) =>
+      tx.insert(accountingLinks).values({ tenantId, provider: 'quickbooks', entity, localId, remoteId, syncToken: syncToken ?? null, fingerprint: 'imported' })
+        .onConflictDoNothing({ target: [accountingLinks.tenantId, accountingLinks.provider, accountingLinks.entity, accountingLinks.localId] });
+
+    // The customer: given, already linked to this QuickBooks customer, or new (and linked).
+    let customerId: string;
+    let customerCreated = false;
+    if ('id' in spec.customer) {
+      customerId = spec.customer.id;
+      if (spec.customer.remoteId) await link('customer', customerId, spec.customer.remoteId);
+    } else {
+      const [l] = await tx.select({ localId: accountingLinks.localId }).from(accountingLinks).where(and(
+        eq(accountingLinks.tenantId, tenantId), eq(accountingLinks.provider, 'quickbooks'), eq(accountingLinks.entity, 'customer'), eq(accountingLinks.remoteId, spec.customer.remoteId),
+      )).limit(1);
+      if (l) customerId = l.localId;
+      else {
+        customerId = (await createCustomerTx(tx, tenantId, actor, spec.customer.input)).id;
+        customerCreated = true;
+        await link('customer', customerId, spec.customer.remoteId);
+      }
+    }
+
+    const input = { ...spec.input, customerId } as OrderInput;
+    const priced = await priceOrder(tx, tenantId, input, prefs);
+    if (priced.quote.summary.totalCents !== spec.expectedTotalCents) {
+      throw new OrgError(`${spec.number}: Rent Hatch works it out at ${money(priced.quote.summary.totalCents)}, QuickBooks says ${money(spec.expectedTotalCents)}. Not imported.`, 'invalid');
+    }
+    const [taken] = await tx.select({ id: orders.id }).from(orders).where(and(eq(orders.tenantId, tenantId), eq(orders.number, spec.number))).limit(1);
+    if (taken) throw new OrgError(`${spec.number}: an order with this number already exists. Not imported.`, 'conflict');
+
+    const [loc] = await tx.select({ timezone: locations.timezone }).from(locations).where(and(eq(locations.tenantId, tenantId), eq(locations.id, input.locationId))).limit(1);
+    const docAt = wallTimeToUtc(spec.documentDate, '12:00', loc?.timezone ?? 'UTC');
+    const paid = spec.payments.reduce((s, p) => s + p.amountCents, 0);
+    if (paid > spec.expectedTotalCents) throw new OrgError(`${spec.number}: the payments are more than the total. Not imported.`, 'invalid');
+    const [order] = await tx.insert(orders).values({
+      tenantId, number: spec.number, status: spec.status, createdByUserId: actor.userId ?? null, ...orderValues(input, priced, prefs),
+      paidCents: paid,
+      quoteSentAt: docAt,
+      quoteExpiresOn: spec.status === 'quote_sent' ? spec.quoteExpiresOn ?? null : null,
+      bookedAt: spec.status === 'quote_sent' ? null : docAt,
+      ...(spec.status === 'cancelled' ? { cancelledAt: docAt, cancelOutcome: 'none', cancelReason: 'Imported from QuickBooks as cancelled ($0 invoice)' } : {}),
+    }).returning();
+    const lines = await writeLines(tx, tenantId, order!.id, input, priced);
+    // Only a booking still to come holds equipment (a past one is history; a quote holds nothing).
+    if (spec.status === 'booked' && order!.eventEndsAt.getTime() > Date.now()) await reserveAll(tx, tenantId, order!, lines, prefs);
+    if (spec.status === 'quote_sent') await ensureOrderToken(tx, tenantId, order!.id);
+    for (const p of spec.payments) {
+      const [pay] = await tx.insert(payments).values({
+        tenantId, number: order!.number, orderId: order!.id, method: 'other', amountCents: p.amountCents, reference: p.reference ?? null,
+        note: p.note ?? 'Imported from QuickBooks', receivedAt: p.receivedAt, createdByUserId: actor.userId ?? null,
+      }).returning();
+      await link('payment', pay!.id, p.remoteId, p.syncToken);
+    }
+    await syncInvoices(tx, tenantId, order!.id);
+    await link(linkEntityOf(spec.kind), order!.id, remoteKey, spec.syncToken);
+    await recordVersion(tx, tenantId, actor, order!, 'imported', snapshot(order!, lines), `Imported from QuickBooks (${spec.kind.replace('_', ' ')} ${spec.number})`);
+    await audit(tx, tenantId, actor, { type: 'order', id: order!.id }, 'order.imported', { number: order!.number, source: `quickbooks:${spec.kind}`, totalCents: order!.totalCents, paidCents: paid });
+    // The triggers queued all of this for QuickBooks: it came from there, so none of it is sent.
+    const local = [order!.id, customerId, ...(await tx.select({ id: payments.id }).from(payments).where(and(eq(payments.tenantId, tenantId), eq(payments.orderId, order!.id)))).map((p) => p.id)];
+    await tx.delete(accountingOutbox).where(and(eq(accountingOutbox.tenantId, tenantId), inArray(accountingOutbox.localId, local), inArray(accountingOutbox.entity, ['order', 'payment', ...(customerCreated ? ['customer' as const] : [])])));
+    return { orderId: order!.id, number: order!.number, customerId, created: true, customerCreated };
   });
 }

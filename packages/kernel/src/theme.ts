@@ -157,6 +157,23 @@ function alpha(hex: string, a: number): string {
   return `rgb(${r} ${g} ${b} / ${a})`;
 }
 
+/** `hex` at opacity `a` laid over `bg`, as one solid colour. */
+function over(hex: string, a: number, bg: string): string {
+  const f = hexToRgb(hex);
+  const b = hexToRgb(bg);
+  return rgbToHex(f.map((v, i) => v * a + b[i]! * (1 - a)) as Rgb);
+}
+
+/** Darken (light mode) or lift (dark mode) until `hex` reads at `ratio` on every one of `bgs`. */
+function readableOn(hex: string, bgs: string[], ratio: number): string {
+  let out = hex;
+  for (let i = 0; i < 4; i++) for (const bg of bgs) out = ensureContrast(out, bg, ratio);
+  return out;
+}
+
+/** Page backgrounds besides the card surface (canvas, sunken). Accent text sits on these too. */
+const PAGES = { light: ['#F3F4F6', '#ECEEF2'], dark: ['#0B0D12', '#090B0F'] } as const;
+
 export type AccentTokens = { accent: string; hover: string; soft: string; text: string; on: string };
 
 /** Light and dark accent tokens for one brand colour. */
@@ -167,7 +184,8 @@ export function accentTokens(hex: string): { light: AccentTokens; dark: AccentTo
     accent: base,
     hover: shade(base, onAccent === '#FFFFFF' ? -0.06 : 0.06),
     soft: alpha(base, 0.14),
-    text: ensureContrast(base, SURFACES.light, 4.5),
+    // Accent text sits on cards, on the page and on its own soft tint (chips), so it must read on all of them.
+    text: readableOn(base, [SURFACES.light, ...PAGES.light, over(base, 0.14, SURFACES.light), over(base, 0.14, PAGES.light[0])], 4.5),
     on: onAccent,
   };
   // In dark mode a dark brand colour disappears into the page, so lift it.
@@ -177,7 +195,7 @@ export function accentTokens(hex: string): { light: AccentTokens; dark: AccentTo
     accent: darkAccent,
     hover: shade(darkAccent, darkOn === '#FFFFFF' ? -0.06 : 0.06),
     soft: alpha(darkAccent, 0.2),
-    text: ensureContrast(darkAccent, SURFACES.dark, 4.5),
+    text: readableOn(darkAccent, [SURFACES.dark, ...PAGES.dark, over(darkAccent, 0.2, SURFACES.dark), over(darkAccent, 0.2, PAGES.dark[0])], 4.5),
     on: darkOn,
   };
   return { light, dark };

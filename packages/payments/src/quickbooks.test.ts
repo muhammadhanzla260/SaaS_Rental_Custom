@@ -14,11 +14,12 @@ import { sql } from 'drizzle-orm';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { orderSchema, parsePreferences, productSchema } from '@rental/core';
 import { customerSchema } from '@rental/kernel';
-import { accountingHealth, accountingTokens, cancelOrder, createDb, createOrder, createProduct, getLink, issueGiftCard, listLocations, queueAccountingBackfill, recentSyncLog, recordPayment, recordTip, redeemGiftCard, retryAccountingNow, saveAccountingConnection, saveAccountingSettings, schema, setProductStatus, setupOrganization, transitionOrder, updateCustomer, updateOrder, type AccountingOrder } from '@rental/db';
+import { accountingHealth, accountingTokens, cancelOrder, getOrder, orderInputFrom, createDb, createOrder, createProduct, getLink, issueGiftCard, listLocations, queueAccountingBackfill, recentSyncLog, recordPayment, recordTip, redeemGiftCard, retryAccountingNow, saveAccountingConnection, saveAccountingSettings, schema, setProductStatus, setupOrganization, transitionOrder, updateCustomer, updateOrder, type AccountingOrder } from '@rental/db';
 import { createCustomer } from '@rental/platform';
 import { exchangeQboCode, QBO_FALLBACK_ENDPOINTS, qboClient, qboEndpoints, readQboState, signQboState } from './quickbooks';
 import { balanceDueDate, customerBody, fingerprint, invoiceBody, ITEM_KEYS, type Items } from './quickbooks-map';
 import { syncQuickBooks } from './quickbooks-sync';
+import { dateInText, previewQuickbooksImport, runQuickbooksImport } from './quickbooks-import';
 
 try { process.loadEnvFile(resolve(import.meta.dirname, '../../../.env')); } catch { /* no .env */ }
 process.env.QBO_CLIENT_ID = 'qbo-test-client';
@@ -40,7 +41,7 @@ let orderId = '';
 type R = Record<string, unknown> & { Id: string; SyncToken: string };
 const NAMES: Record<string, string> = {
   invoice: 'Invoice', payment: 'Payment', refundreceipt: 'RefundReceipt', item: 'Item', customer: 'Customer', paymentmethod: 'PaymentMethod',
-  companyinfo: 'CompanyInfo', account: 'Account', creditmemo: 'CreditMemo', salesreceipt: 'SalesReceipt',
+  companyinfo: 'CompanyInfo', account: 'Account', creditmemo: 'CreditMemo', salesreceipt: 'SalesReceipt', estimate: 'Estimate',
 };
 const UNIQUE: Record<string, string> = { Customer: 'DisplayName', Item: 'Name', Account: 'Name', PaymentMethod: 'Name' };
 
@@ -94,9 +95,19 @@ function fakeQbo() {
     }
     if (res === 'query') {
       const q = params.get('query')!;
-      const [, entity, where] = q.match(/from (\w+)(?: where (.*?))? maxresults/)!;
-      const conds = (where ?? '').split(' and ').filter(Boolean).map((c) => c.match(/(\w+) = (?:'((?:[^'\\]|\\.)*)'|(\w+))/)!).map((c) => ({ f: c[1]!, v: c[2] !== undefined ? c[2].replace(/\\'/g, "'") : c[3] === 'true' }));
-      const rows = [...table(entity!).values()].filter((r) => conds.every((c) => (c.f === 'Active' ? r.Active !== false : field(r, c.f) === c.v)));
+      const [, entity, rawWhere] = q.match(/from (\w+)(?: where (.*?))? maxresults/)!;
+      // Paging: everything is on the first page.
+      const start = Number(rawWhere?.match(/ ?startposition (\d+)/)?.[1] ?? 1);
+      const where = rawWhere?.replace(/ ?startposition \d+/, '');
+      const conds = (where ?? '').split(' and ').filter(Boolean).map((c) => {
+        const inList = c.match(/(\w+) in \((.*)\)/);
+        if (inList) return { f: inList[1]!, op: 'in', v: inList[2]!.split(',').map((x) => x.trim().replace(/^'|'$/g, '')) as unknown };
+        const m = c.match(/(\w+) (=|>=) (?:'((?:[^'\\]|\\.)*)'|(\w+))/)!;
+        return { f: m[1]!, op: m[2]!, v: m[3] !== undefined ? m[3].replace(/\\'/g, "'") : m[4] === 'true' } as { f: string; op: string; v: unknown };
+      });
+      const ok = (r: R, c: { f: string; op: string; v: unknown }) => (c.f === 'Active' ? r.Active !== false
+        : c.op === 'in' ? (c.v as string[]).includes(String(field(r, c.f))) : c.op === '>=' ? String(field(r, c.f) ?? '') >= String(c.v) : field(r, c.f) === c.v);
+      const rows = start > 1 ? [] : [...table(entity!).values()].filter((r) => conds.every((c) => ok(r, c)));
       ops.push({ op: 'query', entity: entity! });
       return json({ QueryResponse: rows.length ? { [entity!]: rows } : {} });
     }
@@ -529,5 +540,133 @@ describe('QuickBooks: discovery document and intuit_tid', () => {
     const bad = reply({ Fault: { Error: [{ Detail: 'Bad account' }] } }, 400, { intuit_tid: '1-abc-123' });
     await expect(qboClient({ env: 'sandbox', realmId: '1', token: async () => 'x', fetch: bad }).accounts()).rejects.toThrow('Bad account (intuit_tid 1-abc-123)');
     await expect(exchangeQboCode('c', 'https://app.test/cb', bad)).rejects.toThrow('intuit_tid 1-abc-123');
+  });
+});
+
+// ---- import from QuickBooks ----------------------------------------------------------------------------------------
+
+describe('QuickBooks: import 2026 orders into Rent Hatch', () => {
+  const line = (id: string, name: string, amount: number, extra: Record<string, unknown> = {}) => ({
+    DetailType: 'SalesItemLineDetail', Amount: amount, Description: extra.Description ?? name.split(':').pop(),
+    SalesItemLineDetail: { ItemRef: { value: id, name }, Qty: extra.Qty ?? 1, TaxCodeRef: { value: 'NON' }, ...(extra.detail as object ?? {}) },
+  });
+  const sub = (amount: number) => ({ DetailType: 'SubTotalLineDetail', Amount: amount, SubTotalLineDetail: {} });
+  const put = (entity: string, r: Record<string, unknown>) => qb.table(entity).set(String(r.Id), { SyncToken: '0', ...r } as R);
+  const count = async (q: ReturnType<typeof sql>) => Number((await owner.db.execute<{ n: string }>(q))[0]!.n);
+  const byNumber = async (n: string) => (await owner.db.execute<{ id: string; status: string; paid_cents: string; total_cents: string; internal_notes: string; customer_id: string; location_id: string }>(
+    sql`select id, status, paid_cents, total_cents, internal_notes, customer_id, location_id from orders where tenant_id = ${tenantId}::uuid and number = ${n}`))[0]!;
+  const importNow = () => runQuickbooksImport(db, tenantId, { from: '2026-01-01', userId: actor.userId, fetch: qb.f });
+
+  beforeAll(async () => {
+    await saveAccountingSettings(db, tenantId, actor, { enabled: true, syncFrom: '2020-01-01' });
+    put('Customer', { Id: 'c1', DisplayName: 'Lopez Party Co', CompanyName: 'Lopez Party Co', PrimaryEmailAddr: { Address: `lopez-${run}@example.test` }, PrimaryPhone: { FreeFormNumber: '(210) 555-0101' } });
+    put('Customer', { Id: 'c2', DisplayName: 'Maria G.', GivenName: 'Maria', PrimaryEmailAddr: { Address: `MARIA.G-${run}@example.test` } });
+    put('Customer', { Id: 'c3', DisplayName: 'St. Mary School' });
+    const c = (id: string, name: string) => ({ value: id, name });
+    put('Invoice', { Id: 'i1', DocNumber: '1001', TxnDate: '2026-03-17', DueDate: '2026-04-01', CustomerRef: c('c1', 'Lopez Party Co'), CustomerMemo: { value: 'For party #5612 on 3/24/26' }, BillEmail: { Address: `lopez-${run}@example.test` },
+      Line: [line('qi-castle', 'Bounce:Royal Castle Bounce House (AUS)', 300, { Qty: 2 }), line('qi-disc', 'Discount:Franchisee Discount', -60, { Qty: 300 }), line('qi-waiver', 'Damage Waiver', 30), line('qi-travel', 'Travel:Travel', 45), sub(315)],
+      TotalAmt: 315, Balance: 0, LinkedTxn: [{ TxnId: 'p1', TxnType: 'Payment' }] });
+    put('Invoice', { Id: 'i2', DocNumber: '1002', TxnDate: '2026-12-01', CustomerRef: c('c2', 'Maria G.'), CustomerMemo: { value: 'Birthday on October 17, 2027' }, Line: [line('qi-castle', 'Bounce:Royal Castle Bounce House (AUS)', 225), line('qi-hol', 'Holidays', 50)], TotalAmt: 275, Balance: 275 });
+    put('Invoice', { Id: 'i3', DocNumber: '1003', TxnDate: '2026-10-06', CustomerRef: c('c3', 'St. Mary School'), PrivateNote: 'Called off', Line: [line('qi-castle', 'Bounce:Royal Castle Bounce House (AUS)', 0, { Qty: 0 })], TotalAmt: 0, Balance: 0 });
+    put('Invoice', { Id: 'i4', DocNumber: '1004', TxnDate: '2026-05-05', CustomerRef: c('c1', 'Lopez Party Co'), Line: [line('qi-castle', 'Bounce:Royal Castle Bounce House (AUS)', 100)], TotalAmt: 999, Balance: 999 });
+    put('Invoice', { Id: 'i5', DocNumber: '1005', TxnDate: '2026-06-06', CustomerRef: c('c1', 'Lopez Party Co'), CustomerMemo: { value: 'Thank you!' }, Line: [line('qi-snow', 'Snow Cone Machine', 2200), line('qi-waiver', 'Damage Waiver', 245)], TotalAmt: 2445, Balance: 1445 });
+    put('Payment', { Id: 'p1', TxnDate: '2026-04-17', TotalAmt: 315, PaymentRefNum: '4411', Line: [{ Amount: 315, LinkedTxn: [{ TxnId: 'i1', TxnType: 'Invoice' }] }] });
+    put('Payment', { Id: 'p2', TxnDate: '2026-07-01', TotalAmt: 1000, Line: [{ Amount: 1000, LinkedTxn: [{ TxnId: 'i5', TxnType: 'Invoice' }] }] });
+    put('Payment', { Id: 'p0', TxnDate: '2026-04-17', TotalAmt: 0, Line: [] });
+    put('SalesReceipt', { Id: 's1', DocNumber: '2001', TxnDate: '2026-06-20', CustomerRef: c('c3', 'St. Mary School'), Line: [line('qi-pop', 'Popcorn', 100)], TotalAmt: 100 });
+    put('Estimate', { Id: 'e1', DocNumber: '3001', TxnDate: '2026-12-10', ExpirationDate: '2027-01-10', TxnStatus: 'Pending', CustomerRef: c('c1', 'Lopez Party Co'), CustomerMemo: { value: 'Fair on Nov 3rd, 2027' }, Line: [line('qi-castle', 'Bounce:Royal Castle Bounce House (AUS)', 225)], TotalAmt: 225 });
+    put('Estimate', { Id: 'e2', DocNumber: '3002', TxnDate: '2026-02-10', TxnStatus: 'Accepted', CustomerRef: c('c1', 'Lopez Party Co'), Line: [line('qi-castle', 'Castle', 225)], TotalAmt: 225 });
+    put('RefundReceipt', { Id: 'r1', DocNumber: '4001', TxnDate: '2026-08-01', CustomerRef: c('c1', 'Lopez Party Co'), Line: [], TotalAmt: 50 });
+  });
+
+  it('reads event dates written in the message, in the ways people write them', () => {
+    expect(dateInText('For x #5612 on 3/24/26 \n Mary', '2026-03-17')).toBe('2026-03-24');
+    expect(dateInText('x #5525 on October 17, 2026', '2026-03-24')).toBe('2026-10-17');
+    expect(dateInText('x #6067 on October 10th.', '2026-10-10')).toBe('2026-10-10');
+    expect(dateInText('x / x #2589 Oct 23 2026', '2026-01-01')).toBe('2026-10-23');
+    expect(dateInText('order #327', '2026-06-06')).toBeNull();
+    expect(dateInText('on 2/30/26', '2026-01-01')).toBeNull();
+  });
+
+  it('previews: items matched, event dates, warehouse, totals checked; a total that does not match is held back', async () => {
+    const p = await previewQuickbooksImport(db, tenantId, '2026-01-01', {}, { fetch: qb.f });
+    expect(p.counts).toMatchObject({ salesReceipts: 1, estimates: 2, refundReceipts: 1 });
+    // Invoices Rent Hatch itself sent earlier are already linked: shown as already in Rent Hatch, never imported.
+    expect(p.docs.filter((x) => x.already).every((x) => !['1001', '1002', '1003', '1004', '1005'].includes(x.number))).toBe(true);
+    const t = Object.fromEntries(p.items.map((i) => [i.name, i.target]));
+    expect(t['Bounce:Royal Castle Bounce House (AUS)']).toEqual({ kind: 'product', productId });
+    expect(t['Snow Cone Machine']).toEqual({ kind: 'product', productId: product2Id });
+    expect(t).toMatchObject({ 'Damage Waiver': { kind: 'waiver' }, 'Travel:Travel': { kind: 'travel' }, 'Discount:Franchisee Discount': { kind: 'discount' }, Holidays: { kind: 'misc' }, Popcorn: { kind: 'custom' } });
+    const d = Object.fromEntries(p.docs.map((x) => [x.number, x]));
+    expect(d['1001']).toMatchObject({ eventDate: '2026-03-24', eventDateFrom: 'message', status: 'completed', totalCents: 31_500, paidCents: 31_500, rentHatchTotalCents: 31_500, problems: [], location: 'Austin' });
+    expect(d['1002']).toMatchObject({ eventDate: '2027-10-17', status: 'booked', paidCents: 0, customerNew: false });
+    expect(d['1003']).toMatchObject({ status: 'cancelled', totalCents: 0 });
+    expect(d['1004']!.problems.join(' ')).toMatch(/\$100\.00.*\$999\.00/);
+    expect(d['1005']).toMatchObject({ eventDateFrom: 'document date', rentHatchTotalCents: 244_500, paidCents: 100_000 });
+    expect(d['2001']).toMatchObject({ kind: 'sales_receipt', paidCents: 10_000, status: 'completed' });
+    expect(d['3001']).toMatchObject({ kind: 'estimate', status: 'quote_sent', eventDate: '2027-11-03' });
+    expect(p.byHand.map((x) => x.number).sort()).toEqual(['3002', '4001']);
+    expect(p.ready).toBe(6);
+    expect(await count(sql`select count(*) n from orders where tenant_id = ${tenantId}::uuid and number in ('1001','1002','1003','1005','2001','3001')`)).toBe(0);
+  });
+
+  it('imports in the final state, sends no message, and sends nothing back to QuickBooks', async () => {
+    const msgs = await count(sql`select count(*) n from messages where tenant_id = ${tenantId}::uuid`);
+    const customersBefore = await count(sql`select count(*) n from customers where tenant_id = ${tenantId}::uuid`);
+    const m = qb.mark();
+    const r = await importNow();
+    expect(r).toMatchObject({ imported: 6, customersCreated: 2 });
+    expect(r.failed.map((f) => f.number)).toEqual(['1004']);
+    // Reading only: no create, update, void or delete in QuickBooks.
+    expect(qb.since(m).filter((o) => o.op !== 'query' && o.op !== 'get')).toEqual([]);
+
+    const o1 = await byNumber('1001');
+    expect(o1).toMatchObject({ status: 'completed', paid_cents: '31500', total_cents: '31500', location_id: locationId });
+    expect(o1.internal_notes).toMatch(/QuickBooks invoice 1001.*\n.*message/s);
+    const o2 = await byNumber('1002');
+    expect(o2).toMatchObject({ status: 'booked', paid_cents: '0', customer_id: customerId }); // matched Maria by email
+    expect(await count(sql`select count(*) n from reservations where tenant_id = ${tenantId}::uuid and order_id = ${o2.id}::uuid`)).toBe(1);
+    expect(await count(sql`select count(*) n from reservations where tenant_id = ${tenantId}::uuid and order_id = ${o1.id}::uuid`)).toBe(0);
+    expect((await byNumber('1003')).status).toBe('cancelled');
+    expect((await byNumber('1005')).internal_notes).toMatch(/invoice date/);
+    expect(await byNumber('2001')).toMatchObject({ status: 'completed', paid_cents: '10000' });
+    expect((await byNumber('3001')).status).toBe('quote_sent');
+    expect(await count(sql`select count(*) n from customers where tenant_id = ${tenantId}::uuid`)).toBe(customersBefore + 2);
+    expect(await count(sql`select count(*) n from customers where tenant_id = ${tenantId}::uuid and company_name = 'St. Mary School' and email is null and phone is null`)).toBe(1);
+    expect(await count(sql`select count(*) n from messages where tenant_id = ${tenantId}::uuid`)).toBe(msgs);
+    // Linked to their QuickBooks records with what Rent Hatch would send (the baseline), nothing left to send.
+    const links = await owner.db.execute<{ entity: string; remote_id: string; fingerprint: string }>(sql`select entity, remote_id, fingerprint from accounting_links where tenant_id = ${tenantId}::uuid and remote_id in ('i1','i2','i3','i5','sr:s1','e1','p1','p2','c1','c3')`);
+    expect(links.map((l) => `${l.entity}:${l.remote_id}`).sort()).toEqual(['customer:c1', 'customer:c3', 'estimate:e1', 'invoice:i1', 'invoice:i2', 'invoice:i3', 'invoice:i5', 'invoice:sr:s1', 'payment:p1', 'payment:p2', 'payment:sr:s1'].sort());
+    expect(links.find((l) => l.remote_id === 'i3')!.fingerprint).toBe('void');
+    expect(links.filter((l) => ['i1', 'i2', 'i5', 'p1', 'p2', 'c1', 'c3'].includes(l.remote_id)).every((l) => l.fingerprint !== 'imported')).toBe(true);
+    expect(await count(sql`select count(*) n from accounting_outbox where tenant_id = ${tenantId}::uuid and local_id in (${o1.id}, ${o2.id})`)).toBe(0);
+    // A sync afterwards (the earlier paused test's order goes out now) touches none of the imported records.
+    const s = qb.mark();
+    await sync();
+    const writes = qb.since(s).filter((o) => o.op !== 'query' && o.op !== 'get');
+    expect(writes.filter((w) => ['i1', 'i2', 'i3', 'i5', 'p1', 'p2', 's1', 'c1', 'c2', 'c3'].includes(String(w.id)))).toEqual([]);
+    expect(writes.filter((w) => w.op === 'create' && ['1001', '1002', '1003', '1005', '2001', '3001'].includes(String(w.body?.DocNumber)))).toEqual([]);
+    expect(writes.filter((w) => w.entity === 'Customer')).toEqual([]);
+  });
+
+  it('running it again brings in nothing twice', async () => {
+    const r = await importNow();
+    expect(r).toMatchObject({ imported: 0, customersCreated: 0 });
+    expect(r.already).toBeGreaterThanOrEqual(6);
+    expect(await count(sql`select count(*) n from orders where tenant_id = ${tenantId}::uuid and number = '1001'`)).toBe(1);
+  });
+
+  it('a later change in Rent Hatch updates the same QuickBooks invoice (no new one)', async () => {
+    const o2 = await byNumber('1002');
+    const full = (await getOrder(db, tenantId, o2.id))!;
+    await updateOrder(db, tenantId, actor, o2.id, orderInputFrom(full, full.lines, [], { travelFee: 40, travelFeeOverridden: true }), prefs, full.version);
+    const m = qb.mark();
+    await sync();
+    const writes = qb.since(m).filter((o) => o.op !== 'query' && o.op !== 'get');
+    expect(writes.map((w) => `${w.op} ${w.entity} ${w.id}`)).toContain('update Invoice i2');
+    // Nothing else imported is touched, and no second invoice is made for any of them.
+    expect(writes.filter((w) => ['i1', 'i3', 'i5', 'p1', 'p2', 's1', 'c1', 'c3'].includes(String(w.id)))).toEqual([]);
+    expect(writes.filter((w) => w.op === 'create' && ['1001', '1002', '1003', '1005', '2001', '3001'].includes(String(w.body?.DocNumber)))).toEqual([]);
+    expect(lineSum(qb.table('Invoice').get('i2')!.Line)).toBe(31_500);
   });
 });

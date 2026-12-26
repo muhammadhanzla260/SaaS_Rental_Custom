@@ -227,7 +227,7 @@ function Policies({ view: v, onNext }: { view: QuoteView; onNext: () => void }) 
             <li key={p.key}>
               <button type="button" aria-pressed={on} onClick={() => save({ ...ticks, [p.key]: !on })}
                 className={cx('press flex w-full items-start gap-3 rounded-[var(--radius-card)] border p-4 text-start transition-colors', on ? 'border-success bg-success-bg/60' : 'border-subtle hover:border-control')}>
-                <span className={cx('mt-0.5 grid size-6 shrink-0 place-items-center rounded-full border-2 transition-colors', on ? 'border-success bg-success text-white' : 'border-control')}>
+                <span className={cx('mt-0.5 grid size-6 shrink-0 place-items-center rounded-full border-2 transition-colors', on ? 'border-success bg-success text-white dark:text-night' : 'border-control')}>
                   {on && <Check className="anim-pop size-3.5" strokeWidth={3.5} />}
                 </span>
                 <span><span className="block font-semibold text-fg">{p.title}</span><span className="mt-0.5 block text-[14px] text-fg-2">{p.text}</span></span>
@@ -456,7 +456,7 @@ function Done({ view: v, paid }: { view: QuoteView; paid: { number: string; last
   const doc = (d: string, extra = '') => `/q/${v.token}/print?doc=${d}${extra}`;
   return (
     <div className="anim-rise mx-auto max-w-2xl rounded-[var(--radius-panel)] border border-subtle bg-surface p-6 text-center sm:p-10">
-      <span className="anim-pop mx-auto grid size-16 place-items-center rounded-full bg-success text-white"><Check className="size-8" strokeWidth={3} /></span>
+      <span className="anim-pop mx-auto grid size-16 place-items-center rounded-full bg-success text-white dark:text-night"><Check className="size-8" strokeWidth={3} /></span>
       <h1 className="mt-5 font-display text-[30px] font-extrabold tracking-tight text-fg">You’re booked, {v.firstName}!</h1>
       <p className="mt-2 text-fg-2">{v.order.dateLong} · {v.order.timeRange} · {v.order.where}</p>
       <dl className="mx-auto mt-6 max-w-sm divide-y divide-subtle rounded-[var(--radius-card)] border border-subtle text-start text-[15px]">

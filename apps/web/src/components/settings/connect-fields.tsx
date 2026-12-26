@@ -126,8 +126,8 @@ function StripeKeysSetup({ s, m, stripe }: { s: Scope; m: ConnectDraft['payments
   const toast = useToast();
   const [pending, start] = useTransition();
   const [confirm, setConfirm] = useState(false);
-  const step = 'grid size-6 shrink-0 place-items-center rounded-full bg-accent-soft text-xs font-bold text-accent';
-  const link = 'font-semibold text-accent hover:underline';
+  const step = 'grid size-6 shrink-0 place-items-center rounded-full bg-accent-soft text-xs font-bold text-accent-text';
+  const link = 'font-semibold text-accent-text hover:underline';
   return (
     <div className="anim-rise flex flex-col gap-5">
       {m.hasSecret && (

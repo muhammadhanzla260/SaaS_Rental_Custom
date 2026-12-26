@@ -9,4 +9,5 @@ export * from './quickbooks';
 export * from './quickbooks-map';
 export * from './quickbooks-setup';
 export * from './quickbooks-sync';
+export * from './quickbooks-import';
 export * from './stripe-setup';

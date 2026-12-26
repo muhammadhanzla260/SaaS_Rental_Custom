@@ -31,14 +31,14 @@ export type LocationRow = {
 type Props = {
   slug: string; rows: LocationRow[]; selectedId: string | null; creating: boolean; tab: Tab; numbering: DocumentNumbering;
   nextNumbers: { quote: number; invoice: number; receipt: number } | null;
-  orgDefaults: { freeMiles: number; rateStaffed: number; rateDropoff: number };
+  orgDefaults: { freeMiles: number; rateStaffed: number; rateDropoff: number; geofenceM: number };
   orgName: string; currency: string; orgTimezone: string; readOnly: boolean;
   stripe: StripeConnectInfo;
 };
 
 const blankRow = (tz: string): LocationRow => ({
   id: '', name: '', code: '', timezone: '', phone: '', email: '', address: { country: 'US' }, loadingNotes: '', isPrimary: false, isActive: true,
-  settings: { freeTravelMiles: null, travelRateStaffed: null, travelRateDropoff: null, servedZips: [], pillColor: '#0B0D12', paused: false, ownMailServer: false },
+  settings: { freeTravelMiles: null, travelRateStaffed: null, travelRateDropoff: null, servedZips: [], pillColor: '#0B0D12', paused: false, ownMailServer: false, geofenceRadiusM: null },
   taxPercent: 0, payments: null, ready: false,
 });
 
@@ -53,7 +53,7 @@ function CodeBadge({ code, color, size = 'md' }: { code: string; color: string; 
   return (
     <span
       className={cx('mono grid shrink-0 place-items-center rounded-[10px] font-bold', size === 'lg' ? 'h-14 min-w-14 px-2 text-base' : 'h-10 min-w-11 px-1.5 text-xs')}
-      style={{ background: dark ? '#0B0D12' : `${color}22`, color: dark ? '#D4FF3A' : color }}
+      style={{ background: dark ? '#0B0D12' : `${color}22`, color: dark ? '#D4FF3A' : `color-mix(in srgb, ${color} 55%, var(--text-primary))` }}
     >
       {code || '—'}
     </span>
@@ -188,7 +188,7 @@ function LocationForm({ slug, row, isNew, readOnly, orgDefaults, currency, secti
       mono
       inputMode="decimal"
       prefix={path.startsWith('settings.travelRate') ? sym : undefined}
-      suffix={path === 'settings.freeTravelMiles' ? 'mi' : undefined}
+      suffix={path === 'settings.freeTravelMiles' ? 'mi' : path === 'settings.geofenceRadiusM' ? 'm' : undefined}
       placeholder={`${fallback} (org default)`}
       value={value == null ? '' : String(value)}
       onChange={(e) => { const t = e.target.value.replace(/[^0-9.]/g, ''); form.set(path, t === '' ? null : Number(t)); }}
@@ -255,6 +255,9 @@ function LocationForm({ slug, row, isNew, readOnly, orgDefaults, currency, secti
             <Field label="Rate per extra mile" htmlFor="loc-settings.travelRateStaffed" hint="Staffed orders.">{num('settings.travelRateStaffed', v.settings.travelRateStaffed, orgDefaults.rateStaffed)}</Field>
             <Field label="Rate per mile, drop-off" htmlFor="loc-settings.travelRateDropoff" hint="Any drop-off line uses this rate.">{num('settings.travelRateDropoff', v.settings.travelRateDropoff, orgDefaults.rateDropoff)}</Field>
           </div>
+          <Field label="Payroll clock-in zone" htmlFor="loc-settings.geofenceRadiusM" optional hint="How close to this warehouse a coach must be to clock in (the phone app watches this circle around the map pin). 50 to 2,000 meters.">
+            <div className="md:max-w-xs">{num('settings.geofenceRadiusM', v.settings.geofenceRadiusM, orgDefaults.geofenceM)}</div>
+          </Field>
           <Field label="ZIP codes this location serves" htmlFor="loc-zips" optional hint={`Orders outside are flagged, not blocked. ${parseZipList(v.zipsText).length} ZIP codes.`}>
             <Textarea id="loc-zips" className="mono" rows={4} value={v.zipsText} onChange={(e) => form.set('zipsText', e.target.value)} placeholder="78701, 78702, 78703" />
           </Field>

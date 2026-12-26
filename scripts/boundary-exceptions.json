@@ -102,6 +102,7 @@
         "packages/payments/src/flows.ts",
         "packages/payments/src/order-payments.ts",
         "packages/payments/src/payments.test.ts",
+        "packages/payments/src/quickbooks-import.ts",
         "packages/payments/src/quickbooks-map.ts",
         "packages/payments/src/quickbooks-setup.ts",
         "packages/payments/src/quickbooks-sync.ts",
@@ -117,6 +118,7 @@
       "reason": "payments takes database and tenant lookups as slots",
       "files": [
         "packages/payments/src/flows.ts",
+        "packages/payments/src/quickbooks-import.ts",
         "packages/payments/src/quickbooks.test.ts",
         "packages/payments/src/stripe-events.test.ts"
       ]

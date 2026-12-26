@@ -154,7 +154,7 @@ export default async function Home({ params, searchParams }: { params: Promise<{
                   const ink = color.toUpperCase() === '#0B0D12';
                   return (
                     <li key={l.id} className="flex items-center gap-3">
-                      <span className="mono grid h-10 min-w-12 place-items-center rounded-[10px] px-1.5 text-xs font-bold" style={{ background: ink ? '#0B0D12' : `${color}22`, color: ink ? '#D4FF3A' : color }}>{l.code}</span>
+                      <span className="mono grid h-10 min-w-12 place-items-center rounded-[10px] px-1.5 text-xs font-bold" style={{ background: ink ? '#0B0D12' : `${color}22`, color: ink ? '#D4FF3A' : `color-mix(in srgb, ${color} 55%, var(--text-primary))` }}>{l.code}</span>
                       <span className="min-w-0 flex-1">
                         <span className="block truncate font-semibold text-fg">{l.name}</span>
                         <span className="block truncate text-xs text-fg-2">{l.timezone.replace(/_/g, ' ')}</span>

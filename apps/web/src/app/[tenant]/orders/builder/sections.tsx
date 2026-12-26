@@ -338,9 +338,9 @@ export function ItemsSection({
             const state = !tracked || a?.overbook ? 'open' : a == null ? 'unknown' : a.owned === 0 ? 'none' : a.free <= 0 && qty === 0 ? 'booked' : left! <= 0 ? 'all' : 'free';
             return (
               <button key={p.id} type="button" onClick={() => onAdd(p)} aria-label={`Add ${p.name}`}
-                className={cx('press relative flex flex-col gap-2 rounded-[var(--radius-card)] border p-2.5 text-start transition-[border-color,box-shadow] hover:border-control hover:shadow-[var(--shadow-lift)]', qty ? 'border-accent' : 'border-subtle', (state === 'booked' || state === 'none') && 'opacity-60')}>
+                className={cx('press relative flex flex-col gap-2 rounded-[var(--radius-card)] border p-2.5 text-start transition-[border-color,box-shadow] hover:border-control hover:shadow-[var(--shadow-lift)]', qty ? 'border-accent' : 'border-subtle')}>
                 {qty > 0 && <span key={qty} className="anim-pop absolute end-2 top-2 z-10 grid size-6 place-items-center rounded-full bg-accent text-xs font-bold text-on-accent">{qty}</span>}
-                <ProductArt product={p} size="fill" imageUrl={p.imageUrl} className="h-20 w-full" iconSize={30} />
+                <ProductArt product={p} size="fill" imageUrl={p.imageUrl} className={cx('h-20 w-full', (state === 'booked' || state === 'none') && 'opacity-50 grayscale')} iconSize={30} />
                 <span className="line-clamp-2 min-h-[2.5em] text-[13px] font-semibold leading-tight text-fg">{p.name}</span>
                 <span className="flex items-center justify-between gap-1">
                   <span className="mono text-[11px] leading-tight text-fg-2">from<br />{money(p.fromCents)}</span>
