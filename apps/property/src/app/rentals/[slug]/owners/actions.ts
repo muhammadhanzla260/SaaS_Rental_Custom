@@ -18,7 +18,7 @@ const uploads = async (f: FormData, k: string) => (await Promise.all(f.getAll(k)
 const text = (f: FormData, k: string) => String(f.get(k) ?? '').trim();
 
 /** An owner asks about management. Bots fill the hidden "website" field; a few tries an hour per network. */
-export async function ownerInquiryAction(slug: string, _: unknown, f: FormData): Promise<ActionResult> {
+export async function ownerInquiryAction(slug: string, _: unknown, f: FormData): Promise<ActionResult<{ href: string }>> {
   return run(async () => {
     if (text(f, 'website')) throw new ActionError('Something went wrong. Please try again, or call us.');
     const wait = await throttleHit(db, `owner-inquiry:${slug}:${await clientKey()}`, THROTTLE.onlineBooking);
@@ -45,6 +45,7 @@ export async function ownerInquiryAction(slug: string, _: unknown, f: FormData):
       if (e instanceof z.ZodError) return { ok: false, error: formError(e, LABELS) };
       throw e;
     }
-    return { ok: true, message: 'Thank you. We will be in touch within one business day.' };
+    // A page that stays, not only a toast, so a second tap never makes a second lead (QA DR-R04).
+    return { ok: true, message: 'Thank you. We will be in touch within one business day.', data: { href: `/rentals/${slug}/owners?sent=1` } };
   });
 }

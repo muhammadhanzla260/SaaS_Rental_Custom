@@ -101,7 +101,8 @@ export function ActionForm({ action, submit, variant = 'primary', size = 'sm', h
       {children}
       <Button type="submit" size={size} variant={variant} pending={pending}>{submit}</Button>
       {progress && <p role="status" className="basis-full text-xs text-fg-2" data-testid="upload-progress">{progress}</p>}
-      {error && <p role="alert" className="basis-full text-xs font-medium text-danger">{error}</p>}
+      {/* Brought into view: in a side panel the toast sits under the dimmed page and the message is below the fold (QA DR-R06). */}
+      {error && <p role="alert" ref={(el) => el?.scrollIntoView({ block: 'nearest', behavior: 'smooth' })} className="basis-full text-sm font-medium text-danger" data-testid="form-error">{error}</p>}
     </form>
   );
 }

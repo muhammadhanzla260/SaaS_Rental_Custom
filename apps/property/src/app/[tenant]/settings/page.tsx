@@ -26,9 +26,9 @@ function Check({ name, label, hint, on }: { name: string; label: string; hint?: 
   );
 }
 
-function Section({ title, sub, children }: { title: string; sub: string; children: ReactNode }) {
+function Section({ title, sub, id, children }: { title: string; sub: string; id?: string; children: ReactNode }) {
   return (
-    <Card className="w-full p-5">
+    <Card className="w-full scroll-mt-20 p-5" id={id}>
       <CardHeader title={title} sub={sub} />
       <div className="stack mt-4 grid gap-4 sm:grid-cols-2">{children}</div>
     </Card>
@@ -82,7 +82,7 @@ export default async function PropertySettingsPage({ params }: { params: Promise
           <Text label="An offer stays open (days)" name="offerDays" inputMode="numeric" defaultValue={num(P.renewalOfferDays.key)} />
         </Section>
 
-        <Section title="Signing up owners" sub="The proposal link an owner signs from, and what happens when they do.">
+        <Section id="signing-up-owners" title="Signing up owners" sub="The proposal link an owner signs from, and what happens when they do.">
           <Text label="Link to your IABS notice" name="iabsUrl" type="url" required={false} placeholder="https://" hint="Goes out with every proposal and is recorded as given" defaultValue={s[P.iabsUrl.key] as string} />
           <Text label="Refund promise for the repair reserve" name="reserveRefundNote" required={false} maxLength={300} hint="Shown on the proposal, the payment page and the emails" defaultValue={s[P.reserveRefundNote.key] as string} />
           <Check name="signedNextSteps" label="Do the next steps when an owner signs" hint="Starts onboarding, asks for the repair reserve and emails their owner login." on={s[P.signedNextSteps.key] as boolean} />

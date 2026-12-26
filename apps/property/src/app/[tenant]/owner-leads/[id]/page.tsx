@@ -1,9 +1,9 @@
 import type * as React from 'react';
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
-import { leadAgreement, leadFile, listDocuments, workspaceSettings } from '@rental/property/server';
+import { leadAgreement, leadFile, listDocuments, PLACEHOLDER_MARK, workspaceSettings } from '@rental/property/server';
 import { P } from '@rental/property';
-import { Card, CardHeader, EmptyState, LinkButton, PageTitle, Pill } from '@rental/ui';
+import { Card, CardHeader, EmptyState, LinkButton, Notice, PageTitle, Pill } from '@rental/ui';
 import { addCompAction, issueProposalAction, leadIabsAction, removeCompAction, sendAgreementAction, saveLeadContactAction, saveLeadDetailsAction } from '@/server/actions/operations';
 import { moveOwnerLeadAction, ownerLeadNotesAction } from '@/server/actions/property';
 import { db } from '@/server/db';
@@ -80,7 +80,14 @@ export default async function OwnerLeadPage({ params }: { params: Promise<{ tena
         {l.stage === 'signed' && (
           <p className="text-sm">Next steps: <Link href={`/${slug}/onboarding`} className="font-semibold text-accent-text hover:underline">onboarding</Link>, <Link href={`/${slug}/bills`} className="font-semibold text-accent-text hover:underline">repair reserve</Link>, <Link href={`/${slug}/properties`} className="font-semibold text-accent-text hover:underline">the home</Link>.</p>
         )}
-        {manage && deciding && (missing ? <p className="text-sm font-semibold text-warning">Add the owner&apos;s {missing} below, then you can send the proposal.</p> : (
+        {manage && deciding && (missing ? <p className="text-sm font-semibold text-warning">Add the owner&apos;s {missing} below, then you can send the proposal.</p> : String(settings[P.ownerAgreementText.key] ?? '').includes(PLACEHOLDER_MARK) ? (
+          // Said before the click, with the way to fix it, as on the lease side (QA DR-R05).
+          <div data-testid="agreement-wording-pending"><Notice kind="warning">
+            <span className="block font-semibold">Before you send a proposal: put in your management agreement</span>
+            It still has the starting wording. Have your lawyer approve it, then paste the final wording in Settings.
+            <Link href={`/${slug}/settings#signing-up-owners`} className="mt-2 inline-flex min-h-11 items-center rounded-md bg-accent px-3 font-semibold text-white">Open the agreement wording</Link>
+          </Notice></div>
+        ) : (
           <ActionForm action={sendAgreementAction.bind(null, slug)} submit={ag?.link ? 'Send a new link' : 'Email proposal to sign'} variant={ag?.link ? 'secondary' : 'primary'} size="md" hidden={hidden} className="flex flex-wrap items-end gap-3" testId="send-agreement"
             confirm={ag?.link ? 'Send a new link? The one the owner has now stops working.' : `Email the proposal and agreement to ${l.email}?`}>
             <Text label="Rent to propose $" name="rent" inputMode="decimal" required={false} defaultValue={l.proposal?.rentMinor ? dollars(l.proposal.rentMinor) : rec ? dollars(rec.rentMinor) : undefined} hint="Blank uses the recommendation." />

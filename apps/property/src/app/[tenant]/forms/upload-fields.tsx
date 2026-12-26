@@ -15,7 +15,7 @@ export function FormUploadFields({ catalog, trecCode, association = false, versi
       {!catalog && (
         <>
           <Text label="Name" name="name" placeholder="Residential Lease" />
-          <Choose label="What it is" name="kind" defaultValue="lease">{FORM_KINDS.map((k) => <option key={k} value={k}>{FORM_KIND_LABELS[k]}</option>)}</Choose>
+          <Choose label="What it is" name="kind" defaultValue=""><option value="" disabled>Choose one</option>{FORM_KINDS.map((k) => <option key={k} value={k}>{FORM_KIND_LABELS[k]}</option>)}</Choose>
           <Choose label="Where it comes from" name="source" defaultValue=""><option value="" disabled>Choose one</option>{FORM_SOURCES.filter((s) => s !== 'trec' && (association || s !== 'association')).map((s) => <option key={s} value={s}>{FORM_SOURCE_LABELS[s]}</option>)}</Choose>
           <Text label="Form number" name="formCode" required={false} placeholder="TXR-2001" hint="As printed on the form, if it has one." />
           <Text label="Version date" name="effectiveOn" type="date" required={false} />

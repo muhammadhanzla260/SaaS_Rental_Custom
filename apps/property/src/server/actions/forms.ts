@@ -41,6 +41,7 @@ const stage = (f: FormData) => (text(f, 'requiredFor') ? z.enum(FORM_STAGES).par
 export async function uploadFormAction(slug: string, _: unknown, f: FormData) {
   return act(slug, 'settings.manage', async (ctx) => {
     // Where an own form comes from is always chosen, never defaulted (QA AM-R01): association means members-only.
+    if (!text(f, 'catalogKey') && !text(f, 'replaces') && !text(f, 'kind')) throw new ActionError('Choose what the form is: a lease, an addendum, a notice and so on.');
     if (!text(f, 'catalogKey') && !text(f, 'replaces') && !text(f, 'source')) throw new ActionError('Choose where the form comes from.');
     // A big PDF came in parts (uploadPartAction); otherwise it is in this request.
     const parts = text(f, 'file__parts');

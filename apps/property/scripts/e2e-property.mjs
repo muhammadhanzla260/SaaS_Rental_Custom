@@ -374,6 +374,7 @@ check(await jordan.page.waitForFunction(() => !document.body.innerText.includes(
   await set('propertyAddress', '9 Oak St, San Antonio');
   await op.evaluate(() => [...document.querySelectorAll('button')].find((b) => b.textContent.trim() === 'Send').click());
   check(await op.waitForFunction(() => document.body.innerText.includes('We will be in touch'), { timeout: 20000 }).then(() => true, () => false), 'owner sends the public inquiry form');
+  check(await op.waitForSelector('[data-testid=inquiry-sent]', { timeout: 20000 }).then(() => true, () => false) && !(await op.$('[data-testid=owner-inquiry]')), 'after sending, the form gives way to a lasting "We received your inquiry" (DR-R04)');
   await op.close();
 }
 await go(`/${SLUG}/owner-leads`);
