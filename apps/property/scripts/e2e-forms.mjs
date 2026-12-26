@@ -110,6 +110,9 @@ try {
   await staff.fill('[data-testid=add-form] [name=kind]', 'lease');
   await staff.page.click('[data-testid=add-form] [name=rightsConfirmed]');
   await staff.press('Add the form', '[data-testid=add-form]');
+  check(await staff.has('Choose where the form comes from'), 'where a form comes from is never defaulted (AM-R01)');
+  await staff.page.select('[data-testid=add-form] [name=source]', 'broker');
+  await staff.press('Add the form', '[data-testid=add-form]');
   check(await staff.has('Form added'), 'a lease form is added to the library');
   await staff.go(`/${SLUG}/forms`);
   check(await staff.has('Check the matches'), 'a new form is marked to have its matches checked');

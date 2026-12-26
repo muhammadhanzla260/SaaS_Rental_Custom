@@ -356,11 +356,13 @@ export async function applicationByToken(db: Db, token: string) {
 
 export function listApplications(db: Db, tenantId: string) {
   return run(db, tenantId, (tx) => rows<{ id: string; number: string; status: string; name: string; headline: string; submitted: string; fee_status: string; screening: string | null; income: string | null; rent: string;
-    decisionDue: string | null; decisionLate: boolean; refundDue: string | null; refundLate: boolean; refundedAt: string | null; finished: boolean }>(tx, sql`
+    decisionDue: string | null; decisionLate: boolean; refundDue: string | null; refundLate: boolean; refundedAt: string | null; finished: boolean; feePayment: 'pending' | 'settled' | 'returned' | null }>(tx, sql`
     select a.completed_at is not null as finished, a.id, a.number, a.status, c.display_name as name, l.headline, a.created_at::date::text as submitted, a.fee_status, a.screening_result->>'recommendation' as screening,
       a.monthly_income_minor::text as income, l.rent_minor::text as rent, a.decision_due_on::text as "decisionDue",
       (a.status in ('submitted','screening') and a.decision_due_on < current_date) as "decisionLate", a.fee_refund_due_on::text as "refundDue",
-      (a.fee_refund_due_on is not null and a.fee_refunded_at is null and a.fee_refund_due_on < current_date) as "refundLate", a.fee_refunded_at::date::text as "refundedAt"
+      (a.fee_refund_due_on is not null and a.fee_refunded_at is null and a.fee_refund_due_on < current_date) as "refundLate", a.fee_refunded_at::date::text as "refundedAt",
+      -- A fee paid online and still clearing is not "Due" (QA AM-R02): the same as the application page.
+      (select x.status from property.application_payments x where x.application_id = a.id and x.status in ('pending', 'settled', 'returned') order by x.created_at desc limit 1) as "feePayment"
     from property.applications a join property.listings l on l.id = a.listing_id and l.tenant_id = a.tenant_id
     join public.customers c on c.id = a.party_id and c.tenant_id = a.tenant_id order by (a.status in ('submitted','screening','approved') and a.completed_at is not null) desc, (a.status = 'submitted') desc, a.created_at desc limit 200`));
 }

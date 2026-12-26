@@ -75,9 +75,9 @@ export default async function LeasingPage({ params }: { params: Promise<{ tenant
                 <td><Link href={`/${slug}/leasing/applications/${a.id}`} className="font-semibold text-accent-text hover:underline">{a.name}</Link><span className="block text-xs text-fg-3">{a.number} · {a.submitted}</span></td>
                 <td>{a.headline}</td>
                 <td className="whitespace-nowrap">{a.income ? <>{usd(Number(a.income))}<span className="block text-xs text-fg-3">{(Number(a.income) / Number(a.rent)).toFixed(1)}× rent</span></> : '–'}</td>
-                <td>{a.fee_status === 'due' ? <Pill tone="warning">Due</Pill> : a.fee_status === 'none' ? '–' : a.fee_status === 'paid' ? 'Paid' : 'Waived'}</td>
+                <td>{a.fee_status === 'due' ? (a.feePayment === 'pending' ? <Pill tone="info">Paid online, on its way</Pill> : <Pill tone="warning">Due</Pill>) : a.fee_status === 'none' ? '–' : a.fee_status === 'paid' ? 'Paid' : 'Waived'}</td>
                 <td>{a.screening ? SCREEN[a.screening] : '–'}</td>
-                <td><span className="flex flex-col items-start gap-1">{!a.finished && a.status === 'submitted' ? <Pill tone="neutral">Not finished: fee not paid</Pill> : <Pill tone={APP_STATUS[a.status]![0]}>{APP_STATUS[a.status]![1]}</Pill>}
+                <td><span className="flex flex-col items-start gap-1">{!a.finished && a.status === 'submitted' ? <Pill tone="neutral">{a.feePayment === 'pending' ? 'Not finished: fee clearing' : 'Not finished: fee not paid'}</Pill> : <Pill tone={APP_STATUS[a.status]![0]}>{APP_STATUS[a.status]![1]}</Pill>}
                   {['submitted', 'screening'].includes(a.status) && a.decisionDue && <span className={`text-xs ${a.decisionLate ? 'font-semibold text-danger' : 'text-fg-3'}`} data-testid="decision-due">{a.decisionLate ? 'Decision late, was due' : 'Decide by'} {a.decisionDue}</span>}
                   {a.refundDue && !a.refundedAt && <span className={`text-xs ${a.refundLate ? 'font-semibold text-danger' : 'text-fg-3'}`}>Refund the fee by {a.refundDue}</span>}
                   {a.refundedAt && <span className="text-xs text-fg-3">Fee refunded {a.refundedAt}</span>}

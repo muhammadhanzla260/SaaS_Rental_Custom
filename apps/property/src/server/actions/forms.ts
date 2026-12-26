@@ -40,6 +40,8 @@ const stage = (f: FormData) => (text(f, 'requiredFor') ? z.enum(FORM_STAGES).par
 /** Add a form to the library, or a new version of one. */
 export async function uploadFormAction(slug: string, _: unknown, f: FormData) {
   return act(slug, 'settings.manage', async (ctx) => {
+    // Where an own form comes from is always chosen, never defaulted (QA AM-R01): association means members-only.
+    if (!text(f, 'catalogKey') && !text(f, 'replaces') && !text(f, 'source')) throw new ActionError('Choose where the form comes from.');
     // A big PDF came in parts (uploadPartAction); otherwise it is in this request.
     const parts = text(f, 'file__parts');
     const file = parts ? await joinUploadParts(db, ctx.tenant.id, ctx.actor, (() => { try { return JSON.parse(parts); } catch { throw new ActionError('Choose the file again.'); } })()) : await readUpload(f.get('file'));

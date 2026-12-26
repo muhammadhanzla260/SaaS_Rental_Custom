@@ -8,7 +8,7 @@ import { createCustomer } from '@rental/platform';
 import { withTenant } from '@rental/platform-db';
 import { schema, setupWorkspace, testDb } from '../testing';
 import { P } from '../domain/settings';
-import { applicationByToken, applicationDetail, decideApplication, publicListing, recordScreeningResult, saveListing, setApplicationFee, setListingStatus, submitApplication } from './applications';
+import { applicationByToken, applicationDetail, decideApplication, listApplications, publicListing, recordScreeningResult, saveListing, setApplicationFee, setListingStatus, submitApplication } from './applications';
 import { applicationFeeStripe, applicationFeeSync, applicationFeeTestPay, applicationFeeView, applyApplicationPaymentEvent, settleTestApplicationPayments } from './application-payments';
 import { setPropertySetting } from './config';
 import { checkStripePayments, connectStripeGateway, connectTestGateway, receiveProcessorWebhook, setGatewayEnabled } from './online';
@@ -117,6 +117,8 @@ describe('the application fee online', () => {
     expect(await dueToCompany()).toBe(before);
     await expect(applicationFeeTestPay(db, a.token, bank)).rejects.toThrow(/on its way/);
     await expect(setApplicationFee(db, T, actor, a.id, 'paid')).rejects.toThrow(/already paid online/);
+    // The leasing list says it is on its way too, not "Due" (QA AM-R02).
+    expect((await listApplications(db, T)).find((x) => x.id === a.id)?.feePayment).toBe('pending');
     expect(await settle()).toBe(1);
     expect(await settle()).toBe(0);
     expect(await feeOf(a.token)).toBe('paid');
