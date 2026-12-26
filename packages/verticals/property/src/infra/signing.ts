@@ -20,7 +20,7 @@ import type { Db, Tx } from '../db';
 import { cleanFormEdits, type FormKind, initialsOf, parseBox, REGULATOR_FORMS, SEND_CHANNELS, type SendChannel, SIGNER_ROLE_LABELS, type SignerRole, TREC_LINK_LABELS } from '../domain/forms';
 import { P } from '../domain/settings';
 import { settingTx } from './config';
-import { associationAccessTx, fillPdf, type FormMapping, type FormSubject, formsBlockTx, formValuesTx, unprintable } from './forms';
+import { associationAccessTx, fillPdf, type FormMapping, type FormSubject, fileBytesTx, formsBlockTx, formValuesTx, unprintable } from './forms';
 import { acknowledge, leaseDisclosuresTx } from './applications';
 import { PLACEHOLDER_MARK } from './owner-agreements';
 import { appUrl, notifyApproversTx, slugOf } from './notices';
@@ -207,8 +207,7 @@ export function createPacket(db: Db, tenantId: string, actor: Actor, input: z.in
       if (Object.values(t.mapping).some((k) => k.startsWith('flood.')) && !flood) {
         throw new OrgError(propertyId ? `${t.name} needs the landlord's flood answers for this home. Answer them under Properties first.` : `${t.name} needs the landlord's flood answers, and this owner's home is not set up yet. Send it once the home is on the books.`, 'invalid');
       }
-      const f = await getFile(db, tenantId, t.file_id);
-      const bytes = f ? await readFileBytes(f) : null;
+      const bytes = await fileBytesTx(tx, tenantId, t.file_id);
       if (!bytes || sha(bytes) !== t.file_sha256) throw new OrgError(`The file of ${t.name} is missing or changed. Upload the form again.`, 'invalid');
       const filled = Object.fromEntries(Object.values(t.mapping).filter((k) => !k.startsWith('sign.')).map((k) => [k, values[k] ?? '']));
       const out = await fillPdf(bytes, t.mapping, filled, { flatten: true, title: t.name });
@@ -228,8 +227,7 @@ export function createPacket(db: Db, tenantId: string, actor: Actor, input: z.in
         where d.id = ${id} and d.subject_type = ${subject.type} and d.subject_id = ${subject.id} and d.removed_at is null`);
       if (!doc) throw new OrgError('Upload the document here first, then choose it.', 'invalid');
       if (doc.mime !== 'application/pdf') throw new OrgError(`${doc.title} is not a PDF. Save it as a PDF to send it to sign.`, 'invalid');
-      const f = await getFile(db, tenantId, doc.file_id);
-      const bytes = f ? await readFileBytes(f) : null;
+      const bytes = await fileBytesTx(tx, tenantId, doc.file_id);
       if (!bytes) throw new OrgError(`The file of ${doc.title} is missing.`, 'invalid');
       // Read now, as it will be when the signed copy is made: a broken or locked PDF is refused here, not at the last signature.
       const unreadable = `${doc.title} could not be read as a PDF. Save it again as a PDF and upload that.`;
@@ -453,8 +451,7 @@ export async function signPacket(db: Db, token: string, input: z.input<typeof si
     }
     // What they read is what they sign: every copy still matches its fingerprint.
     for (const doc of await rows<{ file_id: string; sha256: string; title: string }>(tx, sql`select file_id, sha256, title from property.packet_documents where packet_id = ${s.packet_id}`)) {
-      const f = await getFile(db, tenantId, doc.file_id);
-      const bytes = f ? await readFileBytes(f) : null;
+      const bytes = await fileBytesTx(tx, tenantId, doc.file_id);
       if (!bytes || sha(bytes) !== doc.sha256) throw new OrgError(`${doc.title} changed after it was sent. Ask for a new link.`, 'conflict');
     }
     const tooLong = await signaturesFitTx(db, tx, tenantId, s.packet_id, s.id, d.name);
@@ -570,8 +567,7 @@ async function signaturesFitTx(db: Db, tx: Tx, tenantId: string, packetId: strin
     from property.packet_signers where packet_id = ${packetId} and (status = 'signed' or id = ${signerId}) order by sort`);
   const signatures = signatureValues(signed);
   for (const d of boxed) {
-    const f = d.t_file ? await getFile(db, tenantId, d.t_file) : null;
-    const bytes = f ? await readFileBytes(f) : null;
+    const bytes = d.t_file ? await fileBytesTx(tx, tenantId, d.t_file) : null;
     if (!bytes) continue;
     const only = Object.fromEntries(Object.entries(d.mapping).filter(([fld, k]) => parseBox(fld) && k.startsWith('sign.')));
     try {
@@ -638,8 +634,7 @@ async function completeTx(db: Db, tx: Tx, tenantId: string, packetId: string) {
   const cert = await PDFDocument.load(await certificateTx(tx, packetId));
   const attachments: { fileId: string }[] = [];
   for (const doc of docs) {
-    const source = await getFile(db, tenantId, doc.t_file ?? doc.file_id);
-    const bytes = source ? await readFileBytes(source) : null;
+    const bytes = await fileBytesTx(tx, tenantId, doc.t_file ?? doc.file_id);
     if (!bytes) throw new OrgError(`The file of ${doc.title} is missing, so it cannot be completed. Tell the office.`, 'invalid');
     const body = doc.template_id ? await fillPdf(bytes, doc.mapping, { ...doc.filled, ...signatures }, { flatten: true, title: doc.title }) : bytes;
     const out = await PDFDocument.load(body, { ignoreEncryption: true });

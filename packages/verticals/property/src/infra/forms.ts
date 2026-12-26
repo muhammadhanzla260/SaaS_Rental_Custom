@@ -43,8 +43,15 @@ export async function readPdfFields(bytes: Buffer): Promise<PdfField[]> {
     if (String(e).includes('encrypted')) throw new OrgError('This PDF is locked (encrypted). Save an unlocked copy, for example by printing it to PDF from zipForm, and upload that.', 'invalid');
     throw new OrgError('This file could not be read as a PDF. Save it again as a PDF and retry.', 'invalid');
   }
+  let all;
+  try {
+    all = doc.getForm().getFields();
+  } catch {
+    // Starts like a PDF but its insides are damaged (QA JG-R09).
+    throw new OrgError('This file could not be read as a PDF. Save it again as a PDF and retry.', 'invalid');
+  }
   const out: PdfField[] = [];
-  for (const f of doc.getForm().getFields()) {
+  for (const f of all) {
     const name = f.getName();
     if (f instanceof PDFTextField) out.push({ name, type: 'text' });
     else if (f instanceof PDFCheckBox) out.push({ name, type: 'check' });
@@ -454,7 +461,7 @@ export function uploadFormTemplate(db: Db, tenantId: string, actor: Actor, input
       const boxes = old.fields.filter((f) => parseBox(f.name));
       if (boxes.length) {
         fields = [...fields, ...boxes];
-        if (!(await samePages(file.bytes, await templateBytes(db, tenantId, old.file_id)))) oldReviewed = false;
+        if (!(await samePages(file.bytes, await templateBytesTx(tx, tenantId, old.file_id)))) oldReviewed = false;
       }
     } else if (reg) {
       const [have] = await rows(tx, sql`select 1 from property.form_templates where catalog_key = ${reg.key} and active`);
@@ -557,7 +564,7 @@ export function saveFormBoxes(db: Db, tenantId: string, actor: Actor, id: string
     if (expectedVersion !== boxesVersion(t.fields, t.mapping)) {
       throw new OrgError('Someone else saved the boxes of this form after you opened it. Reload the page to see their boxes, then add yours again.', 'conflict');
     }
-    const pages = (await PDFDocument.load(await templateBytes(db, tenantId, t.file_id), { updateMetadata: false, ignoreEncryption: true })).getPages();
+    const pages = (await PDFDocument.load(await templateBytesTx(tx, tenantId, t.file_id), { updateMetadata: false, ignoreEncryption: true })).getPages();
     const seen = new Set<string>();
     const placed: PdfField[] = [];
     const mapping: FormMapping = Object.fromEntries(Object.entries(t.mapping).filter(([f]) => !parseBox(f)));
@@ -671,6 +678,21 @@ export async function printForms(db: Db, tenantId: string, actor: Actor, ids: st
 export function formDetails(db: Db, tenantId: string, actor: Actor, subject: FormSubject) {
   member(actor);
   return run(db, tenantId, async (tx) => (await formValuesTx(tx, tenantId, actor, subject)).values);
+}
+
+/**
+ * A stored file's bytes read on the transaction's own connection. Reading with getFile(db) inside run() takes a
+ * second pooled connection while holding the first, which deadlocks once the pool is busy (QA JG-R01).
+ */
+export async function fileBytesTx(tx: Tx, tenantId: string, fileId: string): Promise<Buffer | null> {
+  const [f] = await rows<{ storage: string; storage_key: string | null; content: Buffer | null }>(tx, sql`select storage, storage_key, content from public.files where tenant_id = ${tenantId} and id = ${fileId}`);
+  return f ? readFileBytes({ storage: f.storage, storageKey: f.storage_key, content: f.content }) : null;
+}
+
+export async function templateBytesTx(tx: Tx, tenantId: string, fileId: string) {
+  const bytes = await fileBytesTx(tx, tenantId, fileId);
+  if (!bytes) throw new OrgError('The form file is missing. Upload the form again.', 'invalid');
+  return bytes;
 }
 
 export async function templateBytes(db: Db, tenantId: string, fileId: string) {

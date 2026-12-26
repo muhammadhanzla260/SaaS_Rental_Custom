@@ -958,3 +958,25 @@ describe('sending by email or WhatsApp, with the details checked first', () => {
     expect(await w.q(sql`select 1 from public.audit_log where action = 'form.printed' and entity_id = ${a}`)).toHaveLength(1);
   });
 });
+
+describe('reading form files inside a transaction (QA JG-R01)', () => {
+  it('two sends at once on a pool of two connections both finish', async () => {
+    const small = testDb(process.env.DATABASE_URL!, { max: 2 });
+    try {
+      const ws = [await workspace(), await workspace()];
+      const forms: string[] = [];
+      for (const w of ws) forms.push(await checked(w, await uploadFormTemplate(db, w.tenantId, staff, { name: 'Pet Addendum', kind: 'addendum', source: 'association', signerRoles: ['tenant'] }, pdf(await makeForm({ text: ['Tenant Name'] })))));
+      const sends = Promise.all(ws.map((w, i) => createPacket(small.db, w.tenantId, staff, { subjectType: 'lease', subjectId: w.leaseId, templateIds: [forms[i]!], agentSigns: false })));
+      const hung = new Promise((_, reject) => setTimeout(() => reject(new Error('hung: the pool deadlocked')), 10_000));
+      expect(await Promise.race([sends, hung])).toHaveLength(2);
+    } finally {
+      await small.client.end({ timeout: 1 });
+    }
+  }, 30_000);
+});
+
+describe('a damaged PDF (QA JG-R09)', () => {
+  it('is refused in plain words', async () => {
+    await expect(readPdfFields(Buffer.from('%PDF-1.4\njunk junk junk\n%%EOF'))).rejects.toThrow(/could not be read as a PDF/);
+  });
+});

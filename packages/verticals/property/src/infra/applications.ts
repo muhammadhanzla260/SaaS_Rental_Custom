@@ -19,7 +19,7 @@ import { settingTx } from './config';
 import { completeApplicationTx, feeOnlineBlockTx } from './application-payments';
 import { appUrl, notifyApproversTx, notifyPartyTx, usdText } from './notices';
 import { renderPdf } from './pdf';
-import { requiredFormsTx } from './forms';
+import { fileBytesTx, requiredFormsTx } from './forms';
 import { eventReviewTx } from './compliance';
 import { marketingBlockTx } from './onboarding';
 import { createLeaseTx, insertChargeTx } from './setup';
@@ -616,8 +616,7 @@ export function sendForSignature(db: Db, tenantId: string, actor: Actor, leaseId
       join property.properties p on p.id = l.property_id and p.tenant_id = l.tenant_id where l.id = ${leaseId} and l.status = 'active'`);
     if (!l) throw new OrgError('Lease not found.', 'not_found');
     const d = await leaseDocTx(tx, tenantId, leaseId, documentId);
-    const f = await getFile(db, tenantId, d.file_id);
-    const bytes = f ? await readFileBytes(f) : null;
+    const bytes = await fileBytesTx(tx, tenantId, d.file_id);
     if (!bytes) throw new OrgError('The lease file is missing.', 'invalid');
     await tx.execute(sql`update property.esign_requests set status = 'void', note = 'Replaced by a new request' where lease_id = ${leaseId} and status = 'sent'`);
     const token = newToken();
@@ -639,8 +638,7 @@ export function recordPaperSignature(db: Db, tenantId: string, actor: Actor, lea
     const [l] = await rows<{ tenant_party_id: string }>(tx, sql`select tenant_party_id from property.leases where id = ${leaseId} and status = 'active'`);
     if (!l) throw new OrgError('Lease not found.', 'not_found');
     const d = await leaseDocTx(tx, tenantId, leaseId, documentId);
-    const f = await getFile(db, tenantId, d.file_id);
-    const bytes = f ? await readFileBytes(f) : null;
+    const bytes = await fileBytesTx(tx, tenantId, d.file_id);
     const disclosures = (await disclosuresTx(tx, tenantId, 'lease')).map((x) => ({ id: x.id, title: x.title, version: x.version, sha256: hash(x.body), at: new Date().toISOString(), on: 'paper' }));
     await tx.execute(sql`update property.esign_requests set status = 'void', note = 'Signed on paper instead' where lease_id = ${leaseId} and status = 'sent'`);
     await tx.execute(sql`insert into property.esign_requests (tenant_id, lease_id, party_id, document_id, provider, status, document_sha256, disclosures, signed_at, note, created_by)

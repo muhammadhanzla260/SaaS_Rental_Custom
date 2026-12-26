@@ -7,7 +7,7 @@ const globalForDb = globalThis as unknown as { propertyDb?: AnyDb };
 /** Opened on first use, not on import: `next build` loads every route without a database. */
 function open(): AnyDb {
   if (globalForDb.propertyDb) return globalForDb.propertyDb;
-  const max = Math.min(Math.max(Number(process.env.DB_POOL_MAX) || 20, 2), 100);
+  const max = Math.min(Math.max(Number(process.env.DB_POOL_MAX) || 20, 5), 100);
   const db = createDb(process.env.DATABASE_URL ?? '', schema, { max }).db;
   globalForDb.propertyDb = db;
   return db;

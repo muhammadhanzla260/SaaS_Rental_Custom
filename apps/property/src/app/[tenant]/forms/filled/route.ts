@@ -18,7 +18,9 @@ export async function POST(req: Request, { params }: { params: Promise<{ tenant:
   // Only from our own pages.
   const origin = req.headers.get('origin');
   if (origin && origin !== new URL(req.url).origin && origin !== process.env.APP_URL) return new Response('Not allowed', { status: 403 });
-  const f = await req.formData();
+  // A malformed body is a bad request, never a server error (QA JG-R08).
+  const f = await req.formData().catch(() => null);
+  if (!f) return new Response('Bad request', { status: 400 });
   const type = String(f.get('subjectType') ?? '');
   const id = String(f.get('subjectId') ?? '');
   const ids = f.getAll('template').map(String).filter((x) => UUID.test(x));
