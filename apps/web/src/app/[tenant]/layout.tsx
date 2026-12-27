@@ -84,6 +84,7 @@ export default async function TenantLayout({ children, params }: { children: Rea
         {ctx.impersonation && (
           <div role="status" className="sticky top-0 z-40 flex flex-wrap items-center justify-center gap-x-3 gap-y-1 bg-danger px-4 py-2 text-center text-[13px] font-semibold text-white dark:text-night">
             <span>{ctx.impersonation.mode === 'fix' ? 'Support session · fix mode: you work as an Admin and changes are real' : 'Support session · read-only'} · every action is audited. Reason: {ctx.impersonation.reason}</span>
+            <a href={`/coach/${slug}`} className="rounded-md bg-white/20 px-2.5 py-1 text-xs font-bold hover:bg-white/30">Open coach portal</a>
             <EndSupportButton />
           </div>
         )}

@@ -31,8 +31,11 @@ function statusText(s: PhaseStatus) {
   }
 }
 
-export function OrderView({ slug, tz, currency, readOnly, setupMapUrl, detail, photoBase }: {
-  slug: string; tz: string; currency: string; readOnly: boolean; setupMapUrl: string | null; detail: Detail; photoBase: string;
+export function OrderView({ slug, tz, currency, readOnly, support = false, setupMapUrl, detail, photoBase }: {
+  slug: string; tz: string; currency: string; readOnly: boolean;
+  /** A platform support session working as this coach: steps that use the coach's own phone stay with the coach. */
+  support?: boolean;
+  setupMapUrl: string | null; detail: Detail; photoBase: string;
 }) {
   const router = useRouter();
   const toast = useToast();
@@ -42,6 +45,8 @@ export function OrderView({ slug, tz, currency, readOnly, setupMapUrl, detail, p
   const { order, checklist: c } = detail;
   const id = order.id;
   const coach = detail.me.role === 'coach' && !readOnly;
+  // En route, arrival and tracking use the phone's location and text the customer: the coach's own phone only.
+  const onSite = coach && !support;
   const money = (cents: number) => formatMoney(cents, currency);
   const live = tracking.orderId === id;
   const s = order.summary as Partial<OrderSummary>;
@@ -131,9 +136,10 @@ export function OrderView({ slug, tz, currency, readOnly, setupMapUrl, detail, p
       {/* En route & live tracking */}
       <Card className="p-4">
         <h2 className="flex items-center gap-2 font-display text-base font-bold text-fg"><Navigation className="size-4" /> En route &amp; live tracking</h2>
+        {support && <p className="mt-1 text-[12px] text-fg-3">Support session: en route, arrival and payments on site stay with the coach&apos;s own phone.</p>}
         {!c.enRouteAt ? (
           <div className="mt-3">
-            <Button size="lg" className="w-full" icon={<Navigation className="size-4" />} disabled={!coach || !c.enRouteReady || !!c.arrivedAt} pending={busy === 'enroute'} onClick={startEnRoute}>
+            <Button size="lg" className="w-full" icon={<Navigation className="size-4" />} disabled={!onSite || !c.enRouteReady || !!c.arrivedAt} pending={busy === 'enroute'} onClick={startEnRoute}>
               Start En Route
             </Button>
             {!c.enRouteReady && <p className="mt-2 text-[12px] text-fg-3">Unlocks once Pre-Departure and Load are saved.</p>}
@@ -150,7 +156,7 @@ export function OrderView({ slug, tz, currency, readOnly, setupMapUrl, detail, p
             </dd>
           </dl>
         )}
-        {c.enRouteAt && !c.arrivedAt && coach && (
+        {c.enRouteAt && !c.arrivedAt && onSite && (
           <div className="mt-3 flex gap-2">
             {live || c.tracking ? (
               <Button variant="secondary" className="flex-1" pending={busy === 'track'} onClick={() => toggleTracking(false)}>Stop Tracking</Button>
@@ -168,7 +174,7 @@ export function OrderView({ slug, tz, currency, readOnly, setupMapUrl, detail, p
               )}
             </>
           ) : (
-            <Button variant="volt" size="lg" className="w-full" icon={<MapPin className="size-4" />} disabled={!coach} pending={busy === 'arrived'} onClick={arrived}>I have arrived at the venue</Button>
+            <Button variant="volt" size="lg" className="w-full" icon={<MapPin className="size-4" />} disabled={!onSite} pending={busy === 'arrived'} onClick={arrived}>I have arrived at the venue</Button>
           )}
           {c.eventStartedAt && (
             <p className="mt-2 flex items-center gap-2 text-[13px] font-semibold text-fg"><Play className="size-4" /> EVENT START {fmtTime(c.eventStartedAt, tz)}{c.eventStartVarianceMin != null ? ` · ${c.eventStartVarianceMin === 0 ? 'on time' : c.eventStartVarianceMin > 0 ? `${c.eventStartVarianceMin} min late` : `${-c.eventStartVarianceMin} min early`}` : ''}</p>
@@ -176,7 +182,7 @@ export function OrderView({ slug, tz, currency, readOnly, setupMapUrl, detail, p
         </div>
       </Card>
 
-      {order.totals.dueCents > 0 && !readOnly && <CollectPayment slug={slug} orderId={id} dueCents={order.totals.dueCents} money={money} />}
+      {order.totals.dueCents > 0 && !readOnly && !support && <CollectPayment slug={slug} orderId={id} dueCents={order.totals.dueCents} money={money} />}
 
       {/* Order sections */}
       <Card className="divide-y divide-subtle">

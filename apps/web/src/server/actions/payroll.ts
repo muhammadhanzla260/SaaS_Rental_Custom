@@ -19,6 +19,8 @@ const periodInput = z.object({ start: date, end: date });
 async function requireField(slug: string) {
   const ctx = await getTenantContext(slug);
   assertWritable(ctx);
+  // Clock-in checks the coach is at the warehouse, and pairing is for the coach's own phone: never support.
+  if (ctx.impersonation) throw new ActionError('Only the coach can clock in or pair a phone, from their own phone.');
   if (!can(ctx.role, 'coach.portal', ctx.membership?.permissions ?? [])) throw new ActionError('Hours are logged by coaches and crew.');
   return { ...ctx, actor: { type: 'user' as const, userId: ctx.user.id, ip: await clientIp() } };
 }

@@ -125,9 +125,9 @@ try {
   // --- 4: I have arrived → time + distance, Phase 3 opens ---------------------------------------------------
   await at(fx.venue.lat + 0.0003, fx.venue.lng);
   await click('I have arrived', 'button');
-  // The card line ("Arrived 1:04 PM · 33 m") replaces the button once the page refreshes.
-  await page.waitForFunction(() => /Arrived \d{1,2}:\d{2}\s?[AP]M · \d+ m/.test(document.body.innerText), { timeout: 30000 });
-  const dist = Number(/Arrived \d{1,2}:\d{2}\s?[AP]M · (\d+) m/.exec(await text())?.[1] ?? -1);
+  // The card line ("Arrived at the venue 1:04 PM · 33 m from the event address") replaces the button once the page refreshes.
+  await page.waitForFunction(() => /Arrived at the venue \d{1,2}:\d{2}\s?[AP]M · \d+ m from the event address/.test(document.body.innerText), { timeout: 30000 });
+  const dist = Number(/Arrived at the venue \d{1,2}:\d{2}\s?[AP]M · (\d+) m/.exec(await text())?.[1] ?? -1);
   check(dist > 10 && dist < 80, `4: arrival records the distance from the venue (${dist} m)`);
   check(!(await page.evaluate(() => [...document.querySelectorAll('header [role=status]')].some((e) => e.innerText.startsWith('LIVE')))), 'tracking stops on arrival');
   await phase('3. Arrival', ['Warm greeting', 'Review contract', 'Payment check', 'Hand customer the Review Card', 'Inflatable drop-offs', 'Confirm setup location']);

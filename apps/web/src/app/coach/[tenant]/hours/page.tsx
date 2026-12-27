@@ -1,5 +1,5 @@
 import { coachHours } from '@rental/db';
-import { getTenantContext } from '@/server/context';
+import { getTenantContext, portalPerson } from '@/server/context';
 import { db } from '@/server/db';
 import { HoursView } from './hours-view';
 
@@ -11,6 +11,9 @@ export default async function CoachHoursPage({ params, searchParams }: { params:
   const { p } = await searchParams;
   const ctx = await getTenantContext(slug);
   const offset = Math.min(0, Math.max(-26, Number.parseInt(p ?? '0', 10) || 0));
-  const hours = await coachHours(db, ctx.tenant.id, ctx.user.id, { offset });
-  return <HoursView slug={slug} tz={ctx.tenant.timezone} readOnly={ctx.readOnly} data={JSON.parse(JSON.stringify(hours))} />;
+  const me = portalPerson(ctx);
+  if (!me) return null;
+  const hours = await coachHours(db, ctx.tenant.id, me.id, { offset });
+  // Support sees the coach's hours; clocking in stays with the coach's own phone.
+  return <HoursView slug={slug} tz={ctx.tenant.timezone} readOnly={ctx.readOnly || !!ctx.impersonation} data={JSON.parse(JSON.stringify(hours))} />;
 }

@@ -30,8 +30,14 @@ export const useTracking = () => useContext(TrackingContext)!;
  * Reopening the app resumes the one order that is still tracked.
  */
 export function PortalChrome({
-  slug, orgName, logoUrl, user, readOnly, showHours, children,
-}: { slug: string; orgName: string; logoUrl: string | null; user: { name: string; image: string | null }; readOnly: boolean; showHours: boolean; children: ReactNode }) {
+  slug, orgName, logoUrl, user, readOnly, support = false, supportBar = null, showHours, children,
+}: {
+  slug: string; orgName: string; logoUrl: string | null; user: { name: string; image: string | null }; readOnly: boolean;
+  /** A platform support session: this browser is not the coach's phone, so it never tracks GPS or pairs. */
+  support?: boolean;
+  supportBar?: ReactNode;
+  showHours: boolean; children: ReactNode;
+}) {
   const path = usePathname();
   const router = useRouter();
   const [orderId, setOrderId] = useState<string | null>(null);
@@ -46,27 +52,27 @@ export function PortalChrome({
 
   // Resume after the app was closed while en route.
   useEffect(() => {
-    if (readOnly) return;
+    if (readOnly || support) return;
     activeTrackingAction(slug).then((r) => {
       if (r.ok && r.data) start(r.data.orderId, r.data.etaMinutes);
     });
-  }, [slug, readOnly, start]);
+  }, [slug, readOnly, support, start]);
 
   // Inside the Rent Hatch Coach app: pair this phone once per workspace, so it can send warehouse
   // arrivals and departures while the app is closed. The token goes straight to the app.
   useEffect(() => {
     const app = appInfo();
-    if (readOnly || !app || app.pairedSlug === slug) return;
+    if (readOnly || support || !app || app.pairedSlug === slug) return;
     // Once per app session: if the app did not take the token, reloading must not mint new ones.
     const key = `rh-paired:${slug}`;
     try { if (sessionStorage.getItem(key)) return; sessionStorage.setItem(key, '1'); } catch { /* storage off: pair anyway */ }
     pairDeviceAction(slug, { platform: app.platform, label: app.label ?? null, appVersion: app.version }).then((r) => {
       if (r.ok && r.data) toApp({ type: 'paired', slug, token: r.data.token, deviceId: r.data.deviceId, origin: window.location.origin });
     });
-  }, [slug, readOnly]);
+  }, [slug, readOnly, support]);
 
   useEffect(() => {
-    if (!orderId) return;
+    if (!orderId || support) return;
     const unwatch = watchFix((f) => { fix.current = f; });
     let alive = true;
     const send = async () => {
@@ -89,7 +95,7 @@ export function PortalChrome({
       window.clearInterval(timer);
       window.clearTimeout(first);
     };
-  }, [orderId, slug, router]);
+  }, [orderId, slug, router, support]);
 
   const value = useMemo(() => ({ orderId, etaMinutes: eta, start, stop }), [orderId, eta, start, stop]);
   const base = `/coach/${slug}`;
@@ -102,6 +108,7 @@ export function PortalChrome({
 
   return (
     <TrackingContext.Provider value={value}>
+      {supportBar}
       <div className="mx-auto flex min-h-dvh w-full max-w-[560px] flex-col bg-canvas">
         <header className="sticky top-0 z-30 flex items-center gap-3 border-b border-subtle bg-surface/90 px-4 pb-2.5 pt-[max(10px,env(safe-area-inset-top))] backdrop-blur">
           {logoUrl ? (
@@ -128,7 +135,7 @@ export function PortalChrome({
           </Link>
         </header>
 
-        {readOnly && <p role="status" className="bg-warning-bg px-4 py-2 text-center text-[12px] font-semibold text-warning-fg">Read-only: nothing can be changed here.</p>}
+        {readOnly && !support && <p role="status" className="bg-warning-bg px-4 py-2 text-center text-[12px] font-semibold text-warning-fg">Read-only: nothing can be changed here.</p>}
 
         <main id="main" className="flex-1 px-4 pb-28 pt-4">{children}</main>
 

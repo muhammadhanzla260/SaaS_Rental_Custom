@@ -33,9 +33,11 @@ const LABELS: Record<string, string> = {
   'platform.impersonation_started': 'opened a read-only support session',
   'platform.fix_session_started': 'opened a support session to make changes (works as an Admin)',
   'platform.impersonation_ended': 'ended the support session',
+  'platform.support_coach_opened': "opened a coach's portal in a support session",
+  'platform.support_coach_left': "left a coach's portal in a support session",
 };
 
-const HIDDEN_KEYS = new Set(['updatedAt', 'createdAt', 'tenantId', 'id', 'locationId', 'settings']);
+const HIDDEN_KEYS = new Set(['updatedAt', 'createdAt', 'tenantId', 'id', 'locationId', 'settings', 'onBehalfOfUserId', 'coachUserId']);
 
 export function describeAudit(action: string, _changes?: unknown): string {
   return LABELS[action] ?? action.replace(/[._]/g, ' ');

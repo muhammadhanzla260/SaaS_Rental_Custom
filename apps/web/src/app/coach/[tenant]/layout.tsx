@@ -7,7 +7,9 @@ import { InlineScript } from '@rental/ui/document';
 import { themeScript } from '@rental/ui/document';
 import { fileUrl } from '@/lib/urls';
 import { ActivityMount } from '@/components/activity-mount';
-import { getTenantContext } from '@/server/context';
+import { getTenantContext, portalPerson } from '@/server/context';
+import { supportCoachChoices } from '@/server/support-coach';
+import { SupportBar, SupportCoachPicker } from './support';
 import { PortalChrome } from './portal-chrome';
 
 export async function generateMetadata({ params }: { params: Promise<{ tenant: string }> }): Promise<Metadata> {
@@ -22,6 +24,10 @@ export default async function CoachLayout({ children, params }: { children: Reac
   // Staff use the staff app; a support session may look at the portal.
   if (!ctx.impersonation && !can(ctx.role, 'coach.portal', ctx.membership?.permissions ?? [])) redirect(`/${slug}`);
   const { tenant } = ctx;
+  // A support session works as one coach: until it picks one, the portal shows the picker.
+  const me = portalPerson(ctx);
+  const support = ctx.impersonation;
+  const choices = support && !me ? await supportCoachChoices(tenant.id) : [];
   return (
     <>
       <style dangerouslySetInnerHTML={{ __html: themeCss(tenant.brandColor, tenant.radius as Corners) }} />
@@ -32,11 +38,13 @@ export default async function CoachLayout({ children, params }: { children: Reac
         slug={slug}
         orgName={tenant.name}
         logoUrl={fileUrl(tenant.id, tenant.logoFileId)}
-        user={{ name: ctx.user.name, image: ctx.user.image ?? null }}
+        user={{ name: me?.name ?? ctx.user.name, image: me ? me.image : (ctx.user.image ?? null) }}
         readOnly={ctx.readOnly}
-        showHours={ctx.prefs.payroll.enabled}
+        support={!!support}
+        supportBar={support ? <SupportBar slug={slug} mode={support.mode} reason={support.reason} coachName={me?.name ?? null} /> : null}
+        showHours={ctx.prefs.payroll.enabled && !!me}
       >
-        {children}
+        {me ? children : <SupportCoachPicker slug={slug} choices={choices.map((c) => ({ id: c.id, name: c.name, email: c.email, image: c.image, role: c.role }))} />}
       </PortalChrome>
     </>
   );

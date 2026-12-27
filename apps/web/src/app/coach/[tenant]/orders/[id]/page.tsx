@@ -4,7 +4,7 @@ import { coachOrderDetail } from '@rental/db';
 import { OrgError } from '@rental/platform';
 import { Card, EmptyState, LinkButton } from '@rental/ui';
 import { fileUrl } from '@/lib/urls';
-import { getTenantContext } from '@/server/context';
+import { getTenantContext, portalPerson } from '@/server/context';
 import { db } from '@/server/db';
 import { OrderView } from './order-view';
 
@@ -14,9 +14,11 @@ export default async function CoachOrderPage({ params }: { params: Promise<{ ten
   const { tenant: slug, id } = await params;
   if (!/^[0-9a-f-]{36}$/i.test(id)) notFound();
   const ctx = await getTenantContext(slug);
+  const me = portalPerson(ctx);
+  if (!me) return null;
   let detail;
   try {
-    detail = await coachOrderDetail(db, ctx.tenant.id, ctx.user.id, id);
+    detail = await coachOrderDetail(db, ctx.tenant.id, me.id, id);
   } catch (e) {
     if (e instanceof OrgError && e.code === 'forbidden') {
       return (
@@ -35,6 +37,7 @@ export default async function CoachOrderPage({ params }: { params: Promise<{ ten
       tz={tz}
       currency={ctx.tenant.currency}
       readOnly={ctx.readOnly}
+      support={!!ctx.impersonation}
       setupMapUrl={fileUrl(ctx.tenant.id, detail.order.setupMapFileId)}
       detail={JSON.parse(JSON.stringify(detail))}
       photoBase={`/api/files/${ctx.tenant.id}/`}

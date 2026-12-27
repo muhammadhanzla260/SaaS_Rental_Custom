@@ -1,12 +1,14 @@
 'use server';
 
 import { revalidatePath } from 'next/cache';
+import { cookies } from 'next/headers';
 import { z } from 'zod';
 import { CURRENCIES, isValidTimezone, SIGNUP_COUNTRIES, slugSchema } from '@rental/core';
-import { endImpersonation, platformCloseOrg, platformCreateOrg, platformRestoreOrg, platformSetStatus, platformUpdateOrg, startImpersonation } from '@rental/db';
+import { auditSupportCoach, endImpersonation, platformCloseOrg, platformCreateOrg, platformRestoreOrg, platformSetStatus, platformUpdateOrg, startImpersonation } from '@rental/db';
 import { getTenantBySlug, isSlugAvailable } from '@rental/platform';
 import { invalid, type ActionResult } from '@rental/kernel';
-import { getSession, requirePlatformAdmin } from '../context';
+import { clientIp, getSession, getTenantContext, requirePlatformAdmin } from '../context';
+import { SUPPORT_COACH_COOKIE, supportCoachChoices } from '../support-coach';
 import { db } from '../db';
 import { appUrl, platformEmail, sendPlatformEmailOrLink } from '@rental/messaging/platform-mail';
 import { run } from './run';
@@ -116,6 +118,32 @@ export async function endSupportSessionAction(): Promise<ActionResult> {
   if (!session) return { ok: true };
   return run(async () => {
     await endImpersonation(db, session.user.id, session.session.token);
+    (await cookies()).delete(SUPPORT_COACH_COOKIE);
     return { ok: true };
+  });
+}
+
+/**
+ * In an open support session, open the coach portal as one of the workspace's coaches or crew (userId), or go back
+ * to the picker (null). Only for that support session; each switch is on the workspace's audit log.
+ */
+export async function supportOpenCoachAction(slug: string, userId: string | null): Promise<ActionResult<{ href: string }>> {
+  return run<{ href: string }>(async () => {
+    const ctx = await getTenantContext(slug);
+    if (!ctx.impersonation) return { ok: false, error: 'This is only for platform support sessions.' };
+    const jar = await cookies();
+    const actor = { type: 'platform' as const, userId: ctx.user.id, ip: await clientIp() };
+    if (ctx.supportCoach && ctx.supportCoach.id !== userId) await auditSupportCoach(db, ctx.tenant.id, actor, ctx.impersonation.id, ctx.supportCoach, false);
+    if (!userId) {
+      jar.delete(SUPPORT_COACH_COOKIE);
+      return { ok: true, data: { href: `/coach/${slug}` } };
+    }
+    const coach = (await supportCoachChoices(ctx.tenant.id)).find((c) => c.id === userId);
+    if (!coach) return { ok: false, error: 'That person is not a coach or crew member of this workspace.' };
+    jar.set(SUPPORT_COACH_COOKIE, `${ctx.impersonation.id}.${coach.id}`, {
+      httpOnly: true, sameSite: 'lax', secure: process.env.NODE_ENV === 'production', path: '/', maxAge: 12 * 3600,
+    });
+    if (ctx.supportCoach?.id !== coach.id) await auditSupportCoach(db, ctx.tenant.id, actor, ctx.impersonation.id, coach, true);
+    return { ok: true, data: { href: `/coach/${slug}` }, message: `Working as ${coach.name}.` };
   });
 }
