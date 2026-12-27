@@ -1,6 +1,6 @@
 import { ROLE_LABELS } from '@rental/core';
 import { Avatar, Card } from '@rental/ui';
-import { getTenantContext } from '@/server/context';
+import { getTenantContext, portalPerson } from '@/server/context';
 import { AccountActions } from './account-actions';
 
 export const metadata = { title: 'Account' };
@@ -8,20 +8,22 @@ export const metadata = { title: 'Account' };
 export default async function CoachAccountPage({ params }: { params: Promise<{ tenant: string }> }) {
   const { tenant: slug } = await params;
   const ctx = await getTenantContext(slug);
+  const me = portalPerson(ctx);
+  if (!me) return null;
   const rows: [string, string | null | undefined][] = [
-    ['Email', ctx.user.email],
+    ['Email', me.email],
     ['Company', ctx.tenant.name],
-    ['Role', ROLE_LABELS[ctx.role].label],
-    ['Vehicle', ctx.membership?.vehicle],
-    ['Title', ctx.membership?.title],
+    ['Role', ROLE_LABELS[me.role].label],
+    ['Vehicle', me.vehicle],
+    ['Title', me.title],
   ];
   return (
     <div className="flex flex-col gap-4">
       <Card className="flex items-center gap-4 p-4">
-        <Avatar name={ctx.user.name} src={ctx.user.image} size={56} />
+        <Avatar name={me.name} src={me.image} size={56} />
         <div className="min-w-0">
-          <h1 className="truncate font-display text-xl font-bold text-fg">{ctx.user.name}</h1>
-          <p className="truncate text-[13px] text-fg-2">{ctx.user.email}</p>
+          <h1 className="truncate font-display text-xl font-bold text-fg">{me.name}</h1>
+          <p className="truncate text-[13px] text-fg-2">{me.email}</p>
         </div>
       </Card>
       <Card className="divide-y divide-subtle">
@@ -30,7 +32,8 @@ export default async function CoachAccountPage({ params }: { params: Promise<{ t
         ))}
       </Card>
       <p className="px-1 text-[12px] text-fg-3">Your name, vehicle and title are set by your manager in Team settings.</p>
-      <AccountActions />
+      {/* Signing out, password and phones belong to the coach, not to a support session. */}
+      {!ctx.impersonation && <AccountActions />}
     </div>
   );
 }

@@ -15,12 +15,25 @@ import { drivingEtaMinutes } from '../travel';
 import { run } from './run';
 import { readUpload } from '@rental/platform';
 
-/** The phone portal: coaches and crew of this workspace (support sessions and suspended orgs are read-only). */
-async function requireCoach(slug: string) {
+/** What a support session may not do for a coach: these use the coach's own phone (location) or tell the customer they are coming. */
+const SUPPORT_OWN_PHONE = 'Only the coach can do this, from their own phone: it uses their location or texts the customer.';
+
+/**
+ * The phone portal: coaches and crew of this workspace. A platform admin's support session works as the coach it
+ * picked (view mode is read-only; fix mode can save checklists and photos, logged as platform support for that
+ * coach). Suspended workspaces are read-only. ownPhone: steps that only the coach's own phone may take.
+ */
+async function requireCoach(slug: string, opts: { ownPhone?: boolean } = {}) {
   const ctx = await getTenantContext(slug);
   assertWritable(ctx);
+  const ip = await clientIp();
+  if (ctx.impersonation) {
+    if (!ctx.supportCoach) throw new ActionError('Pick the coach you are helping first.');
+    if (opts.ownPhone) throw new ActionError(SUPPORT_OWN_PHONE);
+    return { ...ctx, personId: ctx.supportCoach.id, actor: { type: 'platform' as const, userId: ctx.user.id, asUserId: ctx.supportCoach.id, ip } };
+  }
   if (!can(ctx.role, 'coach.portal', ctx.membership?.permissions ?? [])) throw new ActionError('The coach portal is for coaches and crew.');
-  return { ...ctx, actor: { type: ctx.impersonation ? ('platform' as const) : ('user' as const), userId: ctx.user.id, ip: await clientIp() } };
+  return { ...ctx, personId: ctx.user.id, actor: { type: 'user' as const, userId: ctx.user.id, ip } };
 }
 
 const uuid = z.string().uuid();
@@ -83,7 +96,7 @@ export async function removePhotoAction(slug: string, orderId: string, photoId: 
 
 export async function enRouteAction(slug: string, orderId: string, rawFix: unknown): Promise<ActionResult<{ etaMinutes: number | null; text1: boolean; text2: boolean; tracking: boolean }>> {
   return run(async () => {
-    const ctx = await requireCoach(slug);
+    const ctx = await requireCoach(slug, { ownPhone: true });
     if (!uuid.safeParse(orderId).success) return { ok: false, error: 'Unknown order.' };
     const r = await startEnRoute(db, ctx.tenant.id, ctx.actor, orderId, toFix(rawFix), drivingEtaMinutes);
     if (r.text1 || r.text2) sendQueued(ctx.tenant.id, orderId);
@@ -93,7 +106,7 @@ export async function enRouteAction(slug: string, orderId: string, rawFix: unkno
 
 export async function pingAction(slug: string, orderId: string, rawFix: unknown): Promise<ActionResult<PingResult>> {
   return run(async () => {
-    const ctx = await requireCoach(slug);
+    const ctx = await requireCoach(slug, { ownPhone: true });
     const fix = toFix(rawFix);
     if (!uuid.safeParse(orderId).success || !fix) return { ok: false, error: 'No GPS fix.' };
     const r = await trackPing(db, ctx.tenant.id, ctx.actor, orderId, fix, drivingEtaMinutes);
@@ -104,7 +117,7 @@ export async function pingAction(slug: string, orderId: string, rawFix: unknown)
 
 export async function trackingAction(slug: string, orderId: string, on: boolean): Promise<ActionResult<{ tracking: boolean }>> {
   return run(async () => {
-    const ctx = await requireCoach(slug);
+    const ctx = await requireCoach(slug, { ownPhone: true });
     if (!uuid.safeParse(orderId).success) return { ok: false, error: 'Unknown order.' };
     return { ok: true, data: await setTracking(db, ctx.tenant.id, ctx.actor, orderId, on === true) };
   });
@@ -112,7 +125,7 @@ export async function trackingAction(slug: string, orderId: string, on: boolean)
 
 export async function arrivedAction(slug: string, orderId: string, rawFix: unknown): Promise<ActionResult<{ distanceM: number | null }>> {
   return run(async () => {
-    const ctx = await requireCoach(slug);
+    const ctx = await requireCoach(slug, { ownPhone: true });
     if (!uuid.safeParse(orderId).success) return { ok: false, error: 'Unknown order.' };
     const r = await markArrived(db, ctx.tenant.id, ctx.actor, orderId, toFix(rawFix));
     return { ok: true, data: { distanceM: r.distanceM ?? null } };
@@ -121,7 +134,7 @@ export async function arrivedAction(slug: string, orderId: string, rawFix: unkno
 
 export async function eventStartAction(slug: string, orderId: string, rawFix: unknown): Promise<ActionResult<{ label: string }>> {
   return run(async () => {
-    const ctx = await requireCoach(slug);
+    const ctx = await requireCoach(slug, { ownPhone: true });
     if (!uuid.safeParse(orderId).success) return { ok: false, error: 'Unknown order.' };
     const r = await eventStart(db, ctx.tenant.id, ctx.actor, orderId, toFix(rawFix));
     return { ok: true, data: { label: r.variance.label } };
@@ -132,7 +145,7 @@ export async function eventStartAction(slug: string, orderId: string, rawFix: un
 export async function activeTrackingAction(slug: string): Promise<ActionResult<{ orderId: string; number: string; etaMinutes: number | null } | null>> {
   return run(async () => {
     const ctx = await requireCoach(slug);
-    return { ok: true, data: await activeTracking(db, ctx.tenant.id, ctx.user.id) };
+    return { ok: true, data: ctx.impersonation ? null : await activeTracking(db, ctx.tenant.id, ctx.personId) };
   });
 }
 
@@ -211,12 +224,12 @@ const collectInput = z.object({
  */
 export async function collectPaymentAction(slug: string, orderId: string, raw: unknown): Promise<ActionResult<{ number: string }>> {
   return run(async () => {
-    const ctx = await requireCoach(slug);
+    const ctx = await requireCoach(slug, { ownPhone: true });
     const id = uuid.parse(orderId);
     const p = collectInput.safeParse(raw);
     if (!p.success) return { ok: false, error: p.error.issues[0]?.message ?? 'Check the amount.' };
     // Only staff on this order may collect for it (the same rule as seeing it).
-    const detail = await coachOrderDetail(db, ctx.tenant.id, ctx.user.id, id);
+    const detail = await coachOrderDetail(db, ctx.tenant.id, ctx.personId, id);
     const due = detail.order.totals.dueCents;
     if (due <= 0) return { ok: false, error: 'Nothing is due on this order.' };
     if (Math.round(p.data.amount * 100) > due) return { ok: false, error: 'That is more than what is due. Check the amount.' };

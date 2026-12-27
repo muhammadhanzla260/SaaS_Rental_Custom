@@ -5,6 +5,7 @@
  *   messages <id>    → prints JSON: the texts and alerts queued for an order
  *   teardown <id>    → deletes the workspace and its people
  *   support <tenantId> <adminUserId> <sessionToken> <view|fix> → opens a support session for that login (payroll QA)
+ *   audit <tenantId> <action> → prints JSON: the latest audit row with that action (support-in-coach-portal QA)
  *   pnpm --filter @rental/web exec tsx scripts/e2e-fixture-4a.ts setup
  */
 import { config } from 'dotenv';
@@ -30,6 +31,9 @@ try {
     const [, , , tenantId, adminId, token, mode] = process.argv;
     const id = await startImpersonation(db, adminId!, tenantId!, token!, 'Payroll QA: support session check', mode === 'fix' ? 'fix' : 'view');
     console.log(JSON.stringify({ ok: true, id }));
+  } else if (cmd === 'audit') {
+    const [row] = await owner`select actor_type, actor_user_id, changes from audit_log where tenant_id = ${process.argv[3]!}::uuid and action = ${process.argv[4]!} order by at desc limit 1`;
+    console.log(JSON.stringify(row ?? null));
   } else if (cmd === 'file') {
     // A private workspace file (like a coach checklist photo), stored in the database.
     const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=', 'base64');

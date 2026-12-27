@@ -7,6 +7,7 @@ import { auth } from './auth';
 import { db } from './db';
 import { sessionKeyOf } from './activity';
 import { setRequestLocations, setRequestWho } from './scope';
+import { supportCoachOf, type SupportCoach } from './support-coach';
 
 export { ActionError } from '@rental/auth/context';
 
@@ -30,11 +31,25 @@ export const {
     if (membership && LOCATION_SCOPED_ROLES.includes(role) && !FIELD_ROLES.includes(role)) {
       setRequestLocations(await memberLocationIds(db, tenant.id, membership));
     }
-    return { prefs: parsePreferences(tenant.settings) };
+    // A support session in the coach portal works as the coach it picked (see support-coach.ts).
+    const supportCoach: SupportCoach | null = impersonation ? await supportCoachOf(tenant.id, impersonation.id) : null;
+    return { prefs: parsePreferences(tenant.settings), supportCoach };
   },
 });
 
 export type TenantContext = Awaited<ReturnType<typeof getTenantContext>>;
+
+/**
+ * Whose coach portal this is: the signed-in coach, or the coach a support session picked. Null for a
+ * support session that has not picked one yet (the portal then shows the picker).
+ */
+export function portalPerson(ctx: TenantContext): { id: string; name: string; email: string; image: string | null; role: Role; vehicle: string | null; title: string | null } | null {
+  if (ctx.impersonation) {
+    const c = ctx.supportCoach;
+    return c ? { id: c.id, name: c.name, email: c.email, image: c.image, role: c.role, vehicle: c.vehicle, title: null } : null;
+  }
+  return { id: ctx.user.id, name: ctx.user.name, email: ctx.user.email, image: ctx.user.image ?? null, role: ctx.role, vehicle: ctx.membership?.vehicle ?? null, title: ctx.membership?.title ?? null };
+}
 
 export const CAN_SELL: readonly Role[] = ['manager', 'sales'];
 export const CAN_EDIT_CATALOG: readonly Role[] = ['manager'];

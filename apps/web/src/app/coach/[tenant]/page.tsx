@@ -3,7 +3,7 @@ import Link from 'next/link';
 import { COACH_PHASES } from '@rental/core';
 import { coachHome, coachHours } from '@rental/db';
 import { Card, Progress, Ring } from '@rental/ui';
-import { getTenantContext } from '@/server/context';
+import { getTenantContext, portalPerson } from '@/server/context';
 import { db } from '@/server/db';
 import { activityText, ago, fmtTime } from './ui';
 import { ClockCard } from './clock-card';
@@ -13,14 +13,16 @@ export const metadata = { title: 'Dashboard' };
 export default async function CoachDashboard({ params }: { params: Promise<{ tenant: string }> }) {
   const { tenant: slug } = await params;
   const ctx = await getTenantContext(slug);
+  const me = portalPerson(ctx);
+  if (!me) return null; // a support session that has not picked a coach: the layout shows the picker
   const tz = ctx.tenant.timezone;
   const [home, hours] = await Promise.all([
-    coachHome(db, ctx.tenant.id, ctx.user.id, tz),
-    ctx.prefs.payroll.enabled ? coachHours(db, ctx.tenant.id, ctx.user.id) : null,
+    coachHome(db, ctx.tenant.id, me.id, tz),
+    ctx.prefs.payroll.enabled ? coachHours(db, ctx.tenant.id, me.id) : null,
   ]);
   const hour = Number(new Intl.DateTimeFormat('en-US', { timeZone: tz, hour: 'numeric', hour12: false }).format(new Date()));
   const hello = hour < 12 ? 'Good morning' : hour < 18 ? 'Good afternoon' : 'Good evening';
-  const first = ctx.user.name.split(/\s+/)[0];
+  const first = me.name.split(/\s+/)[0];
   const base = `/coach/${slug}`;
   const tiles = [
     { key: 'all', label: 'Total', n: home.counts.total },
@@ -42,7 +44,7 @@ export default async function CoachDashboard({ params }: { params: Promise<{ ten
         </span>
       </section>
 
-      {hours && <ClockCard slug={slug} tz={tz} readOnly={ctx.readOnly} compact state={JSON.parse(JSON.stringify(hours))} />}
+      {hours && <ClockCard slug={slug} tz={tz} readOnly={ctx.readOnly || !!ctx.impersonation} compact state={JSON.parse(JSON.stringify(hours))} />}
 
       <section className="anim-rise ink-dots flex items-center gap-4 rounded-[var(--radius-card)] p-4 text-white" style={{ '--d': '60ms' } as React.CSSProperties}>
         <Ring value={home.rating.percent} size={96} stroke={9} label={`Coach rating ${home.rating.stars} out of 5`}>

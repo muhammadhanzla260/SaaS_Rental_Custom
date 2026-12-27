@@ -1,5 +1,5 @@
 import { coachOrders } from '@rental/db';
-import { getTenantContext } from '@/server/context';
+import { getTenantContext, portalPerson } from '@/server/context';
 import { db } from '@/server/db';
 import { OrdersList } from './orders-list';
 
@@ -9,7 +9,9 @@ export default async function CoachOrdersPage({ params, searchParams }: { params
   const { tenant: slug } = await params;
   const { filter } = await searchParams;
   const ctx = await getTenantContext(slug);
-  const orders = await coachOrders(db, ctx.tenant.id, ctx.user.id);
+  const me = portalPerson(ctx);
+  if (!me) return null;
+  const orders = await coachOrders(db, ctx.tenant.id, me.id);
   return (
     <OrdersList
       slug={slug}

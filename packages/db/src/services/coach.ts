@@ -17,7 +17,7 @@ import { withTenant, type Db, type Tx } from '../client';
 import {
   auditLog, coachChecklists, coachGpsPings, coachPhotos, customers, files, locations, memberships, orderLines, orders, orderStaff, signatures, users,
 } from '../schema';
-import { type Actor, audit, OrgError, storeFile, type UploadedFile } from '@rental/platform';
+import { type Actor, audit, OrgError, portalUserId, storeFile, type UploadedFile } from '@rental/platform';
 import { enqueueOfficeAlert, enqueueOrderMessage, ensureOrderToken, quoteUrl } from './messaging';
 
 export type EtaFn = (from: LatLng, to: LatLng) => Promise<number | null>;
@@ -45,6 +45,14 @@ export function coachCandidates(db: Db, tenantId: string) {
       .innerJoin(users, eq(users.id, memberships.userId))
       .where(and(inArray(memberships.role, ['coach', 'crew']), eq(memberships.status, 'active')))
       .orderBy(asc(users.name)),
+  );
+}
+
+/** A platform support session opened (or left) the coach portal as this coach: on the workspace's audit log. */
+export function auditSupportCoach(db: Db, tenantId: string, actor: Actor, supportSessionId: string, coach: { id: string; name: string }, opened: boolean) {
+  return withTenant(db, tenantId, (tx) =>
+    audit(tx, tenantId, { type: 'platform', userId: actor.userId ?? null, ip: actor.ip ?? null }, { type: 'support_session', id: supportSessionId },
+      opened ? 'platform.support_coach_opened' : 'platform.support_coach_left', { coach: coach.name, coachUserId: coach.id }),
   );
 }
 
@@ -376,7 +384,7 @@ export type PhaseSaveInput = {
 
 /** Save a phase (partial saves allowed). Close-Out with damage turns the maintenance flag on and alerts the office. */
 export function saveCoachPhase(db: Db, tenantId: string, actor: Actor, orderId: string, input: PhaseSaveInput) {
-  const userId = actor.userId!;
+  const userId = portalUserId(actor);
   return withTenant(db, tenantId, async (tx) => {
     await access(tx, tenantId, userId, orderId, 'coach', true);
     const { row, state } = await loadState(tx, tenantId, orderId);
@@ -417,7 +425,7 @@ export function saveCoachPhase(db: Db, tenantId: string, actor: Actor, orderId: 
 export function addCoachPhoto(db: Db, tenantId: string, actor: Actor, orderId: string, kind: CoachPhotoKind, file: UploadedFile, takenAt?: Date | null) {
   if (!PHOTO_MIME.includes(file.mime)) throw new OrgError('Upload a photo (JPG, PNG, WebP or HEIC).', 'invalid');
   if (file.bytes.length > PHOTO_MAX_BYTES) throw new OrgError('Photos must be 4 MB or smaller.', 'invalid');
-  const userId = actor.userId!;
+  const userId = portalUserId(actor);
   return withTenant(db, tenantId, async (tx) => {
     await access(tx, tenantId, userId, orderId, 'coach', true);
     const { state } = await loadState(tx, tenantId, orderId);
@@ -436,7 +444,7 @@ export function addCoachPhoto(db: Db, tenantId: string, actor: Actor, orderId: s
 
 /** Remove a photo while its phase is still open for changes. */
 export function removeCoachPhoto(db: Db, tenantId: string, actor: Actor, orderId: string, photoId: string) {
-  const userId = actor.userId!;
+  const userId = portalUserId(actor);
   return withTenant(db, tenantId, async (tx) => {
     await access(tx, tenantId, userId, orderId, 'coach', true);
     const [photo] = await tx.select().from(coachPhotos).where(and(eq(coachPhotos.tenantId, tenantId), eq(coachPhotos.id, photoId), eq(coachPhotos.orderId, orderId))).limit(1);
@@ -487,7 +495,7 @@ const safeEta = async (eta: EtaFn, from: LatLng | null, to: LatLng | null) => (f
  * live tracking, and queues Text 1 to the customer once. An ETA of 5 minutes or less also sends Text 2.
  */
 export async function startEnRoute(db: Db, tenantId: string, actor: Actor, orderId: string, fix: Fix | null, eta: EtaFn) {
-  const userId = actor.userId!;
+  const userId = portalUserId(actor);
   const pre = await destinationOf(db, tenantId, userId, orderId);
   if (!canStartEnRoute(pre.state)) throw new OrgError('Start En Route unlocks once Pre-Departure and Load are saved.', 'invalid');
   if (pre.row?.arrivedAt) throw new OrgError('You have already arrived at this event.', 'invalid');
@@ -522,7 +530,7 @@ export type PingResult = { tracking: boolean; etaMinutes: number | null; text2: 
 
 /** A live GPS fix while en route (every 25 s): updates the ETA; at 5 minutes or less sends Text 2 and stops. */
 export async function trackPing(db: Db, tenantId: string, actor: Actor, orderId: string, fix: Fix, eta: EtaFn): Promise<PingResult> {
-  const userId = actor.userId!;
+  const userId = portalUserId(actor);
   const pre = await destinationOf(db, tenantId, userId, orderId);
   const r = pre.row;
   if (r?.arrivedAt) return { tracking: false, etaMinutes: r.etaMinutes, text2: !!r.text2At, stopped: 'arrived' };
@@ -558,7 +566,7 @@ export async function trackPing(db: Db, tenantId: string, actor: Actor, orderId:
 
 /** Stop Tracking (stays en route), or Start Tracking again: refused after Text 2 or after arrival. */
 export function setTracking(db: Db, tenantId: string, actor: Actor, orderId: string, on: boolean) {
-  const userId = actor.userId!;
+  const userId = portalUserId(actor);
   return withTenant(db, tenantId, async (tx) => {
     await access(tx, tenantId, userId, orderId, 'coach', true);
     const row = await checklistRow(tx, tenantId, orderId);
@@ -577,7 +585,7 @@ export function setTracking(db: Db, tenantId: string, actor: Actor, orderId: str
 
 /** "I have arrived": time and distance from the venue, tracking off, Phase 3 opens, Phase 4 counts as saved. */
 export function markArrived(db: Db, tenantId: string, actor: Actor, orderId: string, fix: Fix | null) {
-  const userId = actor.userId!;
+  const userId = portalUserId(actor);
   return withTenant(db, tenantId, async (tx) => {
     const { order } = await access(tx, tenantId, userId, orderId, 'coach', true);
     const { row, state } = await loadState(tx, tenantId, orderId);
@@ -597,7 +605,7 @@ export function markArrived(db: Db, tenantId: string, actor: Actor, orderId: str
 
 /** EVENT START (once, in Phase 4): the time, the GPS and how far off the scheduled start it is. */
 export function eventStart(db: Db, tenantId: string, actor: Actor, orderId: string, fix: Fix | null) {
-  const userId = actor.userId!;
+  const userId = portalUserId(actor);
   return withTenant(db, tenantId, async (tx) => {
     const { order } = await access(tx, tenantId, userId, orderId, 'coach', true);
     const { row, state } = await loadState(tx, tenantId, orderId);

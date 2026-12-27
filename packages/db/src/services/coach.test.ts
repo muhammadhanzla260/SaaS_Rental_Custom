@@ -13,7 +13,7 @@ import { createDb } from '../client';
 import { memberships, messages, tenants, users } from '../schema';
 import { createProduct } from './catalog';
 import {
-  addCoachPhoto, coachHome, coachOrderDetail, coachOrders, eventStart, markArrived, saveCoachPhase, setOrderStaff, setTracking, startEnRoute, trackPing,
+  addCoachPhoto, auditSupportCoach, coachHome, coachOrderDetail, coachOrders, eventStart, markArrived, saveCoachPhase, setOrderStaff, setTracking, startEnRoute, trackPing,
   type EtaFn,
 } from './coach';
 import { adminChecklist, closeMaintenanceTicket, coachBoard, createMaintenanceTicket, reopenCoachPhase } from './coach-admin';
@@ -270,5 +270,30 @@ describe('the event', () => {
     const d = await coachOrderDetail(db, tenantId, alex.userId!, o.id);
     expect(d.checklist).toMatchObject({ damage: true, maintenanceFlag: true, damageNotes: 'Torn seam on the castle turret' });
     expect((await textsFor(o.id)).filter((t) => t.type === 'damage_report')).toHaveLength(1);
+  });
+});
+
+describe('a platform support session working as a coach', () => {
+  it('saves for the coach it picked, refuses without one, and the audit names the admin and the coach', async () => {
+    const o = await bookedOrder(5);
+    // The admin (here the owner's id stands in) is not on this order: as itself the save is refused.
+    const asAdmin = { type: 'platform' as const, userId: boss.userId! };
+    await expect(saveCoachPhase(db, tenantId, asAdmin, o.id, { phase: 'pre_departure', ticked: ALL_PRE })).rejects.toThrow();
+    const forAlex = { type: 'platform' as const, userId: boss.userId!, asUserId: alex.userId! };
+    const r = await saveCoachPhase(db, tenantId, forAlex, o.id, { phase: 'pre_departure', ticked: ALL_PRE });
+    expect(r.locked).toBe(true);
+    // Working as the crew member: crew can see but not tick, same as on their own phone.
+    await expect(saveCoachPhase(db, tenantId, { ...forAlex, asUserId: sam.userId! }, o.id, { phase: 'load', ticked: [] })).rejects.toThrow('only a coach');
+
+    const [row] = await owner.db.execute<{ actor_type: string; actor_user_id: string; on_behalf: string | null }>(sql`
+      select actor_type, actor_user_id, changes ->> 'onBehalfOfUserId' as on_behalf from audit_log
+      where tenant_id = ${tenantId}::uuid and entity_id = ${o.id}::uuid and action = 'coach.phase_saved' order by at desc limit 1`);
+    expect(row).toMatchObject({ actor_type: 'platform', actor_user_id: boss.userId, on_behalf: alex.userId });
+
+    await auditSupportCoach(db, tenantId, asAdmin, randomUUID(), { id: alex.userId!, name: 'Alex Rivera' }, true);
+    const [opened] = await owner.db.execute<{ actor_type: string; coach: string }>(sql`
+      select actor_type, changes ->> 'coach' as coach from audit_log
+      where tenant_id = ${tenantId}::uuid and action = 'platform.support_coach_opened' order by at desc limit 1`);
+    expect(opened).toMatchObject({ actor_type: 'platform', coach: 'Alex Rivera' });
   });
 });
