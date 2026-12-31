@@ -64,7 +64,9 @@ export async function consoleUpdateOrg(
       .set({ name: input.name, slug: input.slug, timezone: input.timezone, plan: input.plan, status: input.status })
       .where(eq(tenants.id, tenantId)).returning();
     const pick = (t: Tenant) => ({ name: t.name, slug: t.slug, timezone: t.timezone, plan: t.plan, status: t.status });
-    await audit(tx, tenantId, platformActor(adminId, ip), { type: 'tenant', id: tenantId }, 'platform.org_updated', diff(pick(before), pick(after!)));
+    const changes = diff(pick(before), pick(after!));
+    // A save that changed nothing leaves no audit row (QA JG-04).
+    if (changes && Object.keys(changes).length) await audit(tx, tenantId, platformActor(adminId, ip), { type: 'tenant', id: tenantId }, 'platform.org_updated', changes);
     return after!;
   });
 }
@@ -105,10 +107,14 @@ export async function consoleRestoreOrg(db: Db, adminId: string, tenantId: strin
   return withTenant(db, tenantId, async (tx) => {
     const [before] = await tx.select().from(tenants).where(eq(tenants.id, tenantId)).limit(1);
     if (!before || before.status !== 'closed') throw new OrgError('Only a closed organization can be restored.', 'invalid');
-    const [after] = await tx.update(tenants)
-      .set({ status: before.onboardedAt ? 'active' : 'trial', closedAt: null, purgeAfter: null })
-      .where(eq(tenants.id, tenantId)).returning();
-    await audit(tx, tenantId, platformActor(adminId, ip), { type: 'tenant', id: tenantId }, 'platform.org_restored', {});
+    // Back to the status it had when it was closed (QA JG-03); older closes fall back to active or trial.
+    const [closedRow] = await tx.execute<{ previous: string | null }>(sql`
+      select changes->>'previousStatus' as previous from audit_log
+      where tenant_id = ${tenantId} and action = 'platform.org_closed' order by at desc limit 1`);
+    const previous = closedRow?.previous;
+    const status = previous && ['trial', 'active', 'past_due', 'suspended'].includes(previous) ? previous : before.onboardedAt ? 'active' : 'trial';
+    const [after] = await tx.update(tenants).set({ status, closedAt: null, purgeAfter: null }).where(eq(tenants.id, tenantId)).returning();
+    await audit(tx, tenantId, platformActor(adminId, ip), { type: 'tenant', id: tenantId }, 'platform.org_restored', { status: { from: 'closed', to: status } });
     return after!;
   });
 }

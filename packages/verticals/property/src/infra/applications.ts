@@ -24,6 +24,7 @@ import { eventReviewTx } from './compliance';
 import { marketingBlockTx } from './onboarding';
 import { createLeaseTx, insertChargeTx } from './setup';
 import { run, today } from './run';
+import { openLinkOnly } from './link-open';
 
 const hash = (t: string) => createHash('sha256').update(t).digest('hex');
 const newToken = () => randomBytes(24).toString('base64url');
@@ -343,7 +344,8 @@ const STATUS_TEXT: Record<string, string> = {
 /** What the applicant sees on their status link. */
 export async function applicationByToken(db: Db, token: string) {
   if (!/^[A-Za-z0-9_-]{20,64}$/.test(token)) return null;
-  const [ref] = await db.execute<{ tenant_id: string; application_id: string }>(sql`select * from property.application_for_token(${hash(token)})`);
+  const [found] = await db.execute<{ tenant_id: string; application_id: string }>(sql`select * from property.application_for_token(${hash(token)})`);
+  const ref = await openLinkOnly(db, found);
   if (!ref) return null;
   return run(db, ref.tenant_id, async (tx) => {
     const [a] = await rows<{ number: string; status: string; headline: string; business: string; phone: string | null; fee: string; fee_status: string; submitted: string; finished: boolean }>(tx, sql`
@@ -652,7 +654,7 @@ export function recordPaperSignature(db: Db, tenantId: string, actor: Actor, lea
 async function esignByToken(db: Db, token: string) {
   if (!/^[A-Za-z0-9_-]{20,64}$/.test(token)) return null;
   const [r] = await db.execute<{ tenant_id: string; request_id: string }>(sql`select * from property.esign_for_token(${hash(token)})`);
-  return r ?? null;
+  return openLinkOnly(db, r);
 }
 
 /** What the signer sees. */

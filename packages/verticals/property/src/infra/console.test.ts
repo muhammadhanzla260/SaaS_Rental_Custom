@@ -90,7 +90,10 @@ describe('property console', () => {
     expect(closed.status).toBe('closed');
     expect(closed.purgeAfter).toBeNull();
     await expect(consoleSetStatus(db, admin, t.id, 'active')).rejects.toThrow(/not found/);
-    expect((await consoleRestoreOrg(db, admin, t.id)).status).toBe('trial');
+    expect((await consoleRestoreOrg(db, admin, t.id)).status).toBe('active'); // back to what it was when closed (QA JG-03)
+    const before = (await listConsoleAudit(db, admin, { tenantId: t.id })).length;
+    await consoleUpdateOrg(db, admin, t.id, { name: 'Made By Console LLC', slug: `made2-${run}`, timezone: 'America/New_York', plan: 'scale', status: 'active' });
+    expect((await listConsoleAudit(db, admin, { tenantId: t.id })).length).toBe(before); // nothing changed, no row (QA JG-04)
 
     const actions = (await listConsoleAudit(db, admin, { tenantId: t.id, platformOnly: true })).map((r) => r.action);
     expect(actions).toEqual(expect.arrayContaining(['tenant.created', 'platform.org_updated', 'platform.org_suspended', 'platform.org_reactivated', 'platform.org_closed', 'platform.org_restored']));
@@ -114,6 +117,7 @@ describe('property console', () => {
     await ensureWorkspaceJob(owner.db, tenantId, job, 3600);
     await consoleSetStatus(db, admin, tenantId, 'suspended');
     expect(await claimDueJobs(owner.db, { job, now: past })).toHaveLength(0);
+    await consoleSetStatus(db, admin, tenantId, 'active');
     await consoleCloseOrg(db, admin, tenantId, `console-${run}`);
     expect(await claimDueJobs(owner.db, { job, now: past })).toHaveLength(0);
     await consoleRestoreOrg(db, admin, tenantId);

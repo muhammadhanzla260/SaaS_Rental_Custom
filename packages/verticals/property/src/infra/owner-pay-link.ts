@@ -15,6 +15,7 @@ import { appUrl, notifyPartyTx, usdText } from './notices';
 import { onlineBlockTx, processorTx } from './online';
 import { ownerStartPayment, ownerStripeCheckout, ownerSubmitTestCheckout, syncOwnerPayment } from './owner-payments';
 import { run, today } from './run';
+import { openLinkOnly } from './link-open';
 
 const sha = (s: string) => createHash('sha256').update(s).digest('hex');
 const sealContext = (tenantId: string, id: string) => `property-owner-pay:${tenantId}:${id}`;
@@ -51,7 +52,7 @@ export async function sendPayRequestTx(tx: Tx, tenantId: string, id: string, key
 async function byToken(db: Db, token: string) {
   if (!/^[A-Za-z0-9_-]{20,64}$/.test(token)) return null;
   const [r] = await db.execute<{ tenant_id: string; contribution_id: string }>(sql`select * from property.owner_request_for_token(${sha(token)})`);
-  if (!r) return null;
+  if (!r || !(await openLinkOnly(db, r))) return null;
   const party = await run(db, r.tenant_id, async (tx) => (await tx.execute<{ party: string }>(sql`select owner_party_id as party from property.owner_contributions where id = ${r.contribution_id}`))[0]!.party);
   return { tenantId: r.tenant_id, id: r.contribution_id, party };
 }

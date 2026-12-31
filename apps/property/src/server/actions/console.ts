@@ -14,6 +14,9 @@ import { run } from './run';
 
 /** Platform console actions for property workspaces (platform admins only; every change is audited as platform). */
 
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const NOT_FOUND = { ok: false as const, error: 'Organization not found.' };
+
 const validTimezone = (tz: string) => { try { new Intl.DateTimeFormat('en', { timeZone: tz }); return true; } catch { return false; } };
 const fields = {
   name: z.string().trim().min(2, 'Enter the business name.').max(80),
@@ -53,6 +56,7 @@ export async function consoleCreateOrgAction(input: unknown): Promise<ActionResu
 export async function consoleUpdateOrgAction(tenantId: string, input: unknown): Promise<ActionResult> {
   const admin = await requirePlatformAdmin();
   return run(async () => {
+    if (!UUID.test(tenantId)) return NOT_FOUND;
     const parsed = updateSchema.safeParse(input);
     if (!parsed.success) return invalid(parsed.error);
     await consoleUpdateOrg(db, admin.user.id, tenantId, parsed.data, admin.ip);
@@ -64,6 +68,7 @@ export async function consoleUpdateOrgAction(tenantId: string, input: unknown): 
 export async function consoleSetStatusAction(tenantId: string, status: 'suspended' | 'active' | 'trial'): Promise<ActionResult> {
   const admin = await requirePlatformAdmin();
   return run(async () => {
+    if (!UUID.test(tenantId)) return NOT_FOUND;
     if (!['suspended', 'active', 'trial'].includes(status)) return { ok: false, error: 'Unknown status.' };
     const t = await consoleSetStatus(db, admin.user.id, tenantId, status, admin.ip);
     revalidatePath('/console');
@@ -74,6 +79,7 @@ export async function consoleSetStatusAction(tenantId: string, status: 'suspende
 export async function consoleCloseOrgAction(tenantId: string, typedSlug: string): Promise<ActionResult> {
   const admin = await requirePlatformAdmin();
   return run(async () => {
+    if (!UUID.test(tenantId)) return NOT_FOUND;
     const t = await consoleCloseOrg(db, admin.user.id, tenantId, typedSlug, admin.ip);
     revalidatePath('/console');
     return { ok: true, message: `${t.name} closed. Its team can no longer open it. Its records are kept and you can restore it.` };
@@ -83,6 +89,7 @@ export async function consoleCloseOrgAction(tenantId: string, typedSlug: string)
 export async function consoleRestoreOrgAction(tenantId: string): Promise<ActionResult> {
   const admin = await requirePlatformAdmin();
   return run(async () => {
+    if (!UUID.test(tenantId)) return NOT_FOUND;
     const t = await consoleRestoreOrg(db, admin.user.id, tenantId, admin.ip);
     revalidatePath('/console');
     return { ok: true, message: `${t.name} restored.` };

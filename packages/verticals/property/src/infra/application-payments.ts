@@ -19,6 +19,7 @@ import { notifyApproversTx, notifyPartyTx, usdText } from './notices';
 import { onlineBlockTx, processorTx, receiveProcessorWebhook, stripeCustomer, stripeOf, testProcessorAllowed } from './online';
 import type { ProcessorEvent, testProcessor } from './processor';
 import { run, today } from './run';
+import { openLinkOnly } from './link-open';
 import { applicationFeeMetadata, createRentIntent, intentEvent, readIntent } from './stripe-rent';
 
 const system: Actor = { type: 'system' };
@@ -55,7 +56,8 @@ export async function completeApplicationTx(tx: Tx, tenantId: string, id: string
 async function byToken(db: Db, token: string) {
   if (!/^[A-Za-z0-9_-]{20,64}$/.test(token)) return null;
   const [r] = await db.execute<{ tenant_id: string; application_id: string }>(sql`select * from property.application_for_token(${createHash('sha256').update(token).digest('hex')})`);
-  return r ? { tenantId: r.tenant_id, id: r.application_id } : null;
+  const open = await openLinkOnly(db, r);
+  return open ? { tenantId: open.tenant_id, id: open.application_id } : null;
 }
 async function need(db: Db, token: string) {
   const ref = await byToken(db, token);

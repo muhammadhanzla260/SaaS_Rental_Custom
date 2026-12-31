@@ -15,6 +15,7 @@ import { settingTx } from './config';
 import { uploadDocumentTx } from './documents';
 import { appUrl, dateText, notifyApproversTx, notifyPartyTx, slugOf, usdText } from './notices';
 import { run } from './run';
+import { openLinkOnly } from './link-open';
 import { vendorBlockTx } from './vendors';
 import { ownerReplyDueTx, serviceTargetsTx } from './repair-ops';
 
@@ -517,7 +518,7 @@ export function pendingApprovals(db: Db, tenantId: string) {
 async function byToken(db: Db, token: string) {
   if (!/^[A-Za-z0-9_-]{20,64}$/.test(token)) return null;
   const [r] = await db.execute<{ tenant_id: string; work_order_id: string; declined: boolean }>(sql`select * from property.job_for_token(${hash(token)})`);
-  return r ?? null;
+  return openLinkOnly(db, r);
 }
 
 /** For photos and invoices: a link whose vendor turned the job down no longer takes them. */
