@@ -1,7 +1,7 @@
 'use server';
 import { headers } from 'next/headers';
 import { z } from 'zod';
-import { PASSWORD_MIN } from '@rental/kernel';
+import { PASSWORD_MIN, RESERVED_SLUGS } from '@rental/kernel';
 import { insertWorkspace, isSlugAvailable, OrgError } from '@rental/platform';
 import type { AuthActionResult } from '@rental/auth/ui';
 import { signup } from '../auth';
@@ -46,7 +46,7 @@ export async function landingAction(next?: string | null): Promise<string> {
 
 const workspaceSchema = z.object({
   name: z.string().trim().min(2, 'Enter your business name.').max(80),
-  slug: z.string().trim().toLowerCase().regex(/^[a-z0-9](?:[a-z0-9-]{1,38}[a-z0-9])$/, 'Use 3 to 40 lowercase letters, numbers or dashes.'),
+  slug: z.string().trim().toLowerCase().regex(/^[a-z0-9](?:[a-z0-9-]{1,38}[a-z0-9])$/, 'Use 3 to 40 lowercase letters, numbers or dashes.').refine((v) => !RESERVED_SLUGS.has(v), 'That address is reserved. Pick another.'),
   country: z.enum(COUNTRIES.map((c) => c.code) as [string, ...string[]], { error: 'Choose your country.' }),
   timezone: z.string().min(1).max(64).refine((tz) => { try { new Intl.DateTimeFormat('en', { timeZone: tz }); return true; } catch { return false; } }, 'Unknown time zone.'),
 });

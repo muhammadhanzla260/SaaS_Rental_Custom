@@ -4,6 +4,7 @@
  * change is written to the workspace's own audit log as actor "platform".
  */
 import { eq, sql } from 'drizzle-orm';
+import { RESERVED_SLUGS } from '@rental/kernel';
 import { sha256Hex, withTenant, type AnyDb as Db } from '@rental/platform-db';
 import { tenants } from '@rental/platform-db/schema';
 import { audit, diff, type Actor } from '../../audit/contract';
@@ -29,17 +30,19 @@ export type ConsoleNewOrg = {
  * A new workspace from the console, owned by someone who already has an account in this app (they signed
  * up and confirmed their email). The owner is a member straight away; nothing is emailed.
  */
-export async function consoleCreateOrg(db: Db, adminId: string, input: ConsoleNewOrg, ip?: string | null): Promise<Tenant> {
+export async function consoleCreateOrg(db: Db, adminId: string, input: ConsoleNewOrg, ip?: string | null): Promise<{ tenant: Tenant; ownerId: string }> {
   await assertAdmin(db, adminId);
+  if (RESERVED_SLUGS.has(input.slug)) throw new OrgError('That address is reserved. Pick another.', 'slug_taken');
   const owner = await loginByEmail(db, input.ownerEmail.trim().toLowerCase());
   if (!owner) throw new OrgError('No account with that email in this app yet. Ask the owner to sign up first, then create the workspace for them.', 'invalid');
   if (!owner.emailVerified) throw new OrgError('That account has not confirmed its email yet.', 'invalid');
-  return insertWorkspace(
+  const tenant = await insertWorkspace(
     db,
     { userId: owner.id, ip },
     { slug: input.slug, name: input.name, country: input.country, timezone: input.timezone, currency: input.currency, locale: input.locale, settings: {}, verticals: input.verticals as Tenant['verticals'], plan: input.plan, status: input.status },
     platformActor(adminId, ip),
   );
+  return { tenant, ownerId: owner.id };
 }
 
 /** Edit a workspace (business and subscription). A changed address keeps the old one blocked for 90 days. */
@@ -52,6 +55,7 @@ export async function consoleUpdateOrg(
     const [before] = await tx.select().from(tenants).where(eq(tenants.id, tenantId)).limit(1);
     if (!before || before.status === 'closed') throw new OrgError('Organization not found.', 'not_found');
     if (input.slug !== before.slug) {
+      if (RESERVED_SLUGS.has(input.slug)) throw new OrgError('That address is reserved. Pick another.', 'slug_taken');
       const [taken] = await tx.execute<{ taken: boolean }>(sql`select app_slug_taken(${input.slug}) as taken`);
       if (taken?.taken) throw new OrgError('That workspace URL is already taken.', 'slug_taken');
       await tx.execute(sql`select app_release_slug(${adminId}, ${before.slug})`);

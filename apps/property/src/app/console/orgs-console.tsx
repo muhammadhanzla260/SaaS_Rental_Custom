@@ -103,6 +103,11 @@ function OrgDrawer({ open, editing, onClose }: { open: boolean; editing: Propert
         <Field label="Workspace address" htmlFor="o-slug" error={errors.slug} hint={slugHint}>
           <Input id="o-slug" mono value={d.slug} invalid={!!errors.slug || slugState === 'taken'} onChange={(e) => { setSlugTouched(true); set('slug', e.target.value.toLowerCase().replace(/[^a-z0-9-]/g, '')); }} />
         </Field>
+        {editing && d.slug !== editing.slug && (
+          <Notice kind="warning">
+            Changing the address breaks links people already have: bookmarks, owner and tenant portal links, and the public listings page. Signing and payment links keep working. Tell the business before you save.
+          </Notice>
+        )}
         {!editing && (
           <Field label="Country" htmlFor="o-country" error={errors.country} hint="Decides the currency and number formats.">
             <Select id="o-country" value={d.country} onChange={(e) => set('country', e.target.value)}>

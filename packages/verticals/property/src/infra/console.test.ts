@@ -3,8 +3,8 @@ import { randomUUID } from 'node:crypto';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { sql } from 'drizzle-orm';
 import {
-  activeImpersonation, audit, consoleCloseOrg, consoleCreateOrg, consoleEndSupport, consoleRestoreOrg, consoleSetStatus, consoleStartSupport, consoleUpdateOrg,
-  listConsoleAudit, listConsoleOrgs, listPlatformActivity, logActivity, platformActivityOrgs, platformActivityPeople,
+  activeImpersonation, audit, claimDueJobs, consoleCloseOrg, consoleCreateOrg, consoleEndSupport, consoleRestoreOrg, consoleSetStatus, consoleStartSupport, consoleUpdateOrg,
+  ensureWorkspaceJob, listConsoleAudit, listConsoleOrgs, listPlatformActivity, logActivity, platformActivityOrgs, platformActivityPeople,
 } from '@rental/platform';
 import { withTenant } from '@rental/platform-db';
 import { schema, setupWorkspace, testDb } from '../testing';
@@ -74,7 +74,9 @@ describe('property console', () => {
     await expect(consoleCreateOrg(db, staff, { ...base, name: 'Nope', slug: `nope-${run}`, ownerEmail: `newowner-${run}@example.test` })).rejects.toThrow(/platform owner/);
     await expect(consoleCreateOrg(db, admin, { ...base, name: 'Ghost', slug: `ghost-${run}`, ownerEmail: `nobody-${run}@example.test` })).rejects.toThrow(/sign up first/);
     await expect(consoleCreateOrg(db, admin, { ...base, name: 'Ghost', slug: `ghost-${run}`, ownerEmail: `unverified-${run}@example.test` })).rejects.toThrow(/confirmed/);
-    const t = await consoleCreateOrg(db, admin, { ...base, name: 'Made By Console', slug: `made-${run}`, ownerEmail: `NewOwner-${run}@example.test` });
+    await expect(consoleCreateOrg(db, admin, { ...base, name: 'Reserved', slug: 'console', ownerEmail: `newowner-${run}@example.test` })).rejects.toThrow(/reserved/);
+    const { tenant: t, ownerId } = await consoleCreateOrg(db, admin, { ...base, name: 'Made By Console', slug: `made-${run}`, ownerEmail: `NewOwner-${run}@example.test` });
+    expect(ownerId).toBe(`newowner-${run}`);
     const listed = (await listConsoleOrgs(db, admin)).find((o) => o.id === t.id);
     expect(listed?.ownerEmail).toBe(`newowner-${run}@example.test`);
     expect(listed?.users).toBe(1);
@@ -104,5 +106,19 @@ describe('property console', () => {
     expect(await activeImpersonation(db, admin, 'tok-a', tenantId)).toBeNull();
     const actions = (await listConsoleAudit(db, admin, { tenantId, platformOnly: true })).map((r) => r.action);
     expect(actions).toEqual(expect.arrayContaining(['platform.fix_session_started', 'platform.impersonation_ended']));
+  });
+
+  it('runs no background jobs for a suspended or closed workspace, and runs them again once it reopens (QA QM-PC2-01)', async () => {
+    const job = `console_test_${run}`;
+    const past = new Date(Date.now() + 60_000);
+    await ensureWorkspaceJob(owner.db, tenantId, job, 3600);
+    await consoleSetStatus(db, admin, tenantId, 'suspended');
+    expect(await claimDueJobs(owner.db, { job, now: past })).toHaveLength(0);
+    await consoleCloseOrg(db, admin, tenantId, `console-${run}`);
+    expect(await claimDueJobs(owner.db, { job, now: past })).toHaveLength(0);
+    await consoleRestoreOrg(db, admin, tenantId);
+    const due = await claimDueJobs(owner.db, { job, now: past });
+    expect(due.map((d) => d.tenantId)).toEqual([tenantId]);
+    expect(await claimDueJobs(owner.db, { job, now: past })).toHaveLength(0);
   });
 });

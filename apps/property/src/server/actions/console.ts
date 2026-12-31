@@ -2,13 +2,13 @@
 
 import { revalidatePath } from 'next/cache';
 import { z } from 'zod';
-import { invalid, SLUG_RE, type ActionResult } from '@rental/kernel';
+import { invalid, RESERVED_SLUGS, SLUG_RE, type ActionResult } from '@rental/kernel';
 import {
   consoleCloseOrg, consoleCreateOrg, consoleEndSupport, consoleRestoreOrg, consoleSetStatus, consoleStartSupport, consoleUpdateOrg,
   getTenantBySlug, isSlugAvailable,
 } from '@rental/platform';
 import { COUNTRIES } from '../../lib/countries';
-import { getSession, requirePlatformAdmin } from '../context';
+import { forgetNoAccess, getSession, requirePlatformAdmin } from '../context';
 import { db } from '../db';
 import { run } from './run';
 
@@ -17,7 +17,7 @@ import { run } from './run';
 const validTimezone = (tz: string) => { try { new Intl.DateTimeFormat('en', { timeZone: tz }); return true; } catch { return false; } };
 const fields = {
   name: z.string().trim().min(2, 'Enter the business name.').max(80),
-  slug: z.string().trim().toLowerCase().regex(SLUG_RE, 'Use 3 to 40 lowercase letters, numbers or dashes.'),
+  slug: z.string().trim().toLowerCase().regex(SLUG_RE, 'Use 3 to 40 lowercase letters, numbers or dashes.').refine((v) => !RESERVED_SLUGS.has(v), 'That address is reserved. Pick another.'),
   timezone: z.string().min(1).max(64).refine(validTimezone, 'Pick a time zone.'),
   plan: z.enum(['starter', 'growth', 'scale'], { error: 'Choose a plan.' }),
 };
@@ -32,6 +32,7 @@ const updateSchema = z.object({ ...fields, status: z.enum(['trial', 'active', 'p
 export async function consoleCheckSlugAction(slug: string): Promise<ActionResult<{ available: boolean }>> {
   await requirePlatformAdmin();
   if (!SLUG_RE.test(slug)) return { ok: false, error: 'Use 3 to 40 lowercase letters, numbers or dashes.' };
+  if (RESERVED_SLUGS.has(slug)) return { ok: true, data: { available: false } };
   return { ok: true, data: { available: await isSlugAvailable(db, slug) } };
 }
 
@@ -42,9 +43,10 @@ export async function consoleCreateOrgAction(input: unknown): Promise<ActionResu
     if (!parsed.success) return invalid(parsed.error);
     const v = parsed.data;
     const c = COUNTRIES.find((x) => x.code === v.country)!;
-    const t = await consoleCreateOrg(db, admin.user.id, { ...v, currency: c.currency, locale: c.locale, verticals: ['property'] }, admin.ip);
+    const { tenant: t, ownerId } = await consoleCreateOrg(db, admin.user.id, { ...v, currency: c.currency, locale: c.locale, verticals: ['property'] }, admin.ip);
+    forgetNoAccess(ownerId);
     revalidatePath('/console');
-    return { ok: true, data: { slug: t.slug }, message: `${t.name} created. Its owner can sign in and open it now.` };
+    return { ok: true, data: { slug: t.slug }, message: `${t.name} created. Nothing is emailed: tell ${v.ownerEmail} they can sign in and open it now.` };
   });
 }
 
