@@ -15,7 +15,8 @@ import { P } from '../domain/settings';
 import { settingTx } from './config';
 import { uploadDocumentTx } from './documents';
 import { approvalStateTx, jobTokenRef, requestApprovalsTx, workOrderEventTx } from './maintenance';
-import { notifyApproversTx, notifyPartyTx, usdText } from './notices';
+import { notifyApproversTx, usdText } from './notices';
+import { payLinkTx, sendPayRequestTx } from './owner-pay-link';
 import { run, today } from './run';
 import { lockMoneyOut } from './locks';
 import { vendorBlockTx } from './vendors';
@@ -26,11 +27,11 @@ function member(actor: Actor): string {
   return actor.userId;
 }
 
-async function trustAccounts(tx: Tx) {
+export async function trustAccounts(tx: Tx, kind: 'trust' | 'operating' = 'trust') {
   const rows = await tx.execute<{ book_id: string; id: string; code: string }>(sql`
     select a.book_id, a.id, a.code from platform.ledger_accounts a join platform.books b on b.id = a.book_id and b.tenant_id = a.tenant_id
-    where b.kind = 'trust' and b.status = 'active'`);
-  if (!rows[0]) throw new OrgError('Set up the trust account first.', 'invalid');
+    where b.kind = ${kind} and b.status = 'active'`);
+  if (!rows[0]) throw new OrgError(`Set up the ${kind} account first.`, 'invalid');
   return { bookId: rows[0].book_id, acc: Object.fromEntries(Array.from(rows, (r) => [r.code, r.id])) as Record<string, string> };
 }
 
@@ -85,11 +86,11 @@ async function insertBillTx(tx: Tx, tenantId: string, actor: Actor, input: z.inp
   const markup = managementFee(b.amountMinor, await settingTx(tx, P.maintenanceMarkupBp, propertyId));
   const description = b.description ?? (wo ? `${wo.number} ${wo.title}` : `Bill from ${v.name}`);
   if (!b.invoiceNumber) {
-    // No invoice number to catch a double submit, so the same vendor, amount and job within ten minutes is refused (QA JG-23).
+    // No invoice number to catch a double submit, so the same vendor, amount and job within three days is refused (QA JG-23).
     await tx.execute(sql`select pg_advisory_xact_lock(hashtextextended(${'bill/' + b.vendorPartyId}, 0))`);
     const [dup] = await tx.execute(sql`select 1 from property.vendor_bills where vendor_party_id = ${b.vendorPartyId} and amount_minor = ${b.amountMinor}
-      and property_id = ${propertyId} and work_order_id is not distinct from ${b.workOrderId ?? null}::uuid and status <> 'void' and created_at > now() - interval '10 minutes'`);
-    if (dup) throw new OrgError(`A bill for ${usdText(b.amountMinor)} from ${v.name} was entered a few minutes ago. If this is a second bill, add its invoice number.`, 'conflict');
+      and property_id = ${propertyId} and work_order_id is not distinct from ${b.workOrderId ?? null}::uuid and status <> 'void' and created_at > now() - interval '3 days'`);
+    if (dup) throw new OrgError(`A bill for ${usdText(b.amountMinor)} from ${v.name} was already entered in the last 3 days. If this is a second bill, add its invoice number.`, 'conflict');
   }
   let documentId: string | null = null;
   if (file) {
@@ -328,13 +329,13 @@ export function markVendorPaymentsSent(db: Db, tenantId: string, actor: Actor, b
 }
 
 export type VendorBatchRow = { id: string; status: string; total: string; count: number; preparedBy: string; preparedByName: string; preparedAt: string;
-  lines: { itemId: string; vendor: string; property: string; amount: number; markup: number; method: string; reference: string | null }[] };
+  lines: { itemId: string; vendor: string; property: string; amount: number; markup: number; method: string; reference: string | null; back: boolean }[] };
 
 export function listVendorBatches(db: Db, tenantId: string) {
   return run(db, tenantId, async (tx) => Array.from(await tx.execute<VendorBatchRow>(sql`
     select b.id, b.status, b.total_minor::text as total, b.item_count as count, b.prepared_by as "preparedBy", coalesce(u.name, 'someone') as "preparedByName",
       to_char(b.prepared_at, 'YYYY-MM-DD HH24:MI') as "preparedAt",
-      coalesce((select json_agg(json_build_object('itemId', i.id, 'vendor', c.display_name, 'property', p.name, 'amount', i.amount_minor, 'markup', i.markup_minor, 'method', i.method, 'reference', i.reference) order by c.display_name)
+      coalesce((select json_agg(json_build_object('itemId', i.id, 'vendor', c.display_name, 'property', p.name, 'amount', i.amount_minor, 'markup', i.markup_minor, 'method', i.method, 'reference', i.reference, 'back', exists (select 1 from property.money_out_returns m where m.kind = 'vendor' and m.item_id = i.id)) order by c.display_name)
         from property.vendor_payment_items i join public.customers c on c.id = i.vendor_party_id and c.tenant_id = i.tenant_id
         join property.properties p on p.id = i.property_id and p.tenant_id = i.tenant_id where i.batch_id = b.id), '[]') as lines
     from property.vendor_payment_batches b left join public.users u on u.id = b.prepared_by where b.status <> 'void' order by b.prepared_at desc limit 30`)));
@@ -345,6 +346,8 @@ export function listVendorBatches(db: Db, tenantId: string) {
 const askSchema = z.object({
   propertyId: z.uuid(), ownerPartyId: z.uuid().nullish(), amountMinor: z.number().int().positive('Enter the amount.').max(100_000_000, 'Up to $1,000,000.'),
   reason: z.string().trim().min(3, 'Say what the money is for.').max(300), workOrderId: z.uuid().nullish(),
+  /** The repair reserve: shown with the refund promise, and can be returned when the home was not rented. */
+  isReserve: z.boolean().default(false),
 });
 
 /** Ask the owner (or every owner, by share) to add money. Returns the request ids. */
@@ -352,23 +355,32 @@ export function requestOwnerContribution(db: Db, tenantId: string, actor: Actor,
   return run(db, tenantId, async (tx) => {
     const by = member(actor);
     const a = askSchema.parse(input);
+    // Signing asks for the reserve by itself: the same request again would bill the owner twice.
+    const [open] = a.workOrderId ? [] : await tx.execute<{ reason: string }>(sql`select min(reason) as reason from property.owner_contributions
+      where property_id = ${a.propertyId} and status = 'requested' and work_order_id is null and (${a.ownerPartyId ?? null}::uuid is null or owner_party_id = ${a.ownerPartyId ?? null}::uuid)
+      group by requested_at having sum(amount_minor) = ${a.amountMinor} limit 1`);
+    if (open) throw new OrgError(`The owner was already asked for ${usdText(a.amountMinor)} (${open.reason}) and has not paid yet. Cancel that request first if you want a new one.`, 'conflict');
+    return requestOwnerContributionTx(tx, tenantId, actor, by, input);
+  });
+}
+
+/** `by` is the team member, or "system" when a signed agreement asks for the repair reserve. */
+export async function requestOwnerContributionTx(tx: Tx, tenantId: string, actor: Actor, by: string, input: z.input<typeof askSchema>) {
+    const a = askSchema.parse(input);
     const shares = await sharesOf(tx, a.propertyId);
     if (!shares.length) throw new OrgError('This property has no owner.', 'invalid');
     const parts = a.ownerPartyId ? [{ ownerPartyId: a.ownerPartyId, amount: a.amountMinor }] : splitByShares(a.amountMinor, 'USD', shares);
     if (a.ownerPartyId && !shares.some((s) => s.ownerPartyId === a.ownerPartyId)) throw new OrgError('That person does not own this property.', 'invalid');
-    const [p] = await tx.execute<{ name: string }>(sql`select name from property.properties where id = ${a.propertyId}`);
     const ids: string[] = [];
     for (const part of parts.filter((x) => x.amount > 0)) {
-      const [row] = await tx.execute<{ id: string }>(sql`insert into property.owner_contributions (tenant_id, property_id, owner_party_id, amount_minor, reason, work_order_id, requested_by)
-        values (${tenantId}, ${a.propertyId}, ${part.ownerPartyId}, ${part.amount}, ${a.reason}, ${a.workOrderId ?? null}, ${by}) returning id`);
+      const [row] = await tx.execute<{ id: string }>(sql`insert into property.owner_contributions (tenant_id, property_id, owner_party_id, amount_minor, reason, work_order_id, is_reserve, requested_by)
+        values (${tenantId}, ${a.propertyId}, ${part.ownerPartyId}, ${part.amount}, ${a.reason}, ${a.workOrderId ?? null}, ${a.isReserve}, ${by}) returning id`);
       ids.push(row!.id);
-      await notifyPartyTx(tx, tenantId, { type: 'prop_owner_contribution', partyId: part.ownerPartyId, key: `contribution:${row!.id}`, propertyId: a.propertyId, portal: 'owner',
-        fields: { 'contribution.amount': usdText(part.amount), 'property.name': p!.name, reason: a.reason } });
+      await sendPayRequestTx(tx, tenantId, row!.id, `contribution:${row!.id}`);
       await audit(tx, tenantId, actor, { type: 'owner_contribution', id: row!.id }, 'contribution.requested', { amountMinor: part.amount });
     }
     if (a.workOrderId) await workOrderEventTx(tx, tenantId, a.workOrderId, 'note', `Asked the owner to add ${usdText(a.amountMinor)}`, by);
     return ids;
-  });
 }
 
 const CLEARED_METHODS = new Set(['transfer_in']);
@@ -379,20 +391,25 @@ export function recordOwnerContribution(db: Db, tenantId: string, actor: Actor, 
     const by = member(actor);
     const amount = z.number().int().positive().parse(input.amountMinor);
     const method = z.enum(['check', 'transfer_in', 'ach', 'money_order', 'cashiers_check']).parse(input.method);
-    const [c] = await tx.execute<{ property_id: string; owner_party_id: string; status: string }>(sql`select property_id, owner_party_id, status from property.owner_contributions where id = ${id} for update`);
+    const [c] = await tx.execute<{ property_id: string; owner_party_id: string; status: string; amount: string; reason: string; work_order_id: string | null; is_reserve: boolean; tries: number }>(sql`select property_id, owner_party_id, status, amount_minor::text as amount, reason, work_order_id, is_reserve,
+      (select count(*)::int from platform.journal_entries e where e.idempotency_key = ${`contribution:${id}`} or e.idempotency_key like ${`contribution:${id}:again:%`}) as tries from property.owner_contributions where id = ${id} for update`);
     if (!c || c.status !== 'requested') throw new OrgError('This request is not open.', 'conflict');
     const trust = await trustAccounts(tx);
     const cleared = CLEARED_METHODS.has(method);
     const dims = { partyId: c.owner_party_id, subjectType: 'property', subjectId: c.property_id };
     const days = await settingTx(tx, P.clearingDays, c.property_id);
     const [entryId] = await postLedgerEntriesTx(tx, [{
-      bookId: trust.bookId, effectiveOn: await today(tx), kind: 'owner_contribution', idempotencyKey: `contribution:${id}`, postedBy: by,
+      bookId: trust.bookId, effectiveOn: await today(tx), kind: 'owner_contribution', idempotencyKey: c.tries ? `contribution:${id}:again:${c.tries}` : `contribution:${id}`, postedBy: by,
       lines: [{ accountId: trust.acc['1000']!, debit: amount }, { accountId: trust.acc['2000']!, credit: amount, memo: 'Owner contribution', ...dims }],
       holds: cleared ? [] : [{ accountId: trust.acc['2000']!, amountMinor: amount, reason: 'uncleared_receipt', releaseAt: new Date(Date.now() + days * 86_400_000).toISOString(), ...dims }],
     }]);
     await tx.execute(sql`update property.owner_contributions set status = 'received', received_minor = ${amount}, received_method = ${method}, received_by = ${by}, received_at = now(),
       journal_entry_id = ${entryId!}, cleared = ${cleared} where id = ${id}`);
     await audit(tx, tenantId, actor, { type: 'owner_contribution', id }, 'contribution.received', { amountMinor: amount, method });
+    // Less than was asked: the rest is still owed, so it stays on the list instead of being forgotten.
+    const rest = Number(c.amount) - amount;
+    if (rest > 0) await requestOwnerContributionTx(tx, tenantId, actor, by, { propertyId: c.property_id, ownerPartyId: c.owner_party_id, amountMinor: rest, reason: c.reason.startsWith('Rest of: ') ? c.reason : `Rest of: ${c.reason}`.slice(0, 300), workOrderId: c.work_order_id, isReserve: c.is_reserve });
+    return { rest: Math.max(0, rest) };
   });
 }
 
@@ -402,6 +419,8 @@ export function clearOwnerContribution(db: Db, tenantId: string, actor: Actor, i
     member(actor);
     const [c] = await tx.execute<{ journal_entry_id: string | null; cleared: boolean; status: string }>(sql`select journal_entry_id, cleared, status from property.owner_contributions where id = ${id} for update`);
     if (!c || c.status !== 'received' || c.cleared) throw new OrgError('Nothing to clear.', 'conflict');
+    const [online] = await tx.execute(sql`select 1 from property.owner_payments where journal_entry_id = ${c.journal_entry_id}`);
+    if (online) throw new OrgError('This was paid online: it clears by itself when the bank confirms it.', 'invalid');
     await tx.execute(sql`select platform.release_hold(h.id, 'cleared') from platform.fund_holds h where h.source_entry_id = ${c.journal_entry_id} and h.released_at is null`);
     await tx.execute(sql`update property.owner_contributions set cleared = true where id = ${id}`);
     await audit(tx, tenantId, actor, { type: 'owner_contribution', id }, 'contribution.cleared');
@@ -417,15 +436,25 @@ export function cancelOwnerContribution(db: Db, tenantId: string, actor: Actor, 
   });
 }
 
-export type ContributionRow = { id: string; property: string; owner: string; amount: string; reason: string; status: string; requestedAt: string; received: string | null; method: string | null; cleared: boolean };
+export type ContributionRow = { id: string; property: string; owner: string; amount: string; reason: string; status: string; requestedAt: string; received: string | null; method: string | null; cleared: boolean; online: boolean; reserve: boolean; returning: boolean; canReturn: boolean; /** The owner's money still held for this home: the reserve less what was spent. */ left: string; link: string | null };
 
 export function listOwnerContributions(db: Db, tenantId: string) {
-  return run(db, tenantId, async (tx) => Array.from(await tx.execute<ContributionRow>(sql`
+  return run(db, tenantId, async (tx) => {
+    const list = Array.from(await tx.execute<ContributionRow>(sql`
     select o.id, p.name as property, c.display_name as owner, o.amount_minor::text as amount, o.reason, o.status, o.requested_at::text as "requestedAt",
-      o.received_minor::text as received, o.received_method as method, o.cleared
+      o.received_minor::text as received, o.received_method as method, o.cleared,
+      exists (select 1 from property.owner_payments x where x.tenant_id = o.tenant_id and x.journal_entry_id = o.journal_entry_id) as online,
+      o.is_reserve as reserve, o.return_requested_at is not null as returning,
+      o.is_reserve and o.cleared and o.return_requested_at is null and not exists (select 1 from property.leases l where l.property_id = o.property_id and l.tenant_id = o.tenant_id and l.status in ('active', 'ended')) as "canReturn", null as link,
+      coalesce((select sum(j.credit_minor - j.debit_minor) from platform.journal_lines j join platform.ledger_accounts a on a.tenant_id = j.tenant_id and a.id = j.account_id and a.code = '2000'
+        where j.tenant_id = o.tenant_id and j.subject_type = 'property' and j.subject_id = o.property_id and j.party_id = o.owner_party_id), 0)::text as "left"
     from property.owner_contributions o join property.properties p on p.id = o.property_id and p.tenant_id = o.tenant_id
     join public.customers c on c.id = o.owner_party_id and c.tenant_id = o.tenant_id
-    where o.status <> 'cancelled' order by (o.status = 'requested' or not o.cleared) desc, o.requested_at desc limit 200`)));
+    where o.status <> 'cancelled' order by (o.status = 'requested' or not o.cleared) desc, o.requested_at desc limit 200`));
+    // The payment link, to send by text as well: only while there is something to pay.
+    for (const c of list) if (c.status === 'requested') c.link = await payLinkTx(tx, tenantId, c.id);
+    return list;
+  });
 }
 
 /** The vendor adds a photo (before, after) through the job link. The owner can see repair photos. */

@@ -7,8 +7,11 @@
 export const UPLOAD_MAX_BYTES = 4 * 1024 * 1024;
 export const UPLOAD_TOO_BIG = 'That file is larger than 4 MB. Choose a smaller one.';
 
-export async function shrinkImage(file: File, maxSide = 2400): Promise<File> {
-  if (!/^image\/(jpeg|png|webp|heic|heif)$/.test(file.type) || file.size <= 1.5 * 1024 * 1024) return file;
+export const UPLOAD_TOTAL_TOO_BIG = 'Together the files are larger than 4 MB. Send fewer at a time.';
+
+/** `skipBelow`: photos up to this size go as they are. `maxBytes`: the most a redrawn photo may take. */
+export async function shrinkImage(file: File, maxSide = 2400, skipBelow = 1.5 * 1024 * 1024, maxBytes = UPLOAD_MAX_BYTES): Promise<File> {
+  if (!/^image\/(jpeg|png|webp|heic|heif)$/.test(file.type) || file.size <= skipBelow) return file;
   try {
     const bitmap = await createImageBitmap(file, { imageOrientation: 'from-image' });
     const scale = Math.min(1, maxSide / Math.max(bitmap.width, bitmap.height));
@@ -24,7 +27,7 @@ export async function shrinkImage(file: File, maxSide = 2400): Promise<File> {
     bitmap.close();
     for (const quality of [0.85, 0.75, 0.6]) {
       const blob = await new Promise<Blob | null>((done) => canvas.toBlob(done, 'image/jpeg', quality));
-      if (blob && blob.size <= UPLOAD_MAX_BYTES) {
+      if (blob && blob.size <= maxBytes) {
         return new File([blob], `${file.name.replace(/\.[^.]+$/, '') || 'photo'}.jpg`, { type: 'image/jpeg', lastModified: file.lastModified });
       }
     }

@@ -24,6 +24,11 @@ export async function run<T>(db: Db, tenantId: string, fn: (tx: Tx) => Promise<T
         return fn(tx);
       });
     } catch (e) {
+      // The database refused to spend money that is not there (it would be another client's): say so plainly.
+      const db = (e as { cause?: Error }).cause;
+      if (db && /INSUFFICIENT_CLIENT_FUNDS/.test(db.message)) {
+        throw Object.assign(new OrgError("There is not enough cleared money in the trust account for this, so nothing was changed. Paying it would use another client's money. Check Money problems under Owner payouts, or wait until payments clear.", 'invalid'), { cause: db });
+      }
       if (!isRetryable(e)) throw e;
       if (attempt >= ATTEMPTS) throw new OrgError('Many things are being saved at this moment. Please try again in a few seconds; nothing was changed.', 'conflict');
       await pause(150 * attempt + Math.floor(Math.random() * 250));

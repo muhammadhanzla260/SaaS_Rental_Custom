@@ -3,6 +3,8 @@ import { notFound } from 'next/navigation';
 import { publicListings } from '@rental/property/server';
 import { Card, EmptyState, PageTitle } from '@rental/ui';
 import { db } from '@/server/db';
+import { appUrl, publicBrokerNotices } from '@rental/property/server';
+import { TrecNotices } from '../../trec-notices';
 import { usd } from '../../[tenant]/ui';
 
 export const dynamic = 'force-dynamic';
@@ -45,6 +47,7 @@ export default async function RentalsPage({ params }: { params: Promise<{ slug: 
         </div>
       )}
       <p className="text-center text-xs text-fg-3">We do business in accordance with the Fair Housing Act.</p>
+      <TrecNotices notices={await publicBrokerNotices(db, slug, appUrl())} />
     </main>
   );
 }

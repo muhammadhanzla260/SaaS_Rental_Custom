@@ -1,6 +1,6 @@
 /**
  * Vendors: the plumbers, electricians and cleaners who do the work. A vendor is a person or company in
- * the contact list with the 'vendor' role, plus their trade, licence, insurance expiry and W-9 status.
+ * the contact list with the 'vendor' role, plus their trade, license, insurance expiry and W-9 status.
  * Whether a vendor needs current insurance for new jobs, and a W-9 before being paid, are settings.
  */
 import { sql } from 'drizzle-orm';

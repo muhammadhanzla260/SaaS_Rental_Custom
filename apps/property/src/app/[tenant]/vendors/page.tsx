@@ -18,7 +18,7 @@ function VendorFields({ v }: { v?: VendorRow }) {
   return (
     <>
       <Text label="Trade" name="trade" defaultValue={v?.trade} placeholder="Plumbing, HVAC, cleaning…" />
-      <Text label="Licence number" name="licenseNumber" required={false} defaultValue={v?.licenseNumber ?? undefined} />
+      <Text label="License number" name="licenseNumber" required={false} defaultValue={v?.licenseNumber ?? undefined} />
       <Text label="Insurance expires" name="insuranceExpiresOn" type="date" required={false} defaultValue={v?.insuranceExpiresOn ?? undefined} hint="Upload the certificate below the list after saving." />
       <Choose label="W-9" name="w9Status" defaultValue={v?.w9Status ?? 'missing'}>
         <option value="missing">Not received</option><option value="requested">Requested</option><option value="received">Received</option>
@@ -64,7 +64,7 @@ export default async function VendorsPage({ params }: { params: Promise<{ tenant
               return (
                 <tr key={v.partyId} className={v.active ? '' : 'opacity-60'} data-testid="vendor-row">
                   <td><span className="font-semibold">{v.name}</span>{!v.active && <Pill tone="neutral">Inactive</Pill>}<span className="block text-xs text-fg-3">{[v.email, v.phone].filter(Boolean).join(' · ') || 'No contact details'}</span></td>
-                  <td>{v.trade}{v.licenseNumber && <span className="block text-xs text-fg-3">Licence {v.licenseNumber}</span>}</td>
+                  <td>{v.trade}{v.licenseNumber && <span className="block text-xs text-fg-3">License {v.licenseNumber}</span>}</td>
                   <td><Pill tone={insTone}>{ins}</Pill>{v.insuranceExpiresOn && <span className="block text-xs text-fg-3">{v.insuranceExpiresOn}</span>}</td>
                   <td><Pill tone={w9Tone}>{w9}</Pill>{v.gets1099 && <span className="block text-xs text-fg-3">1099</span>}</td>
                   <td><Link href={`/${slug}/documents?about=vendor`} className="text-accent-text hover:underline">{v.documents}</Link></td>

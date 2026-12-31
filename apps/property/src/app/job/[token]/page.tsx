@@ -6,6 +6,7 @@ import { db } from '@/server/db';
 import { ActionForm } from '../../[tenant]/action-form';
 import { Text, usd, dollars } from '../../[tenant]/ui';
 import { FilePick } from '../../[tenant]/file-pick';
+import { PhotoGrid } from '../../[tenant]/repair-view';
 import {
   vendorAcceptAction, vendorArrivedAction, vendorCompleteAction, vendorDeclineAction, vendorEstimateAction, vendorInvoiceAction, vendorPhotoAction, vendorScheduleAction,
 } from './actions';
@@ -58,6 +59,18 @@ export default async function JobPage({ params }: { params: Promise<{ token: str
         </dl>
       </Card>
 
+      {!declined && job.photos.length > 0 && (
+        <Card className="flex flex-col gap-3 p-4" data-testid="job-photos">
+          <CardHeader title="Photos of the job" sub="Tap one to see it full size." />
+          <PhotoGrid photos={job.photos} href={(id) => `/job/${token}/photos/${id}`} label="Photos of the job" />
+        </Card>
+      )}
+
+      {!done && !declined && job.work !== 'go' && (
+        <div data-testid="work-state"><Notice>{job.work === 'quote' ? <><strong>Price first.</strong> Send your estimate below. Please do not start the work until {job.business} tells you to go ahead.</>
+          : job.work === 'waiting' ? <><strong>Please wait.</strong> The cost is being approved. We will tell you when to go ahead.</> : <><strong>Please do not start.</strong> The cost was not approved. {job.business} will contact you.</>}</Notice></div>
+      )}
+
       {declined && (
         <Notice kind="info">You turned this job down{job.vendor_decline_reason ? `: ${job.vendor_decline_reason}` : ''}. The office has been told. Call them if that was a mistake.</Notice>
       )}
@@ -87,9 +100,9 @@ export default async function JobPage({ params }: { params: Promise<{ token: str
         </Card>
       )}
 
-      {!done && !declined && (
+      {!done && !declined && (job.work === 'go' || job.work === 'quote') && (
         <Card className="p-4">
-          <CardHeader title="When are you going?" />
+          <CardHeader title={job.work === 'quote' ? 'Need to see it first? Book a visit' : 'When are you going?'} />
           <ActionForm action={vendorScheduleAction.bind(null, token)} submit="Save date" size="lg" className={`mt-3 ${form}`} testId="vendor-schedule">
             <Text label="Date" name="scheduledOn" id="schedule-date" type="date" defaultValue={job.scheduled_on ?? undefined} />
           </ActionForm>
@@ -98,7 +111,7 @@ export default async function JobPage({ params }: { params: Promise<{ token: str
 
       {!declined && (
         <Card className="p-4">
-          <CardHeader title="Photos" sub="Before and after photos help the owner see the work." />
+          <CardHeader title="Add a photo" sub={done ? 'Anything else the owner should see.' : 'How it looked before, or the work under way. Photos of the finished work go with "Mark job done" below.'} />
           <ActionForm action={vendorPhotoAction.bind(null, token)} submit="Add photo" variant="secondary" size="lg" reset className={`mt-3 ${form}`} testId="vendor-photo">
             <FilePick name="file" label="Photo of the work" button="Take or choose a photo" accept="image/*" capture="environment" required photo large />
           </ActionForm>
@@ -112,10 +125,11 @@ export default async function JobPage({ params }: { params: Promise<{ token: str
         </Card>
       )}
 
-      {!done && !declined && (
+      {!done && !declined && job.work === 'go' && (
         <Card className="p-4">
-          <CardHeader title="Finished?" />
+          <CardHeader title="Finished?" sub="The owner sees these photos as proof of the repair." />
           <ActionForm action={vendorCompleteAction.bind(null, token)} submit="Mark job done" size="lg" className={`mt-3 ${form}`} testId="vendor-complete">
+            <FilePick name="photos" label="Photos of the finished work (1 to 3)" button="Take or choose photos" accept="image/*" multiple required photo large hint="Needed" />
             <Text label="What you did" name="note" id="done-note" required={false} />
           </ActionForm>
         </Card>

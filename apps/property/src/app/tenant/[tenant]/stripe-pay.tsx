@@ -4,6 +4,7 @@ import { Elements, PaymentElement, useElements, useStripe } from '@stripe/react-
 import { loadStripe, type Stripe } from '@stripe/stripe-js';
 import { useRouter } from 'next/navigation';
 import { useEffect, useRef, useState } from 'react';
+import type { ActionResult } from '@rental/kernel';
 import { Button, Notice } from '@rental/ui';
 import { enrollAutopayAction, stripeAutopaySetupAction, stripeCheckoutAction, syncPaymentAction } from './actions';
 
@@ -17,27 +18,30 @@ const loaded = new Map<string, Promise<Stripe | null>>();
 const stripeFor = (pk: string) => { if (!loaded.has(pk)) loaded.set(pk, loadStripe(pk)); return loaded.get(pk)!; };
 const look = { theme: 'stripe' as const, variables: { borderRadius: '10px' } };
 
-/** Pay one payment the tenant already started. */
-export function StripeCheckout({ slug, id, label }: { slug: string; id: string; label: string }) {
+/** Where the payment lives: a tenant's rent unless the page says otherwise (an owner's payment). */
+type Source = { start?: () => Promise<ActionResult<Session>>; sync?: () => Promise<ActionResult<boolean>>; returnTo?: string };
+
+/** Pay one payment the tenant (or owner) already started. */
+export function StripeCheckout({ slug, id, label, start, sync, returnTo }: { slug: string; id: string; label: string } & Source) {
   const [s, setS] = useState<Session | null>(null);
   const [error, setError] = useState<string | null>(null);
   const asked = useRef(false);
   useEffect(() => {
     if (asked.current) return;
     asked.current = true;
-    void stripeCheckoutAction(slug, id).then((r) => (r.ok && r.data ? setS(r.data) : setError(r.ok ? 'Could not open the payment form.' : r.error)));
-  }, [slug, id]);
+    void (start ? start() : stripeCheckoutAction(slug, id)).then((r) => (r.ok && r.data ? setS(r.data) : setError(r.ok ? 'Could not open the payment form.' : r.error)));
+  }, [slug, id, start]);
   if (error) return <Notice kind="danger">{error}</Notice>;
   if (!s) return <p className="text-sm text-fg-3" data-testid="stripe-loading">Opening the secure bank form…</p>;
   return (
     <Elements stripe={stripeFor(s.publishableKey)} options={{ clientSecret: s.clientSecret, appearance: look }}>
       {s.sandbox && <p className="mb-3 text-xs font-semibold text-warning">TEST MODE: use Stripe&apos;s test bank (choose &quot;Test Institution&quot;). No real money moves.</p>}
-      <PayForm slug={slug} id={id} label={label} />
+      <PayForm slug={slug} id={id} label={label} sync={sync} returnTo={returnTo} />
     </Elements>
   );
 }
 
-function PayForm({ slug, id, label }: { slug: string; id: string; label: string }) {
+function PayForm({ slug, id, label, sync, returnTo }: { slug: string; id: string; label: string } & Omit<Source, 'start'>) {
   const stripe = useStripe();
   const elements = useElements();
   const router = useRouter();
@@ -48,9 +52,9 @@ function PayForm({ slug, id, label }: { slug: string; id: string; label: string 
     if (!stripe || !elements) return;
     setBusy(true);
     setError(null);
-    const r = await stripe.confirmPayment({ elements, redirect: 'if_required', confirmParams: { return_url: `${window.location.origin}/tenant/${slug}/pay/${id}` } });
+    const r = await stripe.confirmPayment({ elements, redirect: 'if_required', confirmParams: { return_url: `${window.location.origin}${returnTo ?? `/tenant/${slug}/pay/${id}`}` } });
     if (r.error) { setBusy(false); return setError(r.error.message ?? 'The payment could not be started.'); }
-    await syncPaymentAction(slug, id);
+    await (sync ? sync() : syncPaymentAction(slug, id));
     router.refresh();
   }
   return (
@@ -98,7 +102,7 @@ export function StripeAutopay({ slug, leaseId, rentCents, business }: { slug: st
         <span className="text-xs text-fg-3">At least one month of rent</span>
       </label>
       <label className="flex items-start gap-2"><input type="checkbox" checked={agree} onChange={(e) => setAgree(e.target.checked)} className="mt-1" name="agree" />
-        <span>I authorise {business} to debit my bank account on the day above each month for the rent and charges then due, up to my limit, until I cancel autopay here. A cancellation at least 3 business days before the debit day stops that month&apos;s payment.</span></label>
+        <span>I authorize {business} to debit my bank account on the day above each month for the rent and charges then due, up to my limit, until I cancel autopay here. A cancellation at least 3 business days before the debit day stops that month&apos;s payment.</span></label>
       <Button disabled={!agree} pending={busy} onClick={begin} variant="secondary" data-testid="stripe-autopay-continue">Continue: add my bank</Button>
       {error && <Notice kind="danger">{error}</Notice>}
     </div>

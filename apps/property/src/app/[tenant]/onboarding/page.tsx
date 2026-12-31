@@ -1,9 +1,10 @@
 import Link from 'next/link';
-import { listChecklists, propertiesWithoutOnboarding } from '@rental/property/server';
+import { listChecklists, listingStates, propertiesWithoutOnboarding } from '@rental/property/server';
 import { Card, CardHeader, EmptyState, PageTitle, Pill } from '@rental/ui';
-import { startOnboardingAction } from '@/server/actions/operations';
+import { listApprovedHomeAction, startOnboardingAction } from '@/server/actions/operations';
 import { db } from '@/server/db';
 import { pageContext } from '@/server/guards';
+import { ActionForm } from '../action-form';
 import { Panel } from '../panel';
 import { Choose, Page } from '../ui';
 
@@ -12,7 +13,7 @@ export const metadata = { title: 'Onboarding and turnover' };
 export default async function OnboardingPage({ params }: { params: Promise<{ tenant: string }> }) {
   const { tenant: slug } = await params;
   const ctx = await pageContext(slug, 'property.view');
-  const [{ rows: lists, approvedTotal, approvedShown }, fresh] = await Promise.all([listChecklists(db, ctx.tenant.id), propertiesWithoutOnboarding(db, ctx.tenant.id)]);
+  const [{ rows: lists, approvedTotal, approvedShown }, fresh, states] = await Promise.all([listChecklists(db, ctx.tenant.id), propertiesWithoutOnboarding(db, ctx.tenant.id), listingStates(db, ctx.tenant.id)]);
   const manage = ctx.can('property.manage');
   const onboarding = lists.filter((c) => c.kind === 'owner_onboarding');
   const turnover = lists.filter((c) => c.kind === 'turnover');
@@ -28,6 +29,9 @@ export default async function OnboardingPage({ params }: { params: Promise<{ ten
         <span className="flex items-center gap-2">
           <span className="mono text-xs text-fg-3">{done}/{c.items.length}</span>
           <Pill tone={c.status === 'approved' ? 'success' : c.ready ? 'info' : 'warning'}>{c.status === 'approved' ? (c.kind === 'turnover' ? 'Approved to re-list' : 'Approved for marketing') : c.ready ? 'Ready to approve' : 'In progress'}</Pill>
+          {c.status === 'approved' && c.kind === 'owner_onboarding' && (states[c.property_id] === 'live'
+            ? <Link href={`/${slug}/leasing`} className="font-semibold text-accent-text hover:underline" data-testid="listed">Listed: see it</Link>
+            : states[c.property_id] === 'free' && manage && <ActionForm action={listApprovedHomeAction.bind(null, slug)} submit="List this home" hidden={{ propertyId: c.property_id }} testId="list-home" confirm={`Put ${c.subject} live on your public rentals page?`} />)}
         </span>
       </li>
     );
@@ -35,7 +39,7 @@ export default async function OnboardingPage({ params }: { params: Promise<{ ten
 
   return (
     <Page>
-      <PageTitle title="Onboarding and turnover" sub="A new property is approved for marketing, and a home between tenants is approved to re-list, by a second person once every step is done." />
+      <PageTitle title="Onboarding and turnover" sub="A new property is approved for marketing, and a home between tenants is approved to re-list, by a second person once every step is done. It is then listed by itself." />
       <Card className="p-5" data-testid="onboarding-list">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <CardHeader title={`Owner onboarding (${onboarding.length})`} sub="Comparable rents, proposal, IABS, ownership proof, agreement, reserve, inspection, existing tenant." />

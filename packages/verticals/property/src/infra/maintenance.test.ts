@@ -59,15 +59,16 @@ describe('repairs', () => {
     const w = await workspace();
     const small = await createWorkOrder(db, w.tenantId, jordan, { propertyId: w.propertyId, title: 'Loose handle', estimateMinor: 20_000 });
     expect((await workOrderDetail(db, w.tenantId, small.id))!.approval).toBe('none');
-    const mid = await createWorkOrder(db, w.tenantId, jordan, { propertyId: w.propertyId, title: 'Water heater', estimateMinor: 50_000 });
+    const mid = await createWorkOrder(db, w.tenantId, jordan, { propertyId: w.propertyId, title: 'Water heater', estimateMinor: 60_000 });
     expect((await workOrderDetail(db, w.tenantId, mid.id))!.approvals.map((a) => a.level)).toEqual(['owner']);
-    expect((await w.messages('prop_repair_approval'))[0]!.meta.fields).toMatchObject({ 'repair.amount': '$500.00', 'job.title': 'Water heater' });
+    expect((await w.messages('prop_repair_approval'))[0]!.meta.fields).toMatchObject({ 'repair.amount': '$600.00', 'job.title': 'Water heater' });
     const big = await createWorkOrder(db, w.tenantId, jordan, { propertyId: w.propertyId, title: 'New roof', estimateMinor: 150_000 });
     expect((await workOrderDetail(db, w.tenantId, big.id))!.approvals.map((a) => a.level).sort()).toEqual(['owner', 'staff']);
-    const urgent = await createWorkOrder(db, w.tenantId, jordan, { propertyId: w.propertyId, title: 'Burst pipe', priority: 'emergency', estimateMinor: 50_000 });
+    await setPropertySetting(db, w.tenantId, jordan, P.emergencySkipsOwner.key, true);
+    const urgent = await createWorkOrder(db, w.tenantId, jordan, { propertyId: w.propertyId, title: 'Burst pipe', priority: 'emergency', estimateMinor: 60_000 });
     expect((await workOrderDetail(db, w.tenantId, urgent.id))!.approval).toBe('none');
     await setPropertySetting(db, w.tenantId, jordan, P.emergencySkipsOwner.key, false);
-    await setEstimate(db, w.tenantId, jordan, urgent.id, 60_000);
+    await setEstimate(db, w.tenantId, jordan, urgent.id, 61_000);
     expect((await workOrderDetail(db, w.tenantId, urgent.id))!.approval).toBe('pending');
 
     const staff = (await pendingApprovals(db, w.tenantId)).find((a) => a.level === 'staff')!;
@@ -99,7 +100,7 @@ describe('repairs', () => {
     expect(seen!.tenant).toMatch(/terry/);
     expect(await jobForVendor(db, 'x'.repeat(32))).toBeNull();
     await vendorScheduleJob(db, token, day(3));
-    await vendorCompleteJob(db, token, 'Replaced the trap');
+    await vendorCompleteJob(db, token, 'Replaced the trap', [{ bytes: Buffer.from([0xff, 0xd8, 0xff, 0xe0, 1]), mime: 'image/jpeg', filename: 'photo.jpg' }]);
     expect((await w.messages('prop_repair_update')).map((m) => m.meta.fields!['job.status'])).toEqual([expect.stringMatching(/^is scheduled for/), 'is done. Please tell us in your portal if it is fixed']);
     const billId = await vendorSubmitInvoice(db, token, { amountMinor: 24_000, invoiceNumber: 'INV-7' });
     expect((await listBills(db, w.tenantId))[0]).toMatchObject({ id: billId, status: 'submitted' });
@@ -129,7 +130,7 @@ describe('repairs', () => {
     d = (await workOrderDetail(db, w.tenantId, job.id))!;
     expect(d).toMatchObject({ status: 'open', vendorResponse: 'declined', vendorDeclineReason: 'Truck broke down' });
     await expect(vendorScheduleJob(db, token, day(2))).rejects.toThrow(/turned this job down/);
-    await expect(vendorCompleteJob(db, token, null)).rejects.toThrow(/turned this job down/);
+    await expect(vendorCompleteJob(db, token, null, [])).rejects.toThrow(/turned this job down/);
     await expect(vendorSubmitInvoice(db, token, { amountMinor: 1_000 })).rejects.toThrow(/turned this job down/);
     expect((await jobForVendor(db, token))!.vendor_response).toBe('declined');
     // Sending again starts fresh, with a new link; the old one stops working.
@@ -166,6 +167,7 @@ describe('paying vendors', () => {
 
   it('never pays more than the owner has: asks the owner to add money, then pays once it clears', async () => {
     const w = await workspace(100_000);
+    await setPropertySetting(db, w.tenantId, jordan, P.emergencySkipsOwner.key, true);
     const have = await w.ownerBalance();
     const job = await createWorkOrder(db, w.tenantId, jordan, { propertyId: w.propertyId, title: 'AC unit', priority: 'emergency' });
     await addBill(db, w.tenantId, jordan, { vendorPartyId: w.vince, workOrderId: job.id, amountMinor: have + 50_000, invoiceNumber: 'BIG' });

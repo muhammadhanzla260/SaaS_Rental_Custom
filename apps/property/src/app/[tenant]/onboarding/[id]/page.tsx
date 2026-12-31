@@ -1,14 +1,14 @@
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import { P } from '@rental/property';
-import { getChecklist, listDocuments, workspaceSettings } from '@rental/property/server';
+import { getChecklist, listDocuments, listingPlan, workspaceSettings } from '@rental/property/server';
 import { Card, CardHeader, PageTitle, Pill } from '@rental/ui';
 import { approveChecklistAction, tickChecklistAction } from '@/server/actions/operations';
 import { db } from '@/server/db';
 import { pageContext } from '@/server/guards';
 import { ActionForm } from '../../action-form';
 import { Panel } from '../../panel';
-import { Choose, Page, Text } from '../../ui';
+import { Choose, Page, Text, usd } from '../../ui';
 import { FilePick } from '../../file-pick';
 
 export const metadata = { title: 'Checklist' };
@@ -23,6 +23,7 @@ export default async function ChecklistPage({ params }: { params: Promise<{ tena
   const manage = ctx.can('property.manage') && c.status === 'open';
   const approve = ctx.can('property.approve') && c.status === 'open';
   const turnover = c.kind === 'turnover';
+  const plan = approve && c.ready ? await listingPlan(db, ctx.tenant.id, id) : null;
   // QA AM-G-23: say plainly when this person cannot approve, and why, instead of showing a button that refuses.
   const workedOnIt = settings[P.complianceSecondPerson.key] !== false && (c.created_by === ctx.user.id || c.items.some((i) => i.by === ctx.user.id));
   const docTitle = (docId: string | null | undefined) => docs.find((d) => d.id === docId)?.title ?? (docId ? 'Document' : null);
@@ -84,8 +85,13 @@ export default async function ChecklistPage({ params }: { params: Promise<{ tena
           {c.ready && workedOnIt
             ? <p className="max-w-md text-sm font-semibold text-fg-2" data-testid="approve-someone-else">You started this checklist or ticked a step, so someone else approves it. A small team can turn off "A different person approves" in Property settings.</p>
             : c.ready
-            ? <ActionForm action={approveChecklistAction.bind(null, slug)} submit="Approve" hidden={{ id }} testId="approve-checklist" />
+            ? <ActionForm action={approveChecklistAction.bind(null, slug)} submit={plan?.list ? 'Approve and list the home' : 'Approve'} hidden={{ id }} testId="approve-checklist" className="flex flex-col items-start gap-3">
+                {plan?.list && plan.ownerPhotos.length > 0 && <label className="flex items-start gap-2 text-sm"><input type="checkbox" name="ownerPhotos" defaultChecked className="mt-1" /> <span>Use the {plan.ownerPhotos.length} photo{plan.ownerPhotos.length === 1 ? '' : 's'} the owner sent. They become public.</span></label>}
+              </ActionForm>
             : <p className="text-sm font-semibold text-fg-2">{c.items.filter((i) => !i.done && !i.na).length} step(s) left before it can be approved.</p>}
+          {plan && <p className="w-full rounded-lg bg-surface-2 p-3 text-sm" data-testid="listing-plan">{plan.list
+            ? <>Approving puts this home live on your rentals page: <span className="font-semibold">{plan.headline}</span>, {usd(plan.rent)} a month, deposit {usd(plan.deposit)}. You can edit it on Leasing.</>
+            : plan.why}</p>}
         </Card>
       )}
     </Page>

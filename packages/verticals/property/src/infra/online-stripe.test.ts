@@ -9,12 +9,14 @@ import { withTenant } from '@rental/platform-db';
 import { createCustomer } from '@rental/platform';
 import { createLease, createProperty, setupTrustAccounting } from './setup';
 import { leaseBalance, postCharge } from './rent';
+import { requestOwnerContribution } from './bills';
+import { ownerStartPayment, ownerStripeCheckout } from './owner-payments';
 import { setPropertySetting } from './config';
 import { P } from '../domain/settings';
 import { removeConnection, saveConnection } from './connections';
 import { setStripeFactory } from './stripe-rent';
 import {
-  connectStripeGateway, gatewayState, receiveProcessorWebhook, runAutopay, stripeAutopaySetup, stripeCheckout, syncStripePayment, tenantEnrollAutopay, tenantPayState, tenantStartPayment,
+  checkStripePayments, connectStripeGateway, gatewayState, receiveProcessorWebhook, runAutopay, stripeAutopaySetup, stripeCheckout, syncStripePayment, tenantEnrollAutopay, tenantPayState, tenantStartPayment,
 } from './online';
 
 // These tests use their own keys and a fake Stripe: keys in the developer's .env (the local-testing fallback) must not leak in.
@@ -119,13 +121,55 @@ describe('connecting Stripe', () => {
     await expect(connectStripeGateway(db, tenantId, actor)).rejects.toThrow(/Save your Stripe keys/);
     await saveConnection(db, tenantId, actor, { kind: 'payments', provider: 'stripe', mode: 'sandbox', fields: typed });
     const r = await connectStripeGateway(db, tenantId, actor);
-    // Rent Hatch, not the business, set up the webhook at Stripe for this workspace's address, with the four rent events.
-    expect(hooks.at(-1)).toMatchObject({ url: `https://rent.example.test/api/property/webhooks/stripe/${tenantId}`, enabled_events: ['payment_intent.processing', 'payment_intent.succeeded', 'payment_intent.payment_failed', 'charge.dispute.created'] });
+    // Rent Hatch, not the business, set up the webhook at Stripe for this workspace's address, with the events we act on.
+    expect(hooks.at(-1)).toMatchObject({ url: `https://rent.example.test/api/property/webhooks/stripe/${tenantId}`, enabled_events: ['payment_intent.processing', 'payment_intent.succeeded', 'payment_intent.payment_failed', 'charge.dispute.created', 'charge.dispute.updated', 'charge.dispute.closed', 'refund.created', 'refund.updated', 'refund.failed'] });
     expect(r).toEqual({ account: 'M and G (Stripe test)', mode: 'sandbox' });
     expect(await gatewayState(db, tenantId)).toMatchObject({ provider: 'stripe', enabled: true, test: false, sandbox: true });
     const state = await tenantPayState(db, tenantId, h.tenant);
     expect(state).toMatchObject({ provider: 'stripe', sandbox: true });
     expect(state.leases[0]!.blocked).toBeNull();
+  });
+});
+
+it('will not turn on before there is a trust account to record the money in', async () => {
+  const bare = (await setupWorkspace(db, { userId: actor.userId }, { slug: `nobank-${run}`, name: 'No bank yet' })).id;
+  await saveConnection(db, bare, actor, { kind: 'payments', provider: 'stripe', mode: 'sandbox', fields: typed });
+  await expect(connectStripeGateway(db, bare, actor)).rejects.toThrow(/Add your bank accounts first/);
+});
+
+describe('on a local computer', () => {
+  it('works with test keys and no webhook: the worker asks Stripe, and nothing unsigned is believed', async () => {
+    const before = { ...process.env };
+    process.env.APP_URL = 'http://localhost:3012';
+    try {
+      const made = hooks.length;
+      await saveConnection(db, tenantId, actor, { kind: 'payments', provider: 'stripe', mode: 'sandbox', fields: typed });
+      expect(await connectStripeGateway(db, tenantId, actor)).toMatchObject({ mode: 'sandbox' });
+      expect(hooks.length).toBe(made);
+      const h = await home();
+      const [c] = await requestOwnerContribution(db, tenantId, actor, { propertyId: h.propertyId, amountMinor: 50_000, reason: 'Repair reserve', isReserve: true });
+      const [o] = await q<{ party: string }>(sql`select owner_party_id as party from property.owner_contributions where id = ${c!}`);
+      const payment = await ownerStartPayment(db, tenantId, o!.party, c!);
+      await ownerStripeCheckout(db, tenantId, o!.party, payment);
+      const [p] = await q<{ ref: string }>(sql`select provider_ref as ref from property.owner_payments where id = ${payment}`);
+      const state = async () => (await q(sql`select status, cleared from property.owner_contributions where id = ${c!}`))[0];
+      await checkStripePayments(db, tenantId);
+      expect(await state()).toEqual({ status: 'requested', cleared: false });
+      setStatus(p!.ref, 'processing');
+      expect(await checkStripePayments(db, tenantId)).toEqual({ asked: 1, failed: 0 });
+      expect(await state()).toEqual({ status: 'received', cleared: false });
+      setStatus(p!.ref, 'succeeded');
+      const fakeNews = event('payment_intent.succeeded', intents.get(p!.ref), 'whsec_');
+      await expect(receiveProcessorWebhook(db, tenantId, 'stripe', fakeNews.body, fakeNews.sig)).rejects.toThrow(/Bad signature/);
+      await checkStripePayments(db, tenantId);
+      expect(await state()).toEqual({ status: 'received', cleared: true });
+      expect(await checkStripePayments(db, tenantId)).toEqual({ asked: 0, failed: 0 });
+    } finally {
+      process.env.APP_URL = before.APP_URL;
+      await saveConnection(db, tenantId, actor, { kind: 'payments', provider: 'stripe', mode: 'sandbox', fields: typed });
+      await connectStripeGateway(db, tenantId, actor);
+      deleted.length = 0;
+    }
   });
 });
 

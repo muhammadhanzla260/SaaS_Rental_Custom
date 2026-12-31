@@ -1,8 +1,9 @@
 import Link from 'next/link';
 import { P } from '@rental/property';
-import { customValuesMap, listCustomFields, listProperties, workspaceSettings } from '@rental/property/server';
+import { customValuesMap, floodAnswersAll, listCustomFields, listOwnerLeads, listProperties, workspaceSettings } from '@rental/property/server';
 import { Card, EmptyState, PageTitle, Pill } from '@rental/ui';
 import { addLeaseAction, addPropertyAction, feeTermsAction, saveCustomValuesAction } from '@/server/actions/property';
+import { floodAnswersAction, propertyFormDetailsAction } from '@/server/actions/forms';
 import { db } from '@/server/db';
 import { pageContext } from '@/server/guards';
 import { Panel } from '../panel';
@@ -20,7 +21,9 @@ export default async function PropertiesPage({ params, searchParams }: { params:
   const { tenant: slug } = await params;
   const openNew = (await searchParams).new === 'property';
   const ctx = await pageContext(slug, 'property.view');
-  const [properties, settings, fields, values] = await Promise.all([listProperties(db, ctx.tenant.id), workspaceSettings(db, ctx.tenant.id), listCustomFields(db, ctx.tenant.id, 'property'), customValuesMap(db, ctx.tenant.id, 'property')]);
+  const [properties, settings, fields, values, leads, flood] = await Promise.all([listProperties(db, ctx.tenant.id), workspaceSettings(db, ctx.tenant.id), listCustomFields(db, ctx.tenant.id, 'property'), customValuesMap(db, ctx.tenant.id, 'property'), listOwnerLeads(db, ctx.tenant.id), floodAnswersAll(db, ctx.tenant.id)]);
+  // Owners who signed the management agreement, one entry each.
+  const signed = [...new Map(leads.filter((l) => l.stage === 'signed' && l.ownerPartyId).map((l) => [l.ownerPartyId!, l])).values()];
   const live = fields.filter((f) => f.active);
   const base = `/${slug}`;
   const manage = ctx.can('property.manage');
@@ -34,8 +37,21 @@ export default async function PropertiesPage({ params, searchParams }: { params:
         <Text label="City" name="city" defaultValue="San Antonio" />
         <Text label="State" name="region" defaultValue="TX" maxLength={2} />
       </div>
-      <Text label="Owner's name" name="ownerName" />
-      <Text label="Owner's email" name="ownerEmail" type="email" hint="Used for their owner login and statements" />
+      <div className="grid grid-cols-2 gap-3">
+        <Text label="County" name="county" required={false} placeholder="Bexar" />
+        <Text label="ZIP code" name="postalCode" required={false} inputMode="numeric" maxLength={10} />
+      </div>
+      <Choose label="What it is" name="use" defaultValue="" required>
+        <option value="" disabled>Choose…</option>
+        <option value="residential">Residential (a home)</option>
+        <option value="commercial">Commercial (office, retail, warehouse)</option>
+      </Choose>
+      <Choose label="Owner who signed" name="ownerPartyId" defaultValue={signed[0]?.ownerPartyId ?? ''}>
+        <option value="">A new owner (fill in below)</option>
+        {signed.map((l) => <option key={l.ownerPartyId!} value={l.ownerPartyId!}>{l.name}{l.propertyAddress ? ` · ${l.propertyAddress}` : ''}</option>)}
+      </Choose>
+      <Text label="New owner's name" name="ownerName" required={false} hint="Only if the owner is not in the list above" />
+      <Text label="New owner's email" name="ownerEmail" type="email" required={false} hint="Used for their owner login and statements" />
       <div className="grid grid-cols-2 gap-3">
         <Text label="Your fee %" name="fee" inputMode="decimal" defaultValue={String((settings[P.managementBp.key] as number) / 100)} hint="Of rent collected" />
         <Text label="Minimum fee $" name="minimum" inputMode="decimal" defaultValue={dollars(settings[P.minimumFeeMinor.key] as number)} hint="Per month, 0 for none" />
@@ -82,6 +98,21 @@ export default async function PropertiesPage({ params, searchParams }: { params:
                     </Choose>
                     <Text label="Percent %" name="percent" inputMode="decimal" required={false} defaultValue={String(p.managementBp / 100)} hint="Not used for a flat fee" />
                     <Text label="Flat amount $" name="flat" inputMode="decimal" required={false} defaultValue={p.feeFlat ? String(p.feeFlat / 100) : ''} hint="Not used for a % fee" />
+                  </Panel>
+                  <Panel label={p.use === 'commercial' ? 'Commercial · form details' : 'Form details'} title={`Form details for ${p.name}`} sub="What the forms need: residential or commercial decides which forms are offered for this home; county and ZIP fill in on them."
+                    action={propertyFormDetailsAction.bind(null, slug)} submit="Save" hidden={{ propertyId: p.id }} variant="secondary" plus={false} testId="form-details">
+                    <Choose label="What it is" name="use" defaultValue={p.use}>
+                      <option value="residential">Residential (a home)</option>
+                      <option value="commercial">Commercial (office, retail, warehouse)</option>
+                    </Choose>
+                    <Text label="County" name="county" required={false} defaultValue={p.county ?? ''} placeholder="Bexar" />
+                    <Text label="ZIP code" name="postalCode" required={false} defaultValue={p.postalCode ?? ''} inputMode="numeric" maxLength={10} />
+                  </Panel>
+                  <Panel label={flood.has(p.id) ? 'Flood answers' : 'Add flood answers'} title={`Flood answers for ${p.name}`} sub="Texas Property Code 92.0135: every lease needs the landlord's flood notice (TREC 54-1). These answers fill it on each new lease. Ask the owner; they are the landlord's answers." action={floodAnswersAction.bind(null, slug)} submit="Save" hidden={{ propertyId: p.id }} variant="secondary" plus={false} testId="flood-form">
+                    <Choose label="Is the home in a 100-year floodplain?" name="in100yr" defaultValue={flood.get(p.id)?.in100yr ?? ''}><option value="">Choose</option><option value="yes">Yes</option><option value="no">No</option></Choose>
+                    <Choose label="Is the home in a 500-year floodplain?" name="in500yr" defaultValue={flood.get(p.id)?.in500yr ?? ''}><option value="">Choose</option><option value="yes">Yes</option><option value="no">No</option></Choose>
+                    <Choose label="Has the home flooded in the last 5 years?" name="flooded5yrs" defaultValue={flood.get(p.id)?.flooded5yrs ?? ''}><option value="">Choose</option><option value="yes">Yes</option><option value="no">No</option></Choose>
+                    <Text label="Details" name="note" required={false} defaultValue={flood.get(p.id)?.note ?? ''} hint="If it flooded: when, and how much" />
                   </Panel>
                   {live.length > 0 && (
                     <Panel label="Details" title={`Details for ${p.name}`} action={saveCustomValuesAction.bind(null, slug)} submit="Save details" hidden={{ entity: 'property', entityId: p.id }} variant="secondary" plus={false} testId="custom-values-form">

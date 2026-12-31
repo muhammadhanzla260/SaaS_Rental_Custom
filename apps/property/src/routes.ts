@@ -2,9 +2,9 @@
 import type { ProxyConfig } from '@rental/edge/proxy';
 
 /** Portals for owners, tenants, applicants and vendors, plus e-signing and the Plaid bank-link return. */
-const PORTALS = ['owner', 'owner-invite', 'tenant', 'tenant-invite', 'job', 'rentals', 'apply', 'sign', 'plaid'];
+const PORTALS = ['owner', 'owner-invite', 'tenant', 'tenant-invite', 'job', 'rentals', 'apply', 'sign', 'proposal', 'pay', 'plaid'];
 /** Portals reached by an emailed or public link: they work without a session (each page checks its token or link). */
-const PUBLIC_PORTALS = ['owner-invite', 'tenant-invite', 'job', 'rentals', 'apply', 'sign'];
+const PUBLIC_PORTALS = ['owner-invite', 'tenant-invite', 'job', 'rentals', 'apply', 'sign', 'proposal', 'pay'];
 
 const APP_ROUTES = new Set([
   'sign-in', 'register', 'reset-password', 'verify-email', 'account', 'api', 'privacy', 'terms', ...PORTALS, '_next', 'icon.svg', 'favicon.ico',

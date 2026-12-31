@@ -16,8 +16,10 @@ import { decryptSecret, encryptSecret } from '@rental/platform-db';
 import { type Actor, audit, createCustomerTx, getFile, OrgError, readFileBytes, storeFile, type UploadedFile } from '@rental/platform';
 import { P } from '../domain/settings';
 import { settingTx } from './config';
-import { appUrl, notifyApproversTx, notifyPartyTx } from './notices';
+import { completeApplicationTx, feeOnlineBlockTx } from './application-payments';
+import { appUrl, notifyApproversTx, notifyPartyTx, usdText } from './notices';
 import { renderPdf } from './pdf';
+import { fileBytesTx, requiredFormsTx } from './forms';
 import { eventReviewTx } from './compliance';
 import { marketingBlockTx } from './onboarding';
 import { createLeaseTx, insertChargeTx } from './setup';
@@ -52,12 +54,28 @@ async function ensureDisclosuresTx(tx: Tx, tenantId: string) {
   }
 }
 
-type Disclosure = { id: string; stage: 'application' | 'lease'; title: string; body: string; version: number; active: boolean };
+export type Disclosure = { id: string; stage: 'application' | 'lease'; title: string; body: string; version: number; active: boolean };
 async function disclosuresTx(tx: Tx, tenantId: string, stage?: 'application' | 'lease', activeOnly = true) {
   await ensureDisclosuresTx(tx, tenantId);
   return rows<Disclosure>(tx, sql`select id, stage, title, body, version, active from property.disclosures
     where (${stage ?? null}::text is null or stage = ${stage ?? null}) and (${!activeOnly} or active) order by stage, sort, title`);
 }
+
+/**
+ * A lease counts as signed when a lease itself was signed: a completed packet holding a lease form or an
+ * uploaded lease, or a lease form signed elsewhere and uploaded. A packet with only notices in it does not
+ * count (QA QM-F-04).
+ */
+const leaseSignedSql = (leaseId: ReturnType<typeof sql> | string) => sql`(exists (select 1 from property.esign_requests e where e.lease_id = ${leaseId} and e.status = 'signed')
+  or exists (select 1 from property.signing_packets k join property.packet_documents d on d.packet_id = k.id and d.tenant_id = k.tenant_id
+    left join property.form_templates t on t.id = d.template_id and t.tenant_id = d.tenant_id
+    left join property.documents x on x.id = d.source_document_id and x.tenant_id = d.tenant_id
+    where k.subject_type = 'lease' and k.subject_id = ${leaseId} and k.status = 'completed' and (t.kind = 'lease' or (d.template_id is null and x.kind = 'lease')))
+  or exists (select 1 from property.documents x join property.form_templates t on t.family_id = x.form_template_family and t.tenant_id = x.tenant_id
+    where x.subject_type = 'lease' and x.subject_id = ${leaseId} and x.removed_at is null and t.kind = 'lease'))`;
+
+/** The lease disclosures a tenant must tick before signing. */
+export const leaseDisclosuresTx = (tx: Tx, tenantId: string) => disclosuresTx(tx, tenantId, 'lease');
 
 export const listDisclosures = (db: Db, tenantId: string) => run(db, tenantId, (tx) => disclosuresTx(tx, tenantId, undefined, false));
 
@@ -88,7 +106,7 @@ export function saveDisclosure(db: Db, tenantId: string, actor: Actor, input: z.
  * "id:version" for the wording they showed; if the wording changed since, the person must read it again
  * (QA JG-08). Every version's text is kept in property.disclosure_versions.
  */
-function acknowledge(required: Disclosure[], given: string[]) {
+export function acknowledge(required: Disclosure[], given: string[]) {
   const seen = new Map(given.map((g) => { const [id, v] = g.split(':'); return [id!, v ? Number(v) : null] as const; }));
   const missing = required.filter((d) => !seen.has(d.id));
   if (missing.length) throw new OrgError(`Please read and tick: ${missing.map((d) => d.title).join(', ')}.`, 'invalid');
@@ -115,13 +133,13 @@ const listingSchema = z.object({
 
 export function saveListing(db: Db, tenantId: string, actor: Actor, input: z.input<typeof listingSchema>) {
   return run(db, tenantId, async (tx) => {
-    const by = member(actor);
+    member(actor);
     const l = listingSchema.parse(input);
     const [u] = await rows<{ property_id: string; label: string; name: string }>(tx, sql`select u.property_id, u.label, p.name from property.units u
       join property.properties p on p.id = u.property_id and p.tenant_id = u.tenant_id where u.id = ${l.unitId}`);
     if (!u) throw new OrgError('Unit not found.', 'not_found');
-    const fee = l.applicationFeeMinor ?? (await settingTx(tx, P.applicationFeeMinor));
     if (l.id) {
+      const fee = l.applicationFeeMinor ?? (await settingTx(tx, P.applicationFeeMinor));
       // A live listing moved to another home passes the marketing gate again (QA JG-G-07).
       const [cur] = await rows<{ status: string; unit_id: string }>(tx, sql`select status, unit_id from property.listings where id = ${l.id} for update`);
       if (cur?.status === 'published' && cur.unit_id !== l.unitId) {
@@ -134,6 +152,19 @@ export function saveListing(db: Db, tenantId: string, actor: Actor, input: z.inp
       if (!r.length) throw new OrgError('Listing not found.', 'not_found');
       return l.id;
     }
+    return insertListingTx(tx, tenantId, actor, l);
+  });
+}
+
+/** A new listing, as a draft. */
+export async function insertListingTx(tx: Tx, tenantId: string, actor: Actor, input: Omit<z.input<typeof listingSchema>, 'id'>) {
+  {
+    const by = member(actor);
+    const l = listingSchema.parse(input);
+    const [u] = await rows<{ property_id: string; label: string; name: string }>(tx, sql`select u.property_id, u.label, p.name from property.units u
+      join property.properties p on p.id = u.property_id and p.tenant_id = u.tenant_id where u.id = ${l.unitId}`);
+    if (!u) throw new OrgError('Unit not found.', 'not_found');
+    const fee = l.applicationFeeMinor ?? (await settingTx(tx, P.applicationFeeMinor));
     const base = `${u.name}-${u.label}`.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 60) || 'home';
     const slug = `${base}-${randomBytes(2).toString('hex')}`;
     const [r] = await rows<{ id: string }>(tx, sql`insert into property.listings (tenant_id, slug, property_id, unit_id, headline, description, rent_minor, deposit_minor,
@@ -142,11 +173,15 @@ export function saveListing(db: Db, tenantId: string, actor: Actor, input: z.inp
         ${l.beds ?? null}, ${l.baths ?? null}, ${l.sqft ?? null}, ${l.pets}, ${by}) returning id`);
     await audit(tx, tenantId, actor, { type: 'listing', id: r!.id }, 'listing.created', { headline: l.headline });
     return r!.id;
-  });
+  }
 }
 
 export function setListingStatus(db: Db, tenantId: string, actor: Actor, id: string, status: 'draft' | 'published' | 'closed') {
-  return run(db, tenantId, async (tx) => {
+  return run(db, tenantId, (tx) => setListingStatusTx(tx, tenantId, actor, id, status));
+}
+
+export async function setListingStatusTx(tx: Tx, tenantId: string, actor: Actor, id: string, status: 'draft' | 'published' | 'closed') {
+  {
     member(actor);
     const s = z.enum(['draft', 'published', 'closed']).parse(status);
     if (s === 'published') {
@@ -162,7 +197,7 @@ export function setListingStatus(db: Db, tenantId: string, actor: Actor, id: str
     // The broker checks a listing before it is marketed (plan page 10).
     if (s === 'published') await eventReviewTx(tx, tenantId, member(actor), { kind: 'before_marketing', subjectType: 'listing', subjectId: id, title: `Before marketing: ${r[0]!.headline}` });
     await audit(tx, tenantId, actor, { type: 'listing', id }, `listing.${s}`);
-  });
+  }
 }
 
 const PHOTO = { 'image/jpeg': [0xff, 0xd8, 0xff], 'image/png': [0x89, 0x50, 0x4e, 0x47], 'image/webp': [0x52, 0x49, 0x46, 0x46] } as Record<string, number[]>;
@@ -232,12 +267,16 @@ export async function publicListing(db: Db, slug: string, listingSlug: string) {
   return run(db, all.tenantId, async (tx) => ({
     ...all, listing: l, disclosures: await disclosuresTx(tx, all.tenantId, 'application'),
     incomeMultipleBp: await settingTx(tx, P.incomeMultipleBp), screening: await settingTx(tx, P.screeningRequired),
+    feeBeforeScreening: await settingTx(tx, P.feeBeforeScreening),
+    feeByCard: (await settingTx(tx, P.paymentMethods, (await rows<{ property_id: string }>(tx, sql`select property_id from property.listings where id = ${l.id}`))[0]!.property_id)).includes('card'),
+    /** The fee can be paid online, so paying it is the last step of applying. */
+    feeOnline: Number(l.fee) > 0 && !(await feeOnlineBlockTx(tx, all.tenantId, (await rows<{ property_id: string }>(tx, sql`select property_id from property.listings where id = ${l.id}`))[0]!.property_id)),
   }));
 }
 
 // --- applications -----------------------------------------------------------------------------------
 
-export const SCREENING_CONSENT = 'I authorise the landlord and its screening company to obtain my credit report, rental and eviction history, and criminal background report to decide on this application, and to verify the information I gave.';
+export const SCREENING_CONSENT = 'I authorize the landlord and its screening company to obtain my credit report, rental and eviction history, and criminal background report to decide on this application, and to verify the information I gave.';
 
 const applySchema = z.object({
   firstName: z.string().trim().min(1, 'Enter your first name.').max(80),
@@ -274,21 +313,25 @@ export async function submitApplication(db: Db, slug: string, listingSlug: strin
       and lower(coalesce(first_name, '')) = lower(${a.firstName}) and lower(coalesce(last_name, '')) = lower(${a.lastName}) order by created_at limit 1`);
     const party = same ?? await createCustomerTx(tx, tenantId, actor, customerSchema.parse({ firstName: a.firstName, lastName: a.lastName, email: a.email, phone: a.phone, address: { country: 'US' } }));
     await addPartyRoleTx(tx, tenantId, actor, party.id, 'applicant');
+    // Started before and never paid: the new one takes its place, so there is one to pay and one to review.
+    await tx.execute(sql`update property.applications a set status = 'withdrawn', updated_at = now() where party_id = ${party.id} and listing_id = ${l.id} and completed_at is null and status = 'submitted'
+      and not exists (select 1 from property.application_payments x where x.application_id = a.id and x.status in ('pending', 'settled'))`);
     const token = newToken();
     const [num] = await rows<{ n: string }>(tx, sql`select app_next_number('application', 'APP-', 5) as n`);
     const fee = Number(l.fee);
     const [row] = await rows<{ id: string }>(tx, sql`insert into property.applications (tenant_id, number, listing_id, property_id, party_id, details, move_in_on, monthly_income_minor,
-      disclosures, screening_consent_text, screening_consent_at, ip, fee_minor, fee_status, status_token_hash, decision_due_on)
+      disclosures, screening_consent_text, screening_consent_at, ip, fee_minor, fee_status, status_token_hash)
       values (${tenantId}, ${num!.n}, ${l.id}, ${l.property_id}, ${party.id},
         ${JSON.stringify({ currentAddress: a.currentAddress, employer: a.employer ?? null, occupants: a.occupants, pets: a.pets ?? null, message: a.message ?? null, phone: a.phone, email: a.email })}::jsonb,
         ${a.moveInOn ?? null}, ${a.monthlyIncomeMinor ?? null}, ${JSON.stringify(disclosures)}::jsonb,
-        ${a.screeningConsent ? SCREENING_CONSENT : null}, ${a.screeningConsent ? sql`now()` : null}, ${ip}, ${fee}, ${fee > 0 ? 'due' : 'none'}, ${hash(token)},
-        (current_date + ${await settingTx(tx, P.decisionDays)}::int)) returning id`);
+        ${a.screeningConsent ? SCREENING_CONSENT : null}, ${a.screeningConsent ? sql`now()` : null}, ${ip}, ${fee}, ${fee > 0 ? 'due' : 'none'}, ${hash(token)}) returning id`);
     await audit(tx, tenantId, actor, { type: 'application', id: row!.id }, 'application.submitted', { number: num!.n, listing: l.headline });
-    await notifyPartyTx(tx, tenantId, { type: 'prop_application_received', partyId: party.id, key: `application:${row!.id}`, propertyId: l.property_id, portal: null,
-      fields: { 'application.number': num!.n, 'listing.headline': l.headline, status_link: `${appUrl()}/apply/status/${token}` } });
-    await notifyApproversTx(tx, tenantId, { type: 'prop_approval_needed', key: `application:${row!.id}`, what: `New rental application ${num!.n} from ${a.firstName} ${a.lastName} for ${l.headline}`, path: `/leasing/applications/${row!.id}` });
-    return { id: row!.id, number: num!.n, token };
+    await notifyPartyTx(tx, tenantId, { type: found.feeOnline ? 'prop_application_unfinished' : 'prop_application_received', partyId: party.id, key: `application:${row!.id}`, propertyId: l.property_id, portal: null,
+      fields: { 'application.number': num!.n, 'listing.headline': l.headline, status_link: `${appUrl()}/apply/status/${token}`,
+        'payment.amount': usdText(fee), 'fee.text': fee <= 0 ? '' : `The application fee is ${usdText(fee)}. We will tell you how to pay it.` } });
+    // Paid online: the team hears about it once the fee is paid. Otherwise it is complete now.
+    if (!found.feeOnline) await completeApplicationTx(tx, tenantId, row!.id);
+    return { id: row!.id, number: num!.n, token, payNow: found.feeOnline };
   });
 }
 
@@ -303,23 +346,25 @@ export async function applicationByToken(db: Db, token: string) {
   const [ref] = await db.execute<{ tenant_id: string; application_id: string }>(sql`select * from property.application_for_token(${hash(token)})`);
   if (!ref) return null;
   return run(db, ref.tenant_id, async (tx) => {
-    const [a] = await rows<{ number: string; status: string; headline: string; business: string; phone: string | null; fee: string; fee_status: string; submitted: string }>(tx, sql`
-      select a.number, a.status, l.headline, t.name as business, t.phone, a.fee_minor::text as fee, a.fee_status, a.created_at::date::text as submitted
+    const [a] = await rows<{ number: string; status: string; headline: string; business: string; phone: string | null; fee: string; fee_status: string; submitted: string; finished: boolean }>(tx, sql`
+      select a.completed_at is not null as finished, a.number, a.status, l.headline, t.name as business, t.phone, a.fee_minor::text as fee, a.fee_status, a.created_at::date::text as submitted
       from property.applications a join property.listings l on l.id = a.listing_id and l.tenant_id = a.tenant_id join public.tenants t on t.id = a.tenant_id
       where a.id = ${ref.application_id}`);
-    return a ? { ...a, statusText: STATUS_TEXT[a.status] ?? a.status } : null;
+    return a ? { ...a, statusText: !a.finished && a.status === 'submitted' ? 'One step left: pay the application fee.' : STATUS_TEXT[a.status] ?? a.status } : null;
   });
 }
 
 export function listApplications(db: Db, tenantId: string) {
   return run(db, tenantId, (tx) => rows<{ id: string; number: string; status: string; name: string; headline: string; submitted: string; fee_status: string; screening: string | null; income: string | null; rent: string;
-    decisionDue: string | null; decisionLate: boolean; refundDue: string | null; refundLate: boolean; refundedAt: string | null }>(tx, sql`
-    select a.id, a.number, a.status, c.display_name as name, l.headline, a.created_at::date::text as submitted, a.fee_status, a.screening_result->>'recommendation' as screening,
+    decisionDue: string | null; decisionLate: boolean; refundDue: string | null; refundLate: boolean; refundedAt: string | null; finished: boolean; feePayment: 'pending' | 'settled' | 'returned' | null }>(tx, sql`
+    select a.completed_at is not null as finished, a.id, a.number, a.status, c.display_name as name, l.headline, a.created_at::date::text as submitted, a.fee_status, a.screening_result->>'recommendation' as screening,
       a.monthly_income_minor::text as income, l.rent_minor::text as rent, a.decision_due_on::text as "decisionDue",
       (a.status in ('submitted','screening') and a.decision_due_on < current_date) as "decisionLate", a.fee_refund_due_on::text as "refundDue",
-      (a.fee_refund_due_on is not null and a.fee_refunded_at is null and a.fee_refund_due_on < current_date) as "refundLate", a.fee_refunded_at::date::text as "refundedAt"
+      (a.fee_refund_due_on is not null and a.fee_refunded_at is null and a.fee_refund_due_on < current_date) as "refundLate", a.fee_refunded_at::date::text as "refundedAt",
+      -- A fee paid online and still clearing is not "Due" (QA AM-R02): the same as the application page.
+      (select x.status from property.application_payments x where x.application_id = a.id and x.status in ('pending', 'settled', 'returned') order by x.created_at desc limit 1) as "feePayment"
     from property.applications a join property.listings l on l.id = a.listing_id and l.tenant_id = a.tenant_id
-    join public.customers c on c.id = a.party_id and c.tenant_id = a.tenant_id order by (a.status in ('submitted','screening','approved')) desc, a.created_at desc limit 200`));
+    join public.customers c on c.id = a.party_id and c.tenant_id = a.tenant_id order by (a.status in ('submitted','screening','approved') and a.completed_at is not null) desc, (a.status = 'submitted') desc, a.created_at desc limit 200`));
 }
 
 export function applicationDetail(db: Db, tenantId: string, id: string) {
@@ -328,28 +373,29 @@ export function applicationDetail(db: Db, tenantId: string, id: string) {
       id: string; number: string; status: string; name: string; email: string | null; phone: string | null; party_id: string; details: Record<string, unknown>; move_in_on: string | null;
       income: string | null; disclosures: { title: string; version: number; at: string }[]; consent: string | null; consent_at: string | null; ip: string | null;
       fee: string; fee_status: string; screening_status: string | null; screening_provider: string | null; screening_ref: string | null; screening_result: Record<string, unknown> | null; decision_reason: string | null;
-      decided_at: string | null; adverse_action_sent_at: string | null; lease_id: string | null; listing_id: string; headline: string; rent: string; deposit: string; unit_id: string; property: string; submitted: string;
-      decision_due: string | null; decision_late: boolean; refund_due: string | null; refund_late: boolean; refunded_at: string | null; refund_note: string | null;
+      decided_at: string | null; adverse_action_sent_at: string | null; lease_id: string | null; listing_id: string; headline: string; rent: string; deposit: string; unit_id: string; property_id: string; property: string; submitted: string;
+      decision_due: string | null; decision_late: boolean; refund_due: string | null; refund_late: boolean; refunded_at: string | null; refund_note: string | null; fee_payment: 'pending' | 'settled' | 'returned' | null; finished: boolean;
     }>(tx, sql`
-      select a.id, a.number, a.status, c.display_name as name, c.email::text as email, c.phone, a.party_id, a.details, a.move_in_on::text, a.monthly_income_minor::text as income,
+      select a.completed_at is not null as finished, a.id, a.number, a.status, c.display_name as name, c.email::text as email, c.phone, a.party_id, a.details, a.move_in_on::text, a.monthly_income_minor::text as income,
         a.disclosures, a.screening_consent_text as consent, to_char(a.screening_consent_at, 'YYYY-MM-DD HH24:MI TZ') as consent_at, a.ip, a.fee_minor::text as fee, a.fee_status,
         a.screening_status, a.screening_provider, a.screening_ref, a.screening_result, a.decision_reason, to_char(a.decided_at, 'YYYY-MM-DD') as decided_at, to_char(a.adverse_action_sent_at, 'YYYY-MM-DD') as adverse_action_sent_at,
-        a.lease_id, a.listing_id, l.headline, l.rent_minor::text as rent, l.deposit_minor::text as deposit, l.unit_id, p.name as property, a.created_at::date::text as submitted,
+        a.lease_id, a.listing_id, l.headline, l.rent_minor::text as rent, l.deposit_minor::text as deposit, l.unit_id, a.property_id, p.name as property, a.created_at::date::text as submitted,
         a.decision_due_on::text as decision_due, (a.status in ('submitted','screening') and a.decision_due_on < current_date) as decision_late,
         a.fee_refund_due_on::text as refund_due, (a.fee_refund_due_on is not null and a.fee_refunded_at is null and a.fee_refund_due_on < current_date) as refund_late,
-        a.fee_refunded_at::date::text as refunded_at, a.fee_refund_note as refund_note
+        a.fee_refunded_at::date::text as refunded_at, a.fee_refund_note as refund_note,
+        (select x.status from property.application_payments x where x.application_id = a.id and x.status in ('pending', 'settled', 'returned') order by x.created_at desc limit 1) as fee_payment
       from property.applications a join property.listings l on l.id = a.listing_id and l.tenant_id = a.tenant_id
       join property.properties p on p.id = a.property_id and p.tenant_id = a.tenant_id
       join public.customers c on c.id = a.party_id and c.tenant_id = a.tenant_id where a.id = ${id}`);
     if (!a) throw new OrgError('Application not found.', 'not_found');
-    return { ...a, incomeMultipleBp: await settingTx(tx, P.incomeMultipleBp), screeningRequired: await settingTx(tx, P.screeningRequired), feeBeforeScreening: await settingTx(tx, P.feeBeforeScreening) };
+    return { ...a, incomeMultipleBp: await settingTx(tx, P.incomeMultipleBp), screeningRequired: await settingTx(tx, P.screeningRequired), feeBeforeScreening: await settingTx(tx, P.feeBeforeScreening), feeOnline: !(await feeOnlineBlockTx(tx, tenantId, a.property_id)) };
   });
 }
 
 async function loadApplicationTx(tx: Tx, id: string) {
   const [a] = await rows<{ id: string; number: string; status: string; party_id: string; property_id: string; fee_status: string; screening_status: string | null; screening_consent_at: string | null;
-    screening_provider: string | null; screening_result: { recommendation?: string } | null; headline: string; first: string; last: string; listing_id: string }>(tx, sql`
-    select a.id, a.number, a.status, a.party_id, a.property_id, a.fee_status, a.screening_status, a.screening_consent_at::text, a.screening_provider, a.screening_result, l.headline,
+    screening_provider: string | null; screening_result: { recommendation?: string } | null; headline: string; first: string; last: string; listing_id: string; finished: boolean }>(tx, sql`
+    select a.completed_at is not null as finished, a.id, a.number, a.status, a.party_id, a.property_id, a.fee_status, a.screening_status, a.screening_consent_at::text, a.screening_provider, a.screening_result, l.headline,
       coalesce(c.first_name, c.display_name) as first, coalesce(c.last_name, '') as last, a.listing_id
     from property.applications a join property.listings l on l.id = a.listing_id and l.tenant_id = a.tenant_id
     join public.customers c on c.id = a.party_id and c.tenant_id = a.tenant_id where a.id = ${id} for update of a`);
@@ -357,13 +403,30 @@ async function loadApplicationTx(tx: Tx, id: string) {
   return a;
 }
 
-export function setApplicationFee(db: Db, tenantId: string, actor: Actor, id: string, status: 'paid' | 'waived') {
+/** Not paid, so not finished: there is nothing to review yet. */
+function mustBeFinished(a: { finished: boolean }) {
+  if (!a.finished) throw new OrgError('This application is not finished: the fee is not paid yet. If they paid you another way, mark the fee paid, or waive it.', 'invalid');
+}
+
+export function setApplicationFee(db: Db, tenantId: string, actor: Actor, id: string, status: 'paid' | 'waived' | 'due') {
   return run(db, tenantId, async (tx) => {
     member(actor);
-    const s = z.enum(['paid', 'waived']).parse(status);
+    const s = z.enum(['paid', 'waived', 'due']).parse(status);
     const a = await loadApplicationTx(tx, id);
+    if (s === 'due') {
+      // Marked by mistake: owed again. Money that came in online is real, so that is refunded instead.
+      const [online] = await rows(tx, sql`select 1 from property.application_payments where application_id = ${id} and status = 'settled'`);
+      if (online) throw new OrgError('This fee was paid online. Refund it under Rent, Online payments.', 'invalid');
+      if (!['paid', 'waived'].includes(a.fee_status) || !['submitted', 'screening'].includes(a.status)) throw new OrgError('This can no longer be undone.', 'invalid');
+      await tx.execute(sql`update property.applications set fee_status = 'due', updated_at = now() where id = ${id}`);
+      await audit(tx, tenantId, actor, { type: 'application', id }, 'application.fee_unmarked', { was: a.fee_status });
+      return;
+    }
     if (a.fee_status !== 'due') throw new OrgError('No fee is due on this application.', 'invalid');
+    const [onWay] = await rows(tx, sql`select 1 from property.application_payments where application_id = ${id} and status = 'pending'`);
+    if (onWay) throw new OrgError('The applicant already paid online and the bank is confirming it. This marks itself paid when the money arrives.', 'conflict');
     await tx.execute(sql`update property.applications set fee_status = ${s}, updated_at = now() where id = ${id}`);
+    await completeApplicationTx(tx, tenantId, id);
     await audit(tx, tenantId, actor, { type: 'application', id }, `application.fee_${s}`);
   });
 }
@@ -394,6 +457,7 @@ export function runScreening(db: Db, tenantId: string, actor: Actor, id: string,
     member(actor);
     const a = await loadApplicationTx(tx, id);
     if (!['submitted', 'screening'].includes(a.status)) throw new OrgError('Only an open application can be screened.', 'invalid');
+    mustBeFinished(a);
     if (!a.screening_consent_at) throw new OrgError('The applicant did not agree to screening.', 'invalid');
     if (a.fee_status === 'due' && (await settingTx(tx, P.feeBeforeScreening))) throw new OrgError('Mark the application fee paid or waived first.', 'invalid');
     if (a.screening_status === 'complete') throw new OrgError('This applicant was already screened.', 'conflict');
@@ -427,6 +491,7 @@ export function recordScreeningResult(db: Db, tenantId: string, actor: Actor, id
     const o = outsideSchema.parse(input);
     const a = await loadApplicationTx(tx, id);
     if (!['submitted', 'screening'].includes(a.status)) throw new OrgError('Only an open application can be screened.', 'invalid');
+    mustBeFinished(a);
     if (!a.screening_consent_at) throw new OrgError('The applicant did not agree to screening.', 'invalid');
     if (a.fee_status === 'due' && (await settingTx(tx, P.feeBeforeScreening))) throw new OrgError('Mark the application fee paid or waived first.', 'invalid');
     if (a.screening_status === 'complete') throw new OrgError('This applicant was already screened.', 'conflict');
@@ -465,6 +530,7 @@ export function decideApplication(db: Db, tenantId: string, actor: Actor, id: st
     const reason = z.string().trim().max(2000).nullish().parse(input.reason) || '';
     const a = await loadApplicationTx(tx, id);
     if (!['submitted', 'screening'].includes(a.status)) throw new OrgError('This application was already decided.', 'conflict');
+    mustBeFinished(a);
     if (decision === 'approved' && (await settingTx(tx, P.screeningRequired)) && a.screening_status !== 'complete') throw new OrgError('Screen the applicant before approving.', 'invalid');
     if (decision === 'denied' && !reason) throw new OrgError('Write the reason for declining. It goes to the applicant.', 'invalid');
     const [who] = await rows<{ email: string | null }>(tx, sql`select email::text as email from public.customers where id = ${a.party_id}`);
@@ -552,8 +618,7 @@ export function sendForSignature(db: Db, tenantId: string, actor: Actor, leaseId
       join property.properties p on p.id = l.property_id and p.tenant_id = l.tenant_id where l.id = ${leaseId} and l.status = 'active'`);
     if (!l) throw new OrgError('Lease not found.', 'not_found');
     const d = await leaseDocTx(tx, tenantId, leaseId, documentId);
-    const f = await getFile(db, tenantId, d.file_id);
-    const bytes = f ? await readFileBytes(f) : null;
+    const bytes = await fileBytesTx(tx, tenantId, d.file_id);
     if (!bytes) throw new OrgError('The lease file is missing.', 'invalid');
     await tx.execute(sql`update property.esign_requests set status = 'void', note = 'Replaced by a new request' where lease_id = ${leaseId} and status = 'sent'`);
     const token = newToken();
@@ -575,8 +640,7 @@ export function recordPaperSignature(db: Db, tenantId: string, actor: Actor, lea
     const [l] = await rows<{ tenant_party_id: string }>(tx, sql`select tenant_party_id from property.leases where id = ${leaseId} and status = 'active'`);
     if (!l) throw new OrgError('Lease not found.', 'not_found');
     const d = await leaseDocTx(tx, tenantId, leaseId, documentId);
-    const f = await getFile(db, tenantId, d.file_id);
-    const bytes = f ? await readFileBytes(f) : null;
+    const bytes = await fileBytesTx(tx, tenantId, d.file_id);
     const disclosures = (await disclosuresTx(tx, tenantId, 'lease')).map((x) => ({ id: x.id, title: x.title, version: x.version, sha256: hash(x.body), at: new Date().toISOString(), on: 'paper' }));
     await tx.execute(sql`update property.esign_requests set status = 'void', note = 'Signed on paper instead' where lease_id = ${leaseId} and status = 'sent'`);
     await tx.execute(sql`insert into property.esign_requests (tenant_id, lease_id, party_id, document_id, provider, status, document_sha256, disclosures, signed_at, note, created_by)
@@ -688,17 +752,29 @@ async function autoChecksTx(tx: Tx, leaseId: string): Promise<Item[]> {
   const [s] = await rows<{ signed: boolean; disclosures: boolean; deposit: boolean; rent: boolean; inspected: boolean; keys: boolean }>(tx, sql`
     select exists (select 1 from property.inspections where lease_id = ${leaseId} and kind = 'move_in' and status = 'final') as inspected,
       exists (select 1 from property.move_in_checklists where lease_id = ${leaseId} and keys_issued is not null) as keys,
-      exists (select 1 from property.esign_requests where lease_id = ${leaseId} and status = 'signed') as signed,
-      exists (select 1 from property.esign_requests where lease_id = ${leaseId} and status = 'signed' and jsonb_array_length(disclosures) >= (select count(*) from property.disclosures where stage = 'lease' and active)) as disclosures,
+      ${leaseSignedSql(leaseId)} as signed,
+      (exists (select 1 from property.esign_requests where lease_id = ${leaseId} and status = 'signed' and jsonb_array_length(disclosures) >= (select count(*) from property.disclosures where stage = 'lease' and active))
+        or exists (select 1 from property.packet_events e join property.signing_packets k on k.id = e.packet_id and k.tenant_id = e.tenant_id
+          where k.subject_type = 'lease' and k.subject_id = ${leaseId} and k.status = 'completed' and e.event = 'signed'
+            and jsonb_array_length(coalesce(e.detail->'disclosures', '[]'::jsonb)) >= (select count(*) from property.disclosures where stage = 'lease' and active))) as disclosures,
       not exists (select 1 from property.charges c where c.lease_id = ${leaseId} and c.code = 'deposit'
         and c.amount_minor > coalesce((select sum(a.amount_minor) from property.allocations a where a.charge_id = c.id and a.reversed_at is null), 0)) as deposit,
       exists (select 1 from property.allocations a join property.charges c on c.id = a.charge_id and c.tenant_id = a.tenant_id where c.lease_id = ${leaseId} and c.code = 'rent' and a.reversed_at is null) as rent`);
+  // The forms required for every lease (Forms page), signed here or uploaded as signed elsewhere.
+  // A move-in already finished stays finished: a form made required later applies to leases from then on.
+  const [closed] = await rows(tx, sql`select 1 from property.move_in_checklists where lease_id = ${leaseId} and completed_at is not null`);
+  const forms = closed ? [] : await requiredFormsTx(tx, { type: 'lease', id: leaseId });
+  // What the tenant signs at move-in (the condition form): asked once the lease papers are out of the way.
+  const moveIn = closed ? [] : await requiredFormsTx(tx, { type: 'lease', id: leaseId }, { stage: 'move_in' });
+  const ok = (f: { status: string }) => ['signed', 'uploaded', 'given'].includes(f.status);
   return [
     { key: 'lease_signed', label: 'Lease signed', auto: true, done: s!.signed },
+    ...(forms.length ? [{ key: 'lease_forms', label: `Required forms signed (${forms.filter((f) => ['signed', 'uploaded', 'given'].includes(f.status)).length} of ${forms.length})`, auto: true, done: forms.every((f) => ['signed', 'uploaded', 'given'].includes(f.status)) }] : []),
     { key: 'disclosures', label: 'Lease disclosures acknowledged', auto: true, done: s!.disclosures },
     { key: 'deposit', label: 'Security deposit paid', auto: true, done: s!.deposit },
     { key: 'first_rent', label: 'First rent paid', auto: true, done: s!.rent },
     { key: 'move_in_inspection', label: 'Move-in inspection finished (condition and photos)', auto: true, done: s!.inspected },
+    ...(moveIn.length ? [{ key: 'move_in_forms', label: `Move-in forms signed: ${moveIn.map((f) => f.name).join(', ')} (${moveIn.filter(ok).length} of ${moveIn.length})`, auto: true, done: moveIn.every(ok) }] : []),
     { key: 'keys', label: 'Keys and access recorded', auto: true, done: s!.keys },
   ];
 }
@@ -770,7 +846,7 @@ export async function leasesForLeasing(db: Db, tenantId: string) {
     const t = await today(tx);
     return rows<{ id: string; number: string; tenant: string; property: string; starts: string; signed: boolean; moved_in: boolean }>(tx, sql`
       select l.id, l.number, c.display_name as tenant, p.name as property, lower(l.occupancy)::text as starts,
-        exists (select 1 from property.esign_requests e where e.lease_id = l.id and e.status = 'signed') as signed,
+        ${leaseSignedSql(sql`l.id`)} as signed,
         exists (select 1 from property.move_in_checklists m where m.lease_id = l.id and m.completed_at is not null) as moved_in
       from property.leases l join property.properties p on p.id = l.property_id and p.tenant_id = l.tenant_id
       join public.customers c on c.id = l.tenant_party_id and c.tenant_id = l.tenant_id

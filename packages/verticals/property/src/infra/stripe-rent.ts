@@ -12,7 +12,7 @@
  */
 import Stripe from 'stripe';
 import { OrgError } from '@rental/platform';
-import { processorEventSchema, type ProcessorEvent, type RentProcessor } from './processor';
+import { processorEventSchema, takebackEventSchema, type ProcessorEvent, type RentProcessor, type TakebackEvent } from './processor';
 
 export type StripeKeys = { secretKey: string; publishableKey: string; webhookSecret: string; mode: 'sandbox' | 'live' };
 
@@ -59,6 +59,20 @@ export const rentMetadata = (m: { tenantId: string; ref: string; leaseId: string
   app: RENT, tenantId: m.tenantId, ref: m.ref, leaseId: m.leaseId, amountMinor: String(m.amountMinor), feeMinor: String(m.feeMinor),
 });
 
+const OWNER = 'owner_money';
+export type OwnerMoneyMeta = { app: typeof OWNER; tenantId: string; ref: string; contributionId: string; amountMinor: string };
+/** The same for money an owner was asked to add. */
+export const ownerMoneyMetadata = (m: { tenantId: string; ref: string; contributionId: string; amountMinor: number }): OwnerMoneyMeta => ({
+  app: OWNER, tenantId: m.tenantId, ref: m.ref, contributionId: m.contributionId, amountMinor: String(m.amountMinor),
+});
+
+const FEE = 'application_fee';
+export type ApplicationFeeMeta = { app: typeof FEE; tenantId: string; ref: string; applicationId: string; amountMinor: string };
+/** The same for an application fee. */
+export const applicationFeeMetadata = (m: { tenantId: string; ref: string; applicationId: string; amountMinor: number }): ApplicationFeeMeta => ({
+  app: FEE, tenantId: m.tenantId, ref: m.ref, applicationId: m.applicationId, amountMinor: String(m.amountMinor),
+});
+
 type Method = 'ach' | 'card';
 /** How a PaymentIntent was paid, when Stripe has told us (the payment method is expanded). */
 const methodOfIntent = (pi: Stripe.PaymentIntent): Method | null => {
@@ -66,15 +80,27 @@ const methodOfIntent = (pi: Stripe.PaymentIntent): Method | null => {
   return t === 'card' ? 'card' : t === 'us_bank_account' ? 'ach' : null;
 };
 
+/** Stripe must hold exactly what we asked for, in dollars; anything else is not "paid". */
+function amountProblem(pi: Stripe.PaymentIntent): string | null {
+  const m = pi.metadata as { amountMinor?: string; feeMinor?: string };
+  const want = Number(m.amountMinor) + Number(m.feeMinor ?? 0);
+  if (pi.currency && pi.currency !== 'usd') return `paid in ${pi.currency.toUpperCase()}, not dollars`;
+  if (typeof pi.amount_received === 'number' && pi.amount_received !== want) return `Stripe received ${(pi.amount_received * 0.01).toFixed(2)} but ${(want * 0.01).toFixed(2)} was asked for`;
+  return null;
+}
+
 function fromIntent(pi: Stripe.PaymentIntent, tenantId: string, type: ProcessorEvent['type'], returnCode?: string, method?: Method): ProcessorEvent | null {
-  const m = pi.metadata as Partial<RentMeta>;
-  if (m.app !== RENT || !m.ref || !m.leaseId || !m.amountMinor) return null;
+  const m = pi.metadata as Partial<Omit<RentMeta, 'app'> & Omit<OwnerMoneyMeta, 'app'> & Omit<ApplicationFeeMeta, 'app'>> & { app?: string };
+  const about = m.app === RENT && m.leaseId ? { leaseId: m.leaseId } : m.app === OWNER && m.contributionId ? { contributionId: m.contributionId }
+    : m.app === FEE && m.applicationId ? { applicationId: m.applicationId } : null;
+  if (!about || !m.ref || !m.amountMinor) return null;
   // Signed by this workspace's own secret already; the id check stops a payment for one workspace
   // being replayed into another that happens to share a Stripe account.
   if (m.tenantId !== tenantId) return null;
   return processorEventSchema.parse({
-    type, ref: m.ref, leaseId: m.leaseId, amountMinor: Number(m.amountMinor), currency: 'USD', method: method ?? methodOfIntent(pi) ?? 'ach',
+    type, ref: m.ref, ...about, amountMinor: Number(m.amountMinor), currency: 'USD', method: method ?? methodOfIntent(pi) ?? 'ach',
     ...(returnCode ? { returnCode: returnCode.slice(0, 20) } : {}),
+    ...(type === 'payment.settled' && amountProblem(pi) ? { mismatch: amountProblem(pi)! } : {}),
   });
 }
 
@@ -94,6 +120,34 @@ export function intentEvent(pi: Stripe.PaymentIntent, tenantId: string, method?:
   }
 }
 
+const REFUND_STATUS: Record<string, 'pending' | 'done' | 'failed'> = { succeeded: 'done', failed: 'failed', canceled: 'failed' };
+/** Is this payment one of ours, for this workspace? Others on the same Stripe account are left alone. */
+const ours = (pi: Stripe.PaymentIntent, tenantId: string) => [RENT, OWNER, FEE].includes(pi.metadata?.app ?? '') && pi.metadata?.tenantId === tenantId;
+
+export function refundEvent(r: Stripe.Refund, pi: Stripe.PaymentIntent, tenantId: string): TakebackEvent | null {
+  if (!ours(pi, tenantId)) return null;
+  const reason = r.failure_reason ?? r.reason ?? undefined;
+  return takebackEventSchema.parse({
+    takeback: 'refund', ref: r.id, intent: pi.id, amountMinor: r.amount, status: REFUND_STATUS[r.status ?? ''] ?? 'pending',
+    ...(reason ? { reason: reason.replaceAll('_', ' ') } : {}), ...(/^[0-9a-f-]{36}$/.test(r.metadata?.refundId ?? '') ? { refundId: r.metadata!.refundId } : {}),
+  });
+}
+
+/**
+ * A chargeback. For a bank debit it is the bank returning the money: final, handled as a returned payment.
+ * For a card it can be answered and won; the "warning" statuses are questions that take no money.
+ */
+export function disputeEvent(d: Stripe.Dispute, pi: Stripe.PaymentIntent, tenantId: string): ProcessorEvent | TakebackEvent | null {
+  if (methodOfIntent(pi) !== 'card') return fromIntent(pi, tenantId, 'payment.returned', d.reason);
+  if (!ours(pi, tenantId)) return null;
+  const due = d.evidence_details?.due_by;
+  const status = d.status === 'won' || d.status === 'warning_closed' ? 'won' : d.status === 'lost' ? 'lost' : d.status?.startsWith('warning') ? 'warning' : 'open';
+  return takebackEventSchema.parse({
+    takeback: 'dispute', ref: d.id, intent: pi.id, amountMinor: d.amount, status, ...(d.reason ? { reason: d.reason.replaceAll('_', ' ') } : {}),
+    ...(due ? { dueBy: new Date(due * 1000).toISOString() } : {}),
+  });
+}
+
 /**
  * The webhook reader. Stripe's own library checks the signature (and that the event is recent) with the
  * business's signing secret. Events that are not about rent come back as null and are acknowledged.
@@ -102,6 +156,8 @@ export function stripeProcessor(keys: StripeKeys, tenantId: string): RentProcess
   return {
     id: 'stripe',
     async readWebhook(body, signature) {
+      // No signing secret (test keys on a local computer): nothing can be trusted, so nothing is read.
+      if (!keys.webhookSecret) throw new OrgError('Bad signature.', 'forbidden');
       let event: Stripe.Event;
       try {
         event = stripeFor(keys).webhooks.constructEvent(body, signature, keys.webhookSecret, 300);
@@ -117,13 +173,22 @@ export function stripeProcessor(keys: StripeKeys, tenantId: string): RentProcess
           const full = await stripeFor(keys).paymentIntents.retrieve(pi.id, { expand: ['payment_method'] });
           return intentEvent(pi, tenantId, methodOfIntent(full) ?? undefined);
         }
+        case 'refund.created':
+        case 'refund.updated':
+        case 'refund.failed': {
+          const r = event.data.object;
+          const id = typeof r.payment_intent === 'string' ? r.payment_intent : r.payment_intent?.id;
+          return id ? refundEvent(r, await stripeFor(keys).paymentIntents.retrieve(id), tenantId) : null;
+        }
+        case 'charge.dispute.updated':
+        case 'charge.dispute.closed':
         case 'charge.dispute.created': {
           // A bank can return an ACH debit after Stripe reported it paid: Stripe then opens a dispute.
           const d = event.data.object;
           const id = typeof d.payment_intent === 'string' ? d.payment_intent : d.payment_intent?.id;
           if (!id) return null;
           const full = await stripeFor(keys).paymentIntents.retrieve(id, { expand: ['payment_method'] });
-          return fromIntent(full, tenantId, 'payment.returned', d.reason);
+          return disputeEvent(d, full, tenantId);
         }
         default: return null;
       }
@@ -143,7 +208,7 @@ export async function ensureCustomerAt(keys: StripeKeys, who: { name: string; em
 /** One ACH debit of payment + fee. `paymentMethod` + `offSession` is autopay; without them the tenant confirms in the browser. */
 export async function createRentIntent(keys: StripeKeys, p: {
   /** What the tenant may pay with at this checkout. Autopay is bank transfer only. */
-  methods: ('us_bank_account' | 'card')[]; customerId: string; totalMinor: number; meta: RentMeta; description: string; idempotencyKey: string;
+  methods: ('us_bank_account' | 'card')[]; customerId: string; totalMinor: number; meta: RentMeta | OwnerMoneyMeta | ApplicationFeeMeta; description: string; idempotencyKey: string;
   autopay?: { paymentMethod: string };
 }) {
   const pi = await stripeFor(keys).paymentIntents.create({
@@ -155,16 +220,19 @@ export async function createRentIntent(keys: StripeKeys, p: {
   return pi;
 }
 
+/** Stripe cannot reach this computer from outside. */
+export const isLocalUrl = (url: string) => ['localhost', '127.0.0.1', '0.0.0.0', '[::1]'].includes(new URL(url).hostname);
+
 /** The events Rent Hatch needs from Stripe. */
-export const RENT_EVENTS = ['payment_intent.processing', 'payment_intent.succeeded', 'payment_intent.payment_failed', 'charge.dispute.created'] as const;
+export const RENT_EVENTS = ['payment_intent.processing', 'payment_intent.succeeded', 'payment_intent.payment_failed', 'charge.dispute.created', 'charge.dispute.updated', 'charge.dispute.closed', 'refund.created', 'refund.updated', 'refund.failed'] as const;
 
 /**
  * Ask Stripe to send those events to this workspace's address, and return the signing secret Stripe
  * makes for it (Stripe shows it only now). The business never sees or types it.
  */
 export async function createRentWebhook(keys: Pick<StripeKeys, 'secretKey'>, url: string, tenantId: string) {
-  if (!url.startsWith('https://') || ['localhost', '127.0.0.1', '0.0.0.0', '[::1]'].includes(new URL(url).hostname)) {
-    throw new OrgError('Stripe can only send payment news to a public https address, and this app is not on one yet (it is running on a local computer). Put the app on its real web address first. For testing on this computer, use the test keys in the server settings instead.', 'invalid');
+  if (!url.startsWith('https://') || isLocalUrl(url)) {
+    throw new OrgError('Stripe can only send payment news to a public https address, and this app is not on one yet (it is running on a local computer). Put the app on its real web address first, or use test keys on this computer.', 'invalid');
   }
   try {
     const w = await stripeFor(keys).webhookEndpoints.create({ url, enabled_events: [...RENT_EVENTS], description: 'Rent Hatch: rent payments', metadata: { rent_hatch: tenantId } });
@@ -178,6 +246,48 @@ export async function createRentWebhook(keys: Pick<StripeKeys, 'secretKey'>, url
 /** Remove Rent Hatch's webhook from the business's Stripe account. Best effort: never blocks removing keys. */
 export async function deleteRentWebhook(keys: Pick<StripeKeys, 'secretKey'>, endpointId: string) {
   try { await stripeFor(keys).webhookEndpoints.del(endpointId); return true; } catch { return false; }
+}
+
+/** Close a payment nobody finished, so an old tab can no longer pay it. Throws when Stripe says it is too late. */
+export const cancelIntent = (keys: StripeKeys, id: string) => stripeFor(keys).paymentIntents.cancel(id);
+
+/** Back to the card or bank that paid. The same key always means the same refund. */
+export async function createRefund(keys: StripeKeys, r: { intent: string; amountMinor: number; refundId: string; tenantId: string }) {
+  const x = await stripeFor(keys).refunds.create({ payment_intent: r.intent, amount: r.amountMinor, reason: 'requested_by_customer', metadata: { refundId: r.refundId, tenantId: r.tenantId } }, { idempotencyKey: `refund:${r.refundId}` });
+  return { id: x.id, status: REFUND_STATUS[x.status ?? ''] ?? 'pending' as const, reason: x.failure_reason ?? undefined };
+}
+/** Did that refund reach Stripe after all? Asked before trying again. */
+export async function findRefund(keys: StripeKeys, intent: string, refundId: string) {
+  const x = (await stripeFor(keys).refunds.list({ payment_intent: intent, limit: 100 })).data.find((r) => r.metadata?.refundId === refundId);
+  return x ? { id: x.id, status: REFUND_STATUS[x.status ?? ''] ?? 'pending' as const, reason: x.failure_reason ?? undefined } : null;
+}
+/** Stripe answered "no" (as opposed to no answer, or "try later"). */
+export function isFinalRefusal(e: unknown) {
+  const code = (e as { statusCode?: number }).statusCode;
+  return typeof code === 'number' && code >= 400 && code < 500 && code !== 409 && code !== 429;
+}
+
+/** Refunds (30 days) and chargebacks (150 days) on this workspace's payments whose state is news to us. */
+export async function recentTakebacks(keys: StripeKeys, tenantId: string, known: Map<string, string>): Promise<(ProcessorEvent | TakebackEvent)[]> {
+  const s = stripeFor(keys);
+  const since = (days: number) => ({ gte: Math.floor(Date.now() / 1000) - days * 86_400 });
+  const all = async <T extends { id: string }>(page: (after?: string) => Promise<{ data: T[]; has_more: boolean }>) => {
+    const out: T[] = [];
+    for (let after: string | undefined, i = 0; i < 20; i++) {
+      const p = await page(after);
+      out.push(...p.data);
+      if (!p.has_more || !p.data.length) break;
+      after = p.data.at(-1)!.id;
+    }
+    return out;
+  };
+  const refunds = await all((after) => s.refunds.list({ created: since(30), limit: 100, expand: ['data.payment_intent'], ...(after ? { starting_after: after } : {}) }));
+  const disputes = await all((after) => s.disputes.list({ created: since(150), limit: 100, expand: ['data.payment_intent', 'data.payment_intent.payment_method'], ...(after ? { starting_after: after } : {}) }));
+  const events = [
+    ...refunds.map((r) => (r.payment_intent && typeof r.payment_intent === 'object' ? refundEvent(r, r.payment_intent, tenantId) : null)),
+    ...disputes.map((d) => (d.payment_intent && typeof d.payment_intent === 'object' ? disputeEvent(d, d.payment_intent, tenantId) : null)),
+  ];
+  return events.filter((e): e is ProcessorEvent | TakebackEvent => !!e && !('takeback' in e && known.get(e.ref) === e.status));
 }
 
 export const readIntent = (keys: StripeKeys, id: string) => stripeFor(keys).paymentIntents.retrieve(id, { expand: ['payment_method'] });

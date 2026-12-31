@@ -42,7 +42,9 @@ function s3Store(endpoint: string, bucket: string, accessKeyId: string, secretAc
       // Content-Length, and R2 refuses it (411 MissingContentLength), so no upload ever worked on Vercel.
       const body = new Uint8Array(bytes);
       const signed = await client.sign(url(key), { method: 'PUT', body, headers: { 'Content-Type': mime } });
-      const headers = Object.fromEntries(signed.headers.entries());
+      // forEach, not entries(): the property app's TypeScript setup has no DOM.Iterable, so entries() does not type-check there.
+      const headers: Record<string, string> = {};
+      signed.headers.forEach((value, name) => { headers[name] = value; });
       const res = await fetch(signed.url, { method: 'PUT', headers: { ...headers, 'Content-Length': String(body.byteLength) }, body });
       if (!res.ok) throw new Error(`File storage refused the upload (${res.status}): ${(await res.text()).slice(0, 200)}`);
     },

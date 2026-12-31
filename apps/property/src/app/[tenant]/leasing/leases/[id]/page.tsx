@@ -9,9 +9,12 @@ import { db } from '@/server/db';
 import { pageContext } from '@/server/guards';
 import { ActionForm } from '../../../action-form';
 import { UploadDocument } from '../../../documents-table';
+import { FormsSection } from '../../../forms-section';
 import { Panel } from '../../../panel';
 import { Choose, Page, Table, Text, usd } from '../../../ui';
 
+/** Sending and the last signature fill and lock every PDF; a big packet takes tens of seconds (QA AC-F-02). */
+export const maxDuration = 60;
 export const metadata = { title: 'New lease' };
 
 const SIGN: Record<string, ['warning' | 'success' | 'neutral', string]> = { sent: ['warning', 'Waiting for the tenant'], signed: ['success', 'Signed'], void: ['neutral', 'Replaced'] };
@@ -74,8 +77,10 @@ export default async function LeasingLeasePage({ params }: { params: Promise<{ t
         )}
       </Card>
 
+      <FormsSection slug={slug} tenantId={ctx.tenant.id} subject={{ type: 'lease', id }} manage={manage} title="Lease forms" />
+
       <Card className="p-5" data-testid="move-in">
-        <CardHeader title="2. Move-in checklist" sub={done ? `Completed ${checklist.completedAt!.slice(0, 10)}.` : 'The first four are checked from the records. Tick the rest as you go. You can change the list in Settings.'} />
+        <CardHeader title="2. Move-in checklist" sub={done ? `Completed ${checklist.completedAt!.slice(0, 10)}.` : 'Lines marked automatic are checked from the records. Tick the rest as you go. You can change the list in Settings.'} />
         <ul className="mt-3 flex flex-col gap-2 text-sm">
           {checklist.auto.map((i) => (
             <li key={i.key} className="flex items-center gap-2" data-testid="movein-auto">

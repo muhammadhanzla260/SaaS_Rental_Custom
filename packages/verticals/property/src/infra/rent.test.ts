@@ -49,7 +49,7 @@ const bill = (leaseId: string, code: 'rent' | 'deposit' = 'rent') => postCharge(
 
 const event = (leaseId: string, type: ProcessorEvent['type'], ref: string) => {
   const body = JSON.stringify({ type, ref, leaseId, amountMinor: 180_000, currency: 'USD', returnCode: type === 'payment.returned' ? 'R01' : undefined });
-  return handleProcessorEvent(db, tenantId, processor.id, processor.readWebhook(body, processor.sign(body)));
+  return handleProcessorEvent(db, tenantId, processor.id, processor.readWebhook(body, processor.sign(body)) as ProcessorEvent);
 };
 
 beforeAll(async () => {
@@ -105,6 +105,23 @@ describe('processor payments', () => {
     expect((await event(h.leaseId, 'payment.settled', ref)).status).toBe('cleared');
     expect((await event(h.leaseId, 'payment.pending', ref)).status).toBe('cleared');
     expect(await sub('2000', h.propertyId)).toEqual({ balance: 165_600, held: 0 });
+  });
+
+  it('ignores a late "failed" once rent settled, and bounces a failure while it was on its way (QA JG-01)', async () => {
+    const h = await home();
+    await bill(h.leaseId);
+    const ref = `pay-${run}-late`;
+    await event(h.leaseId, 'payment.settled', ref);
+    expect((await event(h.leaseId, 'payment.failed', ref)).status).toBe('cleared');
+    expect(await sub('2000', h.propertyId)).toEqual({ balance: 165_600, held: 0 });
+    expect(await leaseBalance(db, tenantId, h.leaseId)).toBe(0);
+
+    const g = await home();
+    await bill(g.leaseId);
+    const ref2 = `pay-${run}-onway`;
+    await event(g.leaseId, 'payment.pending', ref2);
+    expect((await event(g.leaseId, 'payment.failed', ref2)).status).toBe('returned');
+    expect(await sub('2000', g.propertyId)).toEqual({ balance: 0, held: 0 });
   });
 
   it('reverses everything on a return before payout', async () => {

@@ -23,7 +23,8 @@ function member(actor: Actor): string {
 
 /** One late fee per unpaid rent charge, only after the grace days have fully passed. */
 export async function chargeLateFees(db: Db, tenantId: string, actor: Actor) {
-  member(actor);
+  // A person, or the scheduler when the workspace turned on automatic late fees.
+  if (actor.type !== 'system') member(actor);
   // 1. One short read of what may be late; settings once per property, and properties whose late fee is
   //    $0 are skipped at once (QA AC-03).
   type Late = { chargeId: string; dueOn: string; rent: number; grace: number; amount: number };

@@ -3,6 +3,8 @@ import { notFound } from 'next/navigation';
 import { publicListing } from '@rental/property/server';
 import { Card, PageTitle } from '@rental/ui';
 import { db } from '@/server/db';
+import { appUrl, publicBrokerNotices } from '@rental/property/server';
+import { TrecNotices } from '../../../trec-notices';
 import { usd } from '../../../[tenant]/ui';
 
 export const dynamic = 'force-dynamic';
@@ -51,6 +53,7 @@ export default async function ListingPage({ params }: { params: Promise<{ slug: 
         {(found.phone || found.email) && <span className="text-sm text-fg-3">Questions? {[found.phone, found.email].filter(Boolean).join(' · ')}</span>}
       </div>
       <p className="text-xs text-fg-3">We do business in accordance with the Fair Housing Act.</p>
+      <TrecNotices notices={await publicBrokerNotices(db, slug, appUrl())} />
     </main>
   );
 }

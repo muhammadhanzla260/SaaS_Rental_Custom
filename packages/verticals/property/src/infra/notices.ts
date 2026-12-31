@@ -17,13 +17,13 @@ import { insuranceDueTx } from './vendors';
 
 type PropertyNotice = (typeof PROPERTY_MESSAGE_TYPES)[number];
 /** Notices that have a text version. */
-const HAS_TEXT = new Set<PropertyNotice>(['prop_rent_due', 'prop_rent_late', 'prop_payment_returned', 'prop_job_assigned', 'prop_repair_update']);
+const HAS_TEXT = new Set<PropertyNotice>(['prop_rent_due', 'prop_rent_late', 'prop_payment_returned', 'prop_job_assigned', 'prop_job_go_ahead', 'prop_repair_update']);
 
 export const appUrl = () => (process.env.APP_URL || process.env.BETTER_AUTH_URL || 'http://localhost:3000').replace(/\/$/, '');
 export const usdText = (minor: number | string) => format(money(Number(minor), 'USD'), 'en-US');
 export const dateText = (day: string) => new Date(`${day}T12:00:00Z`).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric', timeZone: 'UTC' });
 
-async function slugOf(tx: Tx) {
+export async function slugOf(tx: Tx) {
   const [t] = await tx.execute<{ slug: string }>(sql`select slug from public.tenants where id = current_setting('app.tenant_id')::uuid`);
   return t?.slug ?? '';
 }

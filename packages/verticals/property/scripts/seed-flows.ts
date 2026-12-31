@@ -116,6 +116,11 @@ await step('trust accounting', () => S.setupTrustAccounting(db, T, jordan, {
 await step('application fee $60 (Mark, 6 Dec)', () => S.setPropertySetting(db, T, jordan, P.applicationFeeMinor.key, 6_000));
 await step('online payment fee paid by the tenant (Mark, 6 Dec; online payments stay off until a processor is chosen)', () => S.setPropertySetting(db, T, jordan, P.onlineFeePayer.key, 'tenant'));
 await step('payout by check', () => S.setPropertySetting(db, T, jordan, P.payoutMethod.key, 'check'));
+// A proposal cannot go out with the starting placeholder wording, or without a way for the owner to pay (PR 27 QA).
+await step('sample agreement wording (replace with counsel-approved wording before real use)', () => S.setPropertySetting(db, T, jordan, P.ownerAgreementText.key,
+  P.ownerAgreementText.default.replace(/\n*\[Placeholder wording[^\]]*\]\s*$/, '\n\nSAMPLE WORDING FOR THE DEMO ONLY. Replace it with the wording your Texas lawyer approved.')));
+await step('how owners pay by check (sample)', () => S.setPropertySetting(db, T, jordan, P.payInstructions.key,
+  'Make checks out to: M&G Property Trust Account\nMail to: 100 Sample St, San Antonio, TX 78205\nWrite the home\'s address on the memo line.'));
 
 const vendors: Record<string, string> = {};
 for (const [first, last, tag, trade, ins] of [
@@ -133,7 +138,7 @@ for (const [first, last, tag, trade, ins] of [
 // ---------------------------------------------------------------- owner leads and onboarding
 type Home = { lead: string; ownerParty: string; propertyId: string; unitId: string };
 async function signedHome(o: { name: string; first: string; last: string; tag: string; code: string; home: string; line1: string; sqft: number; comps: [string, number, number][] }): Promise<Home> {
-  const lead = await S.createOwnerLead(db, T, jordan, { name: o.name, email: at(o.tag), phone: '210-555-0111', propertyAddress: `${o.line1}, San Antonio TX`, source: 'existing', referredBy: 'Past client' });
+  const lead = await S.createOwnerLead(db, T, jordan, { name: o.name, email: at(o.tag), phone: '210-555-0111', propertyAddress: `${o.line1}, San Antonio TX`, source: 'existing', referredBy: 'Past client', setup: { use: 'residential' } });
   await S.moveOwnerLead(db, T, jordan, lead, { stage: 'consultation' });
   await S.saveLeadDetails(db, T, jordan, lead, { beds: 3, baths: 2, sqft: o.sqft, makeReadyMinor: 85_000, makeReadyDays: 10, makeReadyNote: 'Paint touch-up, replace two blinds, deep clean' });
   for (const [address, sqft, rent] of o.comps) await S.addRentComp(db, T, jordan, lead, { address, sqft, rentMinor: rent, beds: 3, baths: 2, source: 'MLS', seenOn: day(-20) });
@@ -176,17 +181,17 @@ if (pecan) await step('Pecan Place: onboarding in progress (not listable)', asyn
 });
 
 await step('owner leads in the other stages', async () => {
-  await S.createOwnerLead(db, T, jordan, { name: 'Ivan Inquiry', email: at('lead-ivan'), phone: '210-555-0120', propertyAddress: '12 Mesquite Dr, San Antonio TX', source: 'website' });
-  const c = await S.createOwnerLead(db, T, jordan, { name: 'Cora Consult', email: at('lead-cora'), propertyAddress: '45 Live Oak St, San Antonio TX', source: 'agent', referredBy: 'Ben Carter' });
+  await S.createOwnerLead(db, T, jordan, { name: 'Ivan Inquiry', email: at('lead-ivan'), phone: '210-555-0120', propertyAddress: '12 Mesquite Dr, San Antonio TX', source: 'website', setup: { use: 'residential' } });
+  const c = await S.createOwnerLead(db, T, jordan, { name: 'Cora Consult', email: at('lead-cora'), propertyAddress: '45 Live Oak St, San Antonio TX', source: 'agent', referredBy: 'Ben Carter', setup: { use: 'residential' } });
   await S.moveOwnerLead(db, T, jordan, c, { stage: 'consultation' });
   await S.saveLeadDetails(db, T, jordan, c, { beds: 4, baths: 2.5, sqft: 2100 });
   for (const [a, s, r] of [['50 Live Oak St', 2000, 230_000], ['61 Live Oak St', 2200, 245_000], ['8 Juniper Pl', 2050, 225_000]] as const) await S.addRentComp(db, T, jordan, c, { address: a, sqft: s, rentMinor: r, status: 'leased' });
   await S.addRentComp(db, T, jordan, c, { address: '70 Live Oak St', sqft: 2100, rentMinor: 260_000, status: 'listed' });
-  const p = await S.createOwnerLead(db, T, jordan, { name: 'Paul Proposal', email: at('lead-paul'), propertyAddress: '9 Agave Ct, San Antonio TX', source: 'website' });
+  const p = await S.createOwnerLead(db, T, jordan, { name: 'Paul Proposal', email: at('lead-paul'), propertyAddress: '9 Agave Ct, San Antonio TX', source: 'website', setup: { use: 'residential' } });
   await S.saveLeadDetails(db, T, jordan, p, { beds: 2, baths: 1, sqft: 900, makeReadyMinor: 40_000, makeReadyDays: 5 });
   await S.addRentComp(db, T, jordan, p, { address: '11 Agave Ct', sqft: 950, rentMinor: 120_000 });
   await S.issueProposal(db, T, jordan, p, { sentVia: 'in_person' });
-  const l = await S.createOwnerLead(db, T, jordan, { name: 'Lara Lost', email: at('lead-lara'), propertyAddress: '2 Yucca Ln, San Antonio TX', source: 'other' });
+  const l = await S.createOwnerLead(db, T, jordan, { name: 'Lara Lost', email: at('lead-lara'), propertyAddress: '2 Yucca Ln, San Antonio TX', source: 'other', setup: { use: 'residential' } });
   await S.moveOwnerLead(db, T, jordan, l, { stage: 'lost', lostReason: 'Decided to sell instead' });
 });
 
@@ -245,6 +250,7 @@ if (oak) {
   const listingSlug = listing ? (await sqlc<{ slug: string }[]>`select slug from property.listings where id = ${listing}`)[0]?.slug : undefined;
   const apply = async (first: string, last: string, tag: string, income: number) => {
     await S.submitApplication(db, SLUG, listingSlug!, { firstName: first, lastName: last, email: at(tag), phone: '210-555-0150', currentAddress: '700 Main Ave, San Antonio TX', monthlyIncomeMinor: income, occupants: 1, moveInOn: day(14), pets: tag === 'app-alice' ? 'One assistance dog' : null, acknowledged: await ackAll(), screeningConsent: true }, '127.0.0.1');
+    await sqlc`update property.applications set completed_at = created_at, decision_due_on = coalesce(decision_due_on, current_date + 7) where tenant_id = ${T} and completed_at is null`;
     return (await sqlc<{ id: string }[]>`select a.id from property.applications a join public.customers c on c.id = a.party_id where a.tenant_id = ${T} and c.email = ${at(tag)}`)[0]!.id;
   };
   if (listingSlug) {
@@ -315,7 +321,7 @@ if (elm && elmLease && terry) {
     await S.addOnCallShift(db, T, jordan, { userId: jordanU.id, startsOn: day(7), endsOn: day(13), phone: '210-555-0198' });
   });
   await step('rehearsal 4: Terry reports a water leak at night; not acknowledged; escalated', async () => {
-    const wo = await S.tenantRequestRepair(db, T, terry!, { title: 'Water leaking under the kitchen sink', description: 'Water on the floor, I turned off the valve under the sink', urgent: true, permissionToEnter: true });
+    const wo = await S.tenantRequestRepair(db, T, terry!, { title: 'Water leaking under the kitchen sink', description: 'Water on the floor, I turned off the valve under the sink', urgent: true, permissionToEnter: true }, [png('leak.png')]);
     const id = typeof wo === 'string' ? wo : (wo as { id: string }).id;
     await sqlc`update property.work_orders set after_hours = true, created_at = (current_date - 1) + time '23:10', ack_due_at = (current_date - 1) + time '23:59' where id = ${id}`;
     await S.setBackupVendor(db, T, jordan, id, vendors['vendor-handyman']!);
@@ -324,12 +330,12 @@ if (elm && elmLease && terry) {
   await step('repair done by the vendor, waiting for Terry to confirm', async () => {
     const { id } = await S.createWorkOrder(db, T, jordan, { propertyId: elm.propertyId, leaseId: elmLease!, title: 'Bathroom fan is noisy', category: 'electrical', estimateMinor: 18_000 });
     await S.assignVendor(db, T, jordan, id, { vendorPartyId: vendors['vendor-handyman']!, scheduledOn: day(0) });
-    await S.completeWorkOrder(db, T, jordan, id, 'Replaced the fan motor');
+    await S.completeWorkOrder(db, T, jordan, id, 'Replaced the fan motor', { photos: [png('fan.png')] });
   });
   await step('repair the tenant said was not fixed (reopened)', async () => {
     const { id } = await S.createWorkOrder(db, T, jordan, { propertyId: elm.propertyId, leaseId: elmLease!, title: 'Back door does not latch', category: 'general', estimateMinor: 9_500 });
     await S.assignVendor(db, T, jordan, id, { vendorPartyId: vendors['vendor-handyman']! });
-    await S.completeWorkOrder(db, T, jordan, id, 'Adjusted strike plate');
+    await S.completeWorkOrder(db, T, jordan, id, 'Adjusted strike plate', { photos: [png('door.png')] });
     await S.tenantConfirmRepair(db, T, terry!, id, { fixed: false, feedback: 'Still pops open when the AC kicks on' });
   });
 }

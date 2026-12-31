@@ -38,8 +38,8 @@ async function accounts(tx: Tx, kind: 'trust' | 'operating') {
 const bankSchema = z.object({
   partyId: z.uuid(),
   holderName: z.string().trim().min(1).max(120),
-  routingNumber: z.string().regex(/^\d{9}$/),
-  accountNumber: z.string().regex(/^\d{4,17}$/),
+  routingNumber: z.string().trim().regex(/^\d{9}$/, 'The routing number is exactly 9 digits (US banks only).'),
+  accountNumber: z.string().trim().regex(/^\d{4,17}$/, 'The account number is 4 to 17 digits, with no spaces or letters.'),
   accountType: z.enum(['checking', 'savings']),
 });
 
@@ -175,7 +175,12 @@ export function preparePayoutBatch(db: Db, tenantId: string, actor: Actor) {
     let total = 0;
     let count = 0;
     for (const a of await availableTx(tx)) {
-      if (a.amountMinor <= 0 || a.amountMinor < (await settingTx(tx, P.minimumPayoutMinor, a.propertyId))) continue;
+      if (a.amountMinor <= 0) continue;
+      if (a.amountMinor < (await settingTx(tx, P.minimumPayoutMinor, a.propertyId))) {
+        // A reserve being returned goes out whatever its size.
+        const [back] = await tx.execute(sql`select 1 from property.owner_contributions where property_id = ${a.propertyId} and owner_party_id = ${a.ownerPartyId} and return_requested_at is not null limit 1`);
+        if (!back) continue;
+      }
       const method = await settingTx(tx, P.payoutMethod, a.propertyId);
       const [problem] = await tx.execute(sql`select 1 from platform.ledger_exceptions where status = 'open' and dim_key like ${`p:${a.ownerPartyId}|%`}`);
       if (problem) {

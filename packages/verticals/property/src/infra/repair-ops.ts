@@ -21,8 +21,8 @@ const member = (actor: Actor) => {
   return actor.userId;
 };
 async function eventTx(tx: Tx, tenantId: string, workOrderId: string, kind: 'status' | 'note' | 'vendor', body: string, by: string, visibleToTenant = false) {
-  await tx.execute(sql`insert into property.work_order_events (tenant_id, work_order_id, kind, body, by_who, visible_to_tenant)
-    values (${tenantId}, ${workOrderId}, ${kind}, ${body.slice(0, 4000)}, ${by}, ${visibleToTenant})`);
+  await tx.execute(sql`insert into property.work_order_events (tenant_id, work_order_id, kind, body, by_who, visible_to_tenant, created_at)
+    values (${tenantId}, ${workOrderId}, ${kind}, ${body.slice(0, 4000)}, ${by}, ${visibleToTenant}, clock_timestamp())`);
 }
 
 // ---------------------------------------------------------------- on call
