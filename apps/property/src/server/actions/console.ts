@@ -1,0 +1,108 @@
+'use server';
+
+import { revalidatePath } from 'next/cache';
+import { z } from 'zod';
+import { invalid, SLUG_RE, type ActionResult } from '@rental/kernel';
+import {
+  consoleCloseOrg, consoleCreateOrg, consoleEndSupport, consoleRestoreOrg, consoleSetStatus, consoleStartSupport, consoleUpdateOrg,
+  getTenantBySlug, isSlugAvailable,
+} from '@rental/platform';
+import { COUNTRIES } from '../../lib/countries';
+import { getSession, requirePlatformAdmin } from '../context';
+import { db } from '../db';
+import { run } from './run';
+
+/** Platform console actions for property workspaces (platform admins only; every change is audited as platform). */
+
+const validTimezone = (tz: string) => { try { new Intl.DateTimeFormat('en', { timeZone: tz }); return true; } catch { return false; } };
+const fields = {
+  name: z.string().trim().min(2, 'Enter the business name.').max(80),
+  slug: z.string().trim().toLowerCase().regex(SLUG_RE, 'Use 3 to 40 lowercase letters, numbers or dashes.'),
+  timezone: z.string().min(1).max(64).refine(validTimezone, 'Pick a time zone.'),
+  plan: z.enum(['starter', 'growth', 'scale'], { error: 'Choose a plan.' }),
+};
+const createSchema = z.object({
+  ...fields,
+  country: z.enum(COUNTRIES.map((c) => c.code) as [string, ...string[]], { error: 'Choose the country.' }),
+  status: z.enum(['trial', 'active', 'past_due'], { error: 'Choose a status.' }),
+  ownerEmail: z.email('Enter the owner’s email.'),
+});
+const updateSchema = z.object({ ...fields, status: z.enum(['trial', 'active', 'past_due', 'suspended'], { error: 'Choose a status.' }) });
+
+export async function consoleCheckSlugAction(slug: string): Promise<ActionResult<{ available: boolean }>> {
+  await requirePlatformAdmin();
+  if (!SLUG_RE.test(slug)) return { ok: false, error: 'Use 3 to 40 lowercase letters, numbers or dashes.' };
+  return { ok: true, data: { available: await isSlugAvailable(db, slug) } };
+}
+
+export async function consoleCreateOrgAction(input: unknown): Promise<ActionResult<{ slug: string }>> {
+  const admin = await requirePlatformAdmin();
+  return run<{ slug: string }>(async () => {
+    const parsed = createSchema.safeParse(input);
+    if (!parsed.success) return invalid(parsed.error);
+    const v = parsed.data;
+    const c = COUNTRIES.find((x) => x.code === v.country)!;
+    const t = await consoleCreateOrg(db, admin.user.id, { ...v, currency: c.currency, locale: c.locale, verticals: ['property'] }, admin.ip);
+    revalidatePath('/console');
+    return { ok: true, data: { slug: t.slug }, message: `${t.name} created. Its owner can sign in and open it now.` };
+  });
+}
+
+export async function consoleUpdateOrgAction(tenantId: string, input: unknown): Promise<ActionResult> {
+  const admin = await requirePlatformAdmin();
+  return run(async () => {
+    const parsed = updateSchema.safeParse(input);
+    if (!parsed.success) return invalid(parsed.error);
+    await consoleUpdateOrg(db, admin.user.id, tenantId, parsed.data, admin.ip);
+    revalidatePath('/console');
+    return { ok: true, message: 'Organization saved.' };
+  });
+}
+
+export async function consoleSetStatusAction(tenantId: string, status: 'suspended' | 'active' | 'trial'): Promise<ActionResult> {
+  const admin = await requirePlatformAdmin();
+  return run(async () => {
+    if (!['suspended', 'active', 'trial'].includes(status)) return { ok: false, error: 'Unknown status.' };
+    const t = await consoleSetStatus(db, admin.user.id, tenantId, status, admin.ip);
+    revalidatePath('/console');
+    return { ok: true, message: status === 'suspended' ? `${t.name} suspended. Its team can look but change nothing.` : `${t.name} reactivated.` };
+  });
+}
+
+export async function consoleCloseOrgAction(tenantId: string, typedSlug: string): Promise<ActionResult> {
+  const admin = await requirePlatformAdmin();
+  return run(async () => {
+    const t = await consoleCloseOrg(db, admin.user.id, tenantId, typedSlug, admin.ip);
+    revalidatePath('/console');
+    return { ok: true, message: `${t.name} closed. Its team can no longer open it. Its records are kept and you can restore it.` };
+  });
+}
+
+export async function consoleRestoreOrgAction(tenantId: string): Promise<ActionResult> {
+  const admin = await requirePlatformAdmin();
+  return run(async () => {
+    const t = await consoleRestoreOrg(db, admin.user.id, tenantId, admin.ip);
+    revalidatePath('/console');
+    return { ok: true, message: `${t.name} restored.` };
+  });
+}
+
+/** Open a workspace for support. 'view' is read-only; 'fix' works as a workspace Admin and every change is audited as platform support. */
+export async function consoleStartSupportAction(tenantSlug: string, reason: string, mode: 'view' | 'fix'): Promise<ActionResult<{ href: string }>> {
+  const admin = await requirePlatformAdmin();
+  return run<{ href: string }>(async () => {
+    const tenant = await getTenantBySlug(db, tenantSlug);
+    if (!tenant || tenant.status === 'closed') return { ok: false, error: 'Organization not found.' };
+    await consoleStartSupport(db, admin.user.id, tenant.id, admin.sessionToken, reason, mode === 'fix' ? 'fix' : 'view');
+    return { ok: true, data: { href: `/${tenant.slug}` } };
+  });
+}
+
+export async function consoleEndSupportAction(): Promise<ActionResult<{ href: string }>> {
+  const session = await getSession();
+  if (!session) return { ok: true, data: { href: '/sign-in' } };
+  return run<{ href: string }>(async () => {
+    await consoleEndSupport(db, session.user.id, session.session.token);
+    return { ok: true, data: { href: '/console' } };
+  });
+}

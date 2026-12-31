@@ -26,6 +26,8 @@ const check = (ok, label) => {
   if (!ok) failures++;
 };
 const errors = [];
+/** Console errors: only printed when a step stops, to say why (not a failure by themselves). */
+const consoleErrors = [];
 
 const browser = await puppeteer.launch({ executablePath: CHROME, headless: true, args: ['--no-first-run'], protocolTimeout: 60000 });
 
@@ -34,7 +36,8 @@ async function person(email) {
   const page = await context.newPage();
   await page.setViewport({ width: 1440, height: 1100 });
   await page.setExtraHTTPHeaders({ 'x-forwarded-for': `198.21.${Math.floor(Math.random() * 250)}.${Math.floor(Math.random() * 250)}` });
-  page.on('pageerror', (e) => errors.push(e.message));
+  page.on('pageerror', (e) => errors.push(`${e.message} ${String(e.stack ?? '').split('\n').slice(1, 4).join(' ')}`.slice(0, 600)));
+  page.on('console', (m) => { if (m.type() === 'error') consoleErrors.push(`${m.text()}`.slice(0, 600)); });
   const pending = new Map();
   page.on('request', (r) => pending.set(r, Date.now()));
   page.on('requestfinished', (r) => pending.delete(r));
@@ -79,6 +82,7 @@ async function person(email) {
     await page.waitForFunction((l) => [...document.querySelectorAll('main button')].some((b) => b.textContent.trim() === l && !b.disabled), { timeout: 20000 }, label).catch(async (e) => {
       // What the page showed instead, so a stop says why.
       console.log(`NO BUTTON "${label}" on ${page.url()}:`, (await page.evaluate(() => document.body.innerText).catch(() => '')).slice(0, 700));
+      if (errors.length || consoleErrors.length) console.log('BROWSER ERRORS:', [...errors.slice(-3), ...consoleErrors.slice(-5)].join(' | '));
       throw e;
     });
     await page.evaluate((l) => [...document.querySelectorAll('main button')].find((b) => b.textContent.trim() === l && !b.disabled).click(), label);
@@ -791,8 +795,10 @@ check(await waitText('Owner leads'), 'owner leads page opens');
 
 
 // Property console: platform admins only; it shows this database's workspaces and what people did in them.
-await go('/console');
-check(!(await jordan.page.evaluate(() => document.body.innerText.includes('Property console'))), 'the property console is refused to someone who is not a platform admin');
+{
+  const refused = await go('/console');
+  check(refused?.status() === 404 && !(await jordan.page.evaluate(() => document.body.innerText.includes('Property console'))), 'the property console is a 404 for someone who is not a platform admin');
+}
 await sql`update public.users set is_platform_admin = true where email = 'jordan@demo.tentpole.test'`;
 try {
   await go('/console');
@@ -806,12 +812,76 @@ try {
   check(await waitText('Sign'), 'workspace activity shows sign-ins');
   await go(`/console/audit?org=${orgId}`);
   check(await waitText('Audit log') && !(await jordan.page.evaluate(() => document.body.innerText.includes('Nothing logged yet'))), 'the audit log shows this workspace\'s changes');
+
+  // Managing workspaces from the console: create for an existing account, support session, suspend, close, restore.
+  const pg = jordan.page;
+  const clickText = async (label) => {
+    await pg.waitForFunction((l) => [...document.querySelectorAll('button')].some((b) => b.textContent.trim() === l && !b.disabled), { timeout: 20000 }, label);
+    await pg.evaluate((l) => [...document.querySelectorAll('button')].find((b) => b.textContent.trim() === l && !b.disabled).click(), label);
+  };
+  const clickLabel = async (label) => {
+    await pg.waitForSelector(`[aria-label="${label}"]:not([disabled])`, { timeout: 20000 });
+    await pg.click(`[aria-label="${label}"]`);
+  };
+  await sql`insert into public.users (id, name, email, email_verified) values ('e2e-console-owner', 'Casey Console', 'casey.console@demo.tentpole.test', true) on conflict (id) do nothing`;
+  await go('/console');
+  await pg.waitForSelector('[data-testid=console-new-org]');
+  await pg.click('[data-testid=console-new-org]');
+  await pg.waitForSelector('#o-name');
+  await pg.type('#o-name', 'Console Made Realty');
+  await pg.select('#o-country', 'US');
+  await pg.type('#o-email', 'nobody.here@demo.tentpole.test');
+  await pg.evaluate(() => [...document.querySelectorAll('[role=radio]')].find((b) => b.textContent.trim() === 'Growth').click());
+  await pg.select('#o-status', 'trial');
+  await clickText('Create organization');
+  check(await waitText('Ask the owner to sign up first'), 'console refuses to create a workspace for an email with no account');
+  await pg.$eval('#o-email', (el) => { el.select(); });
+  await pg.keyboard.press('Backspace');
+  await pg.type('#o-email', 'casey.console@demo.tentpole.test');
+  await clickText('Create organization');
+  check(await waitText('Console Made Realty created'), 'console creates a workspace owned by an existing account');
+  const made = (await sql`select id, slug, status from public.tenants where name = 'Console Made Realty'`)[0];
+  check(!!made && (await sql`select 1 from public.memberships where tenant_id = ${made.id} and user_id = 'e2e-console-owner' and role = 'owner'`).length === 1, 'the new workspace has that person as its owner');
+  await go('/console');
+  await clickLabel('Open Console Made Realty for support');
+  await pg.type('#sup-reason', 'E2E support check');
+  await clickText('Open read-only');
+  await pg.waitForFunction((slug) => location.pathname === `/${slug}`, { timeout: 30000 }, made.slug).catch(() => {});
+  check(await waitText('Support session · read-only') && await waitText('End support session'), 'a read-only support session opens with its banner');
+  await clickText('End support session');
+  await pg.waitForFunction(() => location.pathname === '/console', { timeout: 30000 }).catch(() => {});
+  check(pg.url().endsWith('/console'), 'ending the support session goes back to the console');
+  await clickLabel('Suspend Console Made Realty');
+  check(await waitText('Console Made Realty suspended'), 'console suspends a workspace');
+  await go('/console');
+  await clickLabel('Reactivate Console Made Realty');
+  check(await waitText('Console Made Realty reactivated'), 'console reactivates it');
+  await go('/console');
+  await clickLabel('Close Console Made Realty');
+  await pg.waitForSelector('#del-slug');
+  await pg.type('#del-slug', made.slug);
+  await clickText('Close organization');
+  check(await waitText('Console Made Realty closed'), 'console closes a workspace after the address is typed');
+  await go('/console');
+  await clickLabel('Restore Console Made Realty');
+  check(await waitText('Console Made Realty restored'), 'console restores it');
+  const log = (await sql`select action from public.audit_log where tenant_id = ${made.id} and actor_type = 'platform'`).map((r) => r.action);
+  check(['tenant.created', 'platform.impersonation_started', 'platform.impersonation_ended', 'platform.org_suspended', 'platform.org_reactivated', 'platform.org_closed', 'platform.org_restored'].every((a) => log.includes(a)), 'every console change is in that workspace\'s audit log as platform');
 } finally {
   await sql`update public.users set is_platform_admin = false where email = 'jordan@demo.tentpole.test'`;
 }
 
 await go('/freedom-fun-demo');
 check(await jordan.page.evaluate(() => /not found|404/i.test(document.body.innerText)), 'a workspace outside the property database is not found');
+
+// Activity log: the owner and tenant portals are logged against their workspace, and link tokens never reach it.
+await new Promise((r) => setTimeout(r, 6000));
+{
+  const portalRows = await sql`select meta->>'portal' as portal, count(*)::int as n from public.activity_events where meta->>'portal' in ('owner', 'tenant') and tenant_id is not null group by 1`;
+  check(portalRows.some((r) => r.portal === 'tenant'), `tenant portal pages are in the activity log (${JSON.stringify(portalRows)})`);
+  const leaked = await sql`select path from public.activity_events where path ~ '^/(sign/p|sign|owner-invite|tenant-invite|proposal|pay|job|apply/status)/[^…/]' limit 3`;
+  check(leaked.length === 0, `no link token in any logged address${leaked.length ? `: ${leaked.map((r) => r.path).join(', ')}` : ''}`);
+}
 
 check(errors.length === 0, `no page errors${errors.length ? `: ${errors.slice(0, 3).join(' | ')}` : ''}`);
 await sql.end();

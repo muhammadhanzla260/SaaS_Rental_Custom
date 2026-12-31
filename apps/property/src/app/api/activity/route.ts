@@ -1,7 +1,7 @@
 import { z } from 'zod';
-import { cleanPath, sessionKeyOf, track } from '@/server/activity';
+import { cleanPath, sessionKeyOf, track, workspaceOf } from '@/server/activity';
 import { isUnattended } from '@/lib/activity-human';
-import { getSession, getTenantContext } from '@/server/context';
+import { getSession } from '@/server/context';
 
 export const dynamic = 'force-dynamic';
 
@@ -21,7 +21,7 @@ const event = z.object({
   durationMs: z.number().int().min(0).max(86_400_000).nullish(),
   meta: z.record(z.string(), z.unknown()).nullish(),
 });
-const body = z.object({ slug: z.string().regex(/^[a-z0-9-]{3,40}$/).nullish(), events: z.array(event).max(50) });
+const body = z.object({ slug: z.string().regex(/^[a-z0-9-]{3,40}$/).nullish(), portal: z.enum(['owner', 'tenant']).nullish(), events: z.array(event).max(50) });
 
 const done = () => new Response(null, { status: 204, headers: { 'cache-control': 'no-store' } });
 
@@ -37,13 +37,13 @@ export async function POST(request: Request) {
     if (!session) return done();
 
     let tenantId: string | null = null;
-    let support = false;
+    let where: Record<string, unknown> = {};
     if (parsed.data.slug) {
-      // The same membership check as every workspace page; no access means the events are dropped.
-      const ctx = await getTenantContext(parsed.data.slug).catch(() => null);
-      if (!ctx) return done();
-      tenantId = ctx.tenant.id;
-      support = !!ctx.impersonation;
+      // The same checks as the pages: a member (or support session), or that workspace's owner/tenant portal. No access, no events.
+      const found = await workspaceOf(parsed.data.portal ? `/${parsed.data.portal}/${parsed.data.slug}` : `/${parsed.data.slug}`, session.user.id, session.session.token);
+      if (!found.tenantId) return done();
+      tenantId = found.tenantId;
+      where = found.meta;
     }
     const sessionKey = sessionKeyOf(session.session.token);
     const ip = request.headers.get('x-rh-client-ip');
@@ -63,7 +63,7 @@ export async function POST(request: Request) {
       durationMs: e.durationMs ?? null,
       ip,
       userAgent,
-      meta: support ? { ...e.meta, support: true } : (e.meta ?? null),
+      meta: Object.keys(where).length ? { ...e.meta, ...where } : (e.meta ?? null),
     })));
   } catch {
     // Logging never fails loudly.

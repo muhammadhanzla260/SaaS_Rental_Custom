@@ -3,7 +3,8 @@ import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { after } from 'next/server';
-import { logActivity, resolveTenantMembership, type ActivityInput } from '@rental/platform';
+import { activeImpersonation, cleanActivityPath, logActivity, resolveTenantMembership, type ActivityInput } from '@rental/platform';
+import { portalFor } from '@rental/property/server';
 import { APP_ROUTE_SEGMENTS } from '../routes';
 import { db } from './db';
 
@@ -17,21 +18,9 @@ export function sessionKeyOf(token: string | null | undefined): string | null {
   return token ? createHash('sha256').update(token).digest('hex').slice(0, 16) : null;
 }
 
-/** Query values that may carry secrets or personal data are blanked; keys stay (they say what was open). */
-const SECRET_KEYS = /token|code|key|secret|password|email|phone|otp|sig|auth/i;
-/** Links sent by email carry their token in the path: signing, invites, proposals, payments, applications, vendor jobs. */
-const TOKEN_PATH = /^\/(sign|owner-invite|tenant-invite|proposal|pay|job|reset-password|invite)\/[^/]+/;
-export function cleanPath(raw: string | null | undefined): string | null {
-  if (!raw) return null;
-  try {
-    const u = new URL(raw, 'http://x');
-    const params = [...u.searchParams.entries()].map(([k, v]) => `${k}=${SECRET_KEYS.test(k) ? '…' : v.slice(0, 60)}`);
-    const path = u.pathname.replace(TOKEN_PATH, '/$1/…').replace(/^\/apply\/status\/[^/]+/, '/apply/status/…');
-    return params.length ? `${path}?${params.join('&')}` : path;
-  } catch {
-    return null;
-  }
-}
+/** Emailed links carry a secret token in the path: the segment after each of these is blanked in the log (QA QM-PC-01). */
+export const TOKEN_ROUTES = ['/sign', '/sign/p', '/owner-invite', '/tenant-invite', '/proposal', '/pay', '/job', '/apply/status', '/reset-password', '/invite'] as const;
+export const cleanPath = (raw: string | null | undefined) => cleanActivityPath(raw, TOKEN_ROUTES);
 
 /** The workspace in an address (/<slug>/...), or null for the app's own pages and portals. */
 export function slugOfPath(raw: string | null | undefined): string | null {
@@ -44,11 +33,39 @@ export function slugOfPath(raw: string | null | undefined): string | null {
   }
 }
 
-/** The workspace id for a slug, only when this person belongs to it (or is in a support session there). */
-export async function tenantIdFor(slug: string | null, userId: string | null): Promise<string | null> {
-  if (!slug || !userId) return null;
-  const resolved = await resolveTenantMembership(db, slug, userId).catch(() => null);
-  return resolved?.tenant.id ?? null;
+/** /owner/<slug>/... and /tenant/<slug>/...: the owner and tenant portals of a workspace. */
+export function portalOfPath(raw: string | null | undefined): { kind: 'owner' | 'tenant'; slug: string } | null {
+  if (!raw) return null;
+  try {
+    const [kind, slug] = new URL(raw, 'http://x').pathname.split('/').filter(Boolean);
+    return (kind === 'owner' || kind === 'tenant') && slug && /^[a-z0-9-]{3,40}$/.test(slug) ? { kind, slug } : null;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Which workspace's log an event from this address belongs to, checked for this person: a workspace they are
+ * a member of (or support), or the owner/tenant portal of a workspace where they are that owner or tenant.
+ * Anything else gets no workspace. Never throws.
+ */
+export async function workspaceOf(path: string | null | undefined, userId: string, sessionToken?: string | null): Promise<{ tenantId: string | null; meta: Record<string, unknown> }> {
+  try {
+    const portal = portalOfPath(path);
+    if (portal) {
+      const me = await portalFor(db, userId, portal.slug, portal.kind);
+      return { tenantId: me?.tenant_id ?? null, meta: me ? { portal: portal.kind } : {} };
+    }
+    const slug = slugOfPath(path);
+    if (!slug) return { tenantId: null, meta: {} };
+    const resolved = await resolveTenantMembership(db, slug, userId);
+    if (!resolved) return { tenantId: null, meta: {} };
+    if (resolved.membership) return { tenantId: resolved.tenant.id, meta: {} };
+    const support = sessionToken ? await activeImpersonation(db, userId, sessionToken, resolved.tenant.id) : null;
+    return support ? { tenantId: resolved.tenant.id, meta: { support: true } } : { tenantId: null, meta: {} };
+  } catch {
+    return { tenantId: null, meta: {} };
+  }
 }
 
 /** "sendPacketAction" -> "Send packet". */

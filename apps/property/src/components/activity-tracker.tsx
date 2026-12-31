@@ -51,7 +51,7 @@ function placeOf(el: Element): string | null {
 
 const here = () => window.location.pathname + window.location.search;
 
-export function ActivityTracker({ slug }: { slug?: string | null }) {
+export function ActivityTracker({ slug, portal }: { slug?: string | null; portal?: 'owner' | 'tenant' | null }) {
   const pathname = usePathname();
   const search = useSearchParams();
   const queue = useRef<ClientEvent[]>([]);
@@ -74,7 +74,7 @@ export function ActivityTracker({ slug }: { slug?: string | null }) {
   const flush = (beacon = false) => {
     if (!queue.current.length) return;
     const events = queue.current.splice(0, 50);
-    const payload = JSON.stringify({ slug: slug ?? null, events });
+    const payload = JSON.stringify({ slug: slug ?? null, portal: portal ?? null, events });
     try {
       if (beacon && navigator.sendBeacon) navigator.sendBeacon('/api/activity', new Blob([payload], { type: 'application/json' }));
       else void fetch('/api/activity', { method: 'POST', headers: { 'content-type': 'application/json' }, body: payload, keepalive: true }).catch(() => {});
@@ -189,7 +189,7 @@ export function ActivityTracker({ slug }: { slug?: string | null }) {
       flush(true);
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [slug]);
+  }, [slug, portal]);
 
   return null;
 }

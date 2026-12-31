@@ -1,6 +1,6 @@
 import 'server-only';
 import { scrub } from '@rental/kernel';
-import { cleanPath, sessionKeyOf, slugOfPath, tenantIdFor, track } from './activity';
+import { cleanPath, sessionKeyOf, track, workspaceOf } from './activity';
 import { auth } from './auth';
 
 /**
@@ -15,8 +15,9 @@ export async function logServerError(input: {
     for (const [k, v] of Object.entries(input.headers)) if (v !== undefined) h.set(k, Array.isArray(v) ? v.join(', ') : v);
     const session = await auth.api.getSession({ headers: h }).catch(() => null);
     if (!session) return; // anonymous visitors and public links: the server log has it
+    const where = await workspaceOf(input.path, session.user.id, session.session.token);
     track({
-      tenantId: await tenantIdFor(slugOfPath(input.path), session.user.id),
+      tenantId: where.tenantId,
       userId: session.user.id,
       sessionKey: sessionKeyOf(session.session.token),
       kind: 'error',
@@ -28,7 +29,7 @@ export async function logServerError(input: {
       reference: input.reference,
       ip: h.get('x-rh-client-ip'),
       userAgent: h.get('user-agent'),
-      meta: { method: input.method, routeType: input.routeType, route: input.routePath, digest: input.digest },
+      meta: { method: input.method, routeType: input.routeType, route: input.routePath, digest: input.digest, ...where.meta },
     });
   } catch {
     // Never makes an error worse.

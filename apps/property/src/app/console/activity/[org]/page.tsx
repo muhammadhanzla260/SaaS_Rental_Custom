@@ -90,7 +90,7 @@ export default async function OrgActivityPage({ params, searchParams }: { params
         <PageTitle
           eyebrow={`${org.slug} · ${org.status} · times in ${tz}`}
           title={person ? `${person.name ?? person.email ?? 'Person'} in ${org.name}` : org.name}
-          sub={person ? `${person.email ?? ''}${person.role ? ` · ${roleLabel(person.role)}` : person.member ? '' : ' · not a member (platform or former member)'}` : 'Everything people in this organization did, saw and ran into.'}
+          sub={person ? `${person.email ?? ''}${person.role ? ` · ${roleLabel(person.role)}` : person.member ? '' : ' · not on the team (owner or tenant portal, platform support, or a former member)'}` : 'Everything people in this organization did, saw and ran into.'}
           actions={person ? <Link href={qs({ user: null, before: null })} className="text-sm font-semibold text-accent-text hover:underline">Show everyone</Link> : undefined}
         />
 
@@ -192,7 +192,7 @@ export default async function OrgActivityPage({ params, searchParams }: { params
                         <Avatar name={p.name ?? p.email ?? '?'} size={32} />
                         <div className="min-w-0 flex-1">
                           <p className="truncate text-sm font-semibold text-fg">
-                            {p.name ?? p.email ?? p.userId} {!p.member && <span className="text-xs font-medium text-fg-3">(not a member)</span>}
+                            {p.name ?? p.email ?? p.userId} {!p.member && <span className="text-xs font-medium text-fg-3">(not on the team)</span>}
                           </p>
                           <p className="truncate text-xs text-fg-2">{p.role ? roleLabel(p.role) : 'Platform'} · {p.lastSeen ? `seen ${timeAgo(p.lastSeen)}` : 'not seen in this window'}</p>
                         </div>

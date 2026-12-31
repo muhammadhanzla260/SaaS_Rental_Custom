@@ -2,7 +2,10 @@
 import { randomUUID } from 'node:crypto';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { sql } from 'drizzle-orm';
-import { audit, listConsoleAudit, listConsoleOrgs, listPlatformActivity, logActivity, platformActivityOrgs, platformActivityPeople } from '@rental/platform';
+import {
+  activeImpersonation, audit, consoleCloseOrg, consoleCreateOrg, consoleEndSupport, consoleRestoreOrg, consoleSetStatus, consoleStartSupport, consoleUpdateOrg,
+  listConsoleAudit, listConsoleOrgs, listPlatformActivity, logActivity, platformActivityOrgs, platformActivityPeople,
+} from '@rental/platform';
 import { withTenant } from '@rental/platform-db';
 import { schema, setupWorkspace, testDb } from '../testing';
 
@@ -18,6 +21,8 @@ beforeAll(async () => {
   await owner.db.insert(schema.users).values([
     { id: staff, name: 'Staff Person', email: `staff-${run}@example.test` },
     { id: admin, name: 'Platform Owner', email: `padmin-${run}@example.test` },
+    { id: `newowner-${run}`, name: 'New Owner', email: `newowner-${run}@example.test`, emailVerified: true },
+    { id: `unverified-${run}`, name: 'Not Yet', email: `unverified-${run}@example.test` },
   ]);
   await owner.db.execute(sql`update public.users set is_platform_admin = true where id = ${admin}`);
   tenantId = (await setupWorkspace(db, { userId: staff }, {
@@ -62,5 +67,42 @@ describe('property console', () => {
 
   it('never breaks the caller when a write fails', async () => {
     expect(await logActivity(db, [{ tenantId, userId: staff, kind: 'nonsense' as 'page', name: 'x' }])).toBe(0);
+  });
+
+  it('manages a workspace: create for an existing account, edit, suspend, close and restore, all audited as platform', async () => {
+    const base = { country: 'US', timezone: 'America/Chicago', currency: 'USD', locale: 'en-US', plan: 'growth' as const, status: 'trial' as const, verticals: ['property'] };
+    await expect(consoleCreateOrg(db, staff, { ...base, name: 'Nope', slug: `nope-${run}`, ownerEmail: `newowner-${run}@example.test` })).rejects.toThrow(/platform owner/);
+    await expect(consoleCreateOrg(db, admin, { ...base, name: 'Ghost', slug: `ghost-${run}`, ownerEmail: `nobody-${run}@example.test` })).rejects.toThrow(/sign up first/);
+    await expect(consoleCreateOrg(db, admin, { ...base, name: 'Ghost', slug: `ghost-${run}`, ownerEmail: `unverified-${run}@example.test` })).rejects.toThrow(/confirmed/);
+    const t = await consoleCreateOrg(db, admin, { ...base, name: 'Made By Console', slug: `made-${run}`, ownerEmail: `NewOwner-${run}@example.test` });
+    const listed = (await listConsoleOrgs(db, admin)).find((o) => o.id === t.id);
+    expect(listed?.ownerEmail).toBe(`newowner-${run}@example.test`);
+    expect(listed?.users).toBe(1);
+
+    await consoleUpdateOrg(db, admin, t.id, { name: 'Made By Console LLC', slug: `made2-${run}`, timezone: 'America/New_York', plan: 'scale', status: 'active' });
+    await expect(consoleUpdateOrg(db, admin, t.id, { name: 'x', slug: `console-${run}`, timezone: 'UTC', plan: 'scale', status: 'active' })).rejects.toThrow(/taken/);
+    expect((await consoleSetStatus(db, admin, t.id, 'suspended')).status).toBe('suspended');
+    expect((await consoleSetStatus(db, admin, t.id, 'active')).status).toBe('active');
+    await expect(consoleCloseOrg(db, admin, t.id, 'wrong')).rejects.toThrow(/exactly/);
+    const closed = await consoleCloseOrg(db, admin, t.id, `made2-${run}`);
+    expect(closed.status).toBe('closed');
+    expect(closed.purgeAfter).toBeNull();
+    await expect(consoleSetStatus(db, admin, t.id, 'active')).rejects.toThrow(/not found/);
+    expect((await consoleRestoreOrg(db, admin, t.id)).status).toBe('trial');
+
+    const actions = (await listConsoleAudit(db, admin, { tenantId: t.id, platformOnly: true })).map((r) => r.action);
+    expect(actions).toEqual(expect.arrayContaining(['tenant.created', 'platform.org_updated', 'platform.org_suspended', 'platform.org_reactivated', 'platform.org_closed', 'platform.org_restored']));
+  });
+
+  it('opens and ends a support session for this sign-in only', async () => {
+    await expect(consoleStartSupport(db, staff, tenantId, 'tok-staff', 'look', 'view')).rejects.toThrow(/platform owner/);
+    await expect(consoleStartSupport(db, admin, tenantId, 'tok-a', 'x', 'view')).rejects.toThrow(/at least 3/);
+    await consoleStartSupport(db, admin, tenantId, 'tok-a', 'Checking a lease', 'fix');
+    expect((await activeImpersonation(db, admin, 'tok-a', tenantId))?.mode).toBe('fix');
+    expect(await activeImpersonation(db, admin, 'tok-other', tenantId)).toBeNull();
+    await consoleEndSupport(db, admin, 'tok-a');
+    expect(await activeImpersonation(db, admin, 'tok-a', tenantId)).toBeNull();
+    const actions = (await listConsoleAudit(db, admin, { tenantId, platformOnly: true })).map((r) => r.action);
+    expect(actions).toEqual(expect.arrayContaining(['platform.fix_session_started', 'platform.impersonation_ended']));
   });
 });

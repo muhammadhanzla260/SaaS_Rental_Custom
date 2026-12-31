@@ -3,7 +3,7 @@ import { headers } from 'next/headers';
 import { unstable_rethrow } from 'next/navigation';
 import { type ActionResult, scrub } from '@rental/kernel';
 import { OrgError, reportError } from '@rental/platform';
-import { actionNameFor, cleanPath, sessionKeyOf, slugOfPath, tenantIdFor, track } from '../activity';
+import { actionNameFor, cleanPath, sessionKeyOf, track, workspaceOf } from '../activity';
 import { ActionError, getSession } from '../context';
 
 type Outcome = { outcome: 'ok' | 'fail' | 'error'; message: string | null; reference?: string | null; meta?: Record<string, unknown> };
@@ -50,10 +50,11 @@ async function record(started: number, o: Outcome) {
     const session = await getSession().catch(() => null);
     if (!session) return;
     const referer = h.get('referer');
-    const tenantId = await tenantIdFor(slugOfPath(referer), session.user.id);
+    // Only a workspace this person belongs to (member, support session, or its owner/tenant portal).
+    const where = await workspaceOf(referer, session.user.id, session.session.token);
     const action = actionNameFor(h.get('next-action'));
     track({
-      tenantId,
+      tenantId: where.tenantId,
       userId: session.user.id,
       sessionKey: sessionKeyOf(session.session.token),
       kind: 'action',
@@ -66,7 +67,7 @@ async function record(started: number, o: Outcome) {
       reference: o.reference ?? null,
       ip: h.get('x-rh-client-ip'),
       userAgent: h.get('user-agent'),
-      meta: { ...(action.fn ? { fn: action.fn, area: action.area } : {}), ...o.meta },
+      meta: { ...(action.fn ? { fn: action.fn, area: action.area } : {}), ...where.meta, ...o.meta },
     });
   } catch {
     // Logging must never change what the person sees.

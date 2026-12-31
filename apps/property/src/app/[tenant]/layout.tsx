@@ -8,9 +8,10 @@ import { InlineScript, themeScript } from '@rental/ui/document';
 import { AppShell, TenantCard, Topbar } from '@rental/ui/shell';
 import { ActivityMount } from '@/components/activity-mount';
 import { PROPERTY_NAV } from '@/nav';
-import { getTenantContext } from '@/server/context';
+import { getIsPlatformAdmin, getTenantContext } from '@/server/context';
 import { db } from '@/server/db';
 import { requireVertical } from '@/server/guards';
+import { EndSupport } from './end-support';
 import { Guide, type Step } from './guide';
 
 export async function generateMetadata({ params }: { params: Promise<{ tenant: string }> }): Promise<Metadata> {
@@ -28,7 +29,7 @@ export default async function TenantLayout({ children, params }: { children: Rea
   const mfa = ctx.impersonation ? 'none' : mfaRequirement([role], mfaMode(process.env), allStaff);
   const mfaOn = mfa === 'none' ? true : await twoFactorEnabledFor(db, { userId: ctx.user.id });
   if (mfa === 'required' && !mfaOn) redirect(`/account/security?required=1&next=${encodeURIComponent(`/${slug}`)}`);
-  const orgs = await listUserTenants(db, ctx.user.id);
+  const [orgs, platformAdmin] = await Promise.all([listUserTenants(db, ctx.user.id), getIsPlatformAdmin().catch(() => false)]);
   const extra = ctx.membership?.permissions ?? [];
 
   // Role logic stays on the server: the browser only receives the items this person may see.
@@ -68,11 +69,15 @@ export default async function TenantLayout({ children, params }: { children: Rea
           />
         }
         user={{ name: ctx.user.name, email: ctx.user.email, image: ctx.user.image }}
-        jumps={orgs.filter((o) => o.slug !== slug).map((o) => ({ label: `Switch to ${o.name}`, href: `/${o.slug}`, hint: 'Organization' }))}
+        jumps={[
+          ...orgs.filter((o) => o.slug !== slug).map((o) => ({ label: `Switch to ${o.name}`, href: `/${o.slug}`, hint: 'Organization' })),
+          ...(platformAdmin ? [{ label: 'Open the property console', href: '/console', hint: 'Platform' }] : []),
+        ]}
       >
         {ctx.impersonation && (
           <div role="status" className="sticky top-0 z-40 bg-danger px-4 py-2 text-center text-[13px] font-semibold text-white dark:text-night">
             {ctx.impersonation.mode === 'fix' ? 'Support session · fix mode: you work as an Admin and changes are real' : 'Support session · read-only'} · every action is audited. Reason: {ctx.impersonation.reason}
+            <EndSupport />
           </div>
         )}
         {mfa === 'suggested' && !mfaOn && (
