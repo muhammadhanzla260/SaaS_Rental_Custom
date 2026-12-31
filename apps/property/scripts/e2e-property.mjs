@@ -789,6 +789,27 @@ check(await waitText('Service targets') && await waitText('Onboarding and record
 await go(`/${SLUG}/owner-leads`);
 check(await waitText('Owner leads'), 'owner leads page opens');
 
+
+// Property console: platform admins only; it shows this database's workspaces and what people did in them.
+await go('/console');
+check(!(await jordan.page.evaluate(() => document.body.innerText.includes('Property console'))), 'the property console is refused to someone who is not a platform admin');
+await sql`update public.users set is_platform_admin = true where email = 'jordan@demo.tentpole.test'`;
+try {
+  await go('/console');
+  check(await waitText('Property console') && await jordan.page.evaluate(() => !!document.querySelector('[data-testid=console-orgs]')?.innerText.includes('mg-property-demo')), 'the property console lists the property workspaces');
+  const orgId = (await sql`select id from public.tenants where slug = ${SLUG}`)[0].id;
+  await go(`/console/activity/${orgId}`);
+  check(await waitText('Pages opened') && await waitText('Opened'), 'workspace activity shows the pages people opened');
+  await go(`/console/activity/${orgId}?kind=actions`);
+  check(await waitText('Actions that worked') && await jordan.page.evaluate(() => /Import|Lock|Assign/i.test(document.body.innerText)), 'workspace activity shows the actions people ran');
+  await go(`/console/activity/${orgId}?kind=auth`);
+  check(await waitText('Sign'), 'workspace activity shows sign-ins');
+  await go(`/console/audit?org=${orgId}`);
+  check(await waitText('Audit log') && !(await jordan.page.evaluate(() => document.body.innerText.includes('Nothing logged yet'))), 'the audit log shows this workspace\'s changes');
+} finally {
+  await sql`update public.users set is_platform_admin = false where email = 'jordan@demo.tentpole.test'`;
+}
+
 await go('/freedom-fun-demo');
 check(await jordan.page.evaluate(() => /not found|404/i.test(document.body.innerText)), 'a workspace outside the property database is not found');
 

@@ -79,3 +79,15 @@ export const PROPERTY_NAV: { label: string; items: Item[] }[] = [
     ],
   },
 ];
+
+/** The platform console of the property app (platform admins only): this database's workspaces and logs. */
+export const CONSOLE_NAV: ShellNavGroup[] = [
+  {
+    label: 'Platform · Property',
+    items: [
+      { id: 'orgs', label: 'Organizations', icon: 'orgs', href: '', exact: true },
+      { id: 'activity', label: 'Activity', icon: 'activity', href: '/activity' },
+      { id: 'audit', label: 'Audit log', icon: 'audit', href: '/audit' },
+    ],
+  },
+];

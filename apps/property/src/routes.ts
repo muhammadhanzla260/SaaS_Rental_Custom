@@ -7,10 +7,13 @@ const PORTALS = ['owner', 'owner-invite', 'tenant', 'tenant-invite', 'job', 'ren
 const PUBLIC_PORTALS = ['owner-invite', 'tenant-invite', 'job', 'rentals', 'apply', 'sign', 'proposal', 'pay'];
 
 const APP_ROUTES = new Set([
-  'sign-in', 'register', 'reset-password', 'verify-email', 'account', 'api', 'privacy', 'terms', ...PORTALS, '_next', 'icon.svg', 'favicon.ico',
+  'sign-in', 'register', 'reset-password', 'verify-email', 'account', 'console', 'api', 'privacy', 'terms', ...PORTALS, '_next', 'icon.svg', 'favicon.ico',
   'robots.txt', 'sitemap.xml', 'manifest.webmanifest', '.well-known',
 ]);
 const PUBLIC_ROUTES = new Set(['', 'sign-in', 'register', 'reset-password', 'verify-email', 'privacy', 'terms', 'api', ...PUBLIC_PORTALS, '_next', 'icon.svg', 'favicon.ico', 'robots.txt', 'sitemap.xml', 'manifest.webmanifest', '.well-known']);
+
+/** First path segments that are never a workspace (activity log: which workspace an address belongs to). */
+export const APP_ROUTE_SEGMENTS: ReadonlySet<string> = APP_ROUTES;
 
 /** Its own sign-in cookie, so the events and property apps never share a session (decision A8). */
 export const PROPERTY_COOKIE_PREFIX = 'rh-property';

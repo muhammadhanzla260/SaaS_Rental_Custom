@@ -6,6 +6,7 @@ import { canProperty } from '@rental/property';
 import { setupProgress, staffMfaRequired } from '@rental/property/server';
 import { InlineScript, themeScript } from '@rental/ui/document';
 import { AppShell, TenantCard, Topbar } from '@rental/ui/shell';
+import { ActivityMount } from '@/components/activity-mount';
 import { PROPERTY_NAV } from '@/nav';
 import { getTenantContext } from '@/server/context';
 import { db } from '@/server/db';
@@ -88,6 +89,7 @@ export default async function TenantLayout({ children, params }: { children: Rea
         <Topbar crumbs={[{ label: tenant.name, href: base }, { label: 'Property management' }]} />
         <Guide steps={steps} userId={ctx.user.id} />
         {children}
+        <ActivityMount slug={slug} />
       </AppShell>
     </>
   );
