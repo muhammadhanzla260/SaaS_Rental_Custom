@@ -10,7 +10,7 @@ import { inviteTeamAction, resendTeamInviteAction, revokeTeamInviteAction, updat
 
 type Member = { id: string; userId: string; name: string; email: string; image: string | null; role: Role; status: 'active' | 'disabled' };
 type Invite = { id: string; name: string | null; email: string; role: Role; expiresAt: string };
-type Result = { ok: boolean; message?: string; error?: string; fieldErrors?: Record<string, string>; data?: { link: string; delivered: boolean } };
+type Result = { ok: boolean; message?: string; error?: string; fieldErrors?: Record<string, string>; data?: { link: string | null; delivered: boolean } };
 
 const label = (r: Role) => (isPropertyRole(r) ? PROPERTY_ROLE_LABELS[r].label : r);
 function RoleChip({ role }: { role: Role }) {
@@ -53,7 +53,7 @@ function InviteDrawer({ open, onClose, slug }: { open: boolean; onClose: () => v
       if (!r.ok) { setError(firstError(r)); return; }
       toast(r.message ?? 'Invitation created.');
       router.refresh();
-      if (r.data && !r.data.delivered) setLink(r.data.link);
+      if (r.data && !r.data.delivered && r.data.link) setLink(r.data.link);
       else onClose();
     });
   };
@@ -140,7 +140,7 @@ export function TeamSettings({ slug, me, members, invites, readOnly }: { slug: s
     try {
       const r = await fn();
       if (!r.ok) { toast(r.error ?? 'Something went wrong.', 'error'); return; }
-      if (r.data && !r.data.delivered && email) setLink({ url: r.data.link, email });
+      if (r.data && !r.data.delivered && r.data.link && email) setLink({ url: r.data.link, email });
       if (r.message) toast(r.message);
       router.refresh();
     } finally { setBusy(null); }

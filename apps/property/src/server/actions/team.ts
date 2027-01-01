@@ -12,7 +12,8 @@ import { db } from '../db';
 import { sendTeamInviteEmail } from '../invite-mail';
 import { run } from './run';
 
-type Link = { link: string; delivered: boolean };
+/** The link goes back to the screen only when the email could not be sent (QA QM-TEAM-01): otherwise only the invitee has it. */
+type Link = { link: string | null; delivered: boolean };
 const refresh = (slug: string) => revalidatePath(`/${slug}/settings/team`);
 
 const inviteForm = z.object({
@@ -31,7 +32,7 @@ export async function inviteTeamAction(slug: string, input: unknown): Promise<Ac
     const { token, invitation } = await createInvitation(db, ctx.tenant.id, ctx.actor, { email: d.email, name: d.name || null, role: d.role }, PROPERTY_GRANTABLE);
     const mail = await sendTeamInviteEmail({ email: invitation.email, name: invitation.name, role: d.role, token, orgName: ctx.tenant.name, inviter: ctx.user.name });
     refresh(slug);
-    return { ok: true, data: { link: mail.url, delivered: mail.delivered }, message: mail.delivered ? `Invitation sent to ${invitation.email}.` : 'Invitation created. Copy the link to send it.' };
+    return { ok: true, data: { link: mail.delivered ? null : mail.url, delivered: mail.delivered }, message: mail.delivered ? `Invitation sent to ${invitation.email}.` : 'Invitation created. Copy the link to send it.' };
   });
 }
 
@@ -42,7 +43,7 @@ export async function resendTeamInviteAction(slug: string, id: string): Promise<
     const role = isPropertyRole(invitation.role) ? invitation.role : 'viewer';
     const mail = await sendTeamInviteEmail({ email: invitation.email, name: invitation.name, role, token, orgName: ctx.tenant.name, inviter: ctx.user.name });
     refresh(slug);
-    return { ok: true, data: { link: mail.url, delivered: mail.delivered }, message: mail.delivered ? 'Invitation sent again. The old link no longer works.' : 'New link created. The old one no longer works.' };
+    return { ok: true, data: { link: mail.delivered ? null : mail.url, delivered: mail.delivered }, message: mail.delivered ? 'Invitation sent again. The old link no longer works.' : 'New link created. The old one no longer works.' };
   });
 }
 
