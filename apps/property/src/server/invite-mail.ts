@@ -36,3 +36,19 @@ export async function sendOwnerWorkspaceEmail(opts: { email: string; name?: stri
   const r = await sendPlatformEmailOrLink({ to: opts.email, subject: `Your ${opts.orgName} workspace on Rent Hatch`, ...mail });
   return { url, delivered: r.delivered };
 }
+
+/** The owner already had a login, so they were added straight away: tell them where it is (QA DR-PC-02). */
+export async function sendOwnerAddedEmail(opts: { email: string; name?: string | null; slug: string; orgName: string }) {
+  const url = appUrl(`/${opts.slug}`);
+  const first = opts.name?.split(' ')[0];
+  const mail = platformEmail({
+    title: `${opts.orgName} is in your Rent Hatch account`,
+    lines: [
+      `${first ? `Hi ${first}, ` : ''}a Rent Hatch property management workspace has been created for ${opts.orgName}, with you as the owner.`,
+      'Sign in with your usual Rent Hatch login to open it.',
+    ],
+    cta: { label: 'Open my workspace', url },
+  });
+  const r = await sendPlatformEmailOrLink({ to: opts.email, subject: `Your ${opts.orgName} workspace on Rent Hatch`, ...mail });
+  return { url, delivered: r.delivered };
+}

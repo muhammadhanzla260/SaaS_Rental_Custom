@@ -840,16 +840,19 @@ try {
   };
   // No login yet: the workspace is made with an owner invitation, and the link is shown once.
   await fillOrg('Invited Console Realty', 'Ivy Invited', 'ivy.invited@demo.tentpole.test');
-  check(await waitText('Invited Console Realty is created'), 'console creates a workspace for an owner with no login and shows the invitation');
+  check(await waitText('Invited Console Realty is ready'), 'console creates a workspace for an owner with no login and shows the invitation');
   const inviteUrl = await pg.$eval('[data-testid=console-invite] input', (el) => el.value).catch(() => '');
   const invited = (await sql`select t.id, i.role from public.tenants t join public.invitations i on i.tenant_id = t.id where t.name = 'Invited Console Realty'`)[0];
   check(/\/invite\/[A-Za-z0-9_-]{20,}$/.test(inviteUrl) && invited?.role === 'owner', 'the invitation is an owner invitation with a one-time link');
   const invitePage = inviteUrl ? await fetch(BASE + new URL(inviteUrl).pathname).then((r) => r.text()).then((h) => h.replace(/<!-- -->/g, '')).catch(() => '') : '';
-  check(invitePage.includes('Join Invited Console Realty') && invitePage.includes('Choose a password'), 'the invitation link opens and lets the new owner choose a password');
+  check(invitePage.includes('Your workspace for Invited Console Realty is ready') && invitePage.includes('Choose a password') && invitePage.includes('Privacy Policy'), 'the invitation link opens and lets the new owner choose a password');
+  await clickText('Copy link').catch(() => {});
   await clickText('Done');
   await go('/console');
+  check(!!(await pg.$('[aria-label="Send Invited Console Realty\'s owner link again"]')), 'a workspace nobody has joined offers a new owner link');
   await fillOrg('Console Made Realty', 'Casey Console', 'casey.console@demo.tentpole.test');
-  check(await waitText('Console Made Realty created'), 'console creates a workspace owned by an existing account');
+  check(await waitText('Console Made Realty created') && await waitText('already had a login'), 'console creates a workspace owned by an existing account and says so');
+  await clickText('Done');
   const made = (await sql`select id, slug, status from public.tenants where name = 'Console Made Realty'`)[0];
   check(!!made && (await sql`select 1 from public.memberships where tenant_id = ${made.id} and user_id = 'e2e-console-owner' and role = 'owner'`).length === 1, 'the new workspace has that person as its owner');
   await go('/console');
@@ -862,6 +865,8 @@ try {
   await pg.waitForFunction(() => location.pathname === '/console', { timeout: 30000 }).catch(() => {});
   check(pg.url().endsWith('/console'), 'ending the support session goes back to the console');
   await clickLabel('Suspend Console Made Realty');
+  await pg.waitForSelector('#sus-slug');
+  await pg.type('#sus-slug', made.slug);
   await clickText('Suspend');
   check(await waitText('Console Made Realty suspended'), 'console suspends a workspace');
   await go('/console');

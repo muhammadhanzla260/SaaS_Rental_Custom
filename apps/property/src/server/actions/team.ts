@@ -88,7 +88,10 @@ export async function acceptTeamInviteAction(token: string): Promise<ActionResul
 const newAccount = z.object({
   name: z.string().trim().min(2, 'Enter your name.').max(120),
   password: z.string().min(PASSWORD_MIN, `Use at least ${PASSWORD_MIN} characters.`).max(128)
+    .refine((p) => /[0-9]|[^A-Za-z0-9]/.test(p) && /[A-Z]/.test(p), 'Add a number or a symbol, and a capital letter.')
     .refine((p) => !isCommonPassword(p), 'This password is too easy to guess. Choose another.'),
+  // Same agreement as sign-up (QA DR-PC-04).
+  acceptTerms: z.literal(true, { error: 'Please agree to the Terms and Privacy Policy.' }),
 });
 
 /** A new teammate sets a name and password. The link proves the email; a confirmed login is never overwritten. */

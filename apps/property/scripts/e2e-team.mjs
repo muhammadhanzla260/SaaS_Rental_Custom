@@ -186,6 +186,9 @@ await mgr.click('#password', { clickCount: 3 });
 await mgr.keyboard.press('Backspace');
 await mgr.type('#password', STRONG);
 await mgr.click('[data-testid=team-accept] button[type=submit]');
+check(await waitText(mgr, /agree to the Terms/), 'the Terms and Privacy agreement is required');
+await mgr.click('[data-testid=team-accept] input[type=checkbox]');
+await mgr.click('[data-testid=team-accept] button[type=submit]');
 await mgr.waitForFunction((s) => location.pathname === `/${s}`, { timeout: 30000 }, slug).catch(() => {});
 check(mgr.url().endsWith(`/${slug}`), 'the manager lands in the workspace');
 await skipTour(mgr);
@@ -208,6 +211,7 @@ check(/this invitation is for/.test(await text(mgr)) && !(await mgr.$('[data-tes
 const adm = await fresh();
 await adm.goto(linkAdmin ?? `${BASE}/invite/x`, { waitUntil: 'networkidle2' });
 await adm.type('#password', STRONG);
+await adm.click('[data-testid=team-accept] input[type=checkbox]');
 await adm.click('[data-testid=team-accept] button[type=submit]');
 await adm.waitForFunction((s) => location.pathname === `/${s}`, { timeout: 30000 }, slug).catch(() => {});
 check(adm.url().endsWith(`/${slug}`), 'the admin lands in the workspace');

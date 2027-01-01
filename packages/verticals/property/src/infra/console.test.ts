@@ -3,7 +3,7 @@ import { randomUUID } from 'node:crypto';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { sql } from 'drizzle-orm';
 import {
-  acceptInvitation, activeImpersonation, audit, claimDueJobs, consoleCloseOrg, consoleCreateOrg, consoleEndSupport, consoleRestoreOrg, consoleSetStatus, consoleStartSupport, consoleUpdateOrg,
+  acceptInvitation, activeImpersonation, audit, claimDueJobs, consoleCloseOrg, consoleCreateOrg, consoleEndSupport, consoleResendOwnerInvite, consoleRestoreOrg, consoleSetStatus, consoleStartSupport, consoleUpdateOrg,
   ensureWorkspaceJob, listConsoleAudit, listConsoleOrgs, listPlatformActivity, logActivity, platformActivityOrgs, platformActivityPeople,
 } from '@rental/platform';
 import { withTenant } from '@rental/platform-db';
@@ -116,16 +116,23 @@ describe('property console', () => {
     const u = await consoleCreateOrg(db, admin, { ...base, name: 'Unconfirmed Realty', slug: `unconf-${run}`, ownerEmail: `unverified-${run}@example.test` });
     expect(u.ownerId).toBeNull();
     expect(u.inviteToken).toBeTruthy();
+    // A lost link: a new one replaces it, and only the new one works (QA DR-PC-01).
+    await expect(consoleResendOwnerInvite(db, staff, r.tenant.id)).rejects.toThrow(/platform owner/);
+    const again = await consoleResendOwnerInvite(db, admin, r.tenant.id);
+    expect(again.email).toBe(`brand-new-${run}@example.test`);
+    expect(again.token).not.toBe(r.inviteToken);
     // The new owner signs up and accepts.
     const newId = `brandnew-${run}`;
     await owner.db.insert(schema.users).values({ id: newId, name: 'Brand New', email: `brand-new-${run}@example.test`, emailVerified: true });
-    await acceptInvitation(db, r.inviteToken!, { id: newId, email: `brand-new-${run}@example.test` });
+    await expect(acceptInvitation(db, r.inviteToken!, { id: newId, email: `brand-new-${run}@example.test` })).rejects.toThrow(/not valid/);
+    await acceptInvitation(db, again.token, { id: newId, email: `brand-new-${run}@example.test` });
+    await expect(consoleResendOwnerInvite(db, admin, r.tenant.id)).rejects.toThrow(/already has an owner/);
     listed = (await listConsoleOrgs(db, admin)).find((o) => o.id === r.tenant.id);
     expect(listed?.users).toBe(1);
     expect(listed?.ownerPending).toBe(false);
     const [m] = await owner.db.execute<{ role: string }>(sql`select role from memberships where tenant_id = ${r.tenant.id} and user_id = ${newId}`);
     expect(m?.role).toBe('owner');
-    await expect(acceptInvitation(db, r.inviteToken!, { id: newId, email: `brand-new-${run}@example.test` })).rejects.toThrow(/already been used/);
+    await expect(acceptInvitation(db, again.token, { id: newId, email: `brand-new-${run}@example.test` })).rejects.toThrow(/already been used/);
   });
 
   it('opens and ends a support session for this sign-in only', async () => {

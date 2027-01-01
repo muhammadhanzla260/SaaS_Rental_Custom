@@ -3,10 +3,10 @@
  * its own copies in @rental/db). Every function takes the admin's user id and checks it again here; every
  * change is written to the workspace's own audit log as actor "platform".
  */
-import { and, eq, sql } from 'drizzle-orm';
+import { and, desc, eq, isNull, sql } from 'drizzle-orm';
 import { RESERVED_SLUGS } from '@rental/kernel';
 import { sha256Hex, withTenant, type AnyDb as Db } from '@rental/platform-db';
-import { memberships, tenants } from '@rental/platform-db/schema';
+import { invitations, memberships, tenants } from '@rental/platform-db/schema';
 import { audit, diff, type Actor } from '../../audit/contract';
 import { OrgError } from '../../errors/contract';
 import { loginByEmail } from '../../throttle/contract';
@@ -51,6 +51,26 @@ export async function consoleCreateOrg(
     createInvitationTx(tx, tenant.id, actor, { email, name: input.ownerName?.trim() || null, role: 'owner' }),
   );
   return { tenant, ownerId: null, inviteToken: token };
+}
+
+/**
+ * A fresh owner invitation for a workspace that has no owner yet (the first link was lost or expired,
+ * QA DR-PC-01). The open one is replaced, so only the newest link works. Returns the raw token once.
+ */
+export async function consoleResendOwnerInvite(db: Db, adminId: string, tenantId: string, ip?: string | null): Promise<{ tenant: Tenant; email: string; name: string | null; token: string }> {
+  await assertAdmin(db, adminId);
+  return withTenant(db, tenantId, async (tx) => {
+    const [t] = await tx.select().from(tenants).where(eq(tenants.id, tenantId)).limit(1);
+    if (!t || t.status === 'closed') throw new OrgError('Organization not found.', 'not_found');
+    const [owner] = await tx.select({ id: memberships.id }).from(memberships).where(and(eq(memberships.tenantId, tenantId), eq(memberships.role, 'owner'))).limit(1);
+    if (owner) throw new OrgError('This organization already has an owner. They sign in as usual.', 'invalid');
+    const [last] = await tx.select({ email: invitations.email, name: invitations.name }).from(invitations)
+      .where(and(eq(invitations.tenantId, tenantId), eq(invitations.role, 'owner'), isNull(invitations.acceptedAt)))
+      .orderBy(desc(invitations.createdAt)).limit(1);
+    if (!last) throw new OrgError('There is no owner invitation to send again. Edit the organization or create it again.', 'invalid');
+    const { token } = await createInvitationTx(tx, tenantId, platformActor(adminId, ip), { email: last.email, name: last.name, role: 'owner' });
+    return { tenant: t, email: last.email, name: last.name, token };
+  });
 }
 
 /** Edit a workspace (business and subscription). A changed address keeps the old one blocked for 90 days. */

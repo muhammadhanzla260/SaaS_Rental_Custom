@@ -4,13 +4,13 @@ import { revalidatePath } from 'next/cache';
 import { z } from 'zod';
 import { invalid, RESERVED_SLUGS, SLUG_RE, type ActionResult } from '@rental/kernel';
 import {
-  consoleCloseOrg, consoleCreateOrg, consoleEndSupport, consoleRestoreOrg, consoleSetStatus, consoleStartSupport, consoleUpdateOrg,
+  consoleCloseOrg, consoleCreateOrg, consoleEndSupport, consoleResendOwnerInvite, consoleRestoreOrg, consoleSetStatus, consoleStartSupport, consoleUpdateOrg,
   getTenantBySlug, isSlugAvailable,
 } from '@rental/platform';
 import { COUNTRIES } from '../../lib/countries';
 import { forgetNoAccess, getSession, requirePlatformAdmin } from '../context';
 import { db } from '../db';
-import { sendOwnerWorkspaceEmail } from '../invite-mail';
+import { sendOwnerAddedEmail, sendOwnerWorkspaceEmail } from '../invite-mail';
 import { run } from './run';
 
 /** Platform console actions for property workspaces (platform admins only; every change is audited as platform). */
@@ -55,10 +55,23 @@ export async function consoleCreateOrgAction(input: unknown): Promise<ActionResu
     revalidatePath('/console');
     if (ownerId) {
       forgetNoAccess(ownerId);
-      return { ok: true, data: { slug: t.slug, invited: false, inviteUrl: null, emailed: false }, message: `${t.name} created. ${v.ownerEmail} already has a login and can open it now.` };
+      const told = await sendOwnerAddedEmail({ email: v.ownerEmail, name: v.ownerName, slug: t.slug, orgName: t.name });
+      return { ok: true, data: { slug: t.slug, invited: false, inviteUrl: null, emailed: told.delivered }, message: `${t.name} created.` };
     }
     const mail = await sendOwnerWorkspaceEmail({ email: v.ownerEmail, name: v.ownerName, token: inviteToken!, orgName: t.name });
     return { ok: true, data: { slug: t.slug, invited: true, inviteUrl: mail.url, emailed: mail.delivered }, message: `${t.name} created.` };
+  });
+}
+
+/** A new owner link for a workspace nobody has joined yet; the old link stops working. */
+export async function consoleResendOwnerInviteAction(tenantId: string): Promise<ActionResult<Created>> {
+  const admin = await requirePlatformAdmin();
+  return run<Created>(async () => {
+    if (!UUID.test(tenantId)) return NOT_FOUND;
+    const r = await consoleResendOwnerInvite(db, admin.user.id, tenantId, admin.ip);
+    const mail = await sendOwnerWorkspaceEmail({ email: r.email, name: r.name, token: r.token, orgName: r.tenant.name });
+    revalidatePath('/console');
+    return { ok: true, data: { slug: r.tenant.slug, invited: true, inviteUrl: mail.url, emailed: mail.delivered }, message: 'New owner link made. The old one no longer works.' };
   });
 }
 
@@ -111,6 +124,8 @@ export async function consoleStartSupportAction(tenantSlug: string, reason: stri
   return run<{ href: string }>(async () => {
     const tenant = await getTenantBySlug(db, tenantSlug);
     if (!tenant || tenant.status === 'closed') return { ok: false, error: 'Organization not found.' };
+    // Fix mode is a live write session: it needs a real reason (QA DR-PC-06).
+    if (mode === 'fix' && reason.trim().length < 10) return { ok: false, error: 'To open for fixing, say what you will fix (at least 10 characters).' };
     await consoleStartSupport(db, admin.user.id, tenant.id, admin.sessionToken, reason, mode === 'fix' ? 'fix' : 'view');
     return { ok: true, data: { href: `/${tenant.slug}` } };
   });

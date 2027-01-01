@@ -2,7 +2,7 @@
 
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { Check, Copy, Download, ExternalLink, Pause, Pencil, Play, Plus, RotateCcw, Search, Trash2 } from 'lucide-react';
+import { Ban, Check, Copy, Download, ExternalLink, Mail, Pencil, Play, Plus, RotateCcw, Search, Trash2 } from 'lucide-react';
 import { useEffect, useMemo, useState, useTransition } from 'react';
 import {
   Avatar, Button, Card, Drawer, Progress, Field, FilterChips, IconButton, Input, Kpi, Modal, Notice, PageTitle, Pill, Segmented, Select, Textarea, useToast, type Tone,
@@ -10,7 +10,7 @@ import {
 import { PageBody, Topbar } from '@rental/ui/shell';
 import { COUNTRIES } from '@/lib/countries';
 import {
-  consoleCheckSlugAction, consoleCloseOrgAction, consoleCreateOrgAction, consoleRestoreOrgAction, consoleSetStatusAction, consoleStartSupportAction, consoleUpdateOrgAction,
+  consoleCheckSlugAction, consoleCloseOrgAction, consoleCreateOrgAction, consoleResendOwnerInviteAction, consoleRestoreOrgAction, consoleSetStatusAction, consoleStartSupportAction, consoleUpdateOrgAction,
 } from '@/server/actions/console';
 
 type Status = 'trial' | 'active' | 'past_due' | 'suspended' | 'closed';
@@ -39,7 +39,8 @@ const ZONES: string[] = (() => { try { return Intl.supportedValuesOf('timeZone')
 type Draft = { name: string; slug: string; country: string; timezone: string; plan: Plan | ''; status: 'trial' | 'active' | 'past_due' | 'suspended' | ''; ownerEmail: string; ownerName: string };
 const blank = (): Draft => ({ name: '', slug: '', country: '', timezone: 'America/Chicago', plan: '', status: '', ownerEmail: '', ownerName: '' });
 
-type CreatedInfo = { name: string; email: string; inviteUrl: string; emailed: boolean };
+/** After create or resend: inviteUrl is null when the owner already had a login and was added straight away. */
+type CreatedInfo = { name: string; email: string; inviteUrl: string | null; emailed: boolean };
 
 function OrgDrawer({ open, editing, onClose, onInvited }: { open: boolean; editing: PropertyConsoleOrg | null; onClose: () => void; onInvited: (c: CreatedInfo) => void }) {
   const router = useRouter();
@@ -88,7 +89,7 @@ function OrgDrawer({ open, editing, onClose, onInvited }: { open: boolean; editi
       toast(r.message ?? 'Saved.');
       onClose();
       const c = !editing && r.data && 'invited' in r.data ? r.data : null;
-      if (c?.invited && c.inviteUrl) onInvited({ name: d.name, email: d.ownerEmail, inviteUrl: c.inviteUrl, emailed: c.emailed });
+      if (c) onInvited({ name: d.name, email: d.ownerEmail, inviteUrl: c.invited ? c.inviteUrl : null, emailed: c.emailed });
       router.refresh();
     });
 
@@ -169,6 +170,7 @@ export function PropertyOrgsConsole({ orgs, eventsConsole }: { orgs: PropertyCon
   const [reason, setReason] = useState('');
   const [created, setCreated] = useState<CreatedInfo | null>(null);
   const [copied, setCopied] = useState(false);
+  const [suspendTyped, setSuspendTyped] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [pending, start] = useTransition();
 
@@ -228,13 +230,25 @@ export function PropertyOrgsConsole({ orgs, eventsConsole }: { orgs: PropertyCon
           <Pencil className="size-4" />
         </IconButton>
       )}
+      {o.ownerPending && o.users === 0 && o.status !== 'closed' && (
+        <IconButton label={`Send ${o.name}'s owner link again`} className="border-transparent bg-transparent" disabled={pending} onClick={() => start(async () => {
+          const r = await consoleResendOwnerInviteAction(o.id);
+          if (!r.ok) { toast(r.error, 'error'); return; }
+          toast(r.message);
+          setCopied(false);
+          setCreated({ name: o.name, email: o.ownerEmail ?? 'the owner', inviteUrl: r.data!.inviteUrl, emailed: r.data!.emailed });
+          router.refresh();
+        })}>
+          <Mail className="size-4" />
+        </IconButton>
+      )}
       {o.status === 'suspended' ? (
         <IconButton label={`Reactivate ${o.name}`} className="border-transparent bg-transparent" disabled={pending} onClick={() => act(() => consoleSetStatusAction(o.id, 'active'))}>
           <Play className="size-4" />
         </IconButton>
       ) : o.status !== 'closed' ? (
-        <IconButton label={`Suspend ${o.name}`} className="border-transparent bg-transparent" disabled={pending} onClick={() => setSuspend(o)}>
-          <Pause className="size-4" />
+        <IconButton label={`Suspend ${o.name}`} className="border-transparent bg-transparent" disabled={pending} onClick={() => { setSuspendTyped(''); setSuspend(o); }}>
+          <Ban className="size-4" />
         </IconButton>
       ) : null}
       {o.status === 'closed' ? (
@@ -253,7 +267,7 @@ export function PropertyOrgsConsole({ orgs, eventsConsole }: { orgs: PropertyCon
     <>
       <Topbar
         crumbs={[{ label: 'Property console', href: '/console' }, { label: 'Organizations' }]}
-        actions={<><Button variant="secondary" icon={<Download className="size-4" />} onClick={exportCsv} className="max-sm:hidden" data-testid="console-export">Export CSV</Button><Button icon={<Plus className="size-4" />} data-testid="console-new-org" onClick={() => setDrawer({ open: true, editing: null })}><span className="max-sm:hidden">New organization</span><span className="sm:hidden">New</span></Button></>}
+        actions={<><Button variant="secondary" icon={<Download className="size-4" />} onClick={exportCsv} className="max-sm:hidden" data-testid="console-export">{rows.length === orgs.length ? 'Export CSV' : `Export ${rows.length} shown`}</Button><Button icon={<Plus className="size-4" />} data-testid="console-new-org" onClick={() => setDrawer({ open: true, editing: null })}><span className="max-sm:hidden">New organization</span><span className="sm:hidden">New</span></Button></>}
       />
       <PageBody wide>
         <PageTitle title="Organizations" sub="Every property management business on Rent Hatch Property. Open one for support, edit, suspend or close it, or read what its people did." />
@@ -294,7 +308,8 @@ export function PropertyOrgsConsole({ orgs, eventsConsole }: { orgs: PropertyCon
                 </div>
                 <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 text-sm md:justify-end">
                   {o.setup !== null && (
-                    <div className="w-36" title="Steps done in the setup guide">
+                    <div className="flex w-40 flex-col gap-1" title="Steps done in the setup guide">
+                      <span className="text-xs text-fg-2">{o.setup === SETUP_STEPS ? 'Setup done' : `Setup: ${o.setup} of ${SETUP_STEPS} steps`}</span>
                       <Progress value={Math.round((o.setup / SETUP_STEPS) * 100)} tone={o.setup === SETUP_STEPS ? 'success' : 'accent'} label={o.setup === SETUP_STEPS ? 'Set up' : `Setup ${o.setup} of ${SETUP_STEPS}`} />
                     </div>
                   )}
@@ -318,24 +333,36 @@ export function PropertyOrgsConsole({ orgs, eventsConsole }: { orgs: PropertyCon
 
       <Modal
         open={!!created}
-        onClose={() => setCreated(null)}
-        title={`${created?.name ?? ''} is created`}
-        sub={created?.emailed
-          ? `We emailed the owner invitation to ${created.email}. You can also send them this link yourself, for example by WhatsApp.`
-          : `The email did not go out (email is not set up, or sending failed). Send ${created?.email ?? 'the owner'} this link yourself.`}
+        onClose={() => {
+          // The link is shown only here: do not lose it by accident (QA DR-PC-01).
+          if (created?.inviteUrl && !copied && !window.confirm('Close without copying the owner link? You can send a new link later with the envelope button on the list.')) return;
+          setCreated(null);
+        }}
+        title={`${created?.name ?? ''} is ready`}
+        sub={!created?.inviteUrl
+          ? created?.emailed
+            ? `${created.email} already had a login, so they are the owner now. We emailed them to say it is in their account.`
+            : `${created?.email ?? 'The owner'} already had a login, so they are the owner now. The email to tell them did not go out: let them know they can sign in and open it.`
+          : created.emailed
+            ? `We emailed the owner invitation to ${created.email}. You can also send them this link yourself, for example by WhatsApp.`
+            : `The email did not go out. Send ${created.email} this link yourself, for example by WhatsApp or text.`}
         footer={<Button onClick={() => setCreated(null)}>Done</Button>}
       >
-        <div className="flex flex-col gap-2" data-testid="console-invite">
-          <Input readOnly mono value={created?.inviteUrl ?? ''} aria-label="Owner invitation link" onFocus={(e) => e.target.select()} />
-          <Button
-            variant="secondary"
-            icon={copied ? <Check className="size-4" /> : <Copy className="size-4" />}
-            onClick={async () => { if (!created) return; try { await navigator.clipboard.writeText(created.inviteUrl); setCopied(true); } catch { toast('Copy did not work. Select the link and copy it.', 'error'); } }}
-          >
-            {copied ? 'Copied' : 'Copy link'}
-          </Button>
-          <p className="text-xs text-fg-2">The link works once and expires in 7 days. It opens the workspace as its owner, so send it only to them.</p>
-        </div>
+        {created?.inviteUrl ? (
+          <div className="flex flex-col gap-2" data-testid="console-invite">
+            <Input readOnly mono value={created.inviteUrl} aria-label="Owner invitation link" onFocus={(e) => e.target.select()} />
+            <Button
+              variant="secondary"
+              icon={copied ? <Check className="size-4" /> : <Copy className="size-4" />}
+              onClick={async () => { try { await navigator.clipboard.writeText(created.inviteUrl!); setCopied(true); } catch { toast('Copy did not work. Select the link and copy it.', 'error'); } }}
+            >
+              {copied ? 'Copied' : 'Copy link'}
+            </Button>
+            <p className="text-xs text-fg-2">The link works once and expires in 7 days. It opens the workspace as its owner, so send it only to them. Lost it? Use the envelope button on the list to make a new one.</p>
+          </div>
+        ) : (
+          <p className="text-sm text-fg-2" data-testid="console-owner-added">Nothing else to do.</p>
+        )}
       </Modal>
 
       <Modal
@@ -355,9 +382,12 @@ export function PropertyOrgsConsole({ orgs, eventsConsole }: { orgs: PropertyCon
         onClose={() => setSuspend(null)}
         title={`Suspend ${suspend?.name ?? ''}?`}
         sub="Its team can still sign in and look, but can change nothing, and its background jobs (rent, autopay, late fees, repairs, bank and Stripe checks) stop until you reactivate it. Its tenants and owners can still pay and sign through their links and portals."
-        footer={<><Button variant="secondary" onClick={() => setSuspend(null)}>Cancel</Button><Button variant="danger" pending={pending} onClick={() => suspend && act(() => consoleSetStatusAction(suspend.id, 'suspended'), () => setSuspend(null))}>Suspend</Button></>}
+        footer={<><Button variant="secondary" onClick={() => setSuspend(null)}>Cancel</Button><Button variant="danger" disabled={suspendTyped !== suspend?.slug} pending={pending} onClick={() => suspend && act(() => consoleSetStatusAction(suspend.id, 'suspended'), () => setSuspend(null))}>Suspend</Button></>}
       >
-        <p className="text-sm text-fg-2">You can reactivate it at any time from this list. When it reopens, everything that was paused catches up in one run.</p>
+        <p className="mb-4 text-sm text-fg-2">You can reactivate it at any time from this list. When it reopens, everything that was paused catches up in one run.</p>
+        <Field label={<>Type <span className="mono text-danger">{suspend?.slug}</span> to confirm</>} htmlFor="sus-slug">
+          <Input id="sus-slug" mono autoComplete="off" value={suspendTyped} onChange={(e) => setSuspendTyped(e.target.value)} />
+        </Field>
       </Modal>
 
       <Modal
@@ -369,11 +399,11 @@ export function PropertyOrgsConsole({ orgs, eventsConsole }: { orgs: PropertyCon
           <>
             <Button variant="secondary" onClick={() => setSupport(null)}>Cancel</Button>
             <Button variant="secondary" disabled={reason.trim().length < 3} pending={pending} onClick={() => openSupport('view')}>Open read-only</Button>
-            <Button variant="danger" disabled={reason.trim().length < 3} pending={pending} onClick={() => openSupport('fix')}>Open to fix</Button>
+            <Button variant="danger" disabled={reason.trim().length < 10} pending={pending} onClick={() => openSupport('fix')}>Open to fix</Button>
           </>
         }
       >
-        <Field label="Reason" htmlFor="sup-reason" hint="For example: Mark asked me to check why a lease did not send.">
+        <Field label="Reason" htmlFor="sup-reason" hint="Read-only needs a few words. Open to fix needs at least 10 characters, for example: the owner asked me to check why a lease did not send.">
           <Textarea id="sup-reason" value={reason} onChange={(e) => setReason(e.target.value)} rows={3} />
         </Field>
       </Modal>
