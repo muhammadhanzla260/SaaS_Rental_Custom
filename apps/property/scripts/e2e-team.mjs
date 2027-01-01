@@ -267,6 +267,42 @@ t = await text(anon);
 check(/already has a login/.test(t) && !!(await anon.$('a[href*="/sign-in?next="]')) && !(await anon.$('#password')), 'an existing login gets "Sign in to accept", not a password form');
 await owner.reload({ waitUntil: 'networkidle2' });
 
+// 10b. a login that never confirmed its email: sign in from the invitation, confirm the code, land back on it (QA AM-P-01, QM C1)
+const unEmail = `unconfirmed-${run}@example.test`;
+const un = await fresh();
+await un.goto(`${BASE}/register`, { waitUntil: 'networkidle2' });
+await un.type('#r-email', unEmail);
+await un.type('#r-pass', STRONG);
+await un.evaluate(() => [...document.querySelectorAll('label')].find((l) => /I agree to the/.test(l.textContent ?? ''))?.click());
+await un.click('[data-testid=register-continue]');
+await un.waitForFunction(() => location.pathname === '/verify-email', { timeout: 20000 }).catch(() => {});
+await un.close();
+const link4 = await invite(owner, unEmail, 'viewer');
+await closeDrawer(owner);
+const uv = await fresh();
+await uv.goto(link4 ?? `${BASE}/invite/x`, { waitUntil: 'networkidle2' });
+check(/already has a login/.test(await text(uv)), 'an unconfirmed login is asked to sign in to accept');
+await uv.click('a[href*="/sign-in?next="]');
+await uv.waitForSelector('#si-email', { timeout: 20000 });
+check(!/signed out for safety/.test(await text(uv)), 'the sign-in page does not say "signed out for safety" for an invitation');
+if (!(await uv.$eval('#si-email', (e) => e.value).catch(() => ''))) await uv.type('#si-email', unEmail);
+await uv.click('form button[type=submit]');
+await uv.waitForSelector('#si-pass', { timeout: 20000 });
+await uv.type('#si-pass', STRONG);
+since = Date.now() - 1000;
+await uv.click('form button[type=submit]');
+await uv.waitForFunction(() => location.pathname === '/verify-email', { timeout: 20000 }).catch(() => {});
+check(/next=%2Finvite%2F/.test(uv.url()), 'the code screen keeps where to go next');
+const code4 = (await mailTo(unEmail, /is your .* code/, since)).match(/Subject: (\d{6}) is your [^|]* code/)?.[1] ?? '';
+await uv.type('[data-testid=verify-code]', code4);
+const inviteToken = (link4 ?? '').split('/invite/')[1] ?? 'x';
+await uv.waitForFunction((tk) => location.pathname === `/invite/${tk}`, { timeout: 20000 }, inviteToken).catch(() => {});
+check(uv.url().includes(`/invite/${inviteToken}`), 'after the code, they are back on the invitation (not the new-workspace page)');
+await uv.waitForSelector('[data-testid=team-accept] button[type=submit]', { timeout: 20000 }).catch(() => {});
+await uv.click('[data-testid=team-accept] button[type=submit]').catch(() => {});
+await uv.waitForFunction((s) => location.pathname === `/${s}`, { timeout: 30000 }, slug).catch(() => {});
+check(uv.url().endsWith(`/${slug}`), 'they join the workspace');
+
 // 11. phone width: nothing runs off the screen
 await owner.setViewport({ width: 390, height: 844, isMobile: true });
 await owner.reload({ waitUntil: 'networkidle2' });
