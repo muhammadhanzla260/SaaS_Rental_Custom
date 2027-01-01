@@ -20,6 +20,7 @@ import {
 } from '../domain/forms';
 import { P } from '../domain/settings';
 import { settingTx } from './config';
+import { openTenantIdBySlug } from './link-open';
 import { usdText } from './notices';
 import { run, today } from './run';
 
@@ -848,8 +849,7 @@ export async function brokerNoticesTx(tx: Tx, slug: string, appUrl: string): Pro
 /** The workspace's IABS form, filled with its details, for the public link. */
 export async function publicIabs(db: Db, slug: string) {
   if (!/^[a-z0-9-]{1,60}$/.test(slug)) return null;
-  const [t] = await db.execute<{ id: string | null }>(sql`select app_tenant_id_by_slug(${slug}) as id`);
-  const tenantId = t?.id;
+  const tenantId = await openTenantIdBySlug(db, slug);
   if (!tenantId) return null;
   const tpl = await run(db, tenantId, async (tx) => {
     if (!(await settingTx(tx, P.trecNotices))) return null;
@@ -870,9 +870,9 @@ export async function publicIabs(db: Db, slug: string) {
 /** The TREC links for a public page of a workspace (rentals, applications, proposals, signing, portals), by its slug. */
 export async function publicBrokerNotices(db: Db, slug: string, appUrl: string): Promise<BrokerNotices> {
   if (!/^[a-z0-9-]{1,60}$/.test(slug)) return null;
-  const [t] = await db.execute<{ id: string | null }>(sql`select app_tenant_id_by_slug(${slug}) as id`);
-  if (!t?.id) return null;
-  return run(db, t.id, (tx) => brokerNoticesTx(tx, slug, appUrl));
+  const tenantId = await openTenantIdBySlug(db, slug);
+  if (!tenantId) return null;
+  return run(db, tenantId, (tx) => brokerNoticesTx(tx, slug, appUrl));
 }
 
 /** The same for a page reached by a private link, which knows the workspace but not its slug. */

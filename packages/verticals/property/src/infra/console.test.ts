@@ -7,6 +7,8 @@ import {
   ensureWorkspaceJob, listConsoleAudit, listConsoleOrgs, listPlatformActivity, logActivity, platformActivityOrgs, platformActivityPeople,
 } from '@rental/platform';
 import { withTenant } from '@rental/platform-db';
+import { publicOwnerPage } from './owner-leads';
+import { publicListings } from './applications';
 import { schema, setupWorkspace, testDb } from '../testing';
 
 const app = testDb(process.env.DATABASE_URL!, { max: 2 });
@@ -20,7 +22,7 @@ let tenantId = '';
 beforeAll(async () => {
   await owner.db.insert(schema.users).values([
     { id: staff, name: 'Staff Person', email: `staff-${run}@example.test` },
-    { id: admin, name: 'Platform Owner', email: `padmin-${run}@example.test` },
+    { id: admin, name: 'Platform Owner', email: `padmin-${run}@example.test`, emailVerified: true },
     { id: `newowner-${run}`, name: 'New Owner', email: `newowner-${run}@example.test`, emailVerified: true },
     { id: `unverified-${run}`, name: 'Not Yet', email: `unverified-${run}@example.test` },
   ]);
@@ -102,6 +104,8 @@ describe('property console', () => {
   it('opens and ends a support session for this sign-in only', async () => {
     await expect(consoleStartSupport(db, staff, tenantId, 'tok-staff', 'look', 'view')).rejects.toThrow(/platform owner/);
     await expect(consoleStartSupport(db, admin, tenantId, 'tok-a', 'x', 'view')).rejects.toThrow(/at least 3/);
+    const mine = (await consoleCreateOrg(db, admin, { country: 'US', timezone: 'UTC', currency: 'USD', locale: 'en-US', plan: 'growth', status: 'trial', verticals: ['property'], name: 'Admin Own', slug: `adminown-${run}`, ownerEmail: `padmin-${run}@example.test` }));
+    await expect(consoleStartSupport(db, admin, mine.tenant.id, 'tok-a', 'Checking', 'view')).rejects.toThrow(/on this workspace/);
     await consoleStartSupport(db, admin, tenantId, 'tok-a', 'Checking a lease', 'fix');
     expect((await activeImpersonation(db, admin, 'tok-a', tenantId))?.mode).toBe('fix');
     expect(await activeImpersonation(db, admin, 'tok-other', tenantId)).toBeNull();
@@ -118,9 +122,14 @@ describe('property console', () => {
     await consoleSetStatus(db, admin, tenantId, 'suspended');
     expect(await claimDueJobs(owner.db, { job, now: past })).toHaveLength(0);
     await consoleSetStatus(db, admin, tenantId, 'active');
+    expect(await publicListings(db, `console-${run}`)).not.toBeNull();
     await consoleCloseOrg(db, admin, tenantId, `console-${run}`);
     expect(await claimDueJobs(owner.db, { job, now: past })).toHaveLength(0);
+    // A closed business shows no public pages and takes no inquiries (QA AM-01).
+    expect(await publicListings(db, `console-${run}`)).toBeNull();
+    expect(await publicOwnerPage(db, `console-${run}`)).toBeNull();
     await consoleRestoreOrg(db, admin, tenantId);
+    expect(await publicListings(db, `console-${run}`)).not.toBeNull();
     const due = await claimDueJobs(owner.db, { job, now: past });
     expect(due.map((d) => d.tenantId)).toEqual([tenantId]);
     expect(await claimDueJobs(owner.db, { job, now: past })).toHaveLength(0);

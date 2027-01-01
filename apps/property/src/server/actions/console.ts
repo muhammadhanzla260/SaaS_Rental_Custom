@@ -32,10 +32,10 @@ const createSchema = z.object({
 });
 const updateSchema = z.object({ ...fields, status: z.enum(['trial', 'active', 'past_due', 'suspended'], { error: 'Choose a status.' }) });
 
-export async function consoleCheckSlugAction(slug: string): Promise<ActionResult<{ available: boolean }>> {
+export async function consoleCheckSlugAction(slug: string): Promise<ActionResult<{ available: boolean; reserved?: boolean }>> {
   await requirePlatformAdmin();
   if (!SLUG_RE.test(slug)) return { ok: false, error: 'Use 3 to 40 lowercase letters, numbers or dashes.' };
-  if (RESERVED_SLUGS.has(slug)) return { ok: true, data: { available: false } };
+  if (RESERVED_SLUGS.has(slug)) return { ok: true, data: { available: false, reserved: true } };
   return { ok: true, data: { available: await isSlugAvailable(db, slug) } };
 }
 

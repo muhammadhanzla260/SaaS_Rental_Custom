@@ -24,7 +24,7 @@ import { eventReviewTx } from './compliance';
 import { marketingBlockTx } from './onboarding';
 import { createLeaseTx, insertChargeTx } from './setup';
 import { run, today } from './run';
-import { openLinkOnly } from './link-open';
+import { openLinkOnly, openTenantIdBySlug } from './link-open';
 
 const hash = (t: string) => createHash('sha256').update(t).digest('hex');
 const newToken = () => randomBytes(24).toString('base64url');
@@ -238,8 +238,7 @@ export function listListings(db: Db, tenantId: string) {
 
 async function tenantBySlug(db: Db, slug: string) {
   if (!SLUG.test(slug)) return null;
-  const [t] = await db.execute<{ id: string | null }>(sql`select app_tenant_id_by_slug(${slug}) as id`);
-  return t?.id ?? null;
+  return openTenantIdBySlug(db, slug);
 }
 
 type PublicListing = { id: string; slug: string; headline: string; description: string | null; rent: string; deposit: string; fee: string; availableOn: string | null;

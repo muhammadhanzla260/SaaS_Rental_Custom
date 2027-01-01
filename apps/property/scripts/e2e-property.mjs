@@ -484,7 +484,7 @@ const pdf = await jordan.page.evaluate(async (h) => { const r = await fetch(h); 
 check(pdf.status === 200 && pdf.type === 'application/pdf' && pdf.head === '%PDF-1.4', 'rent roll downloads as PDF');
 await go(`/${SLUG}/reports/trust_three_way`);
 check(await waitText('The books balance.'), 'trust three-way check balances');
-await go(`/${SLUG}/reports/income_by_property?from=2026-01-01&to=2026-12-31`);
+{ const y = new Date().getFullYear(); await go(`/${SLUG}/reports/income_by_property?from=${y}-01-01&to=${y}-12-31`); }
 check(await waitText('Elm House'), 'income by property for a date range');
 await go(`/${SLUG}/reports/1099`);
 check(await waitText('1099s for') && await waitText('e-file service'), '1099 page opens and says the e-file service is still to choose');
@@ -852,6 +852,7 @@ try {
   await pg.waitForFunction(() => location.pathname === '/console', { timeout: 30000 }).catch(() => {});
   check(pg.url().endsWith('/console'), 'ending the support session goes back to the console');
   await clickLabel('Suspend Console Made Realty');
+  await clickText('Suspend');
   check(await waitText('Console Made Realty suspended'), 'console suspends a workspace');
   await go('/console');
   await clickLabel('Reactivate Console Made Realty');
@@ -862,9 +863,11 @@ try {
   await pg.type('#del-slug', made.slug);
   await clickText('Close organization');
   check(await waitText('Console Made Realty closed'), 'console closes a workspace after the address is typed');
+  check((await pg.evaluate(async (u) => (await fetch(u)).status, `/rentals/${made.slug}`)) === 404, 'a closed workspace shows no public listings page');
   await go('/console');
   await clickLabel('Restore Console Made Realty');
   check(await waitText('Console Made Realty restored'), 'console restores it');
+  check((await pg.evaluate(async (u) => (await fetch(u)).status, `/rentals/${made.slug}`)) === 200, 'its public listings page is back after the restore');
   const log = (await sql`select action from public.audit_log where tenant_id = ${made.id} and actor_type = 'platform'`).map((r) => r.action);
   check(['tenant.created', 'platform.impersonation_started', 'platform.impersonation_ended', 'platform.org_suspended', 'platform.org_reactivated', 'platform.org_closed', 'platform.org_restored'].every((a) => log.includes(a)), 'every console change is in that workspace\'s audit log as platform');
 } finally {

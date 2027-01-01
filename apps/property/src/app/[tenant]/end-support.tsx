@@ -12,7 +12,7 @@ export function EndSupport() {
     <button
       type="button"
       disabled={pending}
-      className="ms-2 rounded-md bg-white/20 px-2 py-0.5 underline-offset-2 hover:underline disabled:opacity-60"
+      className="ms-2 inline-flex min-h-[44px] items-center rounded-md bg-white/20 px-3 underline-offset-2 hover:underline disabled:opacity-60 sm:min-h-8"
       onClick={() => start(async () => {
         const r = await consoleEndSupportAction();
         router.push(r.ok ? (r.data?.href ?? '/console') : '/console');

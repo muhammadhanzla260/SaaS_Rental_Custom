@@ -22,3 +22,14 @@ export async function openLinkOnly<T extends { tenant_id: string } | { tenantId:
   const id = 'tenant_id' in r ? r.tenant_id : r.tenantId;
   return (await linkWorkspaceOpen(db, id)) ? r : null;
 }
+
+/**
+ * The workspace behind a public page address (/rentals/<slug>, /apply/<slug>/..., owner inquiry, broker
+ * notices), or null when there is none or it is closed (QA AM-01): a closed business takes no inquiries
+ * or applications and shows no listings.
+ */
+export async function openTenantIdBySlug(db: Db, slug: string): Promise<string | null> {
+  const [t] = await db.execute<{ id: string | null }>(sql`select app_tenant_id_by_slug(${slug}) as id`);
+  if (!t?.id) return null;
+  return (await linkWorkspaceOpen(db, t.id)) ? t.id : null;
+}

@@ -3,10 +3,10 @@
  * its own copies in @rental/db). Every function takes the admin's user id and checks it again here; every
  * change is written to the workspace's own audit log as actor "platform".
  */
-import { eq, sql } from 'drizzle-orm';
+import { and, eq, sql } from 'drizzle-orm';
 import { RESERVED_SLUGS } from '@rental/kernel';
 import { sha256Hex, withTenant, type AnyDb as Db } from '@rental/platform-db';
-import { tenants } from '@rental/platform-db/schema';
+import { memberships, tenants } from '@rental/platform-db/schema';
 import { audit, diff, type Actor } from '../../audit/contract';
 import { OrgError } from '../../errors/contract';
 import { loginByEmail } from '../../throttle/contract';
@@ -124,6 +124,10 @@ export async function consoleStartSupport(db: Db, adminId: string, tenantId: str
   await assertAdmin(db, adminId);
   const r = reason.trim();
   if (r.length < 3) throw new OrgError('Say why you are opening this organization (at least 3 characters).', 'invalid');
+  // A member's own role always wins over a support session, so the banner and read-only limits would not apply (QA AM-03).
+  const member = await withTenant(db, tenantId, async (tx) => (await tx.select({ id: memberships.id }).from(memberships)
+    .where(and(eq(memberships.tenantId, tenantId), eq(memberships.userId, adminId), eq(memberships.status, 'active'))).limit(1))[0]);
+  if (member) throw new OrgError('You are on this workspace’s team, so a support session would not apply. Open it from your workspaces instead.', 'invalid');
   const [row] = await db.execute<{ id: string }>(
     sql`select app_platform_start_support(${adminId}, ${tenantId}::uuid, ${sha256Hex(sessionToken)}, ${r.slice(0, 500)}, ${mode === 'fix' ? 'fix' : 'view'}) as id`,
   );

@@ -92,7 +92,8 @@ export default async function TenantLayout({ children, params }: { children: Rea
           </div>
         )}
         <Topbar crumbs={[{ label: tenant.name, href: base }, { label: 'Property management' }]} />
-        <Guide steps={steps} userId={ctx.user.id} />
+        {/* The first-visit tour is the customer's, not for platform support (QA AM-06). */}
+        {!ctx.impersonation && <Guide steps={steps} userId={ctx.user.id} />}
         {children}
         <ActivityMount slug={slug} />
       </AppShell>

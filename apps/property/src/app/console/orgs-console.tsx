@@ -41,7 +41,7 @@ function OrgDrawer({ open, editing, onClose }: { open: boolean; editing: Propert
   const toast = useToast();
   const [d, setD] = useState<Draft>(blank);
   const [slugTouched, setSlugTouched] = useState(false);
-  const [slugState, setSlugState] = useState<'idle' | 'checking' | 'free' | 'taken' | 'invalid'>('idle');
+  const [slugState, setSlugState] = useState<'idle' | 'checking' | 'free' | 'taken' | 'reserved' | 'invalid'>('idle');
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [formError, setFormError] = useState<string | null>(null);
   const [pending, start] = useTransition();
@@ -66,7 +66,7 @@ function OrgDrawer({ open, editing, onClose }: { open: boolean; editing: Propert
     setSlugState('checking');
     const t = setTimeout(async () => {
       const r = await consoleCheckSlugAction(d.slug);
-      setSlugState(!r.ok ? 'invalid' : r.data?.available ? 'free' : 'taken');
+      setSlugState(!r.ok ? 'invalid' : r.data?.available ? 'free' : r.data?.reserved ? 'reserved' : 'taken');
     }, 300);
     return () => clearTimeout(t);
   }, [d.slug, editing?.slug]);
@@ -75,6 +75,7 @@ function OrgDrawer({ open, editing, onClose }: { open: boolean; editing: Propert
     start(async () => {
       setFormError(null);
       if (slugState === 'taken') { setErrors({ slug: 'That workspace URL is already taken.' }); return; }
+      if (slugState === 'reserved') { setErrors({ slug: 'That address is reserved. Pick another.' }); return; }
       const r = editing
         ? await consoleUpdateOrgAction(editing.id, { name: d.name, slug: d.slug, timezone: d.timezone, plan: d.plan, status: d.status })
         : await consoleCreateOrgAction(d);
@@ -84,7 +85,7 @@ function OrgDrawer({ open, editing, onClose }: { open: boolean; editing: Propert
       router.refresh();
     });
 
-  const slugHint = slugState === 'checking' ? 'Checking…' : slugState === 'free' ? 'Available' : slugState === 'taken' ? 'Taken' : slugState === 'invalid' ? 'Use 3 to 40 lowercase letters, numbers or dashes.' : 'Lowercase letters, numbers and dashes.';
+  const slugHint = slugState === 'checking' ? 'Checking…' : slugState === 'free' ? 'Available' : slugState === 'taken' ? 'Taken' : slugState === 'reserved' ? 'Reserved: pick another' : slugState === 'invalid' ? 'Use 3 to 40 lowercase letters, numbers or dashes.' : 'Lowercase letters, numbers and dashes.';
 
   return (
     <Drawer
@@ -101,7 +102,7 @@ function OrgDrawer({ open, editing, onClose }: { open: boolean; editing: Propert
           <Input id="o-name" value={d.name} onChange={(e) => set('name', e.target.value)} invalid={!!errors.name} placeholder="Lakeside Property Management" />
         </Field>
         <Field label="Workspace address" htmlFor="o-slug" error={errors.slug} hint={slugHint}>
-          <Input id="o-slug" mono value={d.slug} invalid={!!errors.slug || slugState === 'taken'} onChange={(e) => { setSlugTouched(true); set('slug', e.target.value.toLowerCase().replace(/[^a-z0-9-]/g, '')); }} />
+          <Input id="o-slug" mono value={d.slug} invalid={!!errors.slug || slugState === 'taken' || slugState === 'reserved'} onChange={(e) => { setSlugTouched(true); set('slug', e.target.value.toLowerCase().replace(/[^a-z0-9-]/g, '')); }} />
         </Field>
         {editing && d.slug !== editing.slug && (
           <Notice kind="warning">
@@ -152,6 +153,7 @@ export function PropertyOrgsConsole({ orgs }: { orgs: PropertyConsoleOrg[] }) {
   const [del, setDel] = useState<PropertyConsoleOrg | null>(null);
   const [typed, setTyped] = useState('');
   const [support, setSupport] = useState<PropertyConsoleOrg | null>(null);
+  const [suspend, setSuspend] = useState<PropertyConsoleOrg | null>(null);
   const [reason, setReason] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [pending, start] = useTransition();
@@ -200,7 +202,7 @@ export function PropertyOrgsConsole({ orgs }: { orgs: PropertyConsoleOrg[] }) {
           <Play className="size-4" />
         </IconButton>
       ) : o.status !== 'closed' ? (
-        <IconButton label={`Suspend ${o.name}`} className="border-transparent bg-transparent" disabled={pending} onClick={() => act(() => consoleSetStatusAction(o.id, 'suspended'))}>
+        <IconButton label={`Suspend ${o.name}`} className="border-transparent bg-transparent" disabled={pending} onClick={() => setSuspend(o)}>
           <Pause className="size-4" />
         </IconButton>
       ) : null}
@@ -285,6 +287,16 @@ export function PropertyOrgsConsole({ orgs }: { orgs: PropertyConsoleOrg[] }) {
         <Field label={<>Type <span className="mono text-danger">{del?.slug}</span> to confirm</>} htmlFor="del-slug">
           <Input id="del-slug" mono autoComplete="off" value={typed} onChange={(e) => setTyped(e.target.value)} />
         </Field>
+      </Modal>
+
+      <Modal
+        open={!!suspend}
+        onClose={() => setSuspend(null)}
+        title={`Suspend ${suspend?.name ?? ''}?`}
+        sub="Its team can still sign in and look, but can change nothing, and its background jobs (rent, autopay, late fees, repairs, bank and Stripe checks) stop until you reactivate it. Its tenants and owners can still pay and sign through their links and portals."
+        footer={<><Button variant="secondary" onClick={() => setSuspend(null)}>Cancel</Button><Button variant="danger" pending={pending} onClick={() => suspend && act(() => consoleSetStatusAction(suspend.id, 'suspended'), () => setSuspend(null))}>Suspend</Button></>}
+      >
+        <p className="text-sm text-fg-2">You can reactivate it at any time from this list. When it reopens, everything that was paused catches up in one run.</p>
       </Modal>
 
       <Modal
