@@ -20,7 +20,7 @@ const NOT_FOUND = { ok: false as const, error: 'Organization not found.' };
 
 const validTimezone = (tz: string) => { try { new Intl.DateTimeFormat('en', { timeZone: tz }); return true; } catch { return false; } };
 const fields = {
-  name: z.string().trim().min(2, 'Enter the business name.').max(80),
+  name: z.string().trim().min(2, 'Enter the business name.').max(80, 'Keep the name to 80 characters.'),
   slug: z.string().trim().toLowerCase().regex(SLUG_RE, 'Use 3 to 40 lowercase letters, numbers or dashes.').refine((v) => !RESERVED_SLUGS.has(v), 'That address is reserved. Pick another.'),
   timezone: z.string().min(1).max(64).refine(validTimezone, 'Pick a time zone.'),
   plan: z.enum(['starter', 'growth', 'scale'], { error: 'Choose a plan.' }),
@@ -30,7 +30,7 @@ const createSchema = z.object({
   country: z.enum(COUNTRIES.map((c) => c.code) as [string, ...string[]], { error: 'Choose the country.' }),
   status: z.enum(['trial', 'active', 'past_due'], { error: 'Choose a status.' }),
   ownerEmail: z.email('Enter the owner’s email.'),
-  ownerName: z.string().trim().min(2, 'Enter the owner’s name.').max(80),
+  ownerName: z.string().trim().min(2, 'Enter the owner’s name.').max(80, 'Keep the name to 80 characters.'),
 });
 const updateSchema = z.object({ ...fields, status: z.enum(['trial', 'active', 'past_due', 'suspended'], { error: 'Choose a status.' }) });
 

@@ -23,7 +23,7 @@ function LinkBox({ url, email }: { url: string; email: string }) {
   const [copied, setCopied] = useState(false);
   return (
     <div className="flex flex-col gap-3" data-testid="team-invite-link">
-      <Notice kind="info">Email is not set up here, so copy this link and send it to {email}. It works once and expires in 7 days.</Notice>
+      <Notice kind="info">The email did not go out (email is not set up, or sending failed), so copy this link and send it to {email}. It works once and expires in 7 days.</Notice>
       <div className="flex gap-2">
         <Input readOnly mono value={url} aria-label="Invite link" onFocus={(e) => e.target.select()} />
         <Button variant="secondary" icon={copied ? <Check className="size-4" /> : <Copy className="size-4" />} onClick={async () => { await navigator.clipboard.writeText(url).catch(() => {}); setCopied(true); }}>{copied ? 'Copied' : 'Copy'}</Button>

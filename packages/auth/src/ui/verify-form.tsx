@@ -11,10 +11,12 @@ import type { AuthActionResult } from './types';
 
 const RESEND_AFTER = 30;
 
-export function VerifyForm({ copy, email, query = '', resendCode }: {
+export function VerifyForm({ copy, email, query = '', next = null, resendCode }: {
   copy: AuthCopy; email: string;
   /** Carried to the other auth screens (events: vertical=cars). */
   query?: string;
+  /** Where to go once confirmed (a same-site path, checked by the page), e.g. back to an invitation. Default: /register. */
+  next?: string | null;
   /** Mails the code again (the app's server action). */
   resendCode: (email: string) => Promise<AuthActionResult>;
 }) {
@@ -41,7 +43,7 @@ export function VerifyForm({ copy, email, query = '', resendCode }: {
         setError(r.error.status === 429 || /attempt/i.test(r.error.message ?? '') ? copy.tooManyCodes : copy.badCode);
         return;
       }
-      router.push(`/register${query ? `?${query}` : ''}`);
+      router.push(next ?? `/register${query ? `?${query}` : ''}`);
       router.refresh();
     });
 

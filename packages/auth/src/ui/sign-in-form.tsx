@@ -89,7 +89,7 @@ export function SignInForm({ copy, next, email: initialEmail, linkError, expired
       if (r.error) {
         // Email never confirmed: a fresh code was mailed; finish on the code screen.
         if (r.error.status === 403) {
-          router.push(`/verify-email?email=${encodeURIComponent(email.trim())}${query ? `&${query}` : ''}`);
+          router.push(`/verify-email?email=${encodeURIComponent(email.trim())}${next ? `&next=${encodeURIComponent(next)}` : ''}${query ? `&${query}` : ''}`);
           return;
         }
         setError(r.error.status === 429 ? r.error.message || 'Too many attempts. Wait a few minutes and try again.' : copy.wrongPassword);

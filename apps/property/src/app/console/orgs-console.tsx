@@ -33,7 +33,7 @@ const STATUS: Record<Status, { label: string; tone: Tone }> = {
 const PLANS: Plan[] = ['starter', 'growth', 'scale'];
 const PLAN_LABEL: Record<string, string> = { starter: 'Starter', growth: 'Growth', scale: 'Scale' };
 const monthYear = (iso: string) => new Date(iso).toLocaleDateString('en-US', { month: 'short', year: 'numeric' });
-const slugify = (s: string) => s.toLowerCase().normalize('NFKD').replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 40);
+const slugify = (s: string) => s.toLowerCase().normalize('NFKD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 40);
 const ZONES: string[] = (() => { try { return Intl.supportedValuesOf('timeZone'); } catch { return ['America/Chicago', 'America/New_York', 'America/Denver', 'America/Los_Angeles', 'UTC']; } })();
 
 type Draft = { name: string; slug: string; country: string; timezone: string; plan: Plan | ''; status: 'trial' | 'active' | 'past_due' | 'suspended' | ''; ownerEmail: string; ownerName: string };
@@ -322,7 +322,7 @@ export function PropertyOrgsConsole({ orgs, eventsConsole }: { orgs: PropertyCon
         title={`${created?.name ?? ''} is created`}
         sub={created?.emailed
           ? `We emailed the owner invitation to ${created.email}. You can also send them this link yourself, for example by WhatsApp.`
-          : `Email is not set up, so nothing was sent. Send ${created?.email ?? 'the owner'} this link yourself.`}
+          : `The email did not go out (email is not set up, or sending failed). Send ${created?.email ?? 'the owner'} this link yourself.`}
         footer={<Button onClick={() => setCreated(null)}>Done</Button>}
       >
         <div className="flex flex-col gap-2" data-testid="console-invite">

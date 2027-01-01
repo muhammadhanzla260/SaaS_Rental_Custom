@@ -98,6 +98,8 @@ export async function createTeamAccountAction(token: string, input: unknown): Pr
     if (!parsed.success) return invalid(parsed.error);
     const inv = await findInvitation(db, token);
     if (!inv || inv.revokedAt || inv.acceptedAt || inv.expiresAt < new Date()) return { ok: false, error: GONE };
+    // Checked before any login is made, so a closed workspace leaves no account behind (QA AM-P-02).
+    if (inv.tenantStatus === 'closed') return { ok: false, error: 'This workspace has been closed.' };
     const ctx = await auth.$context;
     const existing = await loginByEmail(db, inv.email);
     let userId: string;
