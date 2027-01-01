@@ -38,7 +38,7 @@ export default async function SignInPage({ searchParams }: { searchParams: Promi
   const portal = await portalFor(sp.next);
   return (
     <AuthSplit lang={lang} hero={portal ? <PortalHero {...portal} /> : <PropertyHero />}>
-      <SignInForm copy={copy} next={sp.next ?? null} email={sp.email ?? ''} linkError={sp.error ?? null} expired={!portal && (sp.reason === 'expired' || !!sp.next)} landing={landingAction} portal={portal} />
+      <SignInForm copy={copy} next={sp.next ?? null} email={sp.email ?? ''} linkError={sp.error ?? null} expired={!portal && (sp.reason === 'expired' || (!!sp.next && !sp.next.startsWith('/invite/')))} landing={landingAction} portal={portal} />
     </AuthSplit>
   );
 }

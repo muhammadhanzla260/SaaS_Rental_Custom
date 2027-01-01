@@ -26,6 +26,9 @@ export async function ensureJobForLiveWorkspaces(owner: Db, job: string, everySe
 /**
  * Claim due jobs: moves each claimed row's next run forward first (so a crash never runs it twice in a
  * row) and returns them. SKIP LOCKED lets several workers share the work.
+ * Only workspaces that are open (trial, active, past due) run: a suspended or closed workspace charges,
+ * bills and syncs nothing (QA QM-PC2-01). Its rows stay due and are left alone, so after it is reactivated
+ * each job runs once and its schedule carries on from there.
  */
 export async function claimDueJobs(owner: Db, opts: { limit?: number; job?: string; now?: Date } = {}): Promise<DueJob[]> {
   // The database clock, unless a caller (tests) fixes the time: rows are stamped with the database's now().
@@ -34,6 +37,7 @@ export async function claimDueJobs(owner: Db, opts: { limit?: number; job?: stri
     with due as (
       select tenant_id, job from workspace_jobs
       where not paused and next_run_at <= ${now} ${opts.job ? sql`and job = ${opts.job}` : sql``}
+        and exists (select 1 from tenants t where t.id = workspace_jobs.tenant_id and t.status in ('trial', 'active', 'past_due'))
       order by next_run_at limit ${opts.limit ?? 100} for update skip locked
     )
     update workspace_jobs w set last_started_at = ${now}, next_run_at = ${now} + make_interval(secs => w.every_seconds)

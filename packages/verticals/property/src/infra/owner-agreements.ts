@@ -23,6 +23,7 @@ import { type LeadSetup, leadUseMissingTx, moveOwnerLeadTx, SETUP_DEFAULTS } fro
 import { renderPdf } from './pdf';
 import { invitePortalTx } from './portal';
 import { run } from './run';
+import { openLinkOnly } from './link-open';
 
 const rows = async <T>(tx: Tx, q: ReturnType<typeof sql>) => Array.from(await tx.execute(q)) as T[];
 const sha = (b: string | Buffer) => createHash('sha256').update(b).digest('hex');
@@ -131,7 +132,7 @@ export function leadAgreement(db: Db, tenantId: string, leadId: string): Promise
 async function byToken(db: Db, token: string) {
   if (!/^[A-Za-z0-9_-]{20,64}$/.test(token)) return null;
   const [r] = await db.execute<{ tenant_id: string; agreement_id: string }>(sql`select * from property.owner_agreement_for_token(${sha(token)})`);
-  return r ?? null;
+  return openLinkOnly(db, r);
 }
 
 type Row = {

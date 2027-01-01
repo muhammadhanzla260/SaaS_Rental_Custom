@@ -17,7 +17,8 @@
     "./throttle": "./src/throttle/contract/index.ts",
     "./health": "./src/health/contract/index.ts",
     "./errors": "./src/errors/contract/index.ts",
-    "./workspaces": "./src/workspaces/contract/index.ts"
+    "./workspaces": "./src/workspaces/contract/index.ts",
+    "./activity": "./src/activity/contract/index.ts"
   },
   "scripts": {
     "typecheck": "tsc --noEmit",

@@ -181,6 +181,21 @@ describe('an owner pays online', () => {
     expect(await requestOwnerContribution(db, T, actor, { propertyId: a.propertyId, amountMinor: 12_000, reason: 'New fence' })).toHaveLength(1);
   });
 
+  it('stops working while the workspace is closed, and works again once it is restored (QA JG-01)', async () => {
+    const a = await ask(9_000, true);
+    const token = (await ownerPayLinks(db, T, a.party))[a.id]!.split('/pay/')[1]!;
+    expect(await ownerPayView(db, token)).toMatchObject({ status: 'requested' });
+    const was = ((await owner.db.execute(sql`select status from public.tenants where id = ${T}`)) as unknown as { status: string }[])[0]!.status;
+    await owner.db.execute(sql`update public.tenants set status = 'closed', closed_at = now() where id = ${T}`);
+    try {
+      expect(await ownerPayView(db, token)).toBeNull();
+      await expect(payLinkTestPay(db, token, bank)).rejects.toThrow();
+    } finally {
+      await owner.db.execute(sql`update public.tenants set status = ${was}, closed_at = null where id = ${T}`);
+    }
+    expect(await ownerPayView(db, token)).toMatchObject({ status: 'requested' });
+  });
+
   it('is paid from a private link without signing in, with the refund promise on it', async () => {
     const a = await ask(50_000, true);
     const token = (await ownerPayLinks(db, T, a.party))[a.id]!.split('/pay/')[1]!;

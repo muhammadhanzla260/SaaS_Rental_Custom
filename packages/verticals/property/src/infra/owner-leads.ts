@@ -13,6 +13,7 @@ import { type Actor, audit, createCustomerTx, OrgError } from '@rental/platform'
 import { USE_REQUIRED } from '../domain/forms';
 import { P } from '../domain/settings';
 import { settingTx } from './config';
+import { openTenantIdBySlug } from './link-open';
 import { formsBlockTx } from './forms';
 import { notifyApproversTx } from './notices';
 import { attachInquiryFilesTx, type InquiryFiles } from './owner-uploads';
@@ -90,8 +91,7 @@ export function createOwnerLead(db: Db, tenantId: string, actor: Actor, input: z
 /** The public owner inquiry form. Returns null when the workspace does not exist or has no property management. */
 export async function submitOwnerInquiry(db: Db, slug: string, input: z.input<typeof leadSchema>, files: InquiryFiles = {}) {
   if (!/^[a-z0-9-]{1,60}$/.test(slug)) return null;
-  const [t] = await db.execute<{ id: string | null }>(sql`select app_tenant_id_by_slug(${slug}) as id`);
-  const tenantId = t?.id;
+  const tenantId = await openTenantIdBySlug(db, slug);
   if (!tenantId) return null;
   const l = leadSchema.parse({ ...input, source: 'website' });
   return run(db, tenantId, async (tx) => {
@@ -107,7 +107,8 @@ export async function submitOwnerInquiry(db: Db, slug: string, input: z.input<ty
 
 export function publicOwnerPage(db: Db, slug: string) {
   if (!/^[a-z0-9-]{1,60}$/.test(slug)) return Promise.resolve(null);
-  return db.execute<{ id: string | null }>(sql`select app_tenant_id_by_slug(${slug}) as id`).then(([t]) => {
+  return openTenantIdBySlug(db, slug).then((id) => {
+    const t = id ? { id } : null;
     if (!t?.id) return null;
     return run(db, t.id, async (tx) => {
       const [w] = await rows<{ name: string; phone: string | null; email: string | null; on: boolean }>(tx, sql`select name, phone, email::text as email, 'property' = any(verticals) as on from public.tenants where id = ${t.id}`);

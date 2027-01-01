@@ -29,6 +29,7 @@ import { leadUseMissingTx, moveOwnerLeadTx } from './owner-leads';
 import { recordLeadIabsTx } from './onboarding';
 import { renderPdf } from './pdf';
 import { run } from './run';
+import { openLinkOnly } from './link-open';
 
 const rows = async <T>(tx: Tx, q: ReturnType<typeof sql>) => Array.from(await tx.execute(q)) as T[];
 const sha = (b: Buffer | Uint8Array | string) => createHash('sha256').update(b).digest('hex');
@@ -298,7 +299,7 @@ async function openNextTx(tx: Tx, tenantId: string, packetId: string, channel: S
 async function byToken(db: Db, token: string) {
   if (!/^[A-Za-z0-9_-]{20,64}$/.test(token)) return null;
   const [r] = await db.execute<{ tenant_id: string; signer_id: string }>(sql`select * from property.packet_signer_for_token(${sha(token)})`);
-  return r ?? null;
+  return openLinkOnly(db, r);
 }
 
 type SignerRow = {

@@ -74,8 +74,21 @@ export const PROPERTY_NAV: { label: string; items: Item[] }[] = [
   {
     label: 'Settings',
     items: [
-      { id: 'property-settings', label: 'Property settings', icon: 'plans', href: '/settings', permission: 'settings.manage' },
+      { id: 'property-settings', label: 'Property settings', icon: 'plans', href: '/settings', permission: 'settings.manage', exclude: ['/settings/team'] },
       { id: 'property-connections', label: 'Connections', icon: 'plans', href: '/connections', permission: 'settings.manage' },
+      { id: 'property-team', label: 'Team', icon: 'crew', href: '/settings/team', permission: 'settings.manage' },
+    ],
+  },
+];
+
+/** The platform console of the property app (platform admins only): this database's workspaces and logs. */
+export const CONSOLE_NAV: ShellNavGroup[] = [
+  {
+    label: 'Platform · Property',
+    items: [
+      { id: 'orgs', label: 'Organizations', icon: 'orgs', href: '', exact: true },
+      { id: 'activity', label: 'Activity', icon: 'activity', href: '/activity' },
+      { id: 'audit', label: 'Audit log', icon: 'audit', href: '/audit' },
     ],
   },
 ];
