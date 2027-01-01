@@ -10,7 +10,7 @@ import { memberships, tenants } from '@rental/platform-db/schema';
 import { audit, diff, type Actor } from '../../audit/contract';
 import { OrgError } from '../../errors/contract';
 import { loginByEmail } from '../../throttle/contract';
-import { insertWorkspace, isPlatformAdmin, type Tenant } from '../../workspaces/contract';
+import { createInvitationTx, insertWorkspace, isPlatformAdmin, type Tenant } from '../../workspaces/contract';
 
 export type ConsolePlan = 'starter' | 'growth' | 'scale';
 export type ConsoleEditableStatus = 'trial' | 'active' | 'past_due' | 'suspended';
@@ -23,26 +23,34 @@ async function assertAdmin(db: Db, adminId: string) {
 
 export type ConsoleNewOrg = {
   name: string; slug: string; country: string; timezone: string; currency: string; locale: string;
-  plan: ConsolePlan; status: 'trial' | 'active' | 'past_due'; ownerEmail: string; verticals: string[];
+  plan: ConsolePlan; status: 'trial' | 'active' | 'past_due'; ownerEmail: string; ownerName?: string | null; verticals: string[];
 };
 
 /**
- * A new workspace from the console, owned by someone who already has an account in this app (they signed
- * up and confirmed their email). The owner is a member straight away; nothing is emailed.
+ * A new workspace from the console. If the owner already has a confirmed account in this app they are a
+ * member straight away. Otherwise the workspace starts with no members and an owner invitation: the raw
+ * link token is returned once (only its hash is stored) so the caller can email it or show it.
  */
-export async function consoleCreateOrg(db: Db, adminId: string, input: ConsoleNewOrg, ip?: string | null): Promise<{ tenant: Tenant; ownerId: string }> {
+export async function consoleCreateOrg(
+  db: Db, adminId: string, input: ConsoleNewOrg, ip?: string | null,
+): Promise<{ tenant: Tenant; ownerId: string | null; inviteToken: string | null }> {
   await assertAdmin(db, adminId);
   if (RESERVED_SLUGS.has(input.slug)) throw new OrgError('That address is reserved. Pick another.', 'slug_taken');
-  const owner = await loginByEmail(db, input.ownerEmail.trim().toLowerCase());
-  if (!owner) throw new OrgError('No account with that email in this app yet. Ask the owner to sign up first, then create the workspace for them.', 'invalid');
-  if (!owner.emailVerified) throw new OrgError('That account has not confirmed its email yet.', 'invalid');
+  const email = input.ownerEmail.trim().toLowerCase();
+  const login = await loginByEmail(db, email);
+  const owner = login?.emailVerified ? login : null;
+  const actor = platformActor(adminId, ip);
   const tenant = await insertWorkspace(
     db,
-    { userId: owner.id, ip },
+    owner ? { userId: owner.id, ip } : null,
     { slug: input.slug, name: input.name, country: input.country, timezone: input.timezone, currency: input.currency, locale: input.locale, settings: {}, verticals: input.verticals as Tenant['verticals'], plan: input.plan, status: input.status },
-    platformActor(adminId, ip),
+    actor,
   );
-  return { tenant, ownerId: owner.id };
+  if (owner) return { tenant, ownerId: owner.id, inviteToken: null };
+  const { token } = await withTenant(db, tenant.id, (tx) =>
+    createInvitationTx(tx, tenant.id, actor, { email, name: input.ownerName?.trim() || null, role: 'owner' }),
+  );
+  return { tenant, ownerId: null, inviteToken: token };
 }
 
 /** Edit a workspace (business and subscription). A changed address keeps the old one blocked for 90 days. */

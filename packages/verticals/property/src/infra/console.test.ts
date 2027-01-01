@@ -3,7 +3,7 @@ import { randomUUID } from 'node:crypto';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { sql } from 'drizzle-orm';
 import {
-  activeImpersonation, audit, claimDueJobs, consoleCloseOrg, consoleCreateOrg, consoleEndSupport, consoleRestoreOrg, consoleSetStatus, consoleStartSupport, consoleUpdateOrg,
+  acceptInvitation, activeImpersonation, audit, claimDueJobs, consoleCloseOrg, consoleCreateOrg, consoleEndSupport, consoleRestoreOrg, consoleSetStatus, consoleStartSupport, consoleUpdateOrg,
   ensureWorkspaceJob, listConsoleAudit, listConsoleOrgs, listPlatformActivity, logActivity, platformActivityOrgs, platformActivityPeople,
 } from '@rental/platform';
 import { withTenant } from '@rental/platform-db';
@@ -74,8 +74,6 @@ describe('property console', () => {
   it('manages a workspace: create for an existing account, edit, suspend, close and restore, all audited as platform', async () => {
     const base = { country: 'US', timezone: 'America/Chicago', currency: 'USD', locale: 'en-US', plan: 'growth' as const, status: 'trial' as const, verticals: ['property'] };
     await expect(consoleCreateOrg(db, staff, { ...base, name: 'Nope', slug: `nope-${run}`, ownerEmail: `newowner-${run}@example.test` })).rejects.toThrow(/platform owner/);
-    await expect(consoleCreateOrg(db, admin, { ...base, name: 'Ghost', slug: `ghost-${run}`, ownerEmail: `nobody-${run}@example.test` })).rejects.toThrow(/sign up first/);
-    await expect(consoleCreateOrg(db, admin, { ...base, name: 'Ghost', slug: `ghost-${run}`, ownerEmail: `unverified-${run}@example.test` })).rejects.toThrow(/confirmed/);
     await expect(consoleCreateOrg(db, admin, { ...base, name: 'Reserved', slug: 'console', ownerEmail: `newowner-${run}@example.test` })).rejects.toThrow(/reserved/);
     const { tenant: t, ownerId } = await consoleCreateOrg(db, admin, { ...base, name: 'Made By Console', slug: `made-${run}`, ownerEmail: `NewOwner-${run}@example.test` });
     expect(ownerId).toBe(`newowner-${run}`);
@@ -99,6 +97,35 @@ describe('property console', () => {
 
     const actions = (await listConsoleAudit(db, admin, { tenantId: t.id, platformOnly: true })).map((r) => r.action);
     expect(actions).toEqual(expect.arrayContaining(['tenant.created', 'platform.org_updated', 'platform.org_suspended', 'platform.org_reactivated', 'platform.org_closed', 'platform.org_restored']));
+  });
+
+  it('creates a workspace with an owner invitation when the owner has no confirmed login, and the invitation makes them owner', async () => {
+    const base = { country: 'US', timezone: 'America/Chicago', currency: 'USD', locale: 'en-US', plan: 'growth' as const, status: 'trial' as const, verticals: ['property'] };
+    const r = await consoleCreateOrg(db, admin, { ...base, name: 'Invited Realty', slug: `invited-${run}`, ownerEmail: `Brand-New-${run}@example.test`, ownerName: 'Brand New' });
+    expect(r.ownerId).toBeNull();
+    expect(r.inviteToken).toMatch(/^[A-Za-z0-9_-]{20,}$/);
+    let listed = (await listConsoleOrgs(db, admin)).find((o) => o.id === r.tenant.id);
+    expect(listed?.users).toBe(0);
+    expect(listed?.ownerPending).toBe(true);
+    expect(listed?.ownerEmail).toBe(`brand-new-${run}@example.test`);
+    // Only the hash is stored.
+    const [inv] = await owner.db.execute<{ role: string; token_sha256: string }>(sql`select role, token_sha256 from invitations where tenant_id = ${r.tenant.id}`);
+    expect(inv?.role).toBe('owner');
+    expect(inv?.token_sha256).not.toBe(r.inviteToken);
+    // An unconfirmed login also gets the invitation instead of being added.
+    const u = await consoleCreateOrg(db, admin, { ...base, name: 'Unconfirmed Realty', slug: `unconf-${run}`, ownerEmail: `unverified-${run}@example.test` });
+    expect(u.ownerId).toBeNull();
+    expect(u.inviteToken).toBeTruthy();
+    // The new owner signs up and accepts.
+    const newId = `brandnew-${run}`;
+    await owner.db.insert(schema.users).values({ id: newId, name: 'Brand New', email: `brand-new-${run}@example.test`, emailVerified: true });
+    await acceptInvitation(db, r.inviteToken!, { id: newId, email: `brand-new-${run}@example.test` });
+    listed = (await listConsoleOrgs(db, admin)).find((o) => o.id === r.tenant.id);
+    expect(listed?.users).toBe(1);
+    expect(listed?.ownerPending).toBe(false);
+    const [m] = await owner.db.execute<{ role: string }>(sql`select role from memberships where tenant_id = ${r.tenant.id} and user_id = ${newId}`);
+    expect(m?.role).toBe('owner');
+    await expect(acceptInvitation(db, r.inviteToken!, { id: newId, email: `brand-new-${run}@example.test` })).rejects.toThrow(/already been used/);
   });
 
   it('opens and ends a support session for this sign-in only', async () => {

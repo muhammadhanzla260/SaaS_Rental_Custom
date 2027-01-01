@@ -10,6 +10,7 @@ import {
 import { COUNTRIES } from '../../lib/countries';
 import { forgetNoAccess, getSession, requirePlatformAdmin } from '../context';
 import { db } from '../db';
+import { sendOwnerWorkspaceEmail } from '../invite-mail';
 import { run } from './run';
 
 /** Platform console actions for property workspaces (platform admins only; every change is audited as platform). */
@@ -29,6 +30,7 @@ const createSchema = z.object({
   country: z.enum(COUNTRIES.map((c) => c.code) as [string, ...string[]], { error: 'Choose the country.' }),
   status: z.enum(['trial', 'active', 'past_due'], { error: 'Choose a status.' }),
   ownerEmail: z.email('Enter the owner’s email.'),
+  ownerName: z.string().trim().min(2, 'Enter the owner’s name.').max(80),
 });
 const updateSchema = z.object({ ...fields, status: z.enum(['trial', 'active', 'past_due', 'suspended'], { error: 'Choose a status.' }) });
 
@@ -39,17 +41,24 @@ export async function consoleCheckSlugAction(slug: string): Promise<ActionResult
   return { ok: true, data: { available: await isSlugAvailable(db, slug) } };
 }
 
-export async function consoleCreateOrgAction(input: unknown): Promise<ActionResult<{ slug: string }>> {
+type Created = { slug: string; invited: boolean; inviteUrl: string | null; emailed: boolean };
+
+/** Owner already has a confirmed login: added straight away. Otherwise an owner invitation is emailed and the link shown. */
+export async function consoleCreateOrgAction(input: unknown): Promise<ActionResult<Created>> {
   const admin = await requirePlatformAdmin();
-  return run<{ slug: string }>(async () => {
+  return run<Created>(async () => {
     const parsed = createSchema.safeParse(input);
     if (!parsed.success) return invalid(parsed.error);
     const v = parsed.data;
     const c = COUNTRIES.find((x) => x.code === v.country)!;
-    const { tenant: t, ownerId } = await consoleCreateOrg(db, admin.user.id, { ...v, currency: c.currency, locale: c.locale, verticals: ['property'] }, admin.ip);
-    forgetNoAccess(ownerId);
+    const { tenant: t, ownerId, inviteToken } = await consoleCreateOrg(db, admin.user.id, { ...v, currency: c.currency, locale: c.locale, verticals: ['property'] }, admin.ip);
     revalidatePath('/console');
-    return { ok: true, data: { slug: t.slug }, message: `${t.name} created. Nothing is emailed: tell ${v.ownerEmail} they can sign in and open it now.` };
+    if (ownerId) {
+      forgetNoAccess(ownerId);
+      return { ok: true, data: { slug: t.slug, invited: false, inviteUrl: null, emailed: false }, message: `${t.name} created. ${v.ownerEmail} already has a login and can open it now.` };
+    }
+    const mail = await sendOwnerWorkspaceEmail({ email: v.ownerEmail, name: v.ownerName, token: inviteToken!, orgName: t.name });
+    return { ok: true, data: { slug: t.slug, invited: true, inviteUrl: mail.url, emailed: mail.delivered }, message: `${t.name} created.` };
   });
 }
 

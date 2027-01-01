@@ -2,10 +2,10 @@
 
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { ExternalLink, Pause, Pencil, Play, Plus, RotateCcw, Search, Trash2 } from 'lucide-react';
+import { Check, Copy, Download, ExternalLink, Pause, Pencil, Play, Plus, RotateCcw, Search, Trash2 } from 'lucide-react';
 import { useEffect, useMemo, useState, useTransition } from 'react';
 import {
-  Avatar, Button, Card, Drawer, Field, FilterChips, IconButton, Input, Kpi, Modal, Notice, PageTitle, Pill, Segmented, Select, Textarea, useToast, type Tone,
+  Avatar, Button, Card, Drawer, Progress, Field, FilterChips, IconButton, Input, Kpi, Modal, Notice, PageTitle, Pill, Segmented, Select, Textarea, useToast, type Tone,
 } from '@rental/ui';
 import { PageBody, Topbar } from '@rental/ui/shell';
 import { COUNTRIES } from '@/lib/countries';
@@ -18,7 +18,10 @@ type Plan = 'starter' | 'growth' | 'scale';
 export type PropertyConsoleOrg = {
   id: string; slug: string; name: string; status: Status; plan: string; createdAt: string; brandColor: string; timezone: string;
   country: string; closedAt: string | null; ownerName: string | null; ownerEmail: string | null; ownerPending: boolean; users: number;
+  /** Setup guide steps done (0 to 8), or null when not worked out (closed, or past the first 200). */
+  setup: number | null;
 };
+export const SETUP_STEPS = 8;
 
 const STATUS: Record<Status, { label: string; tone: Tone }> = {
   active: { label: 'Active', tone: 'success' },
@@ -33,10 +36,12 @@ const monthYear = (iso: string) => new Date(iso).toLocaleDateString('en-US', { m
 const slugify = (s: string) => s.toLowerCase().normalize('NFKD').replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 40);
 const ZONES: string[] = (() => { try { return Intl.supportedValuesOf('timeZone'); } catch { return ['America/Chicago', 'America/New_York', 'America/Denver', 'America/Los_Angeles', 'UTC']; } })();
 
-type Draft = { name: string; slug: string; country: string; timezone: string; plan: Plan | ''; status: 'trial' | 'active' | 'past_due' | 'suspended' | ''; ownerEmail: string };
-const blank = (): Draft => ({ name: '', slug: '', country: '', timezone: 'America/Chicago', plan: '', status: '', ownerEmail: '' });
+type Draft = { name: string; slug: string; country: string; timezone: string; plan: Plan | ''; status: 'trial' | 'active' | 'past_due' | 'suspended' | ''; ownerEmail: string; ownerName: string };
+const blank = (): Draft => ({ name: '', slug: '', country: '', timezone: 'America/Chicago', plan: '', status: '', ownerEmail: '', ownerName: '' });
 
-function OrgDrawer({ open, editing, onClose }: { open: boolean; editing: PropertyConsoleOrg | null; onClose: () => void }) {
+type CreatedInfo = { name: string; email: string; inviteUrl: string; emailed: boolean };
+
+function OrgDrawer({ open, editing, onClose, onInvited }: { open: boolean; editing: PropertyConsoleOrg | null; onClose: () => void; onInvited: (c: CreatedInfo) => void }) {
   const router = useRouter();
   const toast = useToast();
   const [d, setD] = useState<Draft>(blank);
@@ -51,7 +56,7 @@ function OrgDrawer({ open, editing, onClose }: { open: boolean; editing: Propert
     setErrors({});
     setFormError(null);
     if (editing) {
-      setD({ name: editing.name, slug: editing.slug, country: editing.country, timezone: editing.timezone, plan: (PLANS as string[]).includes(editing.plan) ? (editing.plan as Plan) : '', status: editing.status === 'closed' ? '' : editing.status, ownerEmail: editing.ownerEmail ?? '' });
+      setD({ name: editing.name, slug: editing.slug, country: editing.country, timezone: editing.timezone, plan: (PLANS as string[]).includes(editing.plan) ? (editing.plan as Plan) : '', status: editing.status === 'closed' ? '' : editing.status, ownerEmail: editing.ownerEmail ?? '', ownerName: editing.ownerName ?? '' });
       setSlugTouched(true);
     } else {
       setD(blank());
@@ -82,6 +87,8 @@ function OrgDrawer({ open, editing, onClose }: { open: boolean; editing: Propert
       if (!r.ok) { setErrors(r.fieldErrors ?? {}); setFormError(r.error); return; }
       toast(r.message ?? 'Saved.');
       onClose();
+      const c = !editing && r.data && 'invited' in r.data ? r.data : null;
+      if (c?.invited && c.inviteUrl) onInvited({ name: d.name, email: d.ownerEmail, inviteUrl: c.inviteUrl, emailed: c.emailed });
       router.refresh();
     });
 
@@ -92,7 +99,7 @@ function OrgDrawer({ open, editing, onClose }: { open: boolean; editing: Propert
       open={open}
       onClose={onClose}
       title={editing ? `Edit ${editing.name}` : 'New property organization'}
-      sub={editing ? 'Business details and subscription.' : 'For an owner who already signed up in the property app. They become its owner straight away.'}
+      sub={editing ? 'Business details and subscription.' : 'If the owner already has a login in the property app they are added straight away. If not, they get an invitation link to choose a password.'}
       width={520}
       footer={<><Button variant="secondary" onClick={onClose}>Cancel</Button><Button onClick={save} pending={pending}>{editing ? 'Save changes' : 'Create organization'}</Button></>}
     >
@@ -123,9 +130,14 @@ function OrgDrawer({ open, editing, onClose }: { open: boolean; editing: Propert
           </Select>
         </Field>
         {!editing && (
-          <Field label="Owner’s email" htmlFor="o-email" error={errors.ownerEmail} hint="The email they signed up with in the property app.">
-            <Input id="o-email" type="email" autoComplete="off" value={d.ownerEmail} onChange={(e) => set('ownerEmail', e.target.value)} invalid={!!errors.ownerEmail} />
-          </Field>
+          <>
+            <Field label="Owner’s full name" htmlFor="o-owner" error={errors.ownerName}>
+              <Input id="o-owner" autoComplete="off" value={d.ownerName} onChange={(e) => set('ownerName', e.target.value)} invalid={!!errors.ownerName} />
+            </Field>
+            <Field label="Owner’s email" htmlFor="o-email" error={errors.ownerEmail} hint="If they already signed up with this email, they use their login. If not, the invitation goes here.">
+              <Input id="o-email" type="email" autoComplete="off" value={d.ownerEmail} onChange={(e) => set('ownerEmail', e.target.value)} invalid={!!errors.ownerEmail} />
+            </Field>
+          </>
         )}
         <Field label="Plan" error={errors.plan}>
           <Segmented label="Plan" fill value={d.plan} onChange={(v) => set('plan', v as Plan)} options={PLANS.map((p) => ({ value: p, label: PLAN_LABEL[p]! }))} />
@@ -144,7 +156,7 @@ function OrgDrawer({ open, editing, onClose }: { open: boolean; editing: Propert
   );
 }
 
-export function PropertyOrgsConsole({ orgs }: { orgs: PropertyConsoleOrg[] }) {
+export function PropertyOrgsConsole({ orgs, eventsConsole }: { orgs: PropertyConsoleOrg[]; eventsConsole: string }) {
   const router = useRouter();
   const toast = useToast();
   const [filter, setFilter] = useState<'all' | Status>('all');
@@ -155,6 +167,8 @@ export function PropertyOrgsConsole({ orgs }: { orgs: PropertyConsoleOrg[] }) {
   const [support, setSupport] = useState<PropertyConsoleOrg | null>(null);
   const [suspend, setSuspend] = useState<PropertyConsoleOrg | null>(null);
   const [reason, setReason] = useState('');
+  const [created, setCreated] = useState<CreatedInfo | null>(null);
+  const [copied, setCopied] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [pending, start] = useTransition();
 
@@ -184,6 +198,23 @@ export function PropertyOrgsConsole({ orgs }: { orgs: PropertyConsoleOrg[] }) {
       if (!r.ok) { toast(r.error, 'error'); return; }
       router.push(r.data!.href);
     });
+
+  const exportCsv = () => {
+    const cell = (v: string | number | null) => {
+      const t = v === null ? '' : String(v);
+      const safe = /^[=+\-@\t\r]/.test(t) ? `'${t}` : t; // no spreadsheet formulas from names
+      return /[",\n]/.test(safe) ? `"${safe.replace(/"/g, '""')}"` : safe;
+    };
+    const head = ['Name', 'Address', 'Status', 'Plan', 'Owner', 'Owner email', 'Owner invited', 'People', 'Setup steps done', 'Country', 'Time zone', 'Created', 'Closed'];
+    const body = rows.map((o) => [o.name, o.slug, STATUS[o.status].label, PLAN_LABEL[o.plan] ?? o.plan, o.ownerName, o.ownerEmail, o.ownerPending ? 'yes' : 'no', o.users, o.setup === null ? '' : `${o.setup} of ${SETUP_STEPS}`, o.country, o.timezone, o.createdAt.slice(0, 10), o.closedAt?.slice(0, 10) ?? null]);
+    const csv = [head, ...body].map((r) => r.map(cell).join(',')).join('\r\n');
+    const url = URL.createObjectURL(new Blob(['\ufeff' + csv], { type: 'text/csv;charset=utf-8' }));
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `property-organizations-${new Date().toISOString().slice(0, 10)}.csv`;
+    a.click();
+    URL.revokeObjectURL(url);
+  };
 
   const actions = (o: PropertyConsoleOrg) => (
     <div className="flex items-center gap-1">
@@ -222,7 +253,7 @@ export function PropertyOrgsConsole({ orgs }: { orgs: PropertyConsoleOrg[] }) {
     <>
       <Topbar
         crumbs={[{ label: 'Property console', href: '/console' }, { label: 'Organizations' }]}
-        actions={<Button icon={<Plus className="size-4" />} data-testid="console-new-org" onClick={() => setDrawer({ open: true, editing: null })}><span className="max-sm:hidden">New organization</span><span className="sm:hidden">New</span></Button>}
+        actions={<><Button variant="secondary" icon={<Download className="size-4" />} onClick={exportCsv} className="max-sm:hidden" data-testid="console-export">Export CSV</Button><Button icon={<Plus className="size-4" />} data-testid="console-new-org" onClick={() => setDrawer({ open: true, editing: null })}><span className="max-sm:hidden">New organization</span><span className="sm:hidden">New</span></Button></>}
       />
       <PageBody wide>
         <PageTitle title="Organizations" sub="Every property management business on Rent Hatch Property. Open one for support, edit, suspend or close it, or read what its people did." />
@@ -262,6 +293,11 @@ export function PropertyOrgsConsole({ orgs }: { orgs: PropertyConsoleOrg[] }) {
                   </div>
                 </div>
                 <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 text-sm md:justify-end">
+                  {o.setup !== null && (
+                    <div className="w-36" title="Steps done in the setup guide">
+                      <Progress value={Math.round((o.setup / SETUP_STEPS) * 100)} tone={o.setup === SETUP_STEPS ? 'success' : 'accent'} label={o.setup === SETUP_STEPS ? 'Set up' : `Setup ${o.setup} of ${SETUP_STEPS}`} />
+                    </div>
+                  )}
                   <Pill tone={STATUS[o.status].tone}>{STATUS[o.status].label}</Pill>
                   <Link href={`/console/activity/${o.id}`} className="font-semibold text-accent-text hover:underline">Activity</Link>
                   <Link href={`/console/audit?org=${o.id}`} className="font-semibold text-accent-text hover:underline">Audit log</Link>
@@ -272,10 +308,35 @@ export function PropertyOrgsConsole({ orgs }: { orgs: PropertyConsoleOrg[] }) {
           </ul>
           <div className="border-t border-subtle px-4 py-3 text-[13px] text-fg-2">Showing {rows.length} of {orgs.length}</div>
         </Card>
-        <p className="mt-3 text-xs text-fg-2">Event rental organizations are in the events console (app.renthatch.org/console).</p>
+        <p className="mt-3 text-xs text-fg-2">
+          Event rental organizations are in the events console (app.renthatch.org/console). Website plans and prices, including property management, are set in{' '}
+          <a href={`${eventsConsole}/pricing`} className="font-semibold text-accent-text hover:underline" target="_blank" rel="noreferrer">Plans &amp; pricing</a> there.
+        </p>
       </PageBody>
 
-      <OrgDrawer open={drawer.open} editing={drawer.editing} onClose={() => setDrawer({ open: false, editing: null })} />
+      <OrgDrawer open={drawer.open} editing={drawer.editing} onClose={() => setDrawer({ open: false, editing: null })} onInvited={(c) => { setCopied(false); setCreated(c); }} />
+
+      <Modal
+        open={!!created}
+        onClose={() => setCreated(null)}
+        title={`${created?.name ?? ''} is created`}
+        sub={created?.emailed
+          ? `We emailed the owner invitation to ${created.email}. You can also send them this link yourself, for example by WhatsApp.`
+          : `Email is not set up, so nothing was sent. Send ${created?.email ?? 'the owner'} this link yourself.`}
+        footer={<Button onClick={() => setCreated(null)}>Done</Button>}
+      >
+        <div className="flex flex-col gap-2" data-testid="console-invite">
+          <Input readOnly mono value={created?.inviteUrl ?? ''} aria-label="Owner invitation link" onFocus={(e) => e.target.select()} />
+          <Button
+            variant="secondary"
+            icon={copied ? <Check className="size-4" /> : <Copy className="size-4" />}
+            onClick={async () => { if (!created) return; try { await navigator.clipboard.writeText(created.inviteUrl); setCopied(true); } catch { toast('Copy did not work. Select the link and copy it.', 'error'); } }}
+          >
+            {copied ? 'Copied' : 'Copy link'}
+          </Button>
+          <p className="text-xs text-fg-2">The link works once and expires in 7 days. It opens the workspace as its owner, so send it only to them.</p>
+        </div>
+      </Modal>
 
       <Modal
         open={!!del}
