@@ -46,6 +46,7 @@ export default async function PropertySettingsPage({ params }: { params: Promise
     <Page>
       <PageTitle title="Property settings" sub="Your business rules. A second approver for money going out and the no-overdraft rule are always on." />
       <p className="text-sm">Online payments, tenant screening and 1099 e-filing services: <Link href={`/${slug}/connections`} className="font-semibold text-accent-text hover:underline" data-testid="connections-link">Connections</Link></p>
+      <p className="text-sm">Who works in this workspace and what each person can do: <Link href={`/${slug}/settings/team`} className="font-semibold text-accent-text hover:underline" data-testid="team-link">Team</Link></p>
       <ActionForm action={saveSettingsAction.bind(null, slug)} submit="Save settings" className="flex flex-col items-start gap-5" testId="settings-form">
         <Section title="Collecting rent" sub="How tenants may pay and what a payment pays first.">
           <fieldset className="flex flex-col gap-2 sm:col-span-2">

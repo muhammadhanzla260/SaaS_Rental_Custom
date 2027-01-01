@@ -74,8 +74,9 @@ export const PROPERTY_NAV: { label: string; items: Item[] }[] = [
   {
     label: 'Settings',
     items: [
-      { id: 'property-settings', label: 'Property settings', icon: 'plans', href: '/settings', permission: 'settings.manage' },
+      { id: 'property-settings', label: 'Property settings', icon: 'plans', href: '/settings', permission: 'settings.manage', exclude: ['/settings/team'] },
       { id: 'property-connections', label: 'Connections', icon: 'plans', href: '/connections', permission: 'settings.manage' },
+      { id: 'property-team', label: 'Team', icon: 'crew', href: '/settings/team', permission: 'settings.manage' },
     ],
   },
 ];
